@@ -404,11 +404,13 @@ def test_the_company_can_type_its_own_quote_number(
     assert taken.json()["error"]["message"] == (
         "Le numéro DE-1254 est déjà celui du devis « Gymnases — nettoyage »."
     )
+    # 30/11: the next quote follows the company's own numbers, still editable
+    assert quote_state(c, other)["next_number"] == "DE-1255"
     res = c.post(f"/bids/{other}/quote", json={})
-    assert res.json()["number"] == f"D-{YEAR}-0002"  # Pilao's own numbers go on
+    assert res.json()["number"] == "DE-1255"
     queue.drain_quotes(converter)
     # changed afterwards, and back to Pilao's number with an empty field
-    assert c.put(f"/bids/{other}/quote", json={"number": "DE-1255"}).json()["number"] == "DE-1255"
+    assert c.put(f"/bids/{other}/quote", json={"number": "DE-1300"}).json()["number"] == "DE-1300"
     queue.drain_quotes(converter)
     res = c.put(f"/bids/{other}/quote", json={"number": ""})
     assert res.json()["number"] == f"D-{YEAR}-0002"
@@ -453,3 +455,104 @@ def test_the_signature_line_never_repeats_the_company_name(
     c.put(f"/bids/{bid}/quote", json={"validity_days": 30})
     queue.drain_quotes(converter)
     assert ": Abdraouf Exemple, Gérant" in docx_text(downloaded(c, storage, bid, "docx"))
+
+
+# ---------- 30/11: lines the company adds, a lump-sum quote -----------------------------------
+
+FORFAIT = {
+    "label": "Nettoyage de fin de chantier",
+    "unit": "forfait",
+    "quantity": "1",
+    "price_cents": 120000,
+}
+EXTRA = {"label": "Évacuation des déchets", "unit": "forfait", "price_cents": 25000}
+
+
+def zip_names(data: bytes) -> list[str]:
+    return zipfile.ZipFile(io.BytesIO(data)).namelist()
+
+
+def test_a_lump_sum_quote_needs_no_price_file(
+    make_client: Factory,
+    outbox: Outbox,
+    queue: FakeQueue,
+    storage: MemoryStorage,
+    model: Model,
+    converter: FakeConverter,
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    bid = new_bid(c, kind="consultation", title="Appartement — fin de chantier")
+    state = quote_state(c, bid)
+    assert state["blocking_code"] == "no_prices" and "ajoutez" in state["blocking"]
+    assert state["next_number"] == f"D-{YEAR}-0001"
+    assert c.post(f"/bids/{bid}/quote", json={}).status_code == 409
+    before = credits_left(c)
+    vitres = {"label": "Vitres", "unit": "m²", "quantity": "12,5", "price_cents": 300}
+    res = c.post(
+        f"/bids/{bid}/quote",
+        json={"added_lines": [FORFAIT, vitres], "global_price": True},
+    )
+    assert res.status_code == 202, res.text
+    queue.drain_quotes(converter)
+    quote = quote_state(c, bid)["quote"]
+    assert quote["status"] == "ready" and credits_left(c) == before  # nothing read: free
+    assert quote["total_ht_cents"] == 120000 + 3750 and quote["global_price"] is True
+    assert [ln["quantity"] for ln in quote["added_lines"]] == ["1", "12.5"]
+    text = docx_text(downloaded(c, storage, bid, "docx"))
+    assert "Nettoyage de fin de chantier" in text and "Vitres" in text
+    assert "Prix global et forfaitaire HT" in text and "Prix unitaire HT" not in text
+    assert "1 237,50" in text.replace("\u202f", " ").replace("\xa0", " ")
+    assert all(not n.endswith(".xlsx") for n in zip_names(downloaded(c, storage, bid, "zip")))
+    # the detail comes back when the box is unticked
+    c.put(f"/bids/{bid}/quote", json={"global_price": False})
+    queue.drain_quotes(converter)
+    assert "Prix unitaire HT" in docx_text(downloaded(c, storage, bid, "docx"))
+
+
+def test_added_lines_join_a_priced_quote_and_can_be_kept_in_the_price_list(
+    make_client: Factory,
+    outbox: Outbox,
+    queue: FakeQueue,
+    storage: MemoryStorage,
+    model: Model,
+    converter: FakeConverter,
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    c.put("/profile/services", json={"services": SERVICES})
+    bid = consultation(c, queue, cctp=False)
+    read(c, queue, bid)
+    c.post(f"/bids/{bid}/quote", json={})
+    queue.drain_quotes(converter)
+    base = quote_state(c, bid)["quote"]["total_ht_cents"]
+    res = c.put(f"/bids/{bid}/quote", json={"added_lines": [dict(EXTRA, keep=True)]})
+    assert res.status_code == 200, res.text
+    queue.drain_quotes(converter)
+    quote = quote_state(c, bid)["quote"]
+    assert quote["total_ht_cents"] == base + 25000 and not quote["stale"]
+    assert "Prestations complémentaires" in docx_text(downloaded(c, storage, bid, "docx"))
+    kept = [s for s in c.get("/profile/services").json() if s["name"] == EXTRA["label"]]
+    assert [(s["unit"], s["price_cents"]) for s in kept] == [("forfait", 25000)]
+    # kept again at a new price: the same service, its price updated
+    c.put(f"/bids/{bid}/quote", json={"added_lines": [dict(EXTRA, price_cents=30000, keep=True)]})
+    queue.drain_quotes(converter)
+    kept = [s for s in c.get("/profile/services").json() if s["name"] == EXTRA["label"]]
+    assert [s["price_cents"] for s in kept] == [30000]
+    # removed: the quote is back to the price file alone
+    c.put(f"/bids/{bid}/quote", json={"added_lines": []})
+    queue.drain_quotes(converter)
+    assert quote_state(c, bid)["quote"]["total_ht_cents"] == base
+
+
+def test_bad_added_lines_are_refused(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: Model
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    bid = new_bid(c, kind="consultation", title="Bureaux")
+    for bad in (
+        dict(FORFAIT, unit="kg"),
+        dict(FORFAIT, price_cents=-1),
+        dict(FORFAIT, label="  "),
+        dict(FORFAIT, quantity="0"),
+    ):
+        res = c.post(f"/bids/{bid}/quote", json={"added_lines": [bad]})
+        assert res.status_code == 422, bad

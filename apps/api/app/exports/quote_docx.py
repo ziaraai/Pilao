@@ -71,6 +71,10 @@ class QuoteDocData:
     table: QuoteTable
     brand_color: str | None
     logo: bytes | None
+    # 30/11: the services listed without unit prices, one « Prix global et forfaitaire HT »
+    global_price: bool = False
+    # the prices follow the client's file and its quantities (a lump-sum quote has none)
+    client_file: bool = True
 
 
 def _rows(rows: list[QuoteRow]) -> list[list[str]]:
@@ -90,6 +94,15 @@ def _rows(rows: list[QuoteRow]) -> list[list[str]]:
             ]
         )
     return out
+
+
+GLOBAL_HEADERS = ("Désignation", "Unité", "Quantité")
+GLOBAL_WIDTHS = (11.6, 2.4, 2.6)
+
+
+def _global_rows(rows: list[QuoteRow]) -> list[list[str]]:
+    """The services without their prices: a lump-sum quote shows one global price."""
+    return [r[:3] for r in _rows(rows)]
 
 
 def build_quote(d: QuoteDocData) -> DocBuilder:
@@ -131,15 +144,22 @@ def build_quote(d: QuoteDocData) -> DocBuilder:
             "dossier du client."
         )
 
-    b.heading("Détail du prix", 1)
     t = d.table
-    b.table(HEADERS, _rows(t.rows), WIDTHS)
+    if d.global_price:
+        b.heading("Prestations", 1)
+        b.table(GLOBAL_HEADERS, _global_rows(t.rows), GLOBAL_WIDTHS)
+    else:
+        b.heading("Détail du prix", 1)
+        b.table(HEADERS, _rows(t.rows), WIDTHS)
     if t.has_totals:
         vat = vat_of(t.total_ht_cents, d.vat_bp)
         b.table(
             ("Montant", ""),
             [
-                ["Total HT", money(t.total_ht_cents)],
+                [
+                    "Prix global et forfaitaire HT" if d.global_price else "Total HT",
+                    money(t.total_ht_cents),
+                ],
                 [f"TVA {vat_label(d.vat_bp)}", money(vat)],
                 ["**Total TTC**", f"**{money(t.total_ht_cents + vat)}**"],
             ],
@@ -155,6 +175,8 @@ def build_quote(d: QuoteDocData) -> DocBuilder:
     b.note(
         "Prix en euros hors taxes, établis d'après le dossier de consultation du client et ses "
         "quantités."
+        if d.client_file
+        else "Prix en euros hors taxes."
     )
 
     b.heading("Bon pour accord", 1)

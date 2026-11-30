@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -44,6 +44,15 @@ class Quote(IdMixin, TimestampMixin, OrgScoped, Base):
     # the quote and the client's price file filled, together (made with the quote)
     zip_file_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("files.id", ondelete="SET NULL")
+    )
+    # lines the company typed (30/11): [{label, unit, quantity, price_cents, option}], after
+    # the price file's under « Prestations complémentaires », or the whole lump-sum quote
+    added_lines: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
+    # the PDF shows the services without unit prices and one « Prix global et forfaitaire »
+    global_price: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
     )
     # the fingerprint of the priced table the files were made from (domain/quote.fingerprint)
     priced_hash: Mapped[str | None] = mapped_column(Text)

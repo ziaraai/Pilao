@@ -158,3 +158,72 @@ def test_the_signature_line_names_a_person_or_leaves_a_line_to_fill() -> None:
     assert signature_line("ENG PRO", None, None) == (
         "Pour ENG PRO — nom et qualité du signataire :"
     )
+
+
+# ---------- 30/11: lines added by the company, a lump-sum quote, the next number -------------
+
+
+def test_the_next_number_follows_the_last_one_typed() -> None:
+    from app.domain.quote import next_number
+
+    assert next_number("EG-2026-118", 2026, 2026) == "EG-2026-119"
+    assert next_number("DEV0099", 2026, 2026) == "DEV0100"  # zeros kept, width grows
+    assert next_number("118", 2026, 2026) == "119"
+    assert next_number("D-2026-0009", 2026, 2026) == "D-2026-0010"
+    assert next_number("Devis", 2026, 2026) is None  # no number to follow
+    assert next_number(None, None, 2026) is None
+
+
+def test_in_a_new_year_the_year_changes_and_the_counter_starts_again() -> None:
+    from app.domain.quote import next_number
+
+    assert next_number("EG-2026-118", 2026, 2027) == "EG-2027-001"
+    assert next_number("2026/45", 2026, 2027) == "2027/01"
+    assert next_number("DEV-118", 2026, 2027) == "DEV-119"  # no year in it: it goes on
+
+
+def test_added_lines_join_the_quote_under_their_own_rubrique() -> None:
+    from app.domain.quote import ADDED_SECTION, with_added
+
+    table = quote_table(
+        [line("DPGF!F8", "12 Nettoyages", "Nettoyage avant OPR", "m²", "100")],
+        Priced(
+            lines=[LinePrice("DPGF!F8", None, None, 150, 15000, "price")],
+            total_cents=15000,
+            options_cents=0,
+            missing_count=0,
+        ),
+    )
+    added = [
+        {"label": "Évacuation des déchets", "unit": "forfait", "quantity": "1",
+         "price_cents": 25000, "option": False},
+        {"label": "Vitrerie haute", "unit": "m²", "quantity": "2.5",
+         "price_cents": 800, "option": True},
+    ]  # fmt: skip
+    out = with_added(table, added)
+    assert [(r.section, r.label, r.total_cents) for r in out.rows] == [
+        ("12 Nettoyages", "Nettoyage avant OPR", 15000),
+        (ADDED_SECTION, "Évacuation des déchets", 25000),
+    ]
+    assert out.total_ht_cents == 40000
+    assert [(r.label, r.total_cents) for r in out.options] == [("Vitrerie haute", 2000)]
+    assert out.options_cents == 2000
+
+
+def test_a_lump_sum_quote_is_made_of_added_lines_only() -> None:
+    from app.domain.quote import with_added
+
+    out = with_added(
+        None,
+        [
+            {
+                "label": "Nettoyage de fin de chantier",
+                "unit": "forfait",
+                "quantity": "1",
+                "price_cents": 120000,
+                "option": False,
+            }
+        ],
+    )
+    assert out.total_ht_cents == 120000 and out.has_totals and not out.options
+    assert with_added(None, []).rows == []

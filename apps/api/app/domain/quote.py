@@ -12,7 +12,8 @@ import re
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -199,3 +200,57 @@ def fingerprint(table: QuoteTable) -> str:
 
     data = [rows(table.rows), rows(table.options), table.total_ht_cents, table.options_cents]
     return hashlib.sha256(json.dumps(data, ensure_ascii=False).encode()).hexdigest()
+
+
+# ---------- 30/11: lines the company adds, a lump-sum quote, the number that follows -------
+
+ADDED_SECTION = "Prestations complémentaires"
+_TRAILING_NUMBER = re.compile(r"(\d+)(\D*)$")
+
+
+def _added_row(item: dict[str, Any]) -> QuoteRow:
+    quantity = Decimal(str(item.get("quantity") or "1"))
+    price = int(item["price_cents"])
+    total = int((quantity * price).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    section = str(item.get("section") or "").strip() or ADDED_SECTION
+    return QuoteRow(
+        section, str(item["label"]), str(item.get("unit") or ""), quantity, price, total
+    )
+
+
+def with_added(table: QuoteTable | None, added: list[dict[str, Any]]) -> QuoteTable:
+    """The quote with the lines the company typed (« Prestations complémentaires ») after the
+    price file's; without a price file, a lump-sum quote made of these lines only."""
+    rows = list(table.rows) if table else []
+    options = list(table.options) if table else []
+    total = table.total_ht_cents if table else 0
+    options_total = table.options_cents if table else 0
+    for item in added:
+        row = _added_row(item)
+        if item.get("option"):
+            options.append(row)
+            options_total += row.total_cents or 0
+        else:
+            rows.append(row)
+            total += row.total_cents or 0
+    return QuoteTable(rows, options, total, options_total)
+
+
+def next_number(previous: str | None, previous_year: int | None, year: int) -> str | None:
+    """The number after the company's last one: « EG-2026-118 » → « EG-2026-119 », zeros kept.
+    In a new year, the year written in it changes and the counter starts again at 1
+    (« EG-2026-118 » in 2027 → « EG-2027-001 »). None when there is no number to follow."""
+    if not previous:
+        return None
+    found = _TRAILING_NUMBER.search(previous)
+    if found is None:
+        return None
+    digits, tail = found.group(1), found.group(2)
+    head = previous[: found.start()]
+    if previous_year is not None and previous_year != year:
+        old = str(previous_year)
+        cut = head.rfind(old)
+        if cut >= 0:
+            head = head[:cut] + str(year) + head[cut + len(old) :]
+            return f"{head}{str(1).zfill(len(digits))}{tail}"
+    return f"{head}{str(int(digits) + 1).zfill(len(digits))}{tail}"

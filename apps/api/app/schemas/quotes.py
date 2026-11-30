@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
@@ -23,11 +24,61 @@ class InclusionItem(BaseModel):
 
 
 QuoteNumber = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
+PRICE_UNITS = ("m²", "ml", "m³", "heure", "jour", "forfait", "u", "passage", "mois")
+
+
+class AddedLineIn(BaseModel):
+    """A line the company types in its quote (30/11): a forfait, a service not in the file."""
+
+    label: str = Field(min_length=1, max_length=300)
+    unit: str
+    quantity: Decimal = Field(default=Decimal(1), gt=0, le=Decimal(10**9), decimal_places=3)
+    price_cents: int = Field(ge=0, le=10**11)
+    option: bool = False  # priced apart, out of the total
+    keep: bool = False  # « Garder dans ma liste de prix »
+
+    @field_validator("label")
+    @classmethod
+    def _label(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("désignation vide")
+        return " ".join(value.split())
+
+    @field_validator("unit")
+    @classmethod
+    def _unit(cls, value: str) -> str:
+        if value not in PRICE_UNITS:
+            raise ValueError("unité inconnue")
+        return value
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return value.replace(",", ".").strip() if isinstance(value, str) else value
+
+    def stored(self) -> dict[str, object]:
+        return {
+            "label": self.label,
+            "unit": self.unit,
+            "quantity": format(self.quantity.normalize(), "f"),
+            "price_cents": self.price_cents,
+            "option": self.option,
+        }
+
+
+class AddedLineOut(BaseModel):
+    label: str
+    unit: str
+    quantity: str
+    price_cents: int
+    option: bool = False
 
 
 class QuoteIn(BaseModel):
     summarize: bool = True  # read the CCTP again (paid) — else only rebuild the files (free)
     number: QuoteNumber | None = None  # the company's own number; empty: Pilao's (25/11)
+    added_lines: list[AddedLineIn] | None = Field(default=None, max_length=50)
+    global_price: bool | None = None
 
 
 class QuoteSettingsIn(BaseModel):
@@ -35,6 +86,8 @@ class QuoteSettingsIn(BaseModel):
     vat_bp: int | None = Field(default=None, ge=0, le=10_000)  # 2000 = 20 %
     inclusions: list[InclusionItem] | None = Field(default=None, max_length=20)
     number: QuoteNumber | None = None  # "" goes back to Pilao's number
+    added_lines: list[AddedLineIn] | None = Field(default=None, max_length=50)
+    global_price: bool | None = None
 
 
 class QuoteOut(BaseModel):
@@ -53,13 +106,17 @@ class QuoteOut(BaseModel):
     has_pdf: bool
     has_docx: bool
     stale: bool  # the prices changed since the files were made
+    added_lines: list[AddedLineOut] = []
+    global_price: bool = False
     updated_at: datetime
 
 
 class QuoteStateOut(BaseModel):
     quote: QuoteOut | None
     blocking: str | None  # why a quote cannot be prepared now
+    blocking_code: str | None = None  # no_prices: a lump-sum quote of typed lines is possible
     cctp: bool  # a CCTP to read: « Prestations comprises » (paid)
+    next_number: str | None = None  # before the first preparation: the number proposed
 
 
 class QuoteDownloadIn(BaseModel):

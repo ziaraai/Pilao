@@ -11,6 +11,7 @@ import logging
 import uuid
 import zipfile
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -40,15 +41,24 @@ from app.domain.quote import (
     QuoteTable,
     fingerprint,
     keep_sourced,
+    next_number,
     pick_pages,
     quote_table,
     terms,
     vat_of,
+    with_added,
 )
 from app.exports.pdf import PdfConverter, PdfUnavailable
 from app.exports.quote_docx import Company, QuoteDocData, build_quote
 from app.schemas.files import DownloadUrlOut
-from app.schemas.quotes import InclusionItem, QuoteOut, QuoteSettingsIn, QuoteStateOut
+from app.schemas.quotes import (
+    AddedLineIn,
+    AddedLineOut,
+    InclusionItem,
+    QuoteOut,
+    QuoteSettingsIn,
+    QuoteStateOut,
+)
 from app.services import credits
 from app.services import pricing as pricing_svc
 from app.services.documents import DOCX_MIME, PARIS, load_logo
@@ -67,7 +77,10 @@ ZIP_MIME = "application/zip"
 STALE_AFTER = timedelta(minutes=15)
 
 NOT_CONSULTATION = "Le devis se prépare dans une consultation."
-NO_PRICES = "Lisez d'abord le fichier de prix dans l'onglet Prix."
+NO_PRICES = (
+    "Lisez le fichier de prix dans l'onglet Prix, ou ajoutez ci-dessous les lignes de votre "
+    "devis (devis forfaitaire)."
+)
 NOTHING_PRICED = "Aucune rubrique n'est chiffrée : reprenez-en une dans l'onglet Prix."
 NOT_READY = "Le devis n'est pas prêt."
 NO_PDF = "Le PDF n'a pas pu être fait : téléchargez le Word."
@@ -97,18 +110,41 @@ def _sheet(db: Session, bid: Bid) -> tuple[PriceSheet, list[PriceLine], Priced] 
     return best
 
 
-def blocking(db: Session, bid: Bid) -> tuple[str, str] | None:
-    """(code, message) when no quote can be prepared now."""
+def get_quote(db: Session, bid: Bid) -> Quote | None:
+    return db.scalar(select(Quote).where(Quote.bid_id == bid.id))
+
+
+def _table(db: Session, bid: Bid, added: list[dict[str, Any]]) -> QuoteTable | None:
+    """The quote's table: the price file's lines, then the lines the company typed (30/11);
+    the typed lines alone make a lump-sum quote. None when there is neither."""
+    found = _sheet(db, bid)
+    if found is None and not added:
+        return None
+    return with_added(quote_table(found[1], found[2]) if found else None, added)
+
+
+def _added_of(db: Session, bid: Bid) -> list[dict[str, Any]]:
+    quote = get_quote(db, bid)
+    return list(quote.added_lines) if quote is not None else []
+
+
+def blocking(
+    db: Session, bid: Bid, added: list[dict[str, Any]] | None = None
+) -> tuple[str, str] | None:
+    """(code, message) when no quote can be prepared now. ``added``: the typed lines about to
+    be saved (else the quote's own)."""
     if bid.kind != "consultation":
         return "not_consultation", NOT_CONSULTATION
+    if added is None:
+        added = _added_of(db, bid)
     found = _sheet(db, bid)
     if found is None:
-        return "no_prices", NO_PRICES
+        return None if added else ("no_prices", NO_PRICES)
     _, lines, priced = found
     if priced.missing_count:
         n = priced.missing_count
         return "prices_missing", f"Il reste {n} prix à saisir dans l'onglet Prix."
-    if not quote_table(lines, priced).rows:
+    if not quote_table(lines, priced).rows and not any(not a.get("option") for a in added):
         return "nothing_priced", NOTHING_PRICED
     return None
 
@@ -138,13 +174,8 @@ def _pages_to_send(db: Session, bid: Bid, table: QuoteTable) -> list[Page]:
 # ---------- reading ------------------------------------------------------------------------
 
 
-def get_quote(db: Session, bid: Bid) -> Quote | None:
-    return db.scalar(select(Quote).where(Quote.bid_id == bid.id))
-
-
 def quote_out(db: Session, bid: Bid, quote: Quote) -> QuoteOut:
-    found = _sheet(db, bid)
-    table = quote_table(found[1], found[2]) if found else None
+    table = _table(db, bid, quote.added_lines)
     ht = table.total_ht_cents if table and table.has_totals else None
     vat = vat_of(ht, quote.vat_bp) if ht is not None else None
     stale = (
@@ -166,6 +197,8 @@ def quote_out(db: Session, bid: Bid, quote: Quote) -> QuoteOut:
         has_pdf=quote.file_id is not None,
         has_docx=quote.docx_file_id is not None,
         stale=stale,
+        added_lines=[AddedLineOut.model_validate(a) for a in quote.added_lines],
+        global_price=quote.global_price,
         updated_at=quote.updated_at,
     )
 
@@ -173,10 +206,18 @@ def quote_out(db: Session, bid: Bid, quote: Quote) -> QuoteOut:
 def quote_state(db: Session, bid: Bid) -> QuoteStateOut:
     quote = get_quote(db, bid)
     blocked = blocking(db, bid)
+    proposed = None
+    if quote is None:
+        year = datetime.now(UTC).astimezone(PARIS).year
+        proposed = _following_number(db, bid.org_id, year) or (
+            f"D-{year}-{_next_seq(db, bid.org_id, year):04d}"
+        )
     return QuoteStateOut(
         quote=quote_out(db, bid, quote) if quote is not None else None,
         blocking=blocked[1] if blocked else None,
+        blocking_code=blocked[0] if blocked else None,
         cctp=bool(_cctp_pages(db, bid)),
+        next_number=proposed,
     )
 
 
@@ -211,6 +252,40 @@ def _set_number(db: Session, quote: Quote, number: str | None) -> None:
     quote.custom_number = number
 
 
+def _following_number(db: Session, org_id: uuid.UUID, year: int) -> str | None:
+    """The number after the company's own last one (30/11): « EG-2026-118 » → « EG-2026-119 »,
+    skipping one already taken; None when its last quote has Pilao's number."""
+    quotes = list(
+        db.scalars(select(Quote).where(Quote.org_id == org_id).order_by(Quote.created_at.desc()))
+    )
+    if not quotes or not quotes[0].custom_number:
+        return None
+    taken = {q.number.casefold() for q in quotes} | {q.proposed_number.casefold() for q in quotes}
+    candidate = next_number(quotes[0].custom_number, quotes[0].year, year)
+    for _ in range(200):
+        if candidate is None or candidate.casefold() not in taken:
+            return candidate
+        candidate = next_number(candidate, year, year)
+    return None
+
+
+def _apply(
+    db: Session,
+    quote: Quote,
+    added_lines: list[AddedLineIn] | None,
+    global_price: bool | None,
+) -> None:
+    """The typed lines and the « prix global » box, as sent; the lines ticked « Garder dans ma
+    liste de prix » join « Ma liste de prix » (same name and unit: its price follows)."""
+    if added_lines is not None:
+        quote.added_lines = [line.stored() for line in added_lines]  # a new list: saved
+        for line in added_lines:
+            if line.keep:
+                pricing_svc.keep_service(db, quote.org_id, line.label, line.unit, line.price_cents)
+    if global_price is not None:
+        quote.global_price = global_price
+
+
 def _next_seq(db: Session, org_id: uuid.UUID, year: int) -> int:
     top = db.scalar(select(func.max(Quote.seq)).where(Quote.org_id == org_id, Quote.year == year))
     return (top or 0) + 1
@@ -223,13 +298,20 @@ def start_quote(
     summarize: bool,
     queue: JobQueue,
     number: str | None = None,
+    added_lines: list[AddedLineIn] | None = None,
+    global_price: bool | None = None,
 ) -> QuoteOut:
     credits.lock_org(db, bid.org_id)  # a second click waits here; numbers never collide
-    blocked = blocking(db, bid)
+    quote = get_quote(db, bid)
+    added = (
+        [line.stored() for line in added_lines]
+        if added_lines is not None
+        else (list(quote.added_lines) if quote is not None else [])
+    )
+    blocked = blocking(db, bid, added)
     if blocked is not None:
         code, message = blocked
         raise ApiError(422 if code == "not_consultation" else 409, code, message)
-    quote = get_quote(db, bid)
     if quote is not None and quote.status == "drafting":
         if quote.updated_at >= datetime.now(UTC) - STALE_AFTER:
             return quote_out(db, bid, quote)  # already on its way: never charged twice
@@ -242,13 +324,18 @@ def start_quote(
             year=year,
             seq=_next_seq(db, bid.org_id, year),
             inclusions=[],
+            added_lines=[],
+            global_price=False,
             created_by=user.id,
         )
+        if number is None:  # 30/11: the number after the company's own last one
+            number = _following_number(db, bid.org_id, year)
         db.add(quote)
     _set_number(db, quote, number)
-    found = _sheet(db, bid)
-    assert found is not None  # not blocked
-    paid = summarize and bool(_pages_to_send(db, bid, quote_table(found[1], found[2])))
+    _apply(db, quote, added_lines, global_price)
+    table = _table(db, bid, quote.added_lines)
+    assert table is not None  # not blocked
+    paid = summarize and bool(_pages_to_send(db, bid, table))
     quote.status, quote.error = "drafting", None
     quote.updated_at = datetime.now(UTC)
     db.flush()
@@ -280,9 +367,15 @@ def update_quote(
         raise ApiError(404, "not_found", "Aucun devis pour ce dossier.")
     if quote.status == "drafting" and quote.updated_at >= datetime.now(UTC) - STALE_AFTER:
         raise ApiError(409, "busy", "Le devis est en cours de préparation : réessayez.")
-    blocked = blocking(db, bid)
+    added = (
+        [line.stored() for line in data.added_lines]
+        if data.added_lines is not None
+        else list(quote.added_lines)
+    )
+    blocked = blocking(db, bid, added)
     if blocked is not None:
         raise ApiError(409, blocked[0], blocked[1])
+    _apply(db, quote, data.added_lines, data.global_price)
     if data.validity_days is not None:
         quote.validity_days = data.validity_days
     if data.vat_bp is not None:
@@ -299,7 +392,9 @@ def update_quote(
             action="update",
             entity="quote",
             entity_id=quote.id,
-            meta=data.model_dump(exclude_none=True, exclude={"inclusions"}),
+            meta=data.model_dump(
+                mode="json", exclude_none=True, exclude={"inclusions", "added_lines"}
+            ),
         )
     )
     db.commit()
@@ -357,6 +452,8 @@ def _doc_data(
     org: Organization,
     table: QuoteTable,
     storage: ObjectStorage,
+    *,
+    client_file: bool = True,
 ) -> QuoteDocData:
     contact = " — ".join(x for x in (bid.contact_name, bid.contact_email) if x) or None
     return QuoteDocData(
@@ -382,6 +479,8 @@ def _doc_data(
         reference=bid.lot_label or bid.reference,
         inclusions=list(quote.inclusions),
         table=table,
+        global_price=quote.global_price,
+        client_file=client_file,
         brand_color=org.brand_color,
         logo=load_logo(db, org, storage),
     )
@@ -405,14 +504,16 @@ def run_draft_quote(
     stored: list[str] = []
     previous = [f for f in (quote.file_id, quote.docx_file_id, quote.zip_file_id) if f]
     try:
-        found = _sheet(db, bid)
-        if found is None:
+        table = _table(db, bid, quote.added_lines)
+        if table is None:
             raise ApiError(409, "no_prices", NO_PRICES)
-        table = quote_table(found[1], found[2])
+        found = _sheet(db, bid)
         if summarize:
             _summarize(db, quote, bid, org, table)
         quote.updated_at = datetime.now(UTC)  # the quote's date, and newer than its prices
-        docx = build_quote(_doc_data(db, quote, bid, org, table, storage)).to_bytes()
+        docx = build_quote(
+            _doc_data(db, quote, bid, org, table, storage, client_file=found is not None)
+        ).to_bytes()
         name = f"Devis {quote.number}"
         entries: list[tuple[str, bytes]] = [(f"{name}.docx", docx)]
         word = store_generated(db, org, quote.created_by, docx, name, DOCX_MIME, "docx", storage)
@@ -428,9 +529,10 @@ def run_draft_quote(
             )
             stored.append(pdf_record.storage_key)
             entries.append((f"{name}.pdf", pdf))
-        filled, filled_name = pricing_svc.filled_file(db, found[0], storage)
-        suffix = "" if found[0].mode == "document" else " - rempli"  # a DPGF Pilao wrote
-        entries.append((f"{filled_name}{suffix}.xlsx", filled))
+        if found is not None:  # a lump-sum quote has no price file to hand back
+            filled, filled_name = pricing_svc.filled_file(db, found[0], storage)
+            suffix = "" if found[0].mode == "document" else " - rempli"  # a DPGF Pilao wrote
+            entries.append((f"{filled_name}{suffix}.xlsx", filled))
         bundle = store_generated(
             db, org, quote.created_by, _zip(entries), name, ZIP_MIME, "zip", storage
         )

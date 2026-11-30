@@ -44,7 +44,16 @@ def prepare_quote(
     bid_id: uuid.UUID, data: QuoteIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
 ) -> QuoteOut:
     """« Préparer le devis »: paid when the CCTP is read, in the background."""
-    return svc.start_quote(db, ctx.user, _bid(db, bid_id), data.summarize, queue, data.number)
+    return svc.start_quote(
+        db,
+        ctx.user,
+        _bid(db, bid_id),
+        data.summarize,
+        queue,
+        data.number,
+        data.added_lines,
+        data.global_price,
+    )
 
 
 @router.put("/bids/{bid_id}/quote")
