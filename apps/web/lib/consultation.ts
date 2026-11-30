@@ -3,13 +3,15 @@
  * part of a lot. The dossier is lighter (Documents reçus · Prix · Devis), prices come
  * from « Ma liste de prix » or the company, the quote cites the CCTP. Pure functions.
  */
-import { parseEuros } from "@/lib/format";
+import { centsToInput, parseEuros } from "@/lib/format";
 import type {
+  AddedLine,
   Bid,
   BidKind,
   ConsultationRead,
   Inclusion,
   QuoteState,
+  Service,
   ServiceIn,
 } from "@/lib/types";
 
@@ -87,13 +89,21 @@ export function inclusionSource(i: Inclusion): string {
 }
 
 export type QuoteAction =
-  "blocked" | "prepare_paid" | "prepare_free" | "drafting" | "ready" | "error";
+  | "blocked"
+  | "prepare_paid"
+  | "prepare_free"
+  | "prepare_lines"
+  | "drafting"
+  | "ready"
+  | "error";
 
-/** What the « Devis » tab offers now. */
+/** What the « Devis » tab offers now. No price file: a lump-sum quote of typed lines. */
 export function quoteAction(state: QuoteState): QuoteAction {
   const q = state.quote;
   if (q?.status === "drafting") return "drafting";
   if (q?.status === "ready") return "ready";
+  if (state.blocking && state.blocking_code === "no_prices")
+    return "prepare_lines";
   if (state.blocking) return "blocked";
   if (q?.status === "error") return "error";
   return state.cctp ? "prepare_paid" : "prepare_free";
@@ -222,4 +232,93 @@ export function quoteNumberError(value: string): string | null {
   return value.trim().length > QUOTE_NUMBER_MAX
     ? `Numéro trop long (${QUOTE_NUMBER_MAX} caractères au plus).`
     : null;
+}
+
+// ---------- lines the company adds to its quote (30/11) -------------------------------------
+
+export type AddedRow = {
+  label: string;
+  unit: string;
+  quantity: string;
+  price: string;
+  option: boolean;
+  keep: boolean;
+};
+
+export type AddedLineIn = AddedLine & { keep: boolean };
+
+export const emptyRow = (): AddedRow => ({
+  label: "",
+  unit: "forfait",
+  quantity: "1",
+  price: "",
+  option: false,
+  keep: false,
+});
+
+const blankRow = (r: AddedRow) => !r.label.trim() && !r.price.trim();
+
+/** « 12,5 » → 12.5; null when unreadable or not above zero. */
+function parseQuantity(text: string): number | null {
+  const cleaned = text.replace(/\s/g, "").replace(",", ".");
+  if (!/^\d+(\.\d{1,3})?$/.test(cleaned)) return null;
+  const value = Number.parseFloat(cleaned);
+  return value > 0 ? value : null;
+}
+
+/** Row index → what is wrong with it (blank rows are dropped, never wrong). */
+export function addedErrors(rows: AddedRow[]): Record<number, string> {
+  const errors: Record<number, string> = {};
+  rows.forEach((r, i) => {
+    if (blankRow(r)) return;
+    if (!r.label.trim()) errors[i] = "Désignation manquante.";
+    else if (parseEuros(r.price) === null)
+      errors[i] = "Prix invalide (ex. : 1 200 ou 1,50).";
+    else if (parseQuantity(r.quantity || "1") === null)
+      errors[i] = "Quantité invalide (ex. : 1 ou 12,5).";
+  });
+  return errors;
+}
+
+export function addedFromRows(rows: AddedRow[]): AddedLineIn[] {
+  return rows
+    .filter((r) => !blankRow(r))
+    .map((r) => ({
+      label: r.label.trim(),
+      unit: r.unit,
+      quantity: String(parseQuantity(r.quantity || "1") ?? 1),
+      price_cents: parseEuros(r.price) ?? 0,
+      option: r.option,
+      keep: r.keep,
+    }));
+}
+
+/** The added lines' total HT (options apart), the unreadable ones left out. */
+export function addedTotal(rows: AddedRow[]): number {
+  return rows.reduce((sum, r) => {
+    const price = parseEuros(r.price);
+    const qty = parseQuantity(r.quantity || "1");
+    if (r.option || price === null || qty === null) return sum;
+    return sum + Math.round(price * qty);
+  }, 0);
+}
+
+export function rowsFromAdded(lines: AddedLine[]): AddedRow[] {
+  return lines.map((l) => ({
+    label: l.label,
+    unit: l.unit,
+    quantity: l.quantity.replace(".", ","),
+    price: centsToInput(l.price_cents),
+    option: l.option,
+    keep: false,
+  }));
+}
+
+export function rowFromService(s: Service): AddedRow {
+  return {
+    ...emptyRow(),
+    label: s.name,
+    unit: s.unit,
+    price: centsToInput(s.price_cents),
+  };
 }

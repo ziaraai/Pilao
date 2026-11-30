@@ -2,14 +2,19 @@
 
 import { useState } from "react";
 
+import { AddedLines } from "@/components/dossier/added-lines";
 import { PaidButton } from "@/components/paid-button";
 import { Alert, Button, Card, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import {
+  type AddedRow,
   QUOTE_NUMBER_MAX,
+  addedErrors,
+  addedFromRows,
   inclusionSource,
   quoteAction,
   quoteNumberError,
+  rowsFromAdded,
   vatLabel,
 } from "@/lib/consultation";
 import type { TabId } from "@/lib/dossier";
@@ -38,26 +43,50 @@ export function QuoteTab({
   const act = useAction();
   // the company's own number (its office software numbers its quotes, 25/11); empty: Pilao's
   const [number, setNumber] = useState<string | null>(null);
+  // 30/11: lines the company adds; without a price file, the whole (lump-sum) quote
+  const [rows, setRows] = useState<AddedRow[] | null>(null);
+  const [globalPrice, setGlobalPrice] = useState<boolean | null>(null);
+  const [bad, setBad] = useState<string | null>(null);
   const data = state.data;
   if (!data)
     return state.error ? <Alert tone="danger">{state.error}</Alert> : null;
   const step = quoteAction(data);
-  const typed = number ?? data.quote?.number ?? "";
+  const lumpSum = step === "prepare_lines";
+  // the number that follows the company's last one, or Pilao's: always editable
+  const typed = number ?? data.quote?.number ?? data.next_number ?? "";
   const numberError = quoteNumberError(typed);
+  const lines = rows ?? rowsFromAdded(data.quote?.added_lines ?? []);
+  const global = globalPrice ?? data.quote?.global_price ?? false;
 
   async function prepare(summarize: boolean) {
     if (numberError) return;
+    if (Object.keys(addedErrors(lines)).length)
+      return setBad("Corrigez les lignes signalées en rouge.");
+    const added = addedFromRows(lines);
+    if (lumpSum && !added.some((l) => !l.option))
+      return setBad("Ajoutez au moins une ligne à votre devis.");
+    setBad(null);
     const done = await act.run(() =>
       api<Quote>(`/bids/${bidId}/quote`, {
-        json: { summarize, number: typed.trim() || null },
+        json: {
+          summarize,
+          number: typed.trim() || null,
+          added_lines: added,
+          global_price: global,
+        },
       }),
     );
-    if (done) state.reload();
+    if (done) {
+      setRows(null);
+      state.reload();
+    }
   }
 
-  const intro = data.cctp
-    ? "Pilao lit le CCTP pour écrire « Prestations comprises » (chaque point avec sa page), reprend votre chiffrage de l'onglet Prix et prépare le devis en Word et en PDF."
-    : "Aucun CCTP dans les documents reçus : le devis reprend votre chiffrage de l'onglet Prix, sans « Prestations comprises » lues par Pilao.";
+  const intro = lumpSum
+    ? "Pas de fichier de prix dans ce dossier : écrivez les lignes de votre devis (devis forfaitaire). Pilao le met en forme en Word et en PDF."
+    : data.cctp
+      ? "Pilao lit le CCTP pour écrire « Prestations comprises » (chaque point avec sa page), reprend votre chiffrage de l'onglet Prix et prépare le devis en Word et en PDF."
+      : "Aucun CCTP dans les documents reçus : le devis reprend votre chiffrage de l'onglet Prix, sans « Prestations comprises » lues par Pilao.";
 
   return (
     <div className="space-y-6">
@@ -74,6 +103,7 @@ export function QuoteTab({
             )}
             {(step === "prepare_paid" ||
               step === "prepare_free" ||
+              step === "prepare_lines" ||
               step === "error") && (
               <>
                 {step === "error" && data.quote?.error && (
@@ -91,13 +121,17 @@ export function QuoteTab({
                     />
                   </Field>
                   <p className="mt-1 text-xs text-slate-500">
-                    Laissez vide pour le numéro de Pilao, ou reprenez celui de
-                    votre logiciel de devis.
+                    Pilao propose le numéro qui suit votre dernier devis :
+                    modifiez-le si besoin (videz la case pour le numéro de
+                    Pilao).
                   </p>
                   {numberError && (
                     <p className="text-xs text-red-700">{numberError}</p>
                   )}
                 </div>
+                <AddedLines rows={lines} onChange={setRows} lumpSum={lumpSum} />
+                <GlobalPriceBox checked={global} onChange={setGlobalPrice} />
+                {bad && <p className="text-xs text-red-700">{bad}</p>}
                 {data.cctp ? (
                   <PaidButton
                     action="quote_draft"
@@ -127,6 +161,7 @@ export function QuoteTab({
           bidId={bidId}
           quote={data.quote}
           cctp={data.cctp}
+          lumpSum={data.price_file === false}
           blocking={data.blocking}
           busy={act.busy}
           error={act.error}
@@ -142,6 +177,7 @@ function ReadyQuote({
   bidId,
   quote,
   cctp,
+  lumpSum,
   blocking,
   busy,
   error,
@@ -151,6 +187,8 @@ function ReadyQuote({
   bidId: string;
   quote: Quote;
   cctp: boolean;
+  /** No price file: the typed lines are the whole quote. */
+  lumpSum: boolean;
   blocking: string | null;
   busy: boolean;
   error: string | null;
@@ -159,6 +197,10 @@ function ReadyQuote({
 }) {
   const [validity, setValidity] = useState(String(quote.validity_days));
   const [number, setNumber] = useState(quote.number);
+  const [lines, setLines] = useState<AddedRow[]>(() =>
+    rowsFromAdded(quote.added_lines ?? []),
+  );
+  const [global, setGlobal] = useState(quote.global_price ?? false);
   const [vat, setVat] = useState(quote.vat_bp);
   const [items, setItems] = useState<Inclusion[]>(quote.inclusions);
   const [added, setAdded] = useState("");
@@ -173,6 +215,8 @@ function ReadyQuote({
       return setBad("Validité : un nombre de jours entre 1 et 365.");
     const numberError = quoteNumberError(number);
     if (numberError) return setBad(numberError);
+    if (Object.keys(addedErrors(lines)).length)
+      return setBad("Corrigez les lignes signalées en rouge.");
     setBad(null);
     const extra = added.trim()
       ? [{ text: added.trim(), file: null, page: null }]
@@ -182,6 +226,8 @@ function ReadyQuote({
         method: "PUT",
         json: {
           number: number.trim(), // "" goes back to Pilao's number
+          added_lines: addedFromRows(lines),
+          global_price: global,
           validity_days: days,
           vat_bp: vat,
           inclusions: [...items, ...extra],
@@ -314,6 +360,8 @@ function ReadyQuote({
               </Field>
             </div>
           </section>
+          <AddedLines rows={lines} onChange={setLines} lumpSum={lumpSum} />
+          <GlobalPriceBox checked={global} onChange={setGlobal} />
           <div className="grid gap-3 sm:grid-cols-[14rem_10rem_10rem]">
             <Field label="N° du devis" htmlFor="quote-number">
               <Input
@@ -387,5 +435,32 @@ function ReadyQuote({
         </form>
       </div>
     </Card>
+  );
+}
+
+/** 30/11: the PDF lists the services without unit prices, and one global price. */
+function GlobalPriceBox({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <label className="flex items-start gap-2 text-sm text-slate-800">
+      <input
+        type="checkbox"
+        className="mt-1"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span>
+        Afficher seulement le prix global (devis forfaitaire)
+        <span className="block text-xs text-slate-500">
+          Le devis liste les prestations sans leurs prix unitaires et donne un
+          seul « Prix global et forfaitaire HT ».
+        </span>
+      </span>
+    </label>
   );
 }

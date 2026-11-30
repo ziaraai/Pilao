@@ -289,6 +289,24 @@ describe("a consultation", () => {
   });
 });
 
+describe("a lump-sum quote (30/11)", () => {
+  it("goes on without documents nor price file once the quote is made", () => {
+    const b = bid({}, { kind: "consultation" });
+    const lump: QuoteState = {
+      quote: { status: "ready", number: "EG-2026-119" } as QuoteState["quote"],
+      blocking: null,
+      cctp: false,
+      price_file: false,
+    };
+    expect(ids(b, lump)).toEqual(["dce:done", "prix:done", "devis:current"]);
+    expect(guideSteps(b, lump)[0].note).toBe("aucun (forfait)");
+    expect(nextStep(b, lump)).toMatchObject({
+      id: "devis",
+      title: "Relire puis envoyer le devis",
+    });
+  });
+});
+
 describe("the step opened from the address (?onglet=…)", () => {
   it("opens a step the dossier has, nothing otherwise", () => {
     const steps = guideSteps(bid({ dce_ready: true }));

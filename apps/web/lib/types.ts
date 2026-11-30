@@ -1162,12 +1162,28 @@ export type Quote = {
   has_docx: boolean;
   /** The prices changed since the files were made. */
   stale: boolean;
+  /** Lines the company typed (30/11), and the « prix global » box. */
+  added_lines?: AddedLine[];
+  global_price?: boolean;
   updated_at: string;
+};
+export type AddedLine = {
+  label: string;
+  unit: string;
+  quantity: string;
+  price_cents: number;
+  option: boolean;
 };
 export type QuoteState = {
   quote: Quote | null;
   blocking: string | null;
+  /** no_prices: a lump-sum quote made of typed lines is possible (30/11). */
+  blocking_code?: string | null;
   cctp: boolean;
+  /** Before the first preparation: the number proposed (it follows the company's own). */
+  next_number?: string | null;
+  /** A price file read: else the typed lines are the whole quote. */
+  price_file?: boolean;
 };
 
 /** The reading of a consultation's documents (25/11): its card and its price file. */

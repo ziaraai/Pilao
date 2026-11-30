@@ -218,6 +218,7 @@ def quote_state(db: Session, bid: Bid) -> QuoteStateOut:
         blocking_code=blocked[0] if blocked else None,
         cctp=bool(_cctp_pages(db, bid)),
         next_number=proposed,
+        price_file=_sheet(db, bid) is not None,
     )
 
 

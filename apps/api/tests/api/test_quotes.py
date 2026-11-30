@@ -484,7 +484,7 @@ def test_a_lump_sum_quote_needs_no_price_file(
     bid = new_bid(c, kind="consultation", title="Appartement — fin de chantier")
     state = quote_state(c, bid)
     assert state["blocking_code"] == "no_prices" and "ajoutez" in state["blocking"]
-    assert state["next_number"] == f"D-{YEAR}-0001"
+    assert state["next_number"] == f"D-{YEAR}-0001" and state["price_file"] is False
     assert c.post(f"/bids/{bid}/quote", json={}).status_code == 409
     before = credits_left(c)
     vitres = {"label": "Vitres", "unit": "m²", "quantity": "12,5", "price_cents": 300}
@@ -523,6 +523,7 @@ def test_added_lines_join_a_priced_quote_and_can_be_kept_in_the_price_list(
     read(c, queue, bid)
     c.post(f"/bids/{bid}/quote", json={})
     queue.drain_quotes(converter)
+    assert quote_state(c, bid)["price_file"] is True
     base = quote_state(c, bid)["quote"]["total_ht_cents"]
     res = c.put(f"/bids/{bid}/quote", json={"added_lines": [dict(EXTRA, keep=True)]})
     assert res.status_code == 200, res.text

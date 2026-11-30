@@ -148,14 +148,21 @@ function consultationSteps(
 ): GuideStep[] {
   const p = bid.progress;
   const q = quote?.quote;
-  const priced = !!p?.dce_ready && !!quote && !quote.blocking;
+  // 30/11: a lump-sum quote of typed lines needs neither documents nor price file
+  const lumpSum = !!q && quote?.price_file === false;
+  const received = !!p?.dce_ready || lumpSum;
+  const priced = received && !!quote && !quote.blocking;
   const sent = SENT.includes(bid.status);
   return withState(
     [
       {
         id: "dce",
         label: "Documents reçus",
-        note: p?.dce_ready ? "reçus" : "à déposer",
+        note: p?.dce_ready
+          ? "reçus"
+          : lumpSum
+            ? "aucun (forfait)"
+            : "à déposer",
         alert: false,
       },
       {
@@ -177,7 +184,7 @@ function consultationSteps(
         alert: false,
       },
     ],
-    { dce: !!p?.dce_ready, prix: priced, devis: sent },
+    { dce: received, prix: priced, devis: sent },
     sent,
   );
 }
@@ -262,7 +269,7 @@ export function nextStep(
       return {
         ...base,
         title: "Déposer les documents reçus",
-        text: "Déposez les documents envoyés par l'entreprise qui consulte : CCTP, plans, bordereau de prix.",
+        text: "Déposez les documents envoyés par l'entreprise qui consulte : CCTP, plans, bordereau de prix. Sans documents, écrivez directement les lignes d'un devis forfaitaire dans l'étape Devis.",
         action: "Déposer les documents",
       };
     if (current.id === "prix")

@@ -236,6 +236,9 @@ En tant qu'entreprise consultée par une entreprise générale (CCTP et DPGF de 
 - CA10 : le fichier de prix est trouvé par son contenu (lignes et quantités), quel que soit son nom ; un seul : il est lu tout de suite, sans crédit de plus ; plusieurs : « lisez celui qui sert à votre devis » ; l'étape Prix propose « C'est le fichier de prix » pour un autre document et « Ce n'est pas le fichier de prix ».
 - CA11 : un fichier de prix en PDF ou en Word se lit page par page (le texte en image compris) ; une ligne n'est gardée que si sa page la porte, sa quantité que si elle y est écrite (« saisissez-la » sinon) ; « Télécharger le DPGF (Excel) » donne un DPGF avec les prix, les montants et totaux en formules, la TVA à choisir, les options à part et les prix manquants en jaune.
 - CA12 : le numéro du devis se modifie (avant la préparation ou dans le devis prêt) ; vide, c'est celui de Pilao ; un numéro déjà pris est refusé. La ligne de signature ne répète jamais le nom de l'entreprise : sans signataire nommé, elle reste à remplir à la main.
+- CA13 (ADR-057) : dans l'étape Devis, « Ajouter une ligne » (désignation, unité, quantité, prix HT, option) ou « Depuis ma liste de prix » ; les lignes s'ajoutent sous « Prestations complémentaires » et comptent dans les totaux ; « Garder dans ma liste de prix » les ajoute à « Ma liste de prix ». Sans fichier de prix, elles font un devis forfaitaire.
+- CA14 : « Afficher seulement le prix global » : le devis liste les prestations sans prix unitaires, avec un « Prix global et forfaitaire HT ».
+- CA15 : le numéro proposé suit le dernier numéro saisi par l'entreprise (EG-2026-118 → EG-2026-119) ; nouvelle année : l'année du numéro change et le compteur repart à 1 ; toujours modifiable.
 
 ---
 

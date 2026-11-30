@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  type AddedRow,
   KIND_LABELS,
+  addedErrors,
+  addedFromRows,
+  addedTotal,
+  rowFromService,
+  rowsFromAdded,
   chosenLabel,
   consultationCard,
   downloadLabel,
@@ -273,5 +279,132 @@ describe("the quote's number", () => {
     expect(quoteNumberError("x".repeat(41))).toBe(
       "Numéro trop long (40 caractères au plus).",
     );
+  });
+});
+
+describe("the lines the company adds to its quote (30/11)", () => {
+  const row = (over: Partial<AddedRow> = {}): AddedRow => ({
+    label: "Nettoyage de fin de chantier",
+    unit: "forfait",
+    quantity: "1",
+    price: "1 200",
+    option: false,
+    keep: false,
+    ...over,
+  });
+
+  it("are sent in cents, blank rows dropped", () => {
+    expect(
+      addedFromRows([
+        row({ keep: true }),
+        row({ label: "", price: "", quantity: "1" }),
+        row({
+          label: "Vitres",
+          unit: "m²",
+          quantity: "12,5",
+          price: "3",
+          option: true,
+        }),
+      ]),
+    ).toEqual([
+      {
+        label: "Nettoyage de fin de chantier",
+        unit: "forfait",
+        quantity: "1",
+        price_cents: 120000,
+        option: false,
+        keep: true,
+      },
+      {
+        label: "Vitres",
+        unit: "m²",
+        quantity: "12.5",
+        price_cents: 300,
+        option: true,
+        keep: false,
+      },
+    ]);
+  });
+
+  it("say what is wrong with a line", () => {
+    expect(
+      addedErrors([
+        row(),
+        row({ label: " " }),
+        row({ price: "abc" }),
+        row({ quantity: "0" }),
+        row({ label: "", price: "", quantity: "" }),
+      ]),
+    ).toEqual({
+      1: "Désignation manquante.",
+      2: "Prix invalide (ex. : 1 200 ou 1,50).",
+      3: "Quantité invalide (ex. : 1 ou 12,5).",
+    });
+  });
+
+  it("total what goes into the quote, options apart", () => {
+    expect(
+      addedTotal([
+        row(),
+        row({ quantity: "2,5", price: "10", option: true }),
+        row({ price: "x" }),
+      ]),
+    ).toBe(120000);
+  });
+
+  it("come back from a saved quote and from the price list", () => {
+    expect(
+      rowsFromAdded([
+        {
+          label: "Vitres",
+          unit: "m²",
+          quantity: "12.5",
+          price_cents: 300,
+          option: true,
+        },
+      ]),
+    ).toEqual([
+      row({
+        label: "Vitres",
+        unit: "m²",
+        quantity: "12,5",
+        price: "3",
+        option: true,
+      }),
+    ]);
+    expect(
+      rowFromService({
+        id: "s",
+        name: "Cristallisation",
+        unit: "m²",
+        price_cents: 850,
+        description: null,
+      }),
+    ).toEqual(
+      row({
+        label: "Cristallisation",
+        unit: "m²",
+        quantity: "1",
+        price: "8,50",
+      }),
+    );
+  });
+
+  it("let a quote without price file be prepared from its lines alone", () => {
+    const base = { quote: null, blocking: null, cctp: false };
+    expect(
+      quoteAction({
+        ...base,
+        blocking: "Lisez le fichier…",
+        blocking_code: "no_prices",
+      }),
+    ).toBe("prepare_lines");
+    expect(
+      quoteAction({
+        ...base,
+        blocking: "Il reste 2 prix",
+        blocking_code: "prices_missing",
+      }),
+    ).toBe("blocked");
   });
 });

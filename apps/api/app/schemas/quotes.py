@@ -117,6 +117,7 @@ class QuoteStateOut(BaseModel):
     blocking_code: str | None = None  # no_prices: a lump-sum quote of typed lines is possible
     cctp: bool  # a CCTP to read: « Prestations comprises » (paid)
     next_number: str | None = None  # before the first preparation: the number proposed
+    price_file: bool = False  # a price file read: else the typed lines are the whole quote
 
 
 class QuoteDownloadIn(BaseModel):

@@ -896,12 +896,66 @@ let current; // the page, for a screenshot when a step fails
     .getByRole("heading", { name: "Devis n° EG-2026-118" })
     .waitFor({ timeout: 90000 });
   await page.getByText(`Numéro de Pilao : D-${year}-0001`).waitFor();
+  // 30/11: a line the company adds to its quote, kept in its price list
+  await page.getByRole("button", { name: "Ajouter une ligne" }).click();
+  await page
+    .getByLabel("Désignation de la ligne 1")
+    .fill("Évacuation des déchets");
+  await page.getByLabel("Prix unitaire HT de la ligne 1").fill("250");
+  await page.getByLabel("Garder dans ma liste de prix").check();
+  await page
+    .getByRole("button", { name: "Enregistrer et refaire le devis" })
+    .click();
+  await page.getByText("9 300,00 €").waitFor({ timeout: 90000 }); // (7 500 + 250) HT + 20 %
+  // a lump-sum quote, without documents: its lines, the next number, one global price
+  await page.goto(`${WEB}/dossiers`);
+  await page.getByLabel("Consultation d'une entreprise (devis)").check();
+  await page.getByRole("button", { name: "Créer sans documents" }).click();
+  await page.waitForURL(/\/dossiers\/[0-9a-f-]+$/);
+  await page.getByRole("tab", { name: "Devis" }).click();
+  await page.getByRole("heading", { name: "Lignes du devis" }).waitFor();
+  const proposed = await page.locator("#quote-number-new").inputValue();
+  if (proposed !== "EG-2026-119")
+    throw new Error("the next quote does not follow EG-2026-118: " + proposed);
+  await page.getByRole("button", { name: "Ajouter une ligne" }).click();
+  await page
+    .getByLabel("Désignation de la ligne 1")
+    .fill("Nettoyage de fin de chantier");
+  await page.getByLabel("Prix unitaire HT de la ligne 1").fill("1 200");
+  const kept = page.getByLabel("Ajouter depuis ma liste de prix");
+  const keptValue = await kept
+    .locator("option", { hasText: "Évacuation des déchets" })
+    .getAttribute("value");
+  await kept.selectOption(keptValue);
+  await page.getByLabel(/Afficher seulement le prix global/).check();
+  await page.screenshot({ path: `${S}/devis-forfait.png`, fullPage: true });
+  await page.getByRole("button", { name: /^Préparer le devis/ }).click();
+  await page
+    .getByRole("heading", { name: "Devis n° EG-2026-119" })
+    .waitFor({ timeout: 90000 });
+  await page.getByText("1 740,00 €").waitFor(); // (1 200 + 250) HT + 20 %
+  const [lumpWord] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Télécharger le Word" }).click(),
+  ]);
+  await lumpWord.saveAs(`${S}/devis-forfait.docx`);
+  const lumpText = docxText(`${S}/devis-forfait.docx`);
+  for (const expected of [
+    "Devis n° EG-2026-119",
+    "Nettoyage de fin de chantier",
+    "Évacuation des déchets",
+    "Prix global et forfaitaire HT",
+  ])
+    if (!lumpText.includes(expected))
+      throw new Error(`the lump-sum quote lacks « ${expected} »`);
+  if (lumpText.includes("Prix unitaire HT"))
+    throw new Error("the lump-sum quote shows its unit prices");
   await page.screenshot({
     path: `${S}/consultation-devis.png`,
     fullPage: true,
   });
   step(
-    "consultation: created from its documents (card read with its pages, a phone number not written dropped and typed), price file read at once, plasterwork set aside, cleaning prefilled, quote D-…-0001 in PDF and Word, then the company's own number",
+    "consultation: created from its documents (card read with its pages, a phone number not written dropped and typed), price file read at once, plasterwork set aside, cleaning prefilled, quote D-…-0001 in PDF and Word, then the company's own number, a line added and kept in the price list, a lump-sum quote without documents numbered EG-2026-119 with one global price",
   );
 
   // 7. Knowledge base: upload, indexing, search

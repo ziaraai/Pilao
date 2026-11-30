@@ -301,6 +301,8 @@ quotes (                   -- le devis de l'entreprise, un par dossier
   status text check (status in ('drafting','ready','error')), error null,
   inclusions jsonb,        -- [{text, file, page}] : « Prestations comprises », chacune avec sa page du CCTP (ou ajoutée par l'entreprise : file et page nuls)
   custom_number text null, -- le numéro de l'entreprise (son logiciel de devis) ; null : « D-AAAA-NNNN » (ADR-056)
+  added_lines jsonb default '[]',  -- lignes saisies [{label, unit, quantity, price_cents, option}] : « Prestations complémentaires », ou tout le devis forfaitaire (ADR-057)
+  global_price bool default false, -- le devis montre un seul « Prix global et forfaitaire HT » (ADR-057)
   validity_days int check (1..365) default 30, vat_bp int check (0..10000) default 2000,
   file_id null, docx_file_id null, zip_file_id null,   -- PDF, Word, ZIP (devis + fichier du client rempli)
   created_by null

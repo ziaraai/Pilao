@@ -617,3 +617,16 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : un formulaire à remplir avant le dépôt (c'était la recopie à faire disparaître) ; reconnaître le fichier de prix par son nom (« FICHE.pdf ») ; garder le PDF du client et y écrire les prix (mise en page imprévisible, rien à calculer) ; une lecture de la fiche gratuite (un appel d'IA de plus à chaque dépôt, sans plafond).
 - **Statut** : construit le 25/11 ; à mettre en ligne.
 
+## ADR-057 — Lignes ajoutées au devis, devis forfaitaire, numéro qui suit
+
+- **Date** : 2026-11-30
+- **Contexte** : une entreprise consultée doit parfois ajouter au devis une prestation que le fichier du client n'a pas (évacuation des déchets, vitres hautes), ou chiffrer au forfait sans aucun fichier de prix ; Pilao refusait alors le devis (« Lisez d'abord le fichier de prix »). Et la plupart des entreprises numérotent leurs devis à leur façon : le numéro proposé doit suivre le leur.
+- **Décision** :
+  - **Lignes ajoutées** (`quotes.added_lines`) : désignation, unité (celles de « Ma liste de prix »), quantité, prix unitaire HT, option ; saisies dans l'étape Devis, avant la préparation ou dans le devis prêt, ou reprises de « Ma liste de prix ». Elles suivent les lignes du fichier de prix sous « Prestations complémentaires » et comptent dans le HT, la TVA et le TTC ; le fichier du client n'est pas modifié.
+  - **Devis forfaitaire** : sans fichier de prix, les lignes saisies font tout le devis (plus de blocage ; le ZIP ne contient que le devis). Le guide du dossier passe alors les étapes « Documents reçus » (« aucun (forfait) ») et « Prix ».
+  - **« Garder dans ma liste de prix »** : la ligne cochée rejoint « Ma liste de prix » (une prestation du même nom et de la même unité prend le nouveau prix ; 100 prestations au plus).
+  - **« Afficher seulement le prix global »** (`quotes.global_price`, décoché par défaut) : le Word et le PDF listent les prestations sans prix unitaires et donnent un « Prix global et forfaitaire HT ».
+  - **Numéro** : le numéro proposé suit le dernier numéro saisi par l'entreprise (`EG-2026-118` → `EG-2026-119`, zéros gardés, un numéro déjà pris sauté) ; dans une nouvelle année, l'année écrite dans le numéro change et le compteur repart à 1. Sans numéro saisi, celui de Pilao (D-AAAA-NNNN). Le champ reste modifiable ; vide, il revient au numéro de Pilao.
+  - Aucun crédit : seule la lecture du CCTP en coûte un, comme avant.
+- **Alternatives écartées** : un état « brouillon » du devis pour garder les lignes avant la préparation (un état de plus partout, pour quelques lignes) ; ajouter les lignes au fichier de prix du client (on ne touche pas à son fichier) ; un compteur propre à chaque format de numéro (le dernier numéro saisi suffit).
+- **Statut** : construit le 30/11 ; à mettre en ligne.
