@@ -1,7 +1,7 @@
 """Lot 4: the four paid actions take their credits and give them back when they fail (§3.3)."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.ai import llm
 from app.core.config import get_settings
 from app.db.models import CreditEntry, CreditPrice, DceAnalysis, Organization, Plan, User
+from app.domain.credits import PARIS, paris_month
 from app.services import credits
 from app.services.jobs import set_job_status
 from tests.api.helpers import signed_in_client
@@ -178,18 +179,23 @@ def test_a_refund_after_the_month_ends_comes_back_as_extra(
     org = org_of(db)
     org.plan_id = db.scalars(select(Plan.id).where(Plan.name == "Pilote")).one()
     db.commit()
-    clock = {"now": datetime(2026, 11, 30, 12, tzinfo=UTC)}
-    monkeypatch.setattr(credits, "_now", lambda: clock["now"])
-    deposited(c, queue)  # 2 taken from November's credits
+    # the charge is made at the real time: the work it pays for is dated by the database, and
+    # only a charge made since the work started is given back (a frozen past date never is)
+    clock: dict[str, datetime | None] = {"now": None}
+    monkeypatch.setattr(credits, "_now", lambda: clock["now"] or datetime.now(UTC))
+    deposited(c, queue)  # 2 taken from this month's credits
     [paid] = entries(db, "charge")
     assert (paid.monthly, paid.extra) == (-2, 0)
 
-    clock["now"] = datetime(2026, 12, 1, 9, tzinfo=UTC)
+    # the work fails on the first morning of the next month (Paris time)
+    this_month = paris_month(datetime.now(UTC))
+    next_month = (this_month + timedelta(days=32)).replace(day=1)
+    clock["now"] = datetime.combine(next_month, time(9), PARIS).astimezone(UTC)
     writer.reply = "pas du JSON"
     queue.drain_analyses()
     [back] = entries(db, "refund")
     assert (back.monthly, back.extra, back.month) == (0, 2, None)
-    assert total(c) == 100 + 7 + 2  # December's credits, the welcome ones, the refund
+    assert total(c) == 100 + 7 + 2  # the new month's credits, the welcome ones, the refund
 
 
 def test_the_monthly_ai_ceiling_refunds_the_action(
