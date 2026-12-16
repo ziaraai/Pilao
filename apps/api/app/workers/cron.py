@@ -8,7 +8,8 @@ minutes, the works left for dead are closed and their credits given back
 (services/stale_works.py); closing twice does nothing. Every morning, the DCE retrieved by the
 robot are checked for changes (services/dce_retrieval.py, spec « Récupération des DCE »).
 Every 2 minutes, the DCE mailbox is read (services/inbound_mail.py, ADR-055): an advisory lock
-keeps two passes apart; every night, « À classer » left too long is removed.
+keeps two passes apart; every night, « À classer » left too long is removed. Every night too,
+the CRM contracts get their visits of the 8 weeks to come (services/crm_visits.py, ADR-059).
 """
 
 from rq import cron
@@ -16,6 +17,7 @@ from rq import cron
 from app.workers.jobs import (
     daily_alerts_job,
     import_tenders_job,
+    plan_visits_job,
     poll_dce_mail_job,
     purge_dce_mail_job,
     sweep_stale_works_job,
@@ -30,3 +32,5 @@ cron.register(watch_dces_job, queue_name="default", cron="40 5 * * *", job_timeo
 # The DCE mailbox (ADR-055): nothing is done while it is switched off in the administration
 cron.register(poll_dce_mail_job, queue_name="default", cron="*/2 * * * *", job_timeout=900)
 cron.register(purge_dce_mail_job, queue_name="default", cron="17 2 * * *", job_timeout=900)
+# 01:35 in Paris in winter: the CRM contracts' visits of the 8 weeks to come (ADR-059)
+cron.register(plan_visits_job, queue_name="default", cron="35 0 * * *", job_timeout=1800)

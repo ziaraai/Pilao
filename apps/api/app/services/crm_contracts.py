@@ -11,7 +11,7 @@ from app.core.errors import ApiError
 from app.db.models import AuditLog, Bid, CrmClient, CrmContract, CrmSite, Quote, User
 from app.domain.crm import contract_flags, normalize_name, notice_deadline, term_end
 from app.schemas.crm import ContractIn, ContractOut, ContractsOut, ContractStatsOut
-from app.services import credits, crm_quotes
+from app.services import credits, crm_quotes, crm_visits
 from app.services.crm_clients import ensure_bid_client
 from app.services.documents import PARIS
 
@@ -58,6 +58,8 @@ def contract_out(db: Session, contract: CrmContract, today: date) -> ContractOut
         notice_days=contract.notice_days,
         status=contract.status,
         notes=contract.notes,
+        every_weeks=contract.every_weeks,
+        holidays="keep" if contract.holidays == "keep" else "skip",
         term_end=end,
         notice_deadline=deadline,
         flags=contract_flags(contract.status, end, deadline, today),
@@ -177,6 +179,11 @@ def create_contract(db: Session, user: User, data: ContractIn) -> ContractOut:
     return one_contract(db, contract.id)
 
 
+def _planned_by(contract: CrmContract) -> tuple[object, ...]:
+    """What the visits made ahead depend on, besides the rhythm."""
+    return (contract.status, contract.starts_on, contract.ends_on, contract.tacit_renewal)
+
+
 def update_contract(
     db: Session, user: User, contract_id: uuid.UUID, data: ContractIn
 ) -> ContractOut:
@@ -185,9 +192,12 @@ def update_contract(
     client = crm_quotes.client_for(db, data.client_id, keep=contract.client_id)
     contract.site_id = crm_quotes.site_for(db, client, data.site_id)
     contract.client_id = client.id
+    before = _planned_by(contract)
     for key, value in _fields(data).items():
         setattr(contract, key, value)
     _set_number(db, contract, data.number)
+    if _planned_by(contract) != before:  # paused, stopped, restarted, other dates (lot 2)
+        crm_visits.replan(db, contract, _today())
     _audit(db, user, "update", contract)
     db.commit()
     return one_contract(db, contract.id)

@@ -292,6 +292,8 @@ class ContractOut(BaseModel):
     notice_days: int
     status: ContractStatus
     notes: str | None
+    every_weeks: int  # the rhythm (lot 2): every N weeks
+    holidays: Literal["skip", "keep"]
     term_end: date | None  # the end of the current term (a tacit renewal moves it)
     notice_deadline: date | None  # the last day to give notice
     flags: list[Literal["notice_soon", "renewal_soon"]]

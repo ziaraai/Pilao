@@ -14,6 +14,8 @@ from app.exports.pdf import get_pdf_converter
 from app.integrations.atexo import get_robot
 from app.services.alerts import run_daily
 from app.services.consultation_read import run_read_consultation
+from app.services.crm_visits import plan_all as plan_crm_visits
+from app.services.crm_visits import today as paris_today
 from app.services.dce import run_process_dce
 from app.services.dce_analysis import run_analyze_dce
 from app.services.dce_retrieval import run_fetch, watch_dces
@@ -163,6 +165,14 @@ def sweep_stale_works_job() -> None:
     """Every 15 minutes (lot 4): the works left for dead give their credits back."""
     with get_sessionmaker()() as db:  # unscoped: every company
         sweep_stale_works(db, get_job_queue())
+
+
+def plan_visits_job() -> None:
+    """Every night (ADR-059): the CRM contracts' visits of the 8 weeks to come."""
+    with get_sessionmaker()() as db:  # unscoped: every company, scoped one at a time
+        made = plan_crm_visits(db, paris_today())
+    if made:
+        logging.getLogger("pilao.crm").info("CRM visits planned: %s", made)
 
 
 def import_source_job(source: str) -> None:

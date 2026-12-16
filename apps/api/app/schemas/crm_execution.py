@@ -2,12 +2,13 @@
 and the agent's page."""
 
 import uuid
-from datetime import datetime
-from typing import Annotated
+from datetime import date, datetime, time
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from app.schemas.crm import _blank_to_none
+from app.domain.crm_schedule import VisitState
+from app.schemas.crm import Long, _blank_to_none
 
 AgentName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Small = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
@@ -60,3 +61,96 @@ class ProductOut(BaseModel):
     unit: str
     cost_cents: int
     archived: bool
+
+
+# ---------- rhythm and visits --------------------------------------------------------------
+
+Minutes = Annotated[int, Field(ge=15, le=1440)]
+AgentIds = Annotated[list[uuid.UUID], Field(max_length=10)]
+HolidayMode = Literal["skip", "keep"]
+
+
+def _unique(ids: list[uuid.UUID]) -> list[uuid.UUID]:
+    return list(dict.fromkeys(ids))
+
+
+class SlotIn(BaseModel):
+    """One line of the rhythm: every <weekday> at <start_time>, for <duration_minutes>."""
+
+    weekday: Annotated[int, Field(ge=0, le=6)]  # 0 = Monday
+    start_time: time
+    duration_minutes: Minutes
+    agent_ids: AgentIds = []
+
+    @field_validator("agent_ids")
+    @classmethod
+    def _once(cls, value: list[uuid.UUID]) -> list[uuid.UUID]:
+        return _unique(value)
+
+
+class ScheduleIn(BaseModel):
+    every_weeks: Annotated[int, Field(ge=1, le=52)] = 1
+    holidays: HolidayMode = "skip"
+    slots: Annotated[list[SlotIn], Field(max_length=14)]
+
+
+class SlotOut(BaseModel):
+    id: uuid.UUID
+    weekday: int
+    start_time: time
+    duration_minutes: int
+    agent_ids: list[uuid.UUID]
+
+
+class ScheduleOut(BaseModel):
+    every_weeks: int
+    holidays: HolidayMode
+    slots: list[SlotOut]
+    planned_minutes_per_month: int
+
+
+class VisitIn(BaseModel):
+    """A visit added or moved by hand."""
+
+    day: date
+    start_time: time
+    duration_minutes: Minutes
+    agent_ids: AgentIds = []
+    office_note: Long | None = None
+
+    @field_validator("office_note", mode="before")
+    @classmethod
+    def _empty(cls, value: object) -> object:
+        return _blank_to_none(value)
+
+    @field_validator("agent_ids")
+    @classmethod
+    def _once(cls, value: list[uuid.UUID]) -> list[uuid.UUID]:
+        return _unique(value)
+
+
+class VisitAgentOut(BaseModel):
+    agent_id: uuid.UUID
+    name: str
+    arrived_at: datetime | None
+    left_at: datetime | None
+    corrected: bool
+
+
+class VisitOut(BaseModel):
+    id: uuid.UUID
+    day: date
+    start_time: time
+    duration_minutes: int
+    status: Literal["planned", "done", "cancelled"]
+    state: VisitState
+    contract_id: uuid.UUID | None
+    project_id: uuid.UUID | None
+    client_name: str
+    title: str
+    address: str | None
+    agents: list[VisitAgentOut]
+    office_note: str | None
+    agent_note: str | None
+    edited: bool
+    worked_minutes: int
