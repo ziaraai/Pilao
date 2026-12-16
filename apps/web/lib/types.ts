@@ -1346,3 +1346,70 @@ export type CrmQuoteStats = {
   average_margin_bp: number | null;
 };
 export type CrmQuotes = { stats: CrmQuoteStats; items: CrmQuote[] };
+
+/** A maintenance contract of the CRM (ADR-058). */
+export type ContractStatus = "active" | "paused" | "stopped";
+export type Billing = "monthly" | "quarterly" | "yearly";
+export type Period = "week" | "month" | "year";
+export type ContractFlag = "notice_soon" | "renewal_soon";
+export type CrmContract = {
+  id: string;
+  number: string;
+  proposed_number: string;
+  client_id: string;
+  client_name: string;
+  site_id: string | null;
+  site_name: string | null;
+  title: string;
+  frequency_count: number | null;
+  frequency_period: Period | null;
+  frequency_note: string | null;
+  annual_price_cents: number;
+  billing: Billing;
+  starts_on: string;
+  ends_on: string | null;
+  tacit_renewal: boolean;
+  notice_days: number;
+  status: ContractStatus;
+  notes: string | null;
+  /** The end of the current term (a tacit renewal moves it). */
+  term_end: string | null;
+  /** The last day to give notice. */
+  notice_deadline: string | null;
+  flags: ContractFlag[];
+  quote_id: string | null;
+  bid_id: string | null;
+};
+export type CrmContracts = {
+  stats: {
+    active_count: number;
+    active_yearly_cents: number;
+    renewal_soon_count: number;
+  };
+  items: CrmContract[];
+};
+
+/** The CRM's home: four figures, then what needs doing. */
+export type CrmDashboard = {
+  cards: {
+    pending_count: number;
+    pending_ht_cents: number;
+    accepted_month_ht_cents: number;
+    active_contracts: number;
+    active_yearly_cents: number;
+    success_rate_bp: number | null;
+  };
+  todo: {
+    kind:
+      | "quote_follow_up"
+      | "quote_expiring"
+      | "contract_notice"
+      | "won_without_contract";
+    id: string;
+    title: string;
+    detail: string;
+    href: string;
+  }[];
+  /** No client, quote or contract yet: the first steps are shown. */
+  empty: boolean;
+};

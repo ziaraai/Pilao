@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 
 import { ClientForm } from "@/components/crm/client-form";
 import { ExcelImport, TemplateLink } from "@/components/profile/excel-import";
@@ -24,11 +24,27 @@ import type { CrmClientItem } from "@/lib/types";
 
 const GRID = "md:grid-cols-[minmax(0,1fr)_9rem_9rem_6rem_6rem_8rem]";
 
+/** The panel open on arrival: the CRM's first steps link to « nouveau » and « importer ». */
+function panelFrom(params: URLSearchParams): "none" | "new" | "import" {
+  if (params.has("nouveau")) return "new";
+  if (params.has("importer")) return "import";
+  return "none";
+}
+
 export default function ClientsPage() {
+  return (
+    <Suspense>
+      <Clients />
+    </Suspense>
+  );
+}
+
+function Clients() {
   const router = useRouter();
+  const params = useSearchParams();
   const [filter, setFilter] = useState("tous");
   const [q, setQ] = useState("");
-  const [panel, setPanel] = useState<"none" | "new" | "import">("none");
+  const [panel, setPanel] = useState(() => panelFrom(params));
   const clients = useApi<CrmClientItem[]>(clientsPath(filter, q));
   const toggle = (p: "new" | "import") =>
     setPanel((current) => (current === p ? "none" : p));

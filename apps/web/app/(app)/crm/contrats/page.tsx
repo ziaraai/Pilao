@@ -1,0 +1,163 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+
+import { StatTile } from "@/components/blocks";
+import {
+  ContractFlagBadges,
+  ContractStatusBadge,
+} from "@/components/crm/contract-badges";
+import {
+  Alert,
+  Card,
+  Empty,
+  Loading,
+  PageTitle,
+  tableHead,
+  tableRow,
+} from "@/components/ui";
+import { CONTRACT_FILTERS, contractsPath, frequencyText } from "@/lib/crm";
+import { formatCents, formatDate } from "@/lib/format";
+import { useApi } from "@/lib/hooks";
+import type { CrmContracts } from "@/lib/types";
+
+const GRID =
+  "md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_8rem_7rem_minmax(7rem,auto)]";
+
+export default function ContractsPage() {
+  const [filter, setFilter] = useState("active");
+  const contracts = useApi<CrmContracts>(contractsPath(filter));
+  const stats = contracts.data?.stats;
+
+  return (
+    <div className="space-y-6">
+      <PageTitle
+        title="Contrats"
+        subtitle="Vos contrats d'entretien, leur chiffre d'affaires et leurs échéances."
+        icon="contracts"
+        color="green"
+        actions={
+          <Link
+            href="/crm/contrats/nouveau"
+            className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          >
+            Nouveau contrat
+          </Link>
+        }
+      />
+      {stats && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <StatTile
+            label="Contrats actifs"
+            value={String(stats.active_count)}
+          />
+          <StatTile
+            label="Chiffre d'affaires récurrent"
+            value={formatCents(stats.active_yearly_cents)}
+            sub="HT par an"
+            tone="ok"
+          />
+          <StatTile
+            label="À renouveler"
+            value={String(stats.renewal_soon_count)}
+            sub="échéance dans les 90 jours"
+            tone={stats.renewal_soon_count > 0 ? "warning" : "neutral"}
+          />
+        </div>
+      )}
+
+      <div
+        role="group"
+        aria-label="Filtrer les contrats"
+        className="flex flex-wrap gap-2"
+      >
+        {CONTRACT_FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={filter === f.id}
+            onClick={() => setFilter(f.id)}
+            className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset ${filter === f.id ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {contracts.error && <Alert tone="danger">{contracts.error}</Alert>}
+      {!contracts.data ? (
+        <Loading />
+      ) : contracts.data.items.length === 0 ? (
+        <Empty>
+          {filter === "active" || filter === "tous"
+            ? "Aucun contrat : créez-le depuis « Nouveau contrat », un devis accepté ou un marché gagné."
+            : "Aucun contrat dans cet état."}
+        </Empty>
+      ) : (
+        <Card
+          title={`Mes contrats (${contracts.data.items.length})`}
+          color="green"
+          icon="contracts"
+          flush
+        >
+          <div
+            aria-hidden="true"
+            className={`hidden gap-x-4 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+          >
+            <span>Numéro</span>
+            <span>Client et prestation</span>
+            <span>Adresse · fréquence</span>
+            <span className="text-right">Prix par an HT</span>
+            <span>Échéance</span>
+            <span>État</span>
+          </div>
+          <ul>
+            {contracts.data.items.map((c) => (
+              <li
+                key={c.id}
+                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${GRID} ${tableRow}`}
+              >
+                <Link
+                  href={`/crm/contrats/${c.id}`}
+                  className="font-semibold text-brand-navy underline"
+                >
+                  {c.number}
+                </Link>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-900">
+                    {c.client_name}
+                  </p>
+                  <p className="truncate text-sm text-slate-700">{c.title}</p>
+                </div>
+                <div className="min-w-0 text-sm text-slate-800">
+                  <p className="truncate">
+                    {c.site_name ?? "Adresse du client"}
+                  </p>
+                  <p className="truncate text-slate-600">
+                    {frequencyText(
+                      c.frequency_count,
+                      c.frequency_period,
+                      c.frequency_note,
+                    )}
+                  </p>
+                </div>
+                <p className="text-sm font-semibold text-slate-900 md:text-right">
+                  {formatCents(c.annual_price_cents)}
+                </p>
+                <p className="text-sm text-slate-800">
+                  <span className="md:hidden">Échéance : </span>
+                  {formatDate(c.term_end)}
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  <ContractStatusBadge status={c.status} />
+                  <ContractFlagBadges flags={c.flags} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
+}

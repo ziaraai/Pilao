@@ -3,7 +3,10 @@
  * through `formatCents`, dates through `formatDate` (lib/format.ts).
  */
 import type {
+  Billing,
   ClientKind,
+  ContractFlag,
+  ContractStatus,
   LostReason,
   QuoteFlag,
   QuoteStage,
@@ -118,4 +121,60 @@ export function percent(bp: number | null): string {
 export function marginText(marginBp: number | null, costsMissing: boolean) {
   if (costsMissing) return "coûts à compléter";
   return percent(marginBp);
+}
+
+export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
+  active: "Actif",
+  paused: "En pause",
+  stopped: "Arrêté",
+};
+
+export const CONTRACT_FLAG_LABELS: Record<ContractFlag, string> = {
+  notice_soon: "Préavis proche",
+  renewal_soon: "Échéance proche",
+};
+
+export const BILLING_LABELS: Record<Billing, string> = {
+  monthly: "Mensuelle",
+  quarterly: "Trimestrielle",
+  yearly: "Annuelle",
+};
+
+const PERIODS: Record<string, string> = {
+  week: "par semaine",
+  month: "par mois",
+  year: "par an",
+};
+
+export const PERIOD_OPTIONS = [
+  { id: "week", label: "par semaine" },
+  { id: "month", label: "par mois" },
+  { id: "year", label: "par an" },
+] as const;
+
+/** « 3 passages par semaine · le lundi », or the note alone (« à la demande »). */
+export function frequencyText(
+  count: number | null,
+  period: string | null,
+  note: string | null,
+): string {
+  const parts: string[] = [];
+  if (count != null && period && PERIODS[period])
+    parts.push(`${count} passage${count > 1 ? "s" : ""} ${PERIODS[period]}`);
+  if (note?.trim()) parts.push(note.trim());
+  return parts.length ? parts.join(" · ") : "—";
+}
+
+export const CONTRACT_FILTERS: { id: string; label: string }[] = [
+  { id: "active", label: "Actifs" },
+  { id: "paused", label: "En pause" },
+  { id: "stopped", label: "Arrêtés" },
+  { id: "tous", label: "Tous" },
+];
+
+/** The address of the list of contracts for a state tab (an unknown one: every contract). */
+export function contractsPath(filter: string): string {
+  return Object.hasOwn(CONTRACT_STATUS_LABELS, filter)
+    ? `/crm/contracts?status=${filter}`
+    : "/crm/contracts";
 }

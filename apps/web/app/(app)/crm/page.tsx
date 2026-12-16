@@ -1,8 +1,131 @@
 "use client";
 
-import { Loading } from "@/components/ui";
+import Link from "next/link";
 
-/** The CRM's dashboard (ADR-058). */
+import { StatTile } from "@/components/blocks";
+import { Alert, Badge, Card, Loading, PageTitle } from "@/components/ui";
+import { percent } from "@/lib/crm";
+import { formatCents } from "@/lib/format";
+import { useApi } from "@/lib/hooks";
+import type { CrmDashboard } from "@/lib/types";
+
+const TODO_LABELS: Record<
+  CrmDashboard["todo"][number]["kind"],
+  { label: string; tone: "warning" | "danger" | "info" }
+> = {
+  contract_notice: { label: "Préavis", tone: "danger" },
+  quote_follow_up: { label: "À relancer", tone: "warning" },
+  quote_expiring: { label: "Expire bientôt", tone: "warning" },
+  won_without_contract: { label: "Marché gagné", tone: "info" },
+};
+
+const STEP_LINK =
+  "flex min-h-24 flex-col justify-center rounded-xl border-2 border-slate-200 bg-white p-4 hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-brand-navy";
+
+/** The first three steps of a company that has nothing in its CRM yet. */
+function FirstSteps() {
+  return (
+    <Card title="Pour commencer" color="green">
+      <p className="mb-4 text-sm text-slate-700">
+        Votre CRM est vide. Trois façons de démarrer :
+      </p>
+      <div className="grid gap-3 md:grid-cols-3">
+        <Link href="/crm/clients?nouveau=1" className={STEP_LINK}>
+          <span className="font-semibold text-brand-navy">
+            Ajouter un client
+          </span>
+          <span className="text-sm text-slate-600">
+            Son SIRET ou son nom suffit : Pilao trouve l&apos;adresse.
+          </span>
+        </Link>
+        <Link href="/crm/clients?importer=1" className={STEP_LINK}>
+          <span className="font-semibold text-brand-navy">
+            Importer mes clients
+          </span>
+          <span className="text-sm text-slate-600">
+            Votre liste en Excel ou en CSV, d&apos;un coup.
+          </span>
+        </Link>
+        <Link href="/crm/devis/nouveau" className={STEP_LINK}>
+          <span className="font-semibold text-brand-navy">Faire un devis</span>
+          <span className="text-sm text-slate-600">
+            Un devis forfaitaire en Word et en PDF, prêt à envoyer.
+          </span>
+        </Link>
+      </div>
+    </Card>
+  );
+}
+
 export default function CrmDashboardPage() {
-  return <Loading />;
+  const dashboard = useApi<CrmDashboard>("/crm/dashboard");
+  if (dashboard.error && !dashboard.data)
+    return <Alert tone="danger">{dashboard.error}</Alert>;
+  const d = dashboard.data;
+  if (!d) return <Loading />;
+  const { cards } = d;
+
+  return (
+    <div className="space-y-6">
+      <PageTitle
+        title="CRM"
+        subtitle="Vos clients, vos devis et vos contrats d'entretien, et ce qu'il faut faire aujourd'hui."
+        icon="clients"
+        color="green"
+      />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile
+          label="Devis en attente"
+          value={formatCents(cards.pending_ht_cents)}
+          sub={`${cards.pending_count} devis envoyé(s)`}
+        />
+        <StatTile
+          label="Signé ce mois"
+          value={formatCents(cards.accepted_month_ht_cents)}
+          sub="devis acceptés, HT"
+          tone="ok"
+        />
+        <StatTile
+          label="Contrats actifs"
+          value={formatCents(cards.active_yearly_cents)}
+          sub={`${cards.active_contracts} contrat(s), HT par an`}
+        />
+        <StatTile
+          label="Taux de réussite"
+          value={percent(cards.success_rate_bp)}
+          sub="devis, sur 12 mois"
+        />
+      </div>
+
+      {d.empty && <FirstSteps />}
+
+      <Card title="À traiter" color="amber">
+        {d.todo.length === 0 ? (
+          <p className="text-sm text-slate-700">
+            Rien à traiter aujourd&apos;hui : pas de devis à relancer, pas de
+            préavis proche.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {d.todo.map((t) => (
+              <li key={`${t.kind}-${t.id}`}>
+                <Link
+                  href={t.href}
+                  className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-2 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand-navy"
+                >
+                  <Badge tone={TODO_LABELS[t.kind].tone}>
+                    {TODO_LABELS[t.kind].label}
+                  </Badge>
+                  <span className="font-semibold text-brand-navy">
+                    {t.title}
+                  </span>
+                  <span className="text-sm text-slate-600">{t.detail}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
 }

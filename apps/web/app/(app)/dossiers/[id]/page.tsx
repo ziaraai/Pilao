@@ -233,6 +233,7 @@ function Dossier() {
       )}
       <StepBar steps={steps} open={step} onSelect={show} />
       <NextStepCard
+        bidId={b.id}
         next={next}
         openStep={step}
         consultation={consultation}

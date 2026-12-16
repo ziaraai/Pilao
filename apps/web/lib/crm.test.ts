@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BILLING_LABELS,
   CLIENT_FILTERS,
+  CONTRACT_FILTERS,
+  CONTRACT_FLAG_LABELS,
+  CONTRACT_STATUS_LABELS,
+  contractsPath,
+  frequencyText,
   KIND_LABELS,
   LOST_REASONS,
   QUOTE_FILTERS,
@@ -108,5 +114,37 @@ describe("crm quotes", () => {
     expect(quotesPath("tous")).toBe("/crm/quotes");
     expect(quotesPath("sent")).toBe("/crm/quotes?stage=sent");
     expect(quotesPath("inconnu")).toBe("/crm/quotes");
+  });
+});
+
+describe("crm contracts", () => {
+  it("says how often the work is done", () => {
+    expect(frequencyText(3, "week", null)).toBe("3 passages par semaine");
+    expect(frequencyText(1, "month", null)).toBe("1 passage par mois");
+    expect(frequencyText(null, null, "à la demande")).toBe("à la demande");
+    expect(frequencyText(2, "year", "vitrerie")).toBe(
+      "2 passages par an · vitrerie",
+    );
+    expect(frequencyText(null, null, null)).toBe("—");
+  });
+
+  it("names the states, the flags and the billing", () => {
+    expect(CONTRACT_STATUS_LABELS.active).toBe("Actif");
+    expect(CONTRACT_STATUS_LABELS.paused).toBe("En pause");
+    expect(CONTRACT_STATUS_LABELS.stopped).toBe("Arrêté");
+    expect(CONTRACT_FLAG_LABELS.notice_soon).toBe("Préavis proche");
+    expect(CONTRACT_FLAG_LABELS.renewal_soon).toBe("Échéance proche");
+    expect(BILLING_LABELS.monthly).toBe("Mensuelle");
+  });
+
+  it("filters the list of contracts by state, the active ones first", () => {
+    expect(CONTRACT_FILTERS.map((f) => f.label)).toEqual([
+      "Actifs",
+      "En pause",
+      "Arrêtés",
+      "Tous",
+    ]);
+    expect(contractsPath("active")).toBe("/crm/contracts?status=active");
+    expect(contractsPath("tous")).toBe("/crm/contracts");
   });
 });

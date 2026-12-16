@@ -1,11 +1,16 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useRef } from "react";
 
 import { LevelBadge, StatTile } from "@/components/blocks";
 import { Alert, Button } from "@/components/ui";
+import { api } from "@/lib/api";
+import { useMe } from "@/lib/auth";
 import type { TabId, Tile, TodoItem } from "@/lib/dossier";
 import type { GuideStep, NextStep } from "@/lib/guide";
+import { useAction } from "@/lib/hooks";
+import { hasModule } from "@/lib/modules";
 
 /**
  * The guided dossier (ADR-053): the key facts, the steps with where the answer stands, and the
@@ -170,8 +175,34 @@ export function StepBar({
   );
 }
 
+/** A won dossier, for a company with the CRM: its maintenance contract, made once (the same
+ * contract when it is already there), then opened. */
+function CrmContractButton({ bidId }: { bidId: string }) {
+  const router = useRouter();
+  const make = useAction();
+  return (
+    <>
+      <Button
+        busy={make.busy}
+        onClick={async () => {
+          const contract = await make.run(() =>
+            api<{ id: string }>(`/crm/bids/${bidId}/contract`, {
+              method: "POST",
+            }),
+          );
+          if (contract) router.push(`/crm/contrats/${contract.id}`);
+        }}
+      >
+        Créer le contrat dans le CRM
+      </Button>
+      {make.error && <Alert tone="danger">{make.error}</Alert>}
+    </>
+  );
+}
+
 /** The one thing to do next, its button, and up to three reminders from the analysis. */
 export function NextStepCard({
+  bidId,
   next,
   openStep,
   consultation,
@@ -184,6 +215,8 @@ export function NextStepCard({
   onOpen,
   onStatus,
 }: {
+  /** The dossier: a won one gets « Créer le contrat dans le CRM » with the CRM module. */
+  bidId?: string;
   next: NextStep;
   /** The step whose detail is open below: its button would only repeat it. */
   openStep: TabId | null;
@@ -197,6 +230,8 @@ export function NextStepCard({
   onOpen: (id: TabId, anchor?: string) => void;
   onStatus: (status: "submitted" | "won" | "lost") => void;
 }) {
+  const { me } = useMe();
+  const crm = status === "won" && !!bidId && hasModule(me.modules, "crm");
   const over = next.id === null;
   let buttons: React.ReactNode = null;
   if (next.result)
@@ -270,6 +305,7 @@ export function NextStepCard({
       {(buttons || ["won", "lost"].includes(status)) && (
         <div className="flex flex-wrap items-center gap-2">
           {buttons}
+          {crm && bidId && <CrmContractButton bidId={bidId} />}
           {["won", "lost"].includes(status) && (
             <Button
               variant="ghost"
