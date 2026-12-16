@@ -8,8 +8,9 @@ import logging
 import uuid
 from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import Select, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -19,6 +20,7 @@ from app.db.models import (
     CrmAgent,
     CrmClient,
     CrmContract,
+    CrmProduct,
     CrmProject,
     CrmSite,
     CrmSlot,
@@ -36,10 +38,15 @@ from app.domain.crm_schedule import (
     worked_minutes,
 )
 from app.schemas.crm_execution import (
+    ClockIn,
     ScheduleIn,
     ScheduleOut,
     SlotOut,
+    TodayOut,
+    UsageIn,
+    UsageOut,
     VisitAgentOut,
+    VisitDetailOut,
     VisitIn,
     VisitOut,
 )
@@ -47,8 +54,13 @@ from app.services import credits
 from app.services.documents import PARIS
 
 WINDOW_WEEKS = 8
+MAX_RANGE_DAYS = 62
+MAX_AGENTS = 10
+MAX_USAGES = 30
 CONTRACT_NOT_FOUND = "Contrat introuvable."
+VISIT_NOT_FOUND = "Passage introuvable."
 UNKNOWN_AGENT = "Agent inconnu."
+UNKNOWN_PRODUCT = "Produit inconnu."
 
 log = logging.getLogger("pilao.crm")
 
@@ -440,3 +452,214 @@ def add_contract_visit(db: Session, user: User, contract_id: uuid.UUID, data: Vi
     )
     db.commit()
     return visit_out(db, visit)
+
+
+# ---------- the planning -------------------------------------------------------------------
+
+
+def get_visit(db: Session, visit_id: uuid.UUID) -> CrmVisit:
+    visit = db.get(CrmVisit, visit_id)  # the session is scoped
+    if visit is None:
+        raise ApiError(404, "not_found", VISIT_NOT_FOUND)
+    return visit
+
+
+def _links(db: Session, visit: CrmVisit) -> list[CrmVisitAgent]:
+    return list(db.scalars(select(CrmVisitAgent).where(CrmVisitAgent.visit_id == visit.id)))
+
+
+def _audit(db: Session, user: User, action: str, visit: CrmVisit) -> None:
+    db.add(
+        AuditLog(
+            org_id=visit.org_id,
+            user_id=user.id,
+            action=action,
+            entity="crm_visit",
+            entity_id=visit.id,
+            meta={"day": visit.day.isoformat()},
+        )
+    )
+
+
+def _ordered(query: Select[CrmVisit]) -> Select[CrmVisit]:
+    return query.order_by(CrmVisit.day, CrmVisit.start_time, CrmVisit.created_at)
+
+
+def list_visits(
+    db: Session, start: date, end: date, agent_id: uuid.UUID | None = None
+) -> list[VisitOut]:
+    """The visits of a few days (a week, a month at most), by day and hour."""
+    if end < start or (end - start).days >= MAX_RANGE_DAYS:
+        raise ApiError(422, "bad_range", f"Choisissez au plus {MAX_RANGE_DAYS} jours.")
+    query = select(CrmVisit).where(CrmVisit.day >= start, CrmVisit.day <= end)
+    if agent_id is not None:
+        query = query.where(
+            exists(
+                select(CrmVisitAgent.id).where(
+                    CrmVisitAgent.visit_id == CrmVisit.id, CrmVisitAgent.agent_id == agent_id
+                )
+            )
+        )
+    return visits_out(db, db.scalars(_ordered(query)).all(), _now())
+
+
+def today_out(db: Session) -> TodayOut:
+    """« Aujourd'hui »: the day's visits and where they stand."""
+    now = _now()
+    day = now.astimezone(PARIS).date()
+    visits = visits_out(
+        db, db.scalars(_ordered(select(CrmVisit).where(CrmVisit.day == day))).all(), now
+    )
+    live = [v for v in visits if v.state != "cancelled"]
+    return TodayOut(
+        day=day,
+        visits=visits,
+        count=len(live),
+        done=sum(v.state == "done" for v in live),
+        in_progress=sum(v.state == "in_progress" for v in live),
+        late=sum(v.state == "late" for v in live),
+    )
+
+
+def _quantity(value: Decimal) -> str:
+    return format(value.normalize(), "f")
+
+
+def usages_out(db: Session, visit: CrmVisit) -> list[UsageOut]:
+    rows = db.execute(
+        select(CrmUsage, CrmProduct, CrmAgent.name)
+        .join(CrmProduct, CrmProduct.id == CrmUsage.product_id)
+        .outerjoin(CrmAgent, CrmAgent.id == CrmUsage.agent_id)
+        .where(CrmUsage.visit_id == visit.id)
+        .order_by(CrmUsage.created_at)
+    ).all()
+    return [
+        UsageOut(
+            id=u.id,
+            product_id=p.id,
+            product_name=p.name,
+            unit=p.unit,
+            quantity=_quantity(u.quantity),
+            agent_name=name,
+        )
+        for u, p, name in rows
+    ]
+
+
+def visit_detail(db: Session, visit_id: uuid.UUID) -> VisitDetailOut:
+    visit = get_visit(db, visit_id)
+    return VisitDetailOut(**visit_out(db, visit).model_dump(), usages=usages_out(db, visit))
+
+
+def move_visit(db: Session, user: User, visit_id: uuid.UUID, data: VisitIn) -> VisitDetailOut:
+    """The office moves a visit or changes its agents: the rhythm leaves it as it is from now
+    on. An agent who already clocked stays on it (the hours are real)."""
+    visit = get_visit(db, visit_id)
+    check_agents(db, visit.org_id, data.agent_ids)
+    links = _links(db, visit)
+    wanted = set(data.agent_ids)
+    kept = {link.agent_id for link in links if link.agent_id in wanted or link.arrived_at}
+    if len(kept | wanted) > MAX_AGENTS:
+        raise ApiError(422, "too_many_agents", f"{MAX_AGENTS} agents au plus.")
+    for link in links:
+        if link.agent_id not in kept:
+            db.delete(link)
+    for agent_id in data.agent_ids:
+        if agent_id not in kept:
+            db.add(CrmVisitAgent(org_id=visit.org_id, visit_id=visit.id, agent_id=agent_id))
+    visit.day = data.day
+    visit.start_time = data.start_time
+    visit.duration_minutes = data.duration_minutes
+    visit.office_note = data.office_note
+    visit.edited = True
+    _audit(db, user, "visit_moved", visit)
+    db.commit()
+    return visit_detail(db, visit.id)
+
+
+def set_status(db: Session, user: User, visit_id: uuid.UUID, status: str) -> VisitDetailOut:
+    """« Annuler », « Rétablir » (back to planned), « Marquer fait »."""
+    visit = get_visit(db, visit_id)
+    visit.status = status
+    _audit(db, user, f"visit_{status}", visit)
+    db.commit()
+    return visit_detail(db, visit.id)
+
+
+def close_if_done(visit: CrmVisit, links: Sequence[CrmVisitAgent]) -> None:
+    """Everyone on the visit came and left: it is done."""
+    if visit.status == "planned" and links and all(l.arrived_at and l.left_at for l in links):
+        visit.status = "done"
+
+
+def project_started(db: Session, visit: CrmVisit) -> None:
+    """The first clock on a work's date: the work is under way."""
+    if visit.project_id is None:
+        return
+    project = db.get(CrmProject, visit.project_id)
+    if project is not None and project.status == "planned":
+        project.status = "in_progress"
+
+
+def correct_clock(
+    db: Session, user: User, visit_id: uuid.UUID, agent_id: uuid.UUID, data: ClockIn
+) -> VisitDetailOut:
+    visit = get_visit(db, visit_id)
+    links = _links(db, visit)
+    link = next((l for l in links if l.agent_id == agent_id), None)
+    if link is None:
+        raise ApiError(404, "not_found", "Cet agent n'est pas sur ce passage.")
+    link.arrived_at = data.arrived_at
+    link.left_at = data.left_at
+    link.corrected = True
+    if data.arrived_at is not None:
+        project_started(db, visit)
+    close_if_done(visit, links)
+    _audit(db, user, "visit_clock", visit)
+    db.commit()
+    return visit_detail(db, visit.id)
+
+
+def check_product(db: Session, org_id: uuid.UUID, product_id: uuid.UUID) -> CrmProduct:
+    product = db.get(CrmProduct, product_id)
+    if product is None or product.org_id != org_id or product.archived_at is not None:
+        raise ApiError(422, "unknown_product", UNKNOWN_PRODUCT)
+    return product
+
+
+def add_usage(
+    db: Session, visit: CrmVisit, data: UsageIn, agent_id: uuid.UUID | None = None
+) -> CrmUsage:
+    """A product line on a visit (by the office, or by an agent from the phone)."""
+    check_product(db, visit.org_id, data.product_id)
+    count = db.scalar(select(func.count(CrmUsage.id)).where(CrmUsage.visit_id == visit.id)) or 0
+    if count >= MAX_USAGES:
+        raise ApiError(422, "usages_full", f"{MAX_USAGES} lignes au plus.")
+    usage = CrmUsage(
+        org_id=visit.org_id,
+        visit_id=visit.id,
+        product_id=data.product_id,
+        quantity=data.quantity,
+        agent_id=agent_id,
+    )
+    db.add(usage)
+    db.flush()
+    return usage
+
+
+def add_office_usage(db: Session, user: User, visit_id: uuid.UUID, data: UsageIn) -> UsageOut:
+    visit = get_visit(db, visit_id)
+    usage = add_usage(db, visit, data)
+    _audit(db, user, "visit_usage", visit)
+    db.commit()
+    return next(u for u in usages_out(db, visit) if u.id == usage.id)
+
+
+def remove_usage(db: Session, user: User, visit_id: uuid.UUID, usage_id: uuid.UUID) -> None:
+    visit = get_visit(db, visit_id)
+    usage = db.get(CrmUsage, usage_id)
+    if usage is None or usage.visit_id != visit.id:
+        raise ApiError(404, "not_found", "Ligne introuvable.")
+    db.delete(usage)
+    _audit(db, user, "visit_usage_removed", visit)
+    db.commit()

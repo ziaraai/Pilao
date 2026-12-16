@@ -3,9 +3,17 @@ and the agent's page."""
 
 import uuid
 from datetime import date, datetime, time
+from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.domain.crm_schedule import VisitState
 from app.schemas.crm import Long, _blank_to_none
@@ -192,3 +200,54 @@ class ProjectOut(BaseModel):
 
 class ProjectsOut(BaseModel):
     items: list[ProjectOut]
+
+
+# ---------- the planning -------------------------------------------------------------------
+
+Quantity = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=2)]
+
+
+class ClockIn(BaseModel):
+    """The office corrects an agent's arrival and departure (UTC instants)."""
+
+    arrived_at: datetime | None = None
+    left_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _order(self) -> "ClockIn":
+        if self.left_at is not None and self.arrived_at is None:
+            raise ValueError("Un départ sans arrivée.")
+        if (
+            self.left_at is not None
+            and self.arrived_at is not None
+            and self.left_at < self.arrived_at
+        ):
+            raise ValueError("Le départ est avant l'arrivée.")
+        return self
+
+
+class UsageIn(BaseModel):
+    product_id: uuid.UUID
+    quantity: Quantity
+
+
+class UsageOut(BaseModel):
+    id: uuid.UUID
+    product_id: uuid.UUID
+    product_name: str
+    unit: str
+    quantity: str  # "2.5"
+    agent_name: str | None  # None: noted by the office
+
+
+class VisitDetailOut(VisitOut):
+    usages: list[UsageOut]
+
+
+class TodayOut(BaseModel):
+    day: date
+    visits: list[VisitOut]
+    count: int  # not cancelled
+    done: int
+    in_progress: int
+    late: int
