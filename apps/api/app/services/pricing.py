@@ -835,21 +835,36 @@ MAX_SERVICES = 100
 LIST_FULL = "Votre liste de prix est pleine (100 prestations) : retirez-en une dans le Profil."
 
 
-def keep_service(db: Session, org_id: uuid.UUID, name: str, unit: str, price_cents: int) -> None:
+def keep_service(
+    db: Session,
+    org_id: uuid.UUID,
+    name: str,
+    unit: str,
+    price_cents: int,
+    cost_cents: int | None = None,
+) -> None:
     """A quote line kept in « Ma liste de prix » (30/11): the service of the same name and
-    unit takes the new price, else one more service at the end. Caller commits."""
+    unit takes the new price (and the line's cost, when it gives one: ADR-058), else one more
+    service at the end. Caller commits."""
     services = services_of(db, org_id)
     folded = " ".join(name.split()).casefold()
     for service in services:
         if service.unit == unit and " ".join(service.name.split()).casefold() == folded:
             service.price_cents = price_cents
+            if cost_cents is not None:
+                service.cost_cents = cost_cents
             return
     if len(services) >= MAX_SERVICES:
         raise ApiError(422, "price_list_full", LIST_FULL)
     position = max((s.position for s in services), default=-1) + 1
     db.add(
         PriceService(
-            org_id=org_id, name=name, unit=unit, price_cents=price_cents, position=position
+            org_id=org_id,
+            name=name,
+            unit=unit,
+            price_cents=price_cents,
+            cost_cents=cost_cents,
+            position=position,
         )
     )
     db.flush()

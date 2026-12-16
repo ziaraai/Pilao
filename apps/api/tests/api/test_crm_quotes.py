@@ -396,3 +396,26 @@ def test_a_service_of_the_price_list_keeps_its_cost(
     assert got == {"Vitrerie": 180, "Remise en état": None}
     bad = [{"name": "Vitrerie", "unit": "m²", "price_cents": 300, "cost_cents": -1}]
     assert c.put("/profile/services", json={"services": bad}).status_code == 422
+
+
+def test_a_kept_line_brings_its_cost_to_the_price_list(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    c = crm_company(make_client, outbox, db, modules=("crm",))
+    client = new_client(c, "Syndic Bellevue")
+    services = [{"name": "Vitrerie", "unit": "m²", "price_cents": 300, "cost_cents": 180}]
+    assert c.put("/profile/services", json={"services": services}).status_code == 200
+    new_quote(
+        c,
+        client,
+        lump(50000, cost_cents=32000, keep=True),
+        {"label": "Vitrerie", "unit": "m²", "quantity": "40", "price_cents": 350, "keep": True},
+    )
+    got = {
+        s["name"]: (s["price_cents"], s["cost_cents"]) for s in c.get("/profile/services").json()
+    }
+    # a new service takes the line's cost; a known one keeps its cost when the line gives none
+    assert got == {"Vitrerie": (350, 180), "Remise en état": (50000, 32000)}
+    new_quote(c, client, lump(52000, cost_cents=34000, keep=True))
+    got = {s["name"]: s["cost_cents"] for s in c.get("/profile/services").json()}
+    assert got["Remise en état"] == 34000

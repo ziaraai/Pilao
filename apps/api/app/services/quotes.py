@@ -294,7 +294,9 @@ def _apply(
         quote.added_lines = [line.stored() for line in added_lines]  # a new list: saved
         for line in added_lines:
             if line.keep:
-                pricing_svc.keep_service(db, quote.org_id, line.label, line.unit, line.price_cents)
+                pricing_svc.keep_service(
+                    db, quote.org_id, line.label, line.unit, line.price_cents, line.cost_cents
+                )
     if global_price is not None:
         quote.global_price = global_price
 
