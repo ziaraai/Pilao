@@ -1,6 +1,7 @@
 """CRM clients: list, record, contacts, sites, notes, import, and search by name (ADR-058)."""
 
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, UploadFile, status
@@ -20,6 +21,7 @@ from app.schemas.crm import (
     CompanySearchOut,
     ContactIn,
     ContactOut,
+    CrmDashboardOut,
     NoteIn,
     NoteOut,
     SiteIn,
@@ -27,11 +29,19 @@ from app.schemas.crm import (
 )
 from app.schemas.profile import ImportReportOut
 from app.services import crm_clients as svc
+from app.services import crm_dashboard
 from app.services import sheet_import as sheets
 
 router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@router.get("/dashboard")
+def dashboard(ctx: CurrentAuth, db: ScopedDb) -> CrmDashboardOut:
+    """Four figures, then what needs doing: quotes to follow up or about to expire, notices
+    due, won dossiers without a contract."""
+    return crm_dashboard.build(db, ctx.org, datetime.now(UTC))
 
 
 @router.get("/clients")

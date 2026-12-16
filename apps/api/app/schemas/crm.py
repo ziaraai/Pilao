@@ -308,3 +308,29 @@ class ContractStatsOut(BaseModel):
 class ContractsOut(BaseModel):
     stats: ContractStatsOut
     items: list[ContractOut]
+
+
+# ---------- dashboard ---------------------------------------------------------------------
+
+
+class DashboardCardsOut(BaseModel):
+    pending_count: int  # quotes sent, waiting for an answer
+    pending_ht_cents: int
+    accepted_month_ht_cents: int  # accepted this calendar month (Paris)
+    active_contracts: int
+    active_yearly_cents: int
+    success_rate_bp: int | None  # accepted ÷ (accepted + lost), last 12 months
+
+
+class TodoOut(BaseModel):
+    kind: Literal["quote_follow_up", "quote_expiring", "contract_notice", "won_without_contract"]
+    id: uuid.UUID
+    title: str
+    detail: str
+    href: str  # the screen where to act
+
+
+class CrmDashboardOut(BaseModel):
+    cards: DashboardCardsOut
+    todo: list[TodoOut]
+    empty: bool  # no client, quote or contract yet: the first steps are shown
