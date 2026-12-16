@@ -36,6 +36,7 @@ class AddedLineIn(BaseModel):
     price_cents: int = Field(ge=0, le=10**11)
     option: bool = False  # priced apart, out of the total
     keep: bool = False  # « Garder dans ma liste de prix »
+    cost_cents: int | None = Field(default=None, ge=0, le=10**11)  # CRM: its unit cost
 
     @field_validator("label")
     @classmethod
@@ -57,13 +58,16 @@ class AddedLineIn(BaseModel):
         return value.replace(",", ".").strip() if isinstance(value, str) else value
 
     def stored(self) -> dict[str, object]:
-        return {
+        line: dict[str, object] = {
             "label": self.label,
             "unit": self.unit,
             "quantity": format(self.quantity.normalize(), "f"),
             "price_cents": self.price_cents,
             "option": self.option,
         }
+        if self.cost_cents is not None:  # hours take the labour cost when read, never here
+            line["cost_cents"] = self.cost_cents
+        return line
 
 
 class AddedLineOut(BaseModel):
@@ -72,6 +76,7 @@ class AddedLineOut(BaseModel):
     quantity: str
     price_cents: int
     option: bool = False
+    cost_cents: int | None = None
 
 
 class QuoteIn(BaseModel):

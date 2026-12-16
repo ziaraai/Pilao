@@ -2,12 +2,21 @@
 
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.schemas.auth import siret_ok
+from app.schemas.quotes import AddedLineIn, QuoteNumber, QuoteOut
 
 ClientKind = Literal["company", "public", "individual"]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
@@ -160,3 +169,66 @@ class CompanySearchOut(BaseModel):
 
     available: bool
     results: list[CompanyFoundOut] = Field(default_factory=list)
+
+
+# ---------- quotes (one register with the consultations' quotes) ----------------------------
+
+QuoteStage = Literal["draft", "sent", "accepted", "lost"]
+LostReason = Literal["price", "delay", "competitor", "no_follow_up", "other"]
+
+
+class CrmQuoteIn(BaseModel):
+    """A quote made in the CRM: a client, an object and its lines (a lump-sum quote)."""
+
+    client_id: uuid.UUID
+    site_id: uuid.UUID | None = None
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    lines: list[AddedLineIn] = Field(min_length=1, max_length=50)
+    validity_days: int = Field(default=30, ge=1, le=365)
+    vat_bp: int = Field(default=2000, ge=0, le=10_000)  # 2000 = 20 %
+    number: QuoteNumber | None = None  # the company's own number; "" goes back to Pilao's
+    global_price: bool = False
+
+
+class StageIn(BaseModel):
+    stage: QuoteStage
+    lost_reason: LostReason | None = None
+
+    @model_validator(mode="after")
+    def _reason(self) -> "StageIn":
+        if self.stage == "lost" and self.lost_reason is None:
+            raise ValueError("Indiquez pourquoi le devis est perdu.")
+        if self.stage != "lost":
+            self.lost_reason = None
+        return self
+
+
+class CrmQuoteOut(QuoteOut):
+    client_id: uuid.UUID | None
+    client_name: str | None
+    site_id: uuid.UUID | None
+    title: str | None
+    stage: QuoteStage
+    sent_at: datetime | None
+    decided_at: datetime | None
+    lost_reason: LostReason | None
+    issued_on: date | None
+    valid_until: date | None
+    flags: list[Literal["follow_up", "expiring", "expired"]]
+    margin_bp: int | None  # None: a cost is missing, or the quote has a price file
+    costs_missing: bool  # a line without cost price: the margin waits for it
+    bid_id: uuid.UUID | None  # a consultation's quote: changed in its dossier
+    contract_id: uuid.UUID | None
+
+
+class CrmQuoteStatsOut(BaseModel):
+    pending_count: int  # sent, waiting for an answer
+    pending_ht_cents: int
+    accepted_year_ht_cents: int  # accepted this calendar year (Paris)
+    success_rate_bp: int | None  # accepted ÷ (accepted + lost), last 12 months
+    average_margin_bp: int | None  # accepted with their costs, last 12 months
+
+
+class CrmQuotesOut(BaseModel):
+    stats: CrmQuoteStatsOut
+    items: list[CrmQuoteOut]

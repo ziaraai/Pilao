@@ -1,0 +1,255 @@
+"""The quotes of the CRM (ADR-058): one register with the consultations' quotes.
+
+A quote of the CRM is a ``Quote`` without dossier: a client, an object, typed lines (the
+lump-sum quote of ADR-057). It shares the numbering, the Word / PDF and the ``draft_quote`` job
+with the consultations' quotes, which the list shows too. Making its files is free.
+"""
+
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.errors import ApiError
+from app.db.models import AuditLog, Bid, CrmClient, CrmContract, CrmSite, Job, Quote, User
+from app.domain.crm import (
+    line_cost_cents,
+    quote_flags,
+    quote_margin_bp,
+    success_rate_bp,
+    valid_until,
+)
+from app.schemas.crm import CrmQuoteIn, CrmQuoteOut, CrmQuotesOut, CrmQuoteStatsOut, StageIn
+from app.services import credits, quotes
+from app.services import pricing as pricing_svc
+from app.services.documents import PARIS
+from app.workers.queue import JobQueue
+
+NOT_FOUND = "Devis introuvable."
+ARCHIVED = "Ce client est archivé."
+IN_DOSSIER = "Ce devis se modifie dans son dossier."
+BAD_SITE = "Cette adresse n'est pas celle de ce client."
+YEAR_WINDOW = timedelta(days=365)
+
+
+def _today() -> date:
+    return datetime.now(UTC).astimezone(PARIS).date()
+
+
+def get_quote(db: Session, quote_id: uuid.UUID) -> Quote:
+    quote = db.get(Quote, quote_id)  # the session is scoped: another company's is None
+    if quote is None:
+        raise ApiError(404, "not_found", NOT_FOUND)
+    return quote
+
+
+def _client(db: Session, client_id: uuid.UUID, keep: uuid.UUID | None = None) -> CrmClient:
+    """The quote's client: this company's, never an archived one (unless already the quote's)."""
+    client = db.get(CrmClient, client_id)
+    if client is None:
+        raise ApiError(404, "not_found", "Client introuvable.")
+    if client.archived_at is not None and client.id != keep:
+        raise ApiError(409, "client_archived", ARCHIVED)
+    return client
+
+
+def _site(db: Session, client: CrmClient, site_id: uuid.UUID | None) -> uuid.UUID | None:
+    if site_id is None:
+        return None
+    site = db.get(CrmSite, site_id)
+    if site is None or site.client_id != client.id:
+        raise ApiError(422, "bad_site", BAD_SITE)
+    return site.id
+
+
+# ---------- reading ------------------------------------------------------------------------
+
+
+def quote_total(db: Session, quote: Quote) -> int | None:
+    """Its amount HT: the one saved with its files, else counted now (a consultation's quote
+    made before the CRM has none saved). Nothing is written."""
+    if quote.total_ht_cents is not None:
+        return quote.total_ht_cents
+    bid = db.get(Bid, quote.bid_id) if quote.bid_id else None
+    table = quotes.table_of(db, quote, bid)
+    return table.total_ht_cents if table is not None and table.has_totals else None
+
+
+def quote_out(db: Session, quote: Quote, labour: int | None, today: date) -> CrmQuoteOut:
+    bid = db.get(Bid, quote.bid_id) if quote.bid_id else None
+    base = quotes.quote_out(db, bid, quote)
+    client = db.get(CrmClient, quote.client_id) if quote.client_id else None
+    lines = quote.added_lines
+    has_file = bid is not None and quotes._sheet(db, bid) is not None
+    margin = None if has_file else quote_margin_bp(lines, labour)
+    missing = not has_file and any(
+        line_cost_cents(line, labour) is None for line in lines if not line.get("option")
+    )
+    until = valid_until(quote.issued_on, quote.validity_days)
+    sent = quote.sent_at.astimezone(PARIS) if quote.sent_at else None
+    contract = db.scalar(select(CrmContract.id).where(CrmContract.quote_id == quote.id).limit(1))
+    return CrmQuoteOut(
+        **base.model_dump(),
+        client_id=quote.client_id,
+        client_name=client.name if client else (bid.buyer_name if bid else None),
+        site_id=quote.site_id,
+        title=quote.title or (bid.title if bid else None),
+        stage=quote.stage,
+        sent_at=quote.sent_at,
+        decided_at=quote.decided_at,
+        lost_reason=quote.lost_reason,
+        issued_on=quote.issued_on,
+        valid_until=until,
+        flags=quote_flags(quote.stage, sent, until, today),
+        margin_bp=margin,
+        costs_missing=missing,
+        bid_id=quote.bid_id,
+        contract_id=contract,
+    )
+
+
+def one_quote(db: Session, quote_id: uuid.UUID) -> CrmQuoteOut:
+    quote = get_quote(db, quote_id)
+    return quote_out(db, quote, pricing_svc.labour_cost(db, quote.org_id), _today())
+
+
+def _stats(items: list[CrmQuoteOut], today: date) -> CrmQuoteStatsOut:
+    since = datetime.now(UTC) - YEAR_WINDOW
+    pending = [i for i in items if i.stage == "sent"]
+    decided = [i for i in items if i.decided_at is not None and i.decided_at >= since]
+    accepted = [i for i in decided if i.stage == "accepted"]
+    lost = [i for i in decided if i.stage == "lost"]
+    this_year = [
+        i
+        for i in items
+        if i.stage == "accepted"
+        and i.decided_at is not None
+        and i.decided_at.astimezone(PARIS).year == today.year
+    ]
+    margins = [i.margin_bp for i in accepted if i.margin_bp is not None]
+    average = (
+        int((Decimal(sum(margins)) / len(margins)).quantize(Decimal(1), ROUND_HALF_UP))
+        if margins
+        else None
+    )
+    return CrmQuoteStatsOut(
+        pending_count=len(pending),
+        pending_ht_cents=sum(i.total_ht_cents or 0 for i in pending),
+        accepted_year_ht_cents=sum(i.total_ht_cents or 0 for i in this_year),
+        success_rate_bp=success_rate_bp(len(accepted), len(lost)),
+        average_margin_bp=average,
+    )
+
+
+def list_quotes(
+    db: Session, org_id: uuid.UUID, stage: str | None = None, client_id: uuid.UUID | None = None
+) -> CrmQuotesOut:
+    """Every quote of the company, newest first; the figures cover the client asked for (or
+    all), whatever the stage shown."""
+    query = select(Quote).where(Quote.org_id == org_id).order_by(Quote.created_at.desc())
+    if client_id is not None:
+        query = query.where(Quote.client_id == client_id)
+    labour = pricing_svc.labour_cost(db, org_id)
+    today = _today()
+    items = [quote_out(db, q, labour, today) for q in db.scalars(query)]
+    return CrmQuotesOut(
+        stats=_stats(items, today),
+        items=[i for i in items if stage is None or i.stage == stage],
+    )
+
+
+# ---------- writing ------------------------------------------------------------------------
+
+
+def _audit(db: Session, user: User, action: str, quote: Quote, meta: dict[str, object]) -> None:
+    db.add(
+        AuditLog(
+            org_id=quote.org_id,
+            user_id=user.id,
+            action=action,
+            entity="quote",
+            entity_id=quote.id,
+            meta=meta,
+        )
+    )
+
+
+def _make_files(db: Session, user: User, quote: Quote, action: str, queue: JobQueue) -> None:
+    """The Word and PDF made (again) by the worker: free, nothing is read."""
+    quote.status, quote.error = "drafting", None
+    quote.updated_at = datetime.now(UTC)
+    db.flush()
+    db.add(Job(kind=quotes.JOB_DRAFT, ref_id=quote.id, org_id=quote.org_id, status="pending"))
+    _audit(db, user, action, quote, {"number": quote.number})
+    db.commit()
+    quotes._enqueue(db, quote, False, queue)
+
+
+def create_quote(db: Session, user: User, data: CrmQuoteIn, queue: JobQueue) -> CrmQuoteOut:
+    credits.lock_org(db, user.org_id)  # a second click waits here; numbers never collide
+    client = _client(db, data.client_id)
+    site_id = _site(db, client, data.site_id)
+    year = _today().year
+    quote = Quote(
+        org_id=user.org_id,
+        client_id=client.id,
+        site_id=site_id,
+        title=data.title,
+        stage="draft",
+        year=year,
+        seq=quotes._next_seq(db, user.org_id, year),
+        inclusions=[],
+        added_lines=[],
+        validity_days=data.validity_days,
+        vat_bp=data.vat_bp,
+        global_price=data.global_price,
+        created_by=user.id,
+    )
+    number = data.number
+    if number is None:  # the number after the company's own last one (30/11)
+        number = quotes._following_number(db, user.org_id, year)
+    db.add(quote)
+    quotes._set_number(db, quote, number)
+    quotes._apply(db, quote, data.lines, data.global_price)
+    _make_files(db, user, quote, "create", queue)
+    return one_quote(db, quote.id)
+
+
+def update_quote(
+    db: Session, user: User, quote_id: uuid.UUID, data: CrmQuoteIn, queue: JobQueue
+) -> CrmQuoteOut:
+    credits.lock_org(db, user.org_id)
+    quote = get_quote(db, quote_id)
+    if quote.bid_id is not None:
+        raise ApiError(409, "in_dossier", IN_DOSSIER)
+    if quote.status == "drafting" and quote.updated_at >= datetime.now(UTC) - quotes.STALE_AFTER:
+        raise ApiError(409, "busy", "Le devis est en cours de préparation : réessayez.")
+    client = _client(db, data.client_id, keep=quote.client_id)
+    quote.site_id = _site(db, client, data.site_id)
+    quote.client_id, quote.title = client.id, data.title
+    quote.validity_days, quote.vat_bp = data.validity_days, data.vat_bp
+    quotes._set_number(db, quote, data.number)
+    quotes._apply(db, quote, data.lines, data.global_price)
+    _make_files(db, user, quote, "update", queue)
+    return one_quote(db, quote.id)
+
+
+def set_stage(db: Session, user: User, quote_id: uuid.UUID, data: StageIn) -> CrmQuoteOut:
+    """Where the sale stands: sent (its files made), accepted, lost (with why), or a draft
+    again (the dates and the reason cleared)."""
+    quote = get_quote(db, quote_id)
+    now = datetime.now(UTC)
+    if data.stage == "sent":
+        if quote.status != "ready":
+            raise ApiError(409, "not_ready", quotes.NOT_READY)
+        quote.sent_at, quote.decided_at, quote.lost_reason = now, None, None
+    elif data.stage == "draft":
+        quote.sent_at, quote.decided_at, quote.lost_reason = None, None, None
+    else:
+        quote.decided_at, quote.lost_reason = now, data.lost_reason
+    quote.stage = data.stage
+    _audit(db, user, "stage", quote, data.model_dump(exclude_none=True))
+    db.commit()
+    return one_quote(db, quote.id)

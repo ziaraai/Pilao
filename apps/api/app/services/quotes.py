@@ -24,6 +24,8 @@ from app.core.tenancy import scope_session
 from app.db.models import (
     AuditLog,
     Bid,
+    CrmClient,
+    CrmContact,
     DceFile,
     DcePage,
     DceVersion,
@@ -50,6 +52,7 @@ from app.domain.quote import (
 )
 from app.exports.pdf import PdfConverter, PdfUnavailable
 from app.exports.quote_docx import Company, QuoteDocData, build_quote
+from app.modules import has_module
 from app.schemas.files import DownloadUrlOut
 from app.schemas.quotes import (
     AddedLineIn,
@@ -61,6 +64,7 @@ from app.schemas.quotes import (
 )
 from app.services import credits
 from app.services import pricing as pricing_svc
+from app.services.crm_clients import ensure_bid_client
 from app.services.documents import DOCX_MIME, PARIS, load_logo
 from app.services.files import delete_file, discard_object, store_generated
 from app.services.jobs import set_job_status
@@ -123,6 +127,14 @@ def _table(db: Session, bid: Bid, added: list[dict[str, Any]]) -> QuoteTable | N
     return with_added(quote_table(found[1], found[2]) if found else None, added)
 
 
+def table_of(db: Session, quote: Quote, bid: Bid | None) -> QuoteTable | None:
+    """The table of any quote: its dossier's (price file and typed lines), else, for a quote
+    of the CRM, its typed lines alone (ADR-058)."""
+    if bid is not None:
+        return _table(db, bid, quote.added_lines)
+    return with_added(None, quote.added_lines) if quote.added_lines else None
+
+
 def _added_of(db: Session, bid: Bid) -> list[dict[str, Any]]:
     quote = get_quote(db, bid)
     return list(quote.added_lines) if quote is not None else []
@@ -174,8 +186,8 @@ def _pages_to_send(db: Session, bid: Bid, table: QuoteTable) -> list[Page]:
 # ---------- reading ------------------------------------------------------------------------
 
 
-def quote_out(db: Session, bid: Bid, quote: Quote) -> QuoteOut:
-    table = _table(db, bid, quote.added_lines)
+def quote_out(db: Session, bid: Bid | None, quote: Quote) -> QuoteOut:
+    table = table_of(db, quote, bid)
     ht = table.total_ht_cents if table and table.has_totals else None
     vat = vat_of(ht, quote.vat_bp) if ht is not None else None
     stale = (
@@ -243,7 +255,7 @@ def _set_number(db: Session, quote: Quote, number: str | None) -> None:
     for other in db.scalars(select(Quote).where(Quote.id != quote.id)):
         # its Pilao number too: it comes back when the other quote's field is emptied
         if wanted in (other.number.casefold(), other.proposed_number.casefold()):
-            title = db.get_one(Bid, other.bid_id).title
+            title = other.title or (db.get_one(Bid, other.bid_id).title if other.bid_id else "")
             taken = other.number if other.number.casefold() == wanted else other.proposed_number
             raise ApiError(
                 409,
@@ -334,6 +346,9 @@ def start_quote(
         db.add(quote)
     _set_number(db, quote, number)
     _apply(db, quote, added_lines, global_price)
+    org = db.get_one(Organization, bid.org_id)
+    if has_module(org, "crm"):  # the buyer becomes a client of the CRM (ADR-058)
+        quote.client_id = ensure_bid_client(db, bid).id
     table = _table(db, bid, quote.added_lines)
     assert table is not None  # not blocked
     paid = summarize and bool(_pages_to_send(db, bid, table))
@@ -351,7 +366,6 @@ def start_quote(
         )
     )
     if paid:
-        org = db.get_one(Organization, bid.org_id)
         credits.charge(db, org, TASK, user_id=user.id, bid_id=bid.id, ref_id=quote.id)
     db.commit()
     _enqueue(db, quote, summarize and paid, queue)
@@ -446,17 +460,35 @@ def _summarize(db: Session, quote: Quote, bid: Bid, org: Organization, table: Qu
     quote.inclusions = keep_sourced(result.data.inclusions, sent)
 
 
+def _client_lines(db: Session, quote: Quote, bid: Bid | None) -> tuple[str | None, str | None]:
+    """(client, « contact — e-mail ») of the document: the dossier's, else the CRM client's and
+    its first contact."""
+    if bid is not None:
+        return bid.buyer_name, " — ".join(x for x in (bid.contact_name, bid.contact_email) if x)
+    client = db.get(CrmClient, quote.client_id) if quote.client_id else None
+    if client is None:
+        return None, None
+    first = db.scalars(
+        select(CrmContact)
+        .where(CrmContact.client_id == client.id)
+        .order_by(CrmContact.created_at)
+        .limit(1)
+    ).first()
+    contact = " — ".join(x for x in (first.name, first.email) if x) if first else None
+    return client.name, contact
+
+
 def _doc_data(
     db: Session,
     quote: Quote,
-    bid: Bid,
+    bid: Bid | None,
     org: Organization,
     table: QuoteTable,
     storage: ObjectStorage,
     *,
     client_file: bool = True,
 ) -> QuoteDocData:
-    contact = " — ".join(x for x in (bid.contact_name, bid.contact_email) if x) or None
+    client, contact = _client_lines(db, quote, bid)
     return QuoteDocData(
         number=quote.number,
         issued=quote.updated_at.astimezone(PARIS).date(),
@@ -474,10 +506,10 @@ def _doc_data(
             signatory_name=org.signatory_name,
             signatory_role=org.signatory_role,
         ),
-        client=bid.buyer_name,
-        contact=contact,
-        subject=bid.title,
-        reference=bid.lot_label or bid.reference,
+        client=client,
+        contact=contact or None,
+        subject=bid.title if bid is not None else (quote.title or "Devis"),
+        reference=(bid.lot_label or bid.reference) if bid is not None else None,
         inclusions=list(quote.inclusions),
         table=table,
         global_price=quote.global_price,
@@ -498,20 +530,22 @@ def run_draft_quote(
     if quote is None or quote.status != "drafting":
         return
     scope_session(db, quote.org_id)
-    bid = db.get_one(Bid, quote.bid_id)
+    bid = db.get_one(Bid, quote.bid_id) if quote.bid_id else None  # None: a quote of the CRM
     org = db.get_one(Organization, quote.org_id)
     set_job_status(db, JOB_DRAFT, quote.id, "running")
     db.commit()
     stored: list[str] = []
     previous = [f for f in (quote.file_id, quote.docx_file_id, quote.zip_file_id) if f]
     try:
-        table = _table(db, bid, quote.added_lines)
+        table = table_of(db, quote, bid)
         if table is None:
             raise ApiError(409, "no_prices", NO_PRICES)
-        found = _sheet(db, bid)
-        if summarize:
+        found = _sheet(db, bid) if bid is not None else None
+        if summarize and bid is not None:
             _summarize(db, quote, bid, org, table)
         quote.updated_at = datetime.now(UTC)  # the quote's date, and newer than its prices
+        quote.issued_on = quote.updated_at.astimezone(PARIS).date()
+        quote.total_ht_cents = table.total_ht_cents if table.has_totals else None
         docx = build_quote(
             _doc_data(db, quote, bid, org, table, storage, client_file=found is not None)
         ).to_bytes()
@@ -578,7 +612,14 @@ def _zip(entries: list[tuple[str, bytes]]) -> bytes:
 
 def download(db: Session, bid: Bid, fmt: str, storage: ObjectStorage) -> DownloadUrlOut:
     quote = get_quote(db, bid)
-    if quote is None or quote.status != "ready":
+    if quote is None:
+        raise ApiError(409, "not_ready", NOT_READY)
+    return download_file(db, quote, fmt, storage)
+
+
+def download_file(db: Session, quote: Quote, fmt: str, storage: ObjectStorage) -> DownloadUrlOut:
+    """A signed link to the quote's Word, PDF or ZIP, once its files are made."""
+    if quote.status != "ready":
         raise ApiError(409, "not_ready", NOT_READY)
     file_id = {"pdf": quote.file_id, "docx": quote.docx_file_id, "zip": quote.zip_file_id}[fmt]
     record = db.get(File, file_id) if file_id else None

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.services.documents import PARIS
 from tests.api.helpers import signed_in_client
 from tests.api.test_modules import set_modules
-from tests.conftest import Outbox
+from tests.conftest import MemoryStorage, Outbox
 
 Factory = Callable[[], TestClient]
 ALL = ("veille", "reponse", "crm")
@@ -37,3 +37,11 @@ def new_client(c: TestClient, name: str, **fields: object) -> str:
     res = c.post("/crm/clients", json={"kind": "company", "name": name, **fields})
     assert res.status_code == 201, res.text
     return str(res.json()["id"])
+
+
+def downloaded_crm(c: TestClient, storage: MemoryStorage, quote_id: str, fmt: str) -> bytes:
+    """The file of a CRM quote, as the browser would get it."""
+    res = c.post(f"/crm/quotes/{quote_id}/download", json={"format": fmt})
+    assert res.status_code == 200, res.text
+    key = res.json()["url"].split("https://storage.test/")[1].split("?")[0]
+    return storage.objects[key]

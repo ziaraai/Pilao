@@ -1,0 +1,59 @@
+"""CRM quotes: the list with its figures, a quote of the CRM, its stage, its files (ADR-058)."""
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
+
+from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.schemas.crm import CrmQuoteIn, CrmQuoteOut, CrmQuotesOut, QuoteStage, StageIn
+from app.schemas.files import DownloadUrlOut
+from app.schemas.quotes import QuoteDownloadIn
+from app.services import crm_quotes as svc
+from app.services import quotes
+from app.storage.objects import ObjectStorage, get_storage
+from app.workers.queue import JobQueue, get_job_queue
+
+router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
+
+Storage = Annotated[ObjectStorage, Depends(get_storage)]
+Queue = Annotated[JobQueue, Depends(get_job_queue)]
+
+
+@router.get("/quotes")
+def list_quotes(
+    ctx: CurrentAuth,
+    db: ScopedDb,
+    stage: QuoteStage | None = None,
+    client_id: uuid.UUID | None = None,
+) -> CrmQuotesOut:
+    return svc.list_quotes(db, ctx.org.id, stage=stage, client_id=client_id)
+
+
+@router.post("/quotes", status_code=status.HTTP_201_CREATED)
+def create_quote(data: CrmQuoteIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue) -> CrmQuoteOut:
+    return svc.create_quote(db, ctx.user, data, queue)
+
+
+@router.get("/quotes/{quote_id}")
+def get_quote(quote_id: uuid.UUID, _: CurrentAuth, db: ScopedDb) -> CrmQuoteOut:
+    return svc.one_quote(db, quote_id)
+
+
+@router.put("/quotes/{quote_id}")
+def update_quote(
+    quote_id: uuid.UUID, data: CrmQuoteIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
+) -> CrmQuoteOut:
+    return svc.update_quote(db, ctx.user, quote_id, data, queue)
+
+
+@router.put("/quotes/{quote_id}/stage")
+def set_stage(quote_id: uuid.UUID, data: StageIn, ctx: CurrentAuth, db: ScopedDb) -> CrmQuoteOut:
+    return svc.set_stage(db, ctx.user, quote_id, data)
+
+
+@router.post("/quotes/{quote_id}/download")
+def download_quote(
+    quote_id: uuid.UUID, data: QuoteDownloadIn, _: CurrentAuth, db: ScopedDb, storage: Storage
+) -> DownloadUrlOut:
+    return quotes.download_file(db, svc.get_quote(db, quote_id), data.format, storage)
