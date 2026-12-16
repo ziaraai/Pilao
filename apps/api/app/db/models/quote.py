@@ -1,9 +1,20 @@
 """The company's own quote for a consultation (ADR-052)."""
 
 import uuid
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -11,7 +22,8 @@ from app.db.base import Base, IdMixin, OrgScoped, TimestampMixin
 
 
 class Quote(IdMixin, TimestampMixin, OrgScoped, Base):
-    """One quote per dossier, numbered per company and year (« D-2026-0001»)."""
+    """A quote, numbered per company and year (« D-2026-0001»): one per consultation, or made
+    in the CRM for a client without any dossier (ADR-058)."""
 
     __tablename__ = "quotes"
     __table_args__ = (
@@ -20,11 +32,34 @@ class Quote(IdMixin, TimestampMixin, OrgScoped, Base):
         CheckConstraint("status in ('drafting','ready','error')", name="status"),
         CheckConstraint("validity_days between 1 and 365", name="validity"),
         CheckConstraint("vat_bp between 0 and 10000", name="vat"),
+        CheckConstraint("stage in ('draft','sent','accepted','lost')", name="stage"),
+        CheckConstraint(
+            "lost_reason is null or lost_reason in "
+            "('price','delay','competitor','no_follow_up','other')",
+            name="lost_reason",
+        ),
     )
 
-    bid_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("bids.id", ondelete="CASCADE"), nullable=False
+    # None: a quote of the CRM, made for a client without any dossier (ADR-058)
+    bid_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("bids.id", ondelete="CASCADE")
     )
+    client_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("crm_clients.id", ondelete="SET NULL"), index=True
+    )
+    site_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("crm_sites.id", ondelete="SET NULL")
+    )
+    title: Mapped[str | None] = mapped_column(Text)  # the object of a quote without dossier
+    # where the sale stands (CRM), apart from ``status``, the making of its files
+    stage: Mapped[str] = mapped_column(
+        Text, nullable=False, default="draft", server_default="draft"
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lost_reason: Mapped[str | None] = mapped_column(Text)
+    issued_on: Mapped[date | None] = mapped_column(Date)  # the date of its document (Paris)
+    total_ht_cents: Mapped[int | None] = mapped_column(BigInteger)  # set with its files
     year: Mapped[int] = mapped_column(Integer, nullable=False)
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
     # the company's own number (its office software, 25/11): shown instead of D-AAAA-NNNN

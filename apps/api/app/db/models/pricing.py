@@ -17,12 +17,14 @@ class PricingRates(IdMixin, TimestampMixin, OrgScoped, Base):
     __table_args__ = (
         UniqueConstraint("org_id", name="uq_pricing_rates_org_id"),
         CheckConstraint("hourly_rate_cents is null or hourly_rate_cents > 0", name="rate"),
+        CheckConstraint("labour_cost_cents is null or labour_cost_cents > 0", name="labour_cost"),
     )
 
     hourly_rate_cents: Mapped[int | None] = mapped_column(Integer)
     night_pct: Mapped[int | None] = mapped_column(Integer)
     sunday_pct: Mapped[int | None] = mapped_column(Integer)
     holiday_pct: Mapped[int | None] = mapped_column(Integer)
+    labour_cost_cents: Mapped[int | None] = mapped_column(Integer)  # CRM: wages and charges
 
 
 class PriceSheet(IdMixin, TimestampMixin, OrgScoped, Base):
@@ -82,6 +84,7 @@ class PriceService(IdMixin, TimestampMixin, OrgScoped, Base):
     __tablename__ = "price_services"
     __table_args__ = (
         CheckConstraint("price_cents >= 0", name="price"),
+        CheckConstraint("cost_cents is null or cost_cents >= 0", name="cost"),
         CheckConstraint(
             "unit in ('m²','ml','m³','heure','jour','forfait','u','passage','mois')", name="unit"
         ),
@@ -91,4 +94,5 @@ class PriceService(IdMixin, TimestampMixin, OrgScoped, Base):
     unit: Mapped[str] = mapped_column(Text, nullable=False)
     price_cents: Mapped[int] = mapped_column(Integer, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
+    cost_cents: Mapped[int | None] = mapped_column(Integer)  # CRM: its cost price, optional
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

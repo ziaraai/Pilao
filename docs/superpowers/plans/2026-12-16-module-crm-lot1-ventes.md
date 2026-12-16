@@ -50,7 +50,7 @@ vitest ; Playwright pour le parcours.
 
 ---
 
-### Tâche 1 : le module « crm », ses tables et la migration 0038
+### Task 1: le module « crm », ses tables et la migration 0038
 
 **Fichiers :**
 - Modifier : `apps/api/app/modules.py`, `apps/api/app/core/deps.py`, `apps/api/app/routers/pricing.py`,
@@ -88,7 +88,7 @@ def test_rates_and_price_list_open_to_a_crm_only_company(make_client, outbox, db
     assert c.get("/profile/services").status_code == 200
     set_modules(db, "user1@example.fr", ["veille"])
     res = c.get("/profile/rates")
-    assert res.status_code == 403 and res.json()["code"] == "module_disabled"
+    assert res.status_code == 403 and res.json()["error"]["code"] == "module_disabled"
 
 def test_labour_cost_and_service_cost_are_kept(make_client, outbox, db) -> None:
     c = crm_company(make_client, outbox, db)
@@ -168,7 +168,7 @@ Attendu : tout passe.
 
 ---
 
-### Tâche 2 : les règles du CRM (fonctions pures)
+### Task 2: les règles du CRM (fonctions pures)
 
 **Fichiers :**
 - Créer : `apps/api/app/domain/crm.py`
@@ -267,7 +267,7 @@ Commande : `uv run pytest tests/domain/test_crm.py -q` — attendu : tout passe.
 
 ---
 
-### Tâche 3 : les clients (API), la recherche d'entreprise, l'import et le lien avec les dossiers
+### Task 3: les clients (API), la recherche d'entreprise, l'import et le lien avec les dossiers
 
 **Fichiers :**
 - Créer : `apps/api/app/schemas/crm.py`, `apps/api/app/services/crm_clients.py`,
@@ -301,7 +301,7 @@ Commande : `uv run pytest tests/domain/test_crm.py -q` — attendu : tout passe.
 def test_crm_routes_need_the_module(make_client, outbox) -> None:
     c = signed_in_client(make_client, outbox)
     res = c.get("/crm/clients")
-    assert res.status_code == 403 and res.json()["code"] == "module_disabled"
+    assert res.status_code == 403 and res.json()["error"]["code"] == "module_disabled"
 
 def test_create_find_and_list_a_client(make_client, outbox, db) -> None:
     c = crm_company(make_client, outbox, db)
@@ -406,7 +406,7 @@ Commande : `uv run pytest tests/api/test_crm_clients.py tests/integrations -q` �
 
 ---
 
-### Tâche 4 : les devis dans le CRM (un seul registre avec les consultations)
+### Task 4: les devis dans le CRM (un seul registre avec les consultations)
 
 **Fichiers :**
 - Modifier : `apps/api/app/services/quotes.py`, `apps/api/app/schemas/quotes.py`,
@@ -562,7 +562,7 @@ Attendu : tout passe.
 
 ---
 
-### Tâche 5 : les contrats et le lien avec les appels d'offres
+### Task 5: les contrats et le lien avec les appels d'offres
 
 **Fichiers :**
 - Créer : `apps/api/app/services/crm_contracts.py`, `apps/api/app/routers/crm_contracts.py`
@@ -659,7 +659,7 @@ Commande : `uv run pytest tests/api/test_crm_contracts.py tests/api/test_bids.py
 
 ---
 
-### Tâche 6 : le tableau de bord du CRM (API)
+### Task 6: le tableau de bord du CRM (API)
 
 **Fichiers :**
 - Créer : `apps/api/app/services/crm_dashboard.py`, route `GET /crm/dashboard` dans
@@ -710,7 +710,7 @@ dans chaque groupe, la date la plus proche d'abord.
 
 ---
 
-### Tâche 7 : le choix de l'espace dans le menu (écran)
+### Task 7: le choix de l'espace dans le menu (écran)
 
 **Fichiers :**
 - Modifier : `apps/web/lib/modules.ts` (et `modules.test.ts`), `apps/web/components/sidebar.tsx`,
@@ -835,7 +835,7 @@ it("hides the memoir drawers from a CRM-only company", () => {
 
 ---
 
-### Tâche 8 : les écrans Clients
+### Task 8: les écrans Clients
 
 **Fichiers :**
 - Créer : `apps/web/lib/crm.ts` (types et aides) et `apps/web/lib/crm.test.ts`,
@@ -899,7 +899,7 @@ Reprendre les briques de `components/ui.tsx` et `blocks.tsx`.
 
 ---
 
-### Tâche 9 : les écrans Devis, le coût horaire et le coût des prestations
+### Task 9: les écrans Devis, le coût horaire et le coût des prestations
 
 **Fichiers :**
 - Créer : `apps/web/app/(app)/crm/devis/page.tsx`, `apps/web/app/(app)/crm/devis/[id]/page.tsx`,
@@ -964,7 +964,7 @@ it("names the stages and the flags", () => {
 
 ---
 
-### Tâche 10 : les écrans Contrats, le tableau de bord du CRM et le bouton du marché gagné
+### Task 10: les écrans Contrats, le tableau de bord du CRM et le bouton du marché gagné
 
 **Fichiers :**
 - Créer : `apps/web/app/(app)/crm/contrats/page.tsx`, `apps/web/app/(app)/crm/contrats/[id]/page.tsx`,
@@ -1016,7 +1016,7 @@ clair.
 
 ---
 
-### Tâche 11 : documentation, parcours dans le navigateur et contrôles complets
+### Task 11: documentation, parcours dans le navigateur et contrôles complets
 
 **Fichiers :**
 - Modifier :

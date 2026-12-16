@@ -43,6 +43,10 @@ class Bid(IdMixin, TimestampMixin, OrgScoped, Base):
     contact_phone: Mapped[str | None] = mapped_column(Text)
     client_address: Mapped[str | None] = mapped_column(Text)
     site_address: Mapped[str | None] = mapped_column(Text)
+    # the buyer as a client of the CRM (ADR-058), set when the company has the CRM
+    client_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("crm_clients.id", ondelete="SET NULL")
+    )
     facts_sources: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default="{}"
     )

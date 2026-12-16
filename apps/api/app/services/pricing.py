@@ -154,7 +154,14 @@ def rates_out(db: Session, org_id: uuid.UUID) -> RatesOut:
         night_pct=r.night_pct,
         sunday_pct=r.sunday_pct,
         holiday_pct=r.holiday_pct,
+        labour_cost_cents=labour_cost(db, org_id),
     )
+
+
+def labour_cost(db: Session, org_id: uuid.UUID) -> int | None:
+    """The hourly cost of the staff (CRM): the cost of an hour line of a quote."""
+    row = rates_row(db, org_id)
+    return row.labour_cost_cents if row is not None else None
 
 
 def save_rates(db: Session, user: User, org_id: uuid.UUID, data: RatesIn) -> RatesOut:
@@ -163,6 +170,8 @@ def save_rates(db: Session, user: User, org_id: uuid.UUID, data: RatesIn) -> Rat
         row = PricingRates(org_id=org_id)
         db.add(row)
     row.hourly_rate_cents = data.hourly_rate_cents
+    if "labour_cost_cents" in data.model_fields_set:  # only the CRM's screens send it
+        row.labour_cost_cents = data.labour_cost_cents
     row.night_pct, row.sunday_pct, row.holiday_pct = (
         data.night_pct,
         data.sunday_pct,
@@ -782,7 +791,12 @@ def services_of(db: Session, org_id: uuid.UUID) -> list[PriceService]:
 def services_out(db: Session, org_id: uuid.UUID) -> list[ServiceOut]:
     return [
         ServiceOut(
-            id=s.id, name=s.name, unit=s.unit, price_cents=s.price_cents, description=s.description
+            id=s.id,
+            name=s.name,
+            unit=s.unit,
+            price_cents=s.price_cents,
+            description=s.description,
+            cost_cents=s.cost_cents,
         )
         for s in services_of(db, org_id)
     ]
@@ -801,6 +815,7 @@ def save_services(db: Session, user: User, org_id: uuid.UUID, data: ServicesIn) 
                 unit=item.unit,
                 price_cents=item.price_cents,
                 description=(item.description or "").strip() or None,
+                cost_cents=item.cost_cents,
                 position=position,
             )
         )

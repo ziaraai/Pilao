@@ -13,6 +13,8 @@ class RatesIn(BaseModel):
     night_pct: int | None = Field(default=None, ge=0, le=300)
     sunday_pct: int | None = Field(default=None, ge=0, le=300)
     holiday_pct: int | None = Field(default=None, ge=0, le=300)
+    # the hourly cost of the staff, wages and charges (CRM): the margin of the quotes, never shown
+    labour_cost_cents: int | None = Field(default=None, gt=0, le=100_000)
 
 
 class RatesOut(RatesIn):
@@ -89,6 +91,7 @@ class ServiceIn(BaseModel):
     unit: PriceUnit
     price_cents: int = Field(ge=0, le=100_000_000)
     description: str | None = Field(default=None, max_length=500)
+    cost_cents: int | None = Field(default=None, ge=0, le=100_000_000)  # CRM: its cost price
 
 
 class ServicesIn(BaseModel):

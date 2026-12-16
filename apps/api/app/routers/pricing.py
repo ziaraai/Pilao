@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.core.deps import CurrentAuth, ScopedDb, require_any_module, require_module
 from app.core.errors import ApiError
 from app.db.models import Bid
 from app.schemas.files import DownloadUrlOut
@@ -23,6 +23,10 @@ from app.storage.objects import ObjectStorage, get_storage
 from app.workers.queue import JobQueue, get_job_queue
 
 router = APIRouter(tags=["pricing"], dependencies=[Depends(require_module("reponse"))])
+# the rates and « Ma liste de prix » serve the consultations and the CRM's quotes alike
+profile_prices_router = APIRouter(
+    tags=["pricing"], dependencies=[Depends(require_any_module("reponse", "crm"))]
+)
 Storage = Annotated[ObjectStorage, Depends(get_storage)]
 Queue = Annotated[JobQueue, Depends(get_job_queue)]
 
@@ -34,22 +38,22 @@ def _bid(db: ScopedDb, bid_id: uuid.UUID) -> Bid:
     return bid
 
 
-@router.get("/profile/rates")
+@profile_prices_router.get("/profile/rates")
 def get_rates(ctx: CurrentAuth, db: ScopedDb) -> RatesOut:
     return svc.rates_out(db, ctx.org.id)
 
 
-@router.put("/profile/rates")
+@profile_prices_router.put("/profile/rates")
 def put_rates(data: RatesIn, ctx: CurrentAuth, db: ScopedDb) -> RatesOut:
     return svc.save_rates(db, ctx.user, ctx.org.id, data)
 
 
-@router.get("/profile/services")
+@profile_prices_router.get("/profile/services")
 def get_services(ctx: CurrentAuth, db: ScopedDb) -> list[ServiceOut]:
     return svc.services_out(db, ctx.org.id)
 
 
-@router.put("/profile/services")
+@profile_prices_router.put("/profile/services")
 def put_services(data: ServicesIn, ctx: CurrentAuth, db: ScopedDb) -> list[ServiceOut]:
     return svc.save_services(db, ctx.user, ctx.org.id, data)
 

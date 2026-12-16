@@ -77,8 +77,22 @@ MODULES: tuple[Module, ...] = (
             PaidAction("quote_draft", "Préparer un devis", 1, "quote_draft"),
         ),
     ),
+    # Module CRM, lot 1 (ADR-058): sold apart, never given by default; no AI, no credit
+    Module(
+        key="crm",
+        name="CRM",
+        description="Clients, devis et contrats d'entretien : la gestion commerciale de tous les jours.",
+        contents=(
+            "les clients, leurs contacts et leurs adresses d'intervention",
+            "les devis, leur suivi et leur marge",
+            "les contrats d'entretien et leurs échéances",
+            "le tableau de bord du CRM",
+        ),
+        nav=("Tableau de bord", "Clients", "Devis", "Contrats"),
+    ),
 )
-DEFAULT_MODULES: tuple[str, ...] = tuple(m.key for m in MODULES)
+# what a new company has when nothing says otherwise: the appels d'offres, not the CRM
+DEFAULT_MODULES: tuple[str, ...] = ("veille", "reponse")
 BY_KEY: dict[str, Module] = {m.key: m for m in MODULES}
 PAID_ACTIONS: tuple[PaidAction, ...] = tuple(a for m in MODULES for a in m.actions)
 ACTION_BY_KEY: dict[str, PaidAction] = {a.key: a for a in PAID_ACTIONS}

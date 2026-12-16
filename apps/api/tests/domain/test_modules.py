@@ -6,7 +6,7 @@ from app.modules import BY_KEY, DEFAULT_MODULES, MODULES, active_modules, has_mo
 
 def test_registry() -> None:
     keys = [m.key for m in MODULES]
-    assert keys == ["veille", "reponse"] and len(set(keys)) == len(keys)
+    assert keys == ["veille", "reponse", "crm"] and len(set(keys)) == len(keys)
     assert DEFAULT_MODULES == ("veille", "reponse")
     assert BY_KEY["veille"].name == "Veille des annonces"
     assert BY_KEY["reponse"].name == "Réponse aux appels d'offres"
@@ -15,9 +15,9 @@ def test_registry() -> None:
 
 
 def test_unknown_key_ignored() -> None:
-    org = Organization(siren="1", siret="1", name="x", modules=["reponse", "crm", "veille"])
+    org = Organization(siren="1", siret="1", name="x", modules=["reponse", "stock", "veille"])
     assert active_modules(org) == ["veille", "reponse"]
-    assert has_module(org, "reponse") and not has_module(org, "crm")
+    assert has_module(org, "reponse") and not has_module(org, "stock")
     assert active_modules(Organization(siren="1", siret="1", name="x", modules=[])) == []
 
 
@@ -52,3 +52,10 @@ def test_marker_fill_is_a_free_paid_action() -> None:
         "marker_fill",
         "Remboursé : la complétion n'a pas abouti.",
     )
+
+
+def test_the_crm_is_a_module_without_paid_action() -> None:
+    crm = BY_KEY["crm"]
+    assert (crm.name, crm.actions) == ("CRM", ())
+    assert crm.nav == ("Tableau de bord", "Clients", "Devis", "Contrats")
+    assert DEFAULT_MODULES == ("veille", "reponse")  # never given by default

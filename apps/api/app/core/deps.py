@@ -121,3 +121,14 @@ def require_module(key: str) -> Callable[[AuthContext], None]:
             raise module_disabled_error()
 
     return check
+
+
+def require_any_module(*keys: str) -> Callable[[AuthContext], None]:
+    """Guard of the routes two modules share (« Ma liste de prix », the rates: the consultations
+    and the CRM): one of them is enough."""
+
+    def check(ctx: CurrentAuth) -> None:
+        if not any(has_module(ctx.org, key) for key in keys):
+            raise module_disabled_error()
+
+    return check

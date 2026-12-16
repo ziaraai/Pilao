@@ -98,10 +98,12 @@ def test_rates_saved_and_read(make_client: Factory, outbox: Outbox) -> None:
         "night_pct": None,
         "sunday_pct": None,
         "holiday_pct": None,
+        "labour_cost_cents": None,
     }
     body = {"hourly_rate_cents": 2500, "night_pct": 25, "sunday_pct": None, "holiday_pct": 100}
-    assert c.put("/profile/rates", json=body).json() == body
-    assert c.get("/profile/rates").json() == body
+    saved = {**body, "labour_cost_cents": None}  # the CRM's field (ADR-058), untouched here
+    assert c.put("/profile/rates", json=body).json() == saved
+    assert c.get("/profile/rates").json() == saved
     assert c.put("/profile/rates", json={"hourly_rate_cents": 0}).status_code == 422
 
 
