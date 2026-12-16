@@ -27,7 +27,14 @@ function pctInput(text: string): number | null | undefined {
  * the lines of a price file with them: hours × rate, and the rate plus its surcharge for
  * an hourly price at night, on Sunday or on a public holiday.
  */
-export function RatesCard({ onSaved }: { onSaved?: (r: Rates) => void }) {
+export function RatesCard({
+  onSaved,
+  withLabour = false,
+}: {
+  onSaved?: (r: Rates) => void;
+  /** CRM: the hourly cost of the staff, for the margin of the quotes. */
+  withLabour?: boolean;
+}) {
   const rates = useApi<Rates>("/profile/rates");
   if (rates.error) return <Alert tone="danger">{rates.error}</Alert>;
   if (!rates.data) return null;
@@ -35,6 +42,7 @@ export function RatesCard({ onSaved }: { onSaved?: (r: Rates) => void }) {
     <Card title="Taux horaires pour le chiffrage" color="brand" icon="profile">
       <RatesForm
         rates={rates.data}
+        withLabour={withLabour}
         onSaved={(r) => {
           rates.setData(r);
           onSaved?.(r);
@@ -47,11 +55,14 @@ export function RatesCard({ onSaved }: { onSaved?: (r: Rates) => void }) {
 export function RatesForm({
   rates,
   onSaved,
+  withLabour = false,
 }: {
   rates: Rates;
   onSaved: (r: Rates) => void;
+  withLabour?: boolean;
 }) {
   const [hourly, setHourly] = useState(centsToInput(rates.hourly_rate_cents));
+  const [labour, setLabour] = useState(centsToInput(rates.labour_cost_cents));
   const [pcts, setPcts] = useState<Record<Pct, string>>({
     night_pct: rates.night_pct?.toString() ?? "",
     sunday_pct: rates.sunday_pct?.toString() ?? "",
@@ -72,6 +83,11 @@ export function RatesForm({
           setInvalid("Taux horaire invalide (ex. : 24,50).");
           return;
         }
+        const cost = labour.trim() === "" ? null : parseEuros(labour);
+        if (withLabour && cost === null && labour.trim() !== "") {
+          setInvalid("Coût horaire invalide (ex. : 19,80).");
+          return;
+        }
         const values = Object.fromEntries(
           PCTS.map((p) => [p.key, pctInput(pcts[p.key])]),
         ) as Record<Pct, number | null | undefined>;
@@ -83,7 +99,12 @@ export function RatesForm({
         const next = await save.run(() =>
           api<Rates>("/profile/rates", {
             method: "PUT",
-            json: { hourly_rate_cents: rate, ...values },
+            // the labour cost only from the CRM's screen: elsewhere it is kept as it is
+            json: {
+              hourly_rate_cents: rate,
+              ...values,
+              ...(withLabour ? { labour_cost_cents: cost } : {}),
+            },
           }),
         );
         if (next) {
@@ -108,6 +129,21 @@ export function RatesForm({
             onChange={(e) => setHourly(e.target.value)}
           />
         </Field>
+        {withLabour && (
+          <Field
+            label="Coût horaire chargé (salaire + charges)"
+            htmlFor="rate-labour"
+            hint="Sert à calculer la marge de vos devis. Il n'apparaît jamais sur un document."
+          >
+            <Input
+              id="rate-labour"
+              inputMode="decimal"
+              placeholder="Ex. : 19,80"
+              value={labour}
+              onChange={(e) => setLabour(e.target.value)}
+            />
+          </Field>
+        )}
         {PCTS.map((p) => (
           <Field key={p.key} label={p.label} htmlFor={`rate-${p.key}`}>
             <Input

@@ -22,6 +22,7 @@ const rowsOf = (services: Service[]): ServiceRow[] =>
     unit: s.unit,
     price: centsToInput(s.price_cents),
     description: s.description ?? "",
+    cost: centsToInput(s.cost_cents), // kept even where it is not shown
   }));
 
 /**
@@ -29,14 +30,23 @@ const rowsOf = (services: Service[]): ServiceRow[] =>
  * once. When a price file is read, the lines doing the same work, in the same unit, get
  * this price (always to check, never forced).
  */
-export function PriceListCard() {
+export function PriceListCard({
+  withCost = false,
+}: {
+  /** CRM: « Coût de revient (facultatif) », for the margin of the quotes. */
+  withCost?: boolean;
+}) {
   const services = useApi<Service[]>("/profile/services");
   if (services.error) return <Alert tone="danger">{services.error}</Alert>;
   if (!services.data) return null;
   return (
     <Card title="Ma liste de prix" color="brand" icon="profile">
       {/* built once from the list read: saving must not remount it (its « Liste enregistrée. ») */}
-      <PriceListForm services={services.data} onSaved={services.setData} />
+      <PriceListForm
+        services={services.data}
+        onSaved={services.setData}
+        withCost={withCost}
+      />
     </Card>
   );
 }
@@ -44,9 +54,11 @@ export function PriceListCard() {
 function PriceListForm({
   services,
   onSaved,
+  withCost,
 }: {
   services: Service[];
   onSaved: (s: Service[]) => void;
+  withCost: boolean;
 }) {
   const [rows, setRows] = useState<ServiceRow[]>(
     services.length ? rowsOf(services) : [EMPTY],
@@ -83,12 +95,14 @@ function PriceListForm({
         Vos prestations et leur prix HT. À la lecture d&apos;un fichier de prix
         (DPGF, BPU, DQE), Pilao met ce prix sur les lignes qui font le même
         travail, dans la même unité ; vous le vérifiez avant d&apos;envoyer.
+        {withCost &&
+          " Le coût de revient (facultatif) sert à la marge de vos devis : il n'apparaît jamais sur un document."}
       </p>
       <ul className="space-y-3">
         {rows.map((r, i) => (
           <li
             key={i}
-            className="grid gap-2 rounded-md border border-slate-200 p-3 sm:grid-cols-[2fr_6rem_7rem_auto]"
+            className={`grid gap-2 rounded-md border border-slate-200 p-3 ${withCost ? "sm:grid-cols-[2fr_6rem_7rem_7rem_auto]" : "sm:grid-cols-[2fr_6rem_7rem_auto]"}`}
           >
             <Input
               aria-label={`Prestation ${i + 1}`}
@@ -115,6 +129,17 @@ function PriceListForm({
               value={r.price}
               onChange={(e) => set(i, { price: e.target.value })}
             />
+            {withCost && (
+              <Input
+                aria-label={`Coût de revient de la prestation ${i + 1} (facultatif)`}
+                inputMode="decimal"
+                placeholder="Coût (facultatif)"
+                title="Coût de revient (facultatif) : il sert à la marge de vos devis et n'apparaît jamais sur un document."
+                className="text-right"
+                value={r.cost ?? ""}
+                onChange={(e) => set(i, { cost: e.target.value })}
+              />
+            )}
             <Button
               type="button"
               variant="secondary"
@@ -130,12 +155,16 @@ function PriceListForm({
             <Input
               aria-label={`Description de la prestation ${i + 1}`}
               placeholder="Description reprise dans le devis (facultatif)"
-              className="sm:col-span-4"
+              className={withCost ? "sm:col-span-5" : "sm:col-span-4"}
               value={r.description}
               onChange={(e) => set(i, { description: e.target.value })}
             />
             {errors[i] && (
-              <p className="text-xs text-red-700 sm:col-span-4">{errors[i]}</p>
+              <p
+                className={`text-xs text-red-700 ${withCost ? "sm:col-span-5" : "sm:col-span-4"}`}
+              >
+                {errors[i]}
+              </p>
             )}
           </li>
         ))}

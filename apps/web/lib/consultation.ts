@@ -48,6 +48,8 @@ export type ServiceRow = {
   unit: string;
   price: string;
   description: string;
+  /** CRM: its cost price, for the margin of the quotes (never on a document). */
+  cost?: string;
 };
 
 const blank = (r: ServiceRow) =>
@@ -61,6 +63,8 @@ export function serviceErrors(rows: ServiceRow[]): Record<number, string> {
     if (!r.name.trim()) errors[i] = "Nom de la prestation manquant.";
     else if (parseEuros(r.price) === null)
       errors[i] = "Prix invalide (ex. : 1,50).";
+    else if (r.cost?.trim() && parseEuros(r.cost) === null)
+      errors[i] = "Coût invalide (ex. : 1,50).";
   });
   return errors;
 }
@@ -73,7 +77,14 @@ export function servicesFromRows(rows: ServiceRow[]): ServiceIn[] {
       unit: r.unit,
       price_cents: parseEuros(r.price) ?? 0,
       description: r.description.trim() || null,
+      ...costOf(r.cost),
     }));
+}
+
+/** The cost price typed, in cents, when there is one (sent back as it was, never lost). */
+function costOf(text: string | undefined): { cost_cents?: number } {
+  const cost = text?.trim() ? parseEuros(text) : null;
+  return cost === null ? {} : { cost_cents: cost };
 }
 
 /** « 20 % », « 5,5 % » from basis points. */
@@ -243,6 +254,8 @@ export type AddedRow = {
   price: string;
   option: boolean;
   keep: boolean;
+  /** CRM: the unit cost, for the margin (never on the document). */
+  cost?: string;
 };
 
 export type AddedLineIn = AddedLine & { keep: boolean };
@@ -276,6 +289,8 @@ export function addedErrors(rows: AddedRow[]): Record<number, string> {
       errors[i] = "Prix invalide (ex. : 1 200 ou 1,50).";
     else if (parseQuantity(r.quantity || "1") === null)
       errors[i] = "Quantité invalide (ex. : 1 ou 12,5).";
+    else if (r.cost?.trim() && parseEuros(r.cost) === null)
+      errors[i] = "Coût invalide (ex. : 1 200 ou 1,50).";
   });
   return errors;
 }
@@ -290,6 +305,7 @@ export function addedFromRows(rows: AddedRow[]): AddedLineIn[] {
       price_cents: parseEuros(r.price) ?? 0,
       option: r.option,
       keep: r.keep,
+      ...costOf(r.cost),
     }));
 }
 
@@ -311,6 +327,7 @@ export function rowsFromAdded(lines: AddedLine[]): AddedRow[] {
     price: centsToInput(l.price_cents),
     option: l.option,
     keep: false,
+    ...(l.cost_cents != null ? { cost: centsToInput(l.cost_cents) } : {}),
   }));
 }
 
@@ -320,5 +337,20 @@ export function rowFromService(s: Service): AddedRow {
     label: s.name,
     unit: s.unit,
     price: centsToInput(s.price_cents),
+    ...(s.cost_cents != null ? { cost: centsToInput(s.cost_cents) } : {}),
   };
+}
+
+/** A line's new unit: counted in hours with no price yet, it takes the hourly rate of the
+ * profile (to check, as every price Pilao proposes). */
+export function withUnit(
+  r: AddedRow,
+  unit: string,
+  hourlyRateCents: number | null | undefined,
+): AddedRow {
+  const price =
+    unit === "heure" && !r.price.trim() && hourlyRateCents != null
+      ? centsToInput(hourlyRateCents)
+      : r.price;
+  return { ...r, unit, price };
 }

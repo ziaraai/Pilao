@@ -3,9 +3,16 @@ import { describe, expect, it } from "vitest";
 import {
   CLIENT_FILTERS,
   KIND_LABELS,
+  LOST_REASONS,
+  QUOTE_FILTERS,
+  QUOTE_FLAG_LABELS,
+  STAGE_LABELS,
   clientsPath,
   filterQuery,
   historyLabel,
+  marginText,
+  percent,
+  quotesPath,
   searchKind,
 } from "./crm";
 
@@ -53,5 +60,53 @@ describe("crm clients", () => {
     expect(searchKind("nettoyage")).toBe("name");
     expect(searchKind("ne")).toBeNull();
     expect(searchKind("1234")).toBeNull();
+  });
+});
+
+describe("crm quotes", () => {
+  it("shows a margin only with every cost", () => {
+    expect(marginText(2667, false)).toBe("26,7 %");
+    expect(marginText(null, true)).toBe("coûts à compléter");
+    expect(marginText(null, false)).toBe("—");
+  });
+
+  it("names the stages and the flags", () => {
+    expect(STAGE_LABELS.sent).toBe("Envoyé");
+    expect(STAGE_LABELS.draft).toBe("Brouillon");
+    expect(STAGE_LABELS.accepted).toBe("Accepté");
+    expect(STAGE_LABELS.lost).toBe("Perdu");
+    expect(QUOTE_FLAG_LABELS.follow_up).toBe("À relancer");
+    expect(QUOTE_FLAG_LABELS.expiring).toBe("Expire bientôt");
+    expect(QUOTE_FLAG_LABELS.expired).toBe("Expiré");
+  });
+
+  it("offers the reasons of a lost quote", () => {
+    expect(LOST_REASONS.map((r) => r.id)).toEqual([
+      "price",
+      "delay",
+      "competitor",
+      "no_follow_up",
+      "other",
+    ]);
+    expect(LOST_REASONS[0].label).toBe("Prix");
+  });
+
+  it("writes percentages from basis points", () => {
+    expect(percent(5000)).toBe("50 %");
+    expect(percent(550)).toBe("5,5 %");
+    expect(percent(null)).toBe("—");
+  });
+
+  it("filters the list of quotes by stage", () => {
+    expect(QUOTE_FILTERS.map((f) => f.id)).toEqual([
+      "tous",
+      "draft",
+      "sent",
+      "accepted",
+      "lost",
+    ]);
+    expect(quotesPath("tous")).toBe("/crm/quotes");
+    expect(quotesPath("sent")).toBe("/crm/quotes?stage=sent");
+    expect(quotesPath("inconnu")).toBe("/crm/quotes");
   });
 });

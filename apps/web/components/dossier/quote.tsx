@@ -23,7 +23,7 @@ import { useAction, useApi } from "@/lib/hooks";
 import type { Inclusion, Quote, QuoteState } from "@/lib/types";
 
 type DownloadUrl = { url: string; expires_in: number };
-const VAT_RATES = [2000, 1000, 550, 0];
+export const VAT_RATES = [2000, 1000, 550, 0];
 
 const drafting = (s: QuoteState) => s.quote?.status === "drafting";
 
@@ -439,7 +439,7 @@ function ReadyQuote({
 }
 
 /** 30/11: the PDF lists the services without unit prices, and one global price. */
-function GlobalPriceBox({
+export function GlobalPriceBox({
   checked,
   onChange,
 }: {

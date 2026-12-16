@@ -1,0 +1,198 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useState } from "react";
+
+import { QuoteEditor } from "@/components/crm/quote-editor";
+import { QuoteStagePanel } from "@/components/crm/quote-stage";
+import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
+import { api } from "@/lib/api";
+import { vatLabel } from "@/lib/consultation";
+import { marginText } from "@/lib/crm";
+import { formatCents, formatDate } from "@/lib/format";
+import { useAction, useApi } from "@/lib/hooks";
+import type { CrmQuote } from "@/lib/types";
+
+type DownloadUrl = { url: string; expires_in: number };
+
+function Totals({ quote }: { quote: CrmQuote }) {
+  return (
+    <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+      {quote.total_ht_cents == null ? (
+        <>
+          <dt className="text-slate-600">Montant</dt>
+          <dd>Prix unitaires (selon les quantités commandées)</dd>
+        </>
+      ) : (
+        <>
+          <dt className="text-slate-600">Total HT</dt>
+          <dd className="font-semibold">
+            {formatCents(quote.total_ht_cents)}
+            {!quote.bid_id && (
+              <span className="ml-3 font-normal text-slate-700">
+                Marge : {marginText(quote.margin_bp, quote.costs_missing)}
+                <span className="block text-xs text-slate-500 sm:ml-0 sm:inline sm:pl-2">
+                  (pour vous seulement, jamais sur le devis)
+                </span>
+              </span>
+            )}
+          </dd>
+          <dt className="text-slate-600">TVA {vatLabel(quote.vat_bp)}</dt>
+          <dd>{formatCents(quote.vat_cents)}</dd>
+          <dt className="text-slate-600">Total TTC</dt>
+          <dd className="font-semibold">
+            {formatCents(quote.total_ttc_cents)}
+          </dd>
+        </>
+      )}
+      {quote.options_total_cents > 0 && (
+        <>
+          <dt className="text-slate-600">Options (hors total)</dt>
+          <dd>{formatCents(quote.options_total_cents)} HT</dd>
+        </>
+      )}
+      {quote.valid_until && (
+        <>
+          <dt className="text-slate-600">Valable jusqu&apos;au</dt>
+          <dd>{formatDate(quote.valid_until)}</dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
+export default function QuotePage() {
+  const { id } = useParams<{ id: string }>();
+  const quote = useApi<CrmQuote>(
+    `/crm/quotes/${id}`,
+    (q) => q.status === "drafting",
+  );
+  const [editing, setEditing] = useState(false);
+  const download = useAction();
+
+  async function get(format: "pdf" | "docx") {
+    const link = await download.run(() =>
+      api<DownloadUrl>(`/crm/quotes/${id}/download`, { json: { format } }),
+    );
+    if (link) window.location.assign(link.url);
+  }
+
+  if (quote.error && !quote.data)
+    return <Alert tone="danger">{quote.error}</Alert>;
+  const q = quote.data;
+  if (!q) return <Loading />;
+  const updated = (next: CrmQuote) => {
+    quote.setData(next);
+    quote.reload();
+  };
+
+  return (
+    <div className="space-y-6">
+      <p>
+        <Link href="/crm/devis" className="text-sm text-brand-navy underline">
+          ← Tous les devis
+        </Link>
+      </p>
+      <PageTitle
+        title={`Devis n° ${q.number}`}
+        subtitle={[q.client_name, q.title].filter(Boolean).join(" — ")}
+        icon="quotes"
+        color="green"
+        actions={
+          q.client_id && (
+            <Link
+              href={`/crm/clients/${q.client_id}`}
+              className="text-sm font-semibold text-brand-navy underline"
+            >
+              Fiche du client
+            </Link>
+          )
+        }
+      />
+
+      <Card title="Le devis" color="green">
+        <div className="space-y-5">
+          {q.status === "drafting" && (
+            <Alert tone="info">
+              Le document se prépare : il sera prêt dans quelques secondes.
+            </Alert>
+          )}
+          {q.status === "error" && (
+            <Alert tone="danger">
+              {q.error ??
+                "Le document n'a pas pu être préparé : enregistrez de nouveau."}
+            </Alert>
+          )}
+          <Totals quote={q} />
+          {q.status === "ready" && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                busy={download.busy}
+                disabled={!q.has_pdf}
+                onClick={() => get("pdf")}
+              >
+                Télécharger le PDF
+              </Button>
+              <Button variant="secondary" onClick={() => get("docx")}>
+                Télécharger le Word
+              </Button>
+            </div>
+          )}
+          {q.status === "ready" && !q.has_pdf && (
+            <p className="text-xs text-amber-800">
+              Le PDF n&apos;a pas pu être fait : téléchargez le Word et
+              enregistrez-le en PDF.
+            </p>
+          )}
+          {download.error && <Alert tone="danger">{download.error}</Alert>}
+          <div className="border-t border-slate-100 pt-4">
+            <QuoteStagePanel quote={q} onChanged={updated} />
+          </div>
+        </div>
+      </Card>
+
+      {q.bid_id ? (
+        <Card title="Devis d'une consultation" color="slate">
+          <p className="text-sm text-slate-700">
+            Ce devis vient d&apos;un dossier : ses prix et ses lignes se
+            modifient dans le dossier.
+          </p>
+          <Link
+            href={`/dossiers/${q.bid_id}`}
+            className="mt-3 inline-block text-sm font-semibold text-brand-navy underline"
+          >
+            Modifier dans le dossier
+          </Link>
+        </Card>
+      ) : (
+        <Card
+          title="Modifier le devis"
+          color="green"
+          actions={
+            !editing && (
+              <Button variant="secondary" onClick={() => setEditing(true)}>
+                Modifier
+              </Button>
+            )
+          }
+        >
+          {editing ? (
+            <QuoteEditor
+              quote={q}
+              onSaved={(next) => {
+                setEditing(false);
+                updated(next);
+              }}
+            />
+          ) : (
+            <p className="text-sm text-slate-700">
+              {q.added_lines?.length ?? 0} ligne(s). Modifier le devis prépare
+              de nouveau son document.
+            </p>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}

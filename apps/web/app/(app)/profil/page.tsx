@@ -63,7 +63,8 @@ function ProfileTabs() {
   const { me } = useMe();
   const watch = hasModule(me.modules, "veille"); // without it, only the trades of that tab
   const answers = hasModule(me.modules, "reponse"); // the prefill reads its document base
-  const prices = answers || hasModule(me.modules, "crm"); // rates and price list (ADR-058)
+  const crm = hasModule(me.modules, "crm"); // the costs, for the margin of its quotes
+  const prices = answers || crm; // rates and price list (ADR-058)
   const shown = visibleProfileTabs(
     me.modules,
     TABS.map((t) => t.id),
@@ -210,8 +211,12 @@ function ProfileTabs() {
         {current === "identite" && <CompanyIdentity />}
         {current === "identite" && answers && <DceMailCard />}
         {current === "identite" && answers && <DceRetrievalSettings />}
-        {current === "chiffre-affaires" && prices && <RatesCard />}
-        {current === "chiffre-affaires" && prices && <PriceListCard />}
+        {current === "chiffre-affaires" && prices && (
+          <RatesCard withLabour={crm} />
+        )}
+        {current === "chiffre-affaires" && prices && (
+          <PriceListCard withCost={crm} />
+        )}
         {(current === "veille" || current === "chiffre-affaires") && (
           <WatchSettings
             key={current} // a fresh form from the saved profile on each tab

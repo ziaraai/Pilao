@@ -1,0 +1,175 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+import { Alert, Badge, Button, Field, Select } from "@/components/ui";
+import { api } from "@/lib/api";
+import { LOST_REASONS, QUOTE_FLAG_LABELS, STAGE_LABELS } from "@/lib/crm";
+import { formatDate } from "@/lib/format";
+import { useAction } from "@/lib/hooks";
+import type { CrmQuote, LostReason, QuoteStage } from "@/lib/types";
+
+const STAGE_TONE = {
+  draft: "neutral",
+  sent: "info",
+  accepted: "ok",
+  lost: "danger",
+} as const;
+
+export function StageBadge({ stage }: { stage: QuoteStage }) {
+  return <Badge tone={STAGE_TONE[stage]}>{STAGE_LABELS[stage]}</Badge>;
+}
+
+export function FlagBadges({ quote }: { quote: CrmQuote }) {
+  return (
+    <>
+      {quote.flags.map((f) => (
+        <Badge key={f} tone={f === "follow_up" ? "warning" : "danger"}>
+          {QUOTE_FLAG_LABELS[f]}
+        </Badge>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Where the quote is: « Marquer comme envoyé », « Accepté », « Perdu » (with its reason),
+ * then « Créer le contrat » once accepted. A consultation's quote moves here too.
+ */
+export function QuoteStagePanel({
+  quote,
+  onChanged,
+}: {
+  quote: CrmQuote;
+  onChanged: (quote: CrmQuote) => void;
+}) {
+  const router = useRouter();
+  const [losing, setLosing] = useState(false);
+  const [reason, setReason] = useState<LostReason | "">("");
+  const action = useAction();
+
+  async function move(stage: QuoteStage, lost_reason?: LostReason) {
+    const next = await action.run(() =>
+      api<CrmQuote>(`/crm/quotes/${quote.id}/stage`, {
+        method: "PUT",
+        json: { stage, lost_reason: lost_reason ?? null },
+      }),
+    );
+    if (next) {
+      setLosing(false);
+      setReason("");
+      onChanged(next);
+    }
+  }
+
+  async function makeContract() {
+    const contract = await action.run(() =>
+      api<{ id: string }>(`/crm/quotes/${quote.id}/contract`, {
+        method: "POST",
+      }),
+    );
+    if (contract) router.push(`/crm/contrats/${contract.id}`);
+  }
+
+  const ready = quote.status === "ready";
+  const lostLabel = LOST_REASONS.find((r) => r.id === quote.lost_reason);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-slate-800">
+        <span>Étape :</span>
+        <StageBadge stage={quote.stage} />
+        <FlagBadges quote={quote} />
+        {quote.sent_at && <span>Envoyé le {formatDate(quote.sent_at)}</span>}
+        {quote.decided_at && quote.stage !== "sent" && (
+          <span>
+            · {quote.stage === "accepted" ? "Accepté" : "Perdu"} le{" "}
+            {formatDate(quote.decided_at)}
+            {lostLabel && ` (${lostLabel.label.toLowerCase()})`}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {quote.stage === "draft" && (
+          <Button
+            busy={action.busy}
+            disabled={!ready}
+            title={ready ? undefined : "Le document se prépare."}
+            onClick={() => move("sent")}
+          >
+            Marquer comme envoyé
+          </Button>
+        )}
+        {(quote.stage === "draft" || quote.stage === "sent") && (
+          <>
+            <Button
+              variant="secondary"
+              busy={action.busy}
+              onClick={() => move("accepted")}
+            >
+              Accepté
+            </Button>
+            <Button
+              variant="secondary"
+              aria-expanded={losing}
+              onClick={() => setLosing(!losing)}
+            >
+              Perdu
+            </Button>
+          </>
+        )}
+        {quote.stage === "accepted" &&
+          (quote.contract_id ? (
+            <Link
+              href={`/crm/contrats/${quote.contract_id}`}
+              className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+            >
+              Voir le contrat
+            </Link>
+          ) : (
+            <Button busy={action.busy} onClick={makeContract}>
+              Créer le contrat
+            </Button>
+          ))}
+        {quote.stage !== "draft" && (
+          <Button
+            variant="ghost"
+            busy={action.busy}
+            onClick={() => move("draft")}
+          >
+            Remettre en brouillon
+          </Button>
+        )}
+      </div>
+      {losing && (
+        <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-3">
+          <Field label="Pourquoi est-il perdu ?" htmlFor="lost-reason">
+            <Select
+              id="lost-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value as LostReason)}
+            >
+              <option value="">Choisir…</option>
+              {LOST_REASONS.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Button
+            variant="danger"
+            busy={action.busy}
+            disabled={!reason}
+            onClick={() => reason && move("lost", reason)}
+          >
+            Marquer comme perdu
+          </Button>
+        </div>
+      )}
+      {action.error && <Alert tone="danger">{action.error}</Alert>}
+    </div>
+  );
+}

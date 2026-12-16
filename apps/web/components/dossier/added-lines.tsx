@@ -8,6 +8,7 @@ import {
   addedTotal,
   emptyRow,
   rowFromService,
+  withUnit,
 } from "@/lib/consultation";
 import { formatCents } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -22,11 +23,17 @@ export function AddedLines({
   rows,
   onChange,
   lumpSum,
+  withCost = false,
+  hourlyRateCents = null,
 }: {
   rows: AddedRow[];
   onChange: (rows: AddedRow[]) => void;
   /** No price file: these lines are the whole quote. */
   lumpSum: boolean;
+  /** CRM: a unit cost per line, for the margin (never on the document). */
+  withCost?: boolean;
+  /** The profile's hourly rate: proposed as the price of a line counted in hours. */
+  hourlyRateCents?: number | null;
 }) {
   const services = useApi<Service[]>("/profile/services");
   const errors = addedErrors(rows);
@@ -54,7 +61,9 @@ export function AddedLines({
               key={i}
               className="rounded-md bg-slate-50 p-3 ring-1 ring-inset ring-slate-200"
             >
-              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_6rem_8rem]">
+              <div
+                className={`grid gap-2 ${withCost ? "sm:grid-cols-[minmax(0,1fr)_7rem_6rem_8rem_8rem]" : "sm:grid-cols-[minmax(0,1fr)_7rem_6rem_8rem]"}`}
+              >
                 <Input
                   aria-label={`Désignation de la ligne ${i + 1}`}
                   value={r.label}
@@ -65,7 +74,15 @@ export function AddedLines({
                 <Select
                   aria-label={`Unité de la ligne ${i + 1}`}
                   value={r.unit}
-                  onChange={(e) => set(i, { unit: e.target.value })}
+                  onChange={(e) =>
+                    onChange(
+                      rows.map((x, j) =>
+                        j === i
+                          ? withUnit(x, e.target.value, hourlyRateCents)
+                          : x,
+                      ),
+                    )
+                  }
                 >
                   {PRICE_UNITS.map((u) => (
                     <option key={u} value={u}>
@@ -87,6 +104,18 @@ export function AddedLines({
                   placeholder="€ HT"
                   onChange={(e) => set(i, { price: e.target.value })}
                 />
+                {withCost && (
+                  <Input
+                    aria-label={`Coût unitaire HT de la ligne ${i + 1}`}
+                    inputMode="decimal"
+                    value={r.cost ?? ""}
+                    placeholder={
+                      r.unit === "heure" ? "coût horaire" : "coût € HT"
+                    }
+                    title="Votre coût de revient : il sert à la marge et n'apparaît jamais sur le devis."
+                    onChange={(e) => set(i, { cost: e.target.value })}
+                  />
+                )}
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-700">
                 <label className="flex items-center gap-1.5">

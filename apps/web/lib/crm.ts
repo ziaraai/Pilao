@@ -2,7 +2,12 @@
  * The CRM (ADR-058) as the screens see it: names, filters and small helpers. Amounts go
  * through `formatCents`, dates through `formatDate` (lib/format.ts).
  */
-import type { ClientKind } from "@/lib/types";
+import type {
+  ClientKind,
+  LostReason,
+  QuoteFlag,
+  QuoteStage,
+} from "@/lib/types";
 
 export const KIND_LABELS: Record<ClientKind, string> = {
   company: "Entreprise",
@@ -61,4 +66,56 @@ export function searchKind(text: string): "siret" | "name" | null {
   if (/^\d{14}$/.test(compact)) return "siret";
   if (/^\d+$/.test(compact)) return null;
   return text.trim().length >= 3 ? "name" : null;
+}
+
+export const STAGE_LABELS: Record<QuoteStage, string> = {
+  draft: "Brouillon",
+  sent: "Envoyé",
+  accepted: "Accepté",
+  lost: "Perdu",
+};
+
+export const QUOTE_FLAG_LABELS: Record<QuoteFlag, string> = {
+  follow_up: "À relancer",
+  expiring: "Expire bientôt",
+  expired: "Expiré",
+};
+
+export const LOST_REASONS: { id: LostReason; label: string }[] = [
+  { id: "price", label: "Prix" },
+  { id: "delay", label: "Délai" },
+  { id: "competitor", label: "Un concurrent" },
+  { id: "no_follow_up", label: "Sans suite" },
+  { id: "other", label: "Autre" },
+];
+
+export const QUOTE_FILTERS: { id: string; label: string }[] = [
+  { id: "tous", label: "Tous" },
+  { id: "draft", label: "Brouillons" },
+  { id: "sent", label: "Envoyés" },
+  { id: "accepted", label: "Acceptés" },
+  { id: "lost", label: "Perdus" },
+];
+
+/** The address of the list of quotes for a stage tab (an unknown one: every quote). */
+export function quotesPath(filter: string): string {
+  return Object.hasOwn(STAGE_LABELS, filter)
+    ? `/crm/quotes?stage=${filter}`
+    : "/crm/quotes";
+}
+
+/** « 26,7 % » from basis points (2667); « — » when unknown. */
+export function percent(bp: number | null): string {
+  if (bp == null) return "—";
+  const value = (bp / 100).toLocaleString("fr-FR", {
+    maximumFractionDigits: 1,
+  });
+  return `${value} %`;
+}
+
+/** The margin next to the total of a quote (never on its document): a line without cost
+ * price leaves it « à compléter », a quote with a price file has none. */
+export function marginText(marginBp: number | null, costsMissing: boolean) {
+  if (costsMissing) return "coûts à compléter";
+  return percent(marginBp);
 }

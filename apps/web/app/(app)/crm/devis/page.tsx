@@ -1,0 +1,179 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+
+import { StatTile } from "@/components/blocks";
+import { FlagBadges, StageBadge } from "@/components/crm/quote-stage";
+import {
+  Alert,
+  Card,
+  Empty,
+  Loading,
+  PageTitle,
+  tableHead,
+  tableRow,
+} from "@/components/ui";
+import { QUOTE_FILTERS, marginText, percent, quotesPath } from "@/lib/crm";
+import { formatCents, formatDate } from "@/lib/format";
+import { useApi } from "@/lib/hooks";
+import type { CrmQuote, CrmQuotes } from "@/lib/types";
+
+const GRID =
+  "md:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_7rem_minmax(7rem,auto)]";
+
+/** The amount of a quote: its total, else « prix unitaires » (a price file without totals). */
+function amount(q: CrmQuote): string {
+  return q.total_ht_cents == null
+    ? "Prix unitaires"
+    : formatCents(q.total_ht_cents);
+}
+
+export default function QuotesPage() {
+  const [filter, setFilter] = useState("tous");
+  const quotes = useApi<CrmQuotes>(quotesPath(filter));
+  const stats = quotes.data?.stats;
+
+  return (
+    <div className="space-y-6">
+      <PageTitle
+        title="Devis"
+        subtitle="Vos devis, où ils en sont, et ce qu'ils vous rapportent."
+        icon="quotes"
+        color="green"
+        actions={
+          <Link
+            href="/crm/devis/nouveau"
+            className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          >
+            Nouveau devis
+          </Link>
+        }
+      />
+      {stats && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile
+            label="En attente de réponse"
+            value={formatCents(stats.pending_ht_cents)}
+            sub={`${stats.pending_count} devis envoyé(s)`}
+          />
+          <StatTile
+            label="Acceptés cette année"
+            value={formatCents(stats.accepted_year_ht_cents)}
+            sub="HT"
+            tone="ok"
+          />
+          <StatTile
+            label="Taux de réussite"
+            value={percent(stats.success_rate_bp)}
+            sub="sur 12 mois"
+          />
+          <StatTile
+            label="Marge moyenne"
+            value={percent(stats.average_margin_bp)}
+            sub="devis acceptés, 12 mois"
+          />
+        </div>
+      )}
+
+      <div
+        role="group"
+        aria-label="Filtrer les devis"
+        className="flex flex-wrap gap-2"
+      >
+        {QUOTE_FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={filter === f.id}
+            onClick={() => setFilter(f.id)}
+            className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset ${filter === f.id ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {quotes.error && <Alert tone="danger">{quotes.error}</Alert>}
+      {!quotes.data ? (
+        <Loading />
+      ) : quotes.data.items.length === 0 ? (
+        <Empty>
+          {filter === "tous"
+            ? "Aucun devis : faites le premier depuis « Nouveau devis » ou depuis la fiche d'un client."
+            : "Aucun devis à cette étape."}
+        </Empty>
+      ) : (
+        <Card
+          title={`Mes devis (${quotes.data.items.length})`}
+          color="green"
+          icon="quotes"
+          flush
+        >
+          <div
+            aria-hidden="true"
+            className={`hidden gap-x-4 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+          >
+            <span>Numéro</span>
+            <span>Client et objet</span>
+            <span>Date</span>
+            <span>Valable jusqu&apos;au</span>
+            <span className="text-right">Montant HT</span>
+            <span className="text-right">Marge</span>
+            <span>Étape</span>
+          </div>
+          <ul>
+            {quotes.data.items.map((q) => (
+              <li
+                key={q.id}
+                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${GRID} ${tableRow}`}
+              >
+                <Link
+                  href={`/crm/devis/${q.id}`}
+                  className="font-semibold text-brand-navy underline"
+                >
+                  {q.number}
+                </Link>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-900">
+                    {q.client_name ?? "Client à préciser"}
+                  </p>
+                  <p className="truncate text-sm text-slate-700">
+                    {q.title ?? "Devis"}
+                  </p>
+                  {q.bid_id && (
+                    <Link
+                      href={`/dossiers/${q.bid_id}`}
+                      className="text-xs text-brand-navy underline"
+                    >
+                      Consultation
+                    </Link>
+                  )}
+                </div>
+                <p className="text-sm text-slate-800">
+                  <span className="md:hidden">Fait le </span>
+                  {formatDate(q.issued_on)}
+                </p>
+                <p className="text-sm text-slate-800">
+                  <span className="md:hidden">Valable jusqu&apos;au </span>
+                  {formatDate(q.valid_until)}
+                </p>
+                <p className="text-sm font-semibold text-slate-900 md:text-right">
+                  {amount(q)}
+                </p>
+                <p className="text-sm text-slate-800 md:text-right">
+                  <span className="md:hidden">Marge : </span>
+                  {marginText(q.margin_bp, q.costs_missing)}
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  <StageBadge stage={q.stage} />
+                  <FlagBadges quote={q} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
+}

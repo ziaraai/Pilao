@@ -21,6 +21,7 @@ import {
   quoteAction,
   serviceErrors,
   servicesFromRows,
+  withUnit,
   toggleSection,
   vatLabel,
 } from "@/lib/consultation";
@@ -82,6 +83,23 @@ describe("« Ma liste de prix »", () => {
         description: "2 faces",
       },
     ]);
+  });
+
+  it("keeps the cost price of a service (CRM)", () => {
+    const rows = [
+      {
+        name: "Vitrerie",
+        unit: "m²",
+        price: "3",
+        description: "",
+        cost: "1,2",
+      },
+      { name: "Sols", unit: "m²", price: "2", description: "", cost: "x" },
+    ];
+    expect(serviceErrors(rows)).toEqual({
+      1: "Coût invalide (ex. : 1,50).",
+    });
+    expect(servicesFromRows(rows.slice(0, 1))[0].cost_cents).toBe(120);
   });
 
   it("says which row is wrong", () => {
@@ -388,6 +406,45 @@ describe("the lines the company adds to its quote (30/11)", () => {
         price: "8,50",
       }),
     );
+  });
+
+  it("carry a cost price when one is typed (CRM)", () => {
+    expect(addedFromRows([row({ cost: "800" })])[0].cost_cents).toBe(80000);
+    expect(addedFromRows([row()])[0]).not.toHaveProperty("cost_cents");
+    expect(addedErrors([row({ cost: "abc" })])).toEqual({
+      0: "Coût invalide (ex. : 1 200 ou 1,50).",
+    });
+    expect(
+      rowsFromAdded([
+        {
+          label: "Vitres",
+          unit: "m²",
+          quantity: "1",
+          price_cents: 300,
+          option: false,
+          cost_cents: 120,
+        },
+      ])[0].cost,
+    ).toBe("1,20");
+    expect(
+      rowFromService({
+        id: "s",
+        name: "Vitrerie",
+        unit: "m²",
+        price_cents: 300,
+        description: null,
+        cost_cents: 120,
+      }).cost,
+    ).toBe("1,20");
+  });
+
+  it("propose the hourly rate on a line counted in hours", () => {
+    expect(withUnit(row({ price: "" }), "heure", 2450)).toEqual(
+      row({ unit: "heure", price: "24,50" }),
+    );
+    expect(withUnit(row({ price: "30" }), "heure", 2450).price).toBe("30");
+    expect(withUnit(row({ price: "" }), "heure", null).price).toBe("");
+    expect(withUnit(row(), "m²", 2450)).toEqual(row({ unit: "m²" }));
   });
 
   it("let a quote without price file be prepared from its lines alone", () => {

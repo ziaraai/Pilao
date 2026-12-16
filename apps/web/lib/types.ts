@@ -1077,6 +1077,8 @@ export type Rates = {
   night_pct: number | null;
   sunday_pct: number | null;
   holiday_pct: number | null;
+  /** CRM: the hourly cost of the staff (wages + charges), for the margin only. */
+  labour_cost_cents?: number | null;
 };
 
 export type PriceLine = {
@@ -1135,6 +1137,8 @@ export type ServiceIn = {
   unit: string;
   price_cents: number;
   description: string | null;
+  /** CRM: its cost price, for the margin of the quotes. */
+  cost_cents?: number | null;
 };
 export type Service = ServiceIn & { id: string };
 
@@ -1173,6 +1177,8 @@ export type AddedLine = {
   quantity: string;
   price_cents: number;
   option: boolean;
+  /** CRM: the unit cost, for the margin (never on the document). */
+  cost_cents?: number | null;
 };
 export type QuoteState = {
   quote: Quote | null;
@@ -1308,3 +1314,35 @@ export type CompanyFound = {
 };
 
 export type CompanySearch = { available: boolean; results: CompanyFound[] };
+
+/** A quote seen by the CRM (ADR-058): a lump-sum quote, or a consultation's (``bid_id``). */
+export type QuoteStage = "draft" | "sent" | "accepted" | "lost";
+export type LostReason =
+  "price" | "delay" | "competitor" | "no_follow_up" | "other";
+export type QuoteFlag = "follow_up" | "expiring" | "expired";
+export type CrmQuote = Quote & {
+  client_id: string | null;
+  client_name: string | null;
+  site_id: string | null;
+  title: string | null;
+  stage: QuoteStage;
+  sent_at: string | null;
+  decided_at: string | null;
+  lost_reason: LostReason | null;
+  issued_on: string | null;
+  valid_until: string | null;
+  flags: QuoteFlag[];
+  /** null: a cost is missing, or the quote has a price file. */
+  margin_bp: number | null;
+  costs_missing: boolean;
+  bid_id: string | null;
+  contract_id: string | null;
+};
+export type CrmQuoteStats = {
+  pending_count: number;
+  pending_ht_cents: number;
+  accepted_year_ht_cents: number;
+  success_rate_bp: number | null;
+  average_margin_bp: number | null;
+};
+export type CrmQuotes = { stats: CrmQuoteStats; items: CrmQuote[] };
