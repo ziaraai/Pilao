@@ -154,3 +154,41 @@ class VisitOut(BaseModel):
     agent_note: str | None
     edited: bool
     worked_minutes: int
+
+
+# ---------- projects -----------------------------------------------------------------------
+
+ProjectStatus = Literal["planned", "in_progress", "done", "cancelled"]
+
+
+class ProjectIn(BaseModel):
+    """A one-off work: for whom, where, what."""
+
+    client_id: uuid.UUID
+    site_id: uuid.UUID | None = None
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    notes: Long | None = None
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _empty(cls, value: object) -> object:
+        return _blank_to_none(value)
+
+
+class ProjectOut(BaseModel):
+    id: uuid.UUID
+    client_id: uuid.UUID
+    client_name: str
+    site_id: uuid.UUID | None
+    site_name: str | None
+    title: str
+    notes: str | None
+    status: ProjectStatus
+    quote_id: uuid.UUID | None
+    next_day: date | None  # its next date still planned
+    worked_minutes: int
+    visits: list[VisitOut]
+
+
+class ProjectsOut(BaseModel):
+    items: list[ProjectOut]
