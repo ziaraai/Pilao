@@ -1,0 +1,122 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+
+import { ProjectStatusBadge } from "@/components/crm/project-badge";
+import {
+  Alert,
+  Card,
+  Empty,
+  Loading,
+  PageTitle,
+  tableHead,
+  tableRow,
+} from "@/components/ui";
+import {
+  PROJECT_FILTERS,
+  dayText,
+  durationText,
+  projectsPath,
+} from "@/lib/crm-execution";
+import { useApi } from "@/lib/hooks";
+import type { CrmProjects } from "@/lib/types";
+
+const GRID = "md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_9rem_7rem_6rem]";
+
+export default function ProjectsPage() {
+  const [filter, setFilter] = useState("tous");
+  const projects = useApi<CrmProjects>(projectsPath(filter));
+  const items = projects.data?.items;
+
+  return (
+    <div className="space-y-6">
+      <PageTitle
+        title="Chantiers"
+        subtitle="Les travaux ponctuels : une ou plusieurs dates, les heures pointées, la marge réelle."
+        icon="projects"
+        color="green"
+        actions={
+          <Link
+            href="/crm/chantiers/nouveau"
+            className="inline-flex items-center rounded-md bg-brand-navy px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#0a2a63]"
+          >
+            Nouveau chantier
+          </Link>
+        }
+      />
+      <div
+        role="group"
+        aria-label="Filtrer les chantiers"
+        className="flex flex-wrap gap-2"
+      >
+        {PROJECT_FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={filter === f.id}
+            onClick={() => setFilter(f.id)}
+            className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset ${filter === f.id ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      {projects.error && <Alert tone="danger">{projects.error}</Alert>}
+      {!items ? (
+        <Loading />
+      ) : items.length === 0 ? (
+        <Empty>
+          {filter === "tous"
+            ? "Aucun chantier. Créez-en un, ou « Planifier le chantier » depuis un devis accepté."
+            : "Aucun chantier dans cette liste."}
+        </Empty>
+      ) : (
+        <Card
+          title={`Chantiers (${items.length})`}
+          color="green"
+          icon="projects"
+          flush
+        >
+          <div
+            aria-hidden="true"
+            className={`hidden gap-x-4 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+          >
+            <span>Client</span>
+            <span>Objet</span>
+            <span>Prochaine date</span>
+            <span className="text-right">Heures pointées</span>
+            <span>État</span>
+          </div>
+          <ul>
+            {items.map((p) => (
+              <li
+                key={p.id}
+                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${GRID} ${tableRow}`}
+              >
+                <p className="text-sm text-slate-800">{p.client_name}</p>
+                <Link
+                  href={`/crm/chantiers/${p.id}`}
+                  className="font-semibold text-brand-navy underline"
+                >
+                  {p.title}
+                </Link>
+                <p className="text-sm text-slate-800">
+                  <span className="md:hidden">Prochaine date : </span>
+                  {p.next_day ? dayText(p.next_day) : "—"}
+                </p>
+                <p className="text-sm text-slate-800 md:text-right">
+                  <span className="md:hidden">Heures pointées : </span>
+                  {durationText(p.worked_minutes)}
+                </p>
+                <p>
+                  <ProjectStatusBadge status={p.status} />
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
+}

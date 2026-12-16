@@ -56,8 +56,9 @@ def list_visits(
     start: Annotated[date, Query(alias="from")],
     end: Annotated[date, Query(alias="to")],
     agent_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
 ) -> list[VisitOut]:
-    return svc.list_visits(db, start, end, agent_id)
+    return svc.list_visits(db, start, end, agent_id, contract_id)
 
 
 @router.get("/visits/today")

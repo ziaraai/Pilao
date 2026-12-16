@@ -200,6 +200,19 @@ def test_week_range_and_agent_filter(make_client: Factory, outbox: Outbox, db: S
     assert c.get("/crm/visits", params=back).status_code == 422
 
 
+def test_a_contracts_visits(make_client: Factory, outbox: Outbox, db: Session) -> None:
+    """The contract page lists its own next visits, not the other contracts'."""
+    c = crm_company(make_client, outbox, db)
+    contract = a_contract(c)
+    other = a_contract(c)
+    own = a_visit(c, contract, days=2)
+    a_visit(c, other, days=2)
+    start = paris_today()
+    week = {"from": start.isoformat(), "to": (start + timedelta(days=6)).isoformat()}
+    listed = c.get("/crm/visits", params={**week, "contract_id": contract}).json()
+    assert [v["id"] for v in listed] == [own["id"]]
+
+
 def test_visits_stay_in_their_company(make_client: Factory, outbox: Outbox, db: Session) -> None:
     c = crm_company(make_client, outbox, db)
     karim = new_agent(c, "Karim Benali")

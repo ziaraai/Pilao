@@ -9,6 +9,8 @@ import {
   ContractStatusBadge,
 } from "@/components/crm/contract-badges";
 import { ContractForm } from "@/components/crm/contract-form";
+import { ScheduleCard } from "@/components/crm/contract-schedule";
+import { ContractFollowUpCard } from "@/components/crm/follow-up";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { BILLING_LABELS, frequencyText } from "@/lib/crm";
 import { formatCents, formatDate } from "@/lib/format";
@@ -132,6 +134,8 @@ export default function ContractPage() {
           )}
         </div>
       </Card>
+      <ScheduleCard contractId={c.id} status={c.status} />
+      <ContractFollowUpCard contractId={c.id} />
       <Card
         title="Modifier le contrat"
         color="green"

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dayText,
   PROJECT_FILTERS,
   PROJECT_STATUS_LABELS,
   VISIT_STATE_LABELS,
@@ -11,6 +12,8 @@ import {
   mondayOf,
   parseDuration,
   projectsPath,
+  scheduleSummary,
+  visitTone,
   smsHref,
   weekDays,
   whatsappHref,
@@ -78,5 +81,60 @@ describe("weeks", () => {
     expect(days.length).toBe(7);
     expect(days[6]).toBe("2027-01-17");
     expect(weekDays("2026-12-28")[4]).toBe("2027-01-01");
+  });
+});
+
+describe("scheduleSummary", () => {
+  const slot = (
+    weekday: number,
+    start_time: string,
+    duration_minutes: number,
+  ) => ({
+    weekday,
+    start_time,
+    duration_minutes,
+    agent_ids: [],
+  });
+
+  it("says when nothing is planned", () => {
+    expect(scheduleSummary([], 1)).toBe("Aucun passage prévu.");
+  });
+
+  it("groups the days that share an hour and a length", () => {
+    expect(
+      scheduleSummary([slot(3, "07:00:00", 120), slot(0, "07:00:00", 120)], 1),
+    ).toBe("Lun. et jeu. à 07:00, 2 h");
+  });
+
+  it("keeps different hours apart and says the weeks", () => {
+    expect(
+      scheduleSummary(
+        [
+          slot(0, "07:00:00", 90),
+          slot(2, "07:00:00", 90),
+          slot(4, "18:30:00", 45),
+        ],
+        2,
+      ),
+    ).toBe(
+      "Toutes les 2 semaines : lun. et mer. à 07:00, 1 h 30 ; ven. à 18:30, 45 min",
+    );
+  });
+});
+
+describe("visitTone", () => {
+  it("gives each state its colour", () => {
+    expect(visitTone("late")).toBe("danger");
+    expect(visitTone("done")).toBe("ok");
+    expect(visitTone("in_progress")).toBe("info");
+    expect(visitTone("upcoming")).toBe("neutral");
+    expect(visitTone("cancelled")).toBe("neutral");
+  });
+});
+
+describe("dayText", () => {
+  it("says a calendar day shortly, whatever the time zone", () => {
+    expect(dayText("2026-12-21")).toBe("lun. 21 déc.");
+    expect(dayText("2027-03-28")).toBe("dim. 28 mars");
   });
 });

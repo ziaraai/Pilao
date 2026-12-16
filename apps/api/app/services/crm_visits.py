@@ -486,12 +486,19 @@ def _ordered(query: Select[CrmVisit]) -> Select[CrmVisit]:
 
 
 def list_visits(
-    db: Session, start: date, end: date, agent_id: uuid.UUID | None = None
+    db: Session,
+    start: date,
+    end: date,
+    agent_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
 ) -> list[VisitOut]:
-    """The visits of a few days (a week, a month at most), by day and hour."""
+    """The visits of a few days (a week, a month at most), by day and hour; one agent's or one
+    contract's when asked."""
     if end < start or (end - start).days >= MAX_RANGE_DAYS:
         raise ApiError(422, "bad_range", f"Choisissez au plus {MAX_RANGE_DAYS} jours.")
     query = select(CrmVisit).where(CrmVisit.day >= start, CrmVisit.day <= end)
+    if contract_id is not None:
+        query = query.where(CrmVisit.contract_id == contract_id)
     if agent_id is not None:
         query = query.where(
             exists(

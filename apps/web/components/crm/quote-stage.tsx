@@ -73,6 +73,15 @@ export function QuoteStagePanel({
     if (contract) router.push(`/crm/contrats/${contract.id}`);
   }
 
+  async function planProject() {
+    const project = await action.run(() =>
+      api<{ id: string }>(`/crm/quotes/${quote.id}/project`, {
+        method: "POST",
+      }),
+    );
+    if (project) router.push(`/crm/chantiers/${project.id}`);
+  }
+
   const ready = quote.status === "ready";
   const lostLabel = LOST_REASONS.find((r) => r.id === quote.lost_reason);
 
@@ -133,6 +142,11 @@ export function QuoteStagePanel({
               Créer le contrat
             </Button>
           ))}
+        {quote.stage === "accepted" && !quote.contract_id && (
+          <Button variant="secondary" busy={action.busy} onClick={planProject}>
+            Planifier le chantier
+          </Button>
+        )}
         {quote.stage !== "draft" && (
           <Button
             variant="ghost"
