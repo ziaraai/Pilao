@@ -156,6 +156,16 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   return data as T;
 }
 
+/** For a call whose answer has no body (204, e.g. a DELETE): `true` once it is done, so that
+ * `useAction().run` can tell it from a failure (which gives `undefined`). */
+export async function apiDone(
+  path: string,
+  options: Options = {},
+): Promise<true> {
+  await api<unknown>(path, options);
+  return true;
+}
+
 export function errorMessage(err: unknown): string {
   return err instanceof ApiError
     ? err.message

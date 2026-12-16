@@ -16,7 +16,7 @@ import {
   PageTitle,
   Textarea,
 } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, apiDone } from "@/lib/api";
 import { KIND_LABELS, historyLabel } from "@/lib/crm";
 import { formatDate } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -139,7 +139,7 @@ function LinesCard<T extends { id: string; name: string }>({
   async function onDelete(item: T) {
     if (!window.confirm(`Supprimer « ${item.name} » ?`)) return;
     const done = await remove.run(() =>
-      api(itemPath(item.id), { method: "DELETE" }),
+      apiDone(itemPath(item.id), { method: "DELETE" }),
     );
     if (done !== undefined) onChanged();
   }
@@ -274,7 +274,7 @@ function HistoryCard({
   async function onDelete(id: string) {
     if (!window.confirm("Supprimer cette note ?")) return;
     const done = await remove.run(() =>
-      api(`/crm/notes/${id}`, { method: "DELETE" }),
+      apiDone(`/crm/notes/${id}`, { method: "DELETE" }),
     );
     if (done !== undefined) onChanged();
   }
@@ -354,7 +354,7 @@ export default function ClientPage() {
     )
       return;
     const done = await archive.run(() =>
-      api(`/crm/clients/${id}`, { method: "DELETE" }),
+      apiDone(`/crm/clients/${id}`, { method: "DELETE" }),
     );
     if (done !== undefined) router.push("/crm/clients");
   }
