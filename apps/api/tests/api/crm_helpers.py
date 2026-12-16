@@ -45,3 +45,17 @@ def downloaded_crm(c: TestClient, storage: MemoryStorage, quote_id: str, fmt: st
     assert res.status_code == 200, res.text
     key = res.json()["url"].split("https://storage.test/")[1].split("?")[0]
     return storage.objects[key]
+
+
+def new_agent(c: TestClient, name: str, **fields: object) -> str:
+    """A person of the team: its id."""
+    res = c.post("/crm/agents", json={"name": name, **fields})
+    assert res.status_code == 201, res.text
+    return str(res.json()["id"])
+
+
+def agent_link(c: TestClient, agent_id: str) -> str:
+    """A new personal link of an agent: its token, read in the address."""
+    res = c.post(f"/crm/agents/{agent_id}/link")
+    assert res.status_code == 201, res.text
+    return str(res.json()["url"]).rsplit("/", 1)[1]
