@@ -14,7 +14,6 @@ from sqlalchemy.orm import Session
 from app.db.models import Bid, CrmAgent, CrmProduct, CrmUsage, CrmVisit, CrmVisitAgent, Quote
 from app.domain.crm_schedule import (
     margin_bp,
-    monthly_planned_minutes,
     period_revenue_cents,
     worked_minutes,
 )
