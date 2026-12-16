@@ -57,7 +57,7 @@ function Join() {
         json: { token, full_name: fullName, password, accept_terms: accepted },
       }),
     );
-    if (me) router.replace("/tableau-de-bord");
+    if (me) router.replace("/accueil");
   }
 
   return (

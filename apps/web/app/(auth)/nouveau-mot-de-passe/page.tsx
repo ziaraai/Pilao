@@ -57,7 +57,7 @@ function ChooseNewPassword() {
     );
     // Full page load, as after a sign-in: the app shell starts from a clean slate.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    if (ok) window.location.assign("/tableau-de-bord");
+    if (ok) window.location.assign("/accueil");
   }
 
   return (

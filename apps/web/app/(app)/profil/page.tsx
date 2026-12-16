@@ -18,7 +18,7 @@ import { WatchSettings } from "@/components/profile/watch-settings";
 import { Alert, Card, Loading, PageTitle } from "@/components/ui";
 import { useMe } from "@/lib/auth";
 import { useApi } from "@/lib/hooks";
-import { hasModule } from "@/lib/modules";
+import { hasModule, visibleProfileTabs } from "@/lib/modules";
 import {
   CERTIFICATION_COLUMNS,
   EQUIPMENT_COLUMNS,
@@ -63,6 +63,12 @@ function ProfileTabs() {
   const { me } = useMe();
   const watch = hasModule(me.modules, "veille"); // without it, only the trades of that tab
   const answers = hasModule(me.modules, "reponse"); // the prefill reads its document base
+  const prices = answers || hasModule(me.modules, "crm"); // rates and price list (ADR-058)
+  const shown = visibleProfileTabs(
+    me.modules,
+    TABS.map((t) => t.id),
+  );
+  const tabsShown = TABS.filter((t) => shown.includes(t.id));
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -73,7 +79,7 @@ function ProfileTabs() {
   const [version, setVersion] = useState(0); // lines added from the documents: reload the lists
 
   const asked = params.get("onglet");
-  const current: TabId = TABS.some((t) => t.id === asked)
+  const current: TabId = tabsShown.some((t) => t.id === asked)
     ? (asked as TabId)
     : "identite";
   // The tab is in the address: a reload or a link (« Annuler ou exporter ») opens it.
@@ -91,8 +97,8 @@ function ProfileTabs() {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
     e.preventDefault();
-    const next = (index + step + TABS.length) % TABS.length;
-    open(TABS[next].id);
+    const next = (index + step + tabsShown.length) % tabsShown.length;
+    open(tabsShown[next].id);
     tabs.current[next]?.focus();
   }
 
@@ -161,7 +167,7 @@ function ProfileTabs() {
         aria-label="Parties du profil"
         className="-mx-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b-2 border-slate-300 px-4 lg:mx-0 lg:px-0"
       >
-        {TABS.map((t, i) => {
+        {tabsShown.map((t, i) => {
           const selected = t.id === current;
           const missing = missingIn(t.id);
           return (
@@ -204,8 +210,8 @@ function ProfileTabs() {
         {current === "identite" && <CompanyIdentity />}
         {current === "identite" && answers && <DceMailCard />}
         {current === "identite" && answers && <DceRetrievalSettings />}
-        {current === "chiffre-affaires" && answers && <RatesCard />}
-        {current === "chiffre-affaires" && answers && <PriceListCard />}
+        {current === "chiffre-affaires" && prices && <RatesCard />}
+        {current === "chiffre-affaires" && prices && <PriceListCard />}
         {(current === "veille" || current === "chiffre-affaires") && (
           <WatchSettings
             key={current} // a fresh form from the saved profile on each tab

@@ -12,7 +12,11 @@ export type IconName =
   | "todo"
   | "start"
   | "results"
-  | "settings";
+  | "settings"
+  | "clients"
+  | "quotes"
+  | "contracts"
+  | "chevron";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   dashboard: (
@@ -78,6 +82,27 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <circle cx="9" cy="17" r="2" />
     </>
   ),
+  clients: (
+    <>
+      <circle cx="9" cy="8.5" r="3.5" />
+      <path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5" />
+      <path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6M17.5 14.8c1.9.7 3.1 2.6 3.5 5.2" />
+    </>
+  ),
+  quotes: (
+    <>
+      <path d="M6.5 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15.5l-2.5-1.5-2.5 1.5-2.5-1.5-2.5 1.5-2.5-1.5V5a1.5 1.5 0 0 1 1.5-1.5Z" />
+      <path d="M9 8h6M9 11.5h6M9 15h3.5" />
+    </>
+  ),
+  contracts: (
+    <>
+      <rect x="4" y="5" width="16" height="15.5" rx="2" />
+      <path d="M4 9.5h16M8.5 3v4M15.5 3v4" />
+      <path d="m9 15 2 2 4-4" />
+    </>
+  ),
+  chevron: <path d="m9 6 6 6-6 6" />,
 };
 
 export function Icon({

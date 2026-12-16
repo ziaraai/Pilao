@@ -13,7 +13,7 @@ function safeNext(value: string | null): string {
   // Only same-site paths: never redirect to another origin after login.
   return value && value.startsWith("/") && !value.startsWith("//")
     ? value
-    : "/tableau-de-bord";
+    : "/accueil";
 }
 
 function LoginForm() {

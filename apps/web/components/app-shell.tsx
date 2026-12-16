@@ -12,7 +12,15 @@ import { AuthContext } from "@/lib/auth";
 import { useAction, useApi } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
 import { bannerText, creditLevel } from "@/lib/credits";
-import { DEFAULT_MODULES, hasModule } from "@/lib/modules";
+import {
+  DEFAULT_MODULES,
+  hasModule,
+  redirectFor,
+  rememberWorkspace,
+  rememberedWorkspace,
+  workspaceOfPath,
+  workspacesOf,
+} from "@/lib/modules";
 import type { Deletion, Me, VaultSummary } from "@/lib/types";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -25,6 +33,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (unauthenticated)
       router.replace(`/connexion?suite=${encodeURIComponent(pathname)}`);
   }, [unauthenticated, router, pathname]);
+
+  // ADR-058: each company lands in a workspace it has; the menu remembers the one shown.
+  const modules = me.data ? (me.data.modules ?? DEFAULT_MODULES) : null;
+  const target = modules
+    ? redirectFor(pathname, modules, rememberedWorkspace())
+    : null;
+  useEffect(() => {
+    if (!modules) return;
+    if (target) {
+      router.replace(target);
+      return;
+    }
+    const own = workspaceOfPath(pathname);
+    if (own && workspacesOf(modules).includes(own)) rememberWorkspace(own);
+  }, [modules, target, router, pathname]);
 
   if (!me.data) {
     if (me.error && !unauthenticated) {
@@ -71,7 +94,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <CreditsBanner me={current} />
           {hasModule(current.modules, "reponse") && <VaultBanner />}
           <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 lg:px-8">
-            {current.terms_current !== false ? ( // an older API omits it: never block
+            {target ? (
+              <Loading /> // on its way to a page of the company's own workspace
+            ) : current.terms_current !== false ? ( // an older API omits it: never block
               children
             ) : (
               <TermsUpdate onAccepted={me.reload} />
