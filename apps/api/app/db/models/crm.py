@@ -116,6 +116,8 @@ class CrmContract(IdMixin, TimestampMixin, OrgScoped, Base):
         CheckConstraint("annual_price_cents >= 0", name="price"),
         CheckConstraint("notice_days between 0 and 365", name="notice"),
         CheckConstraint("ends_on is null or ends_on >= starts_on", name="dates"),
+        CheckConstraint("every_weeks between 1 and 52", name="every_weeks"),
+        CheckConstraint("holidays in ('skip','keep')", name="holidays"),
     )
 
     client_id: Mapped[uuid.UUID] = mapped_column(
@@ -160,6 +162,11 @@ class CrmContract(IdMixin, TimestampMixin, OrgScoped, Base):
     notes: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    # the rhythm of the visits (lot 2): every N weeks from the start week; holidays skipped or kept
+    every_weeks: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    holidays: Mapped[str] = mapped_column(
+        Text, nullable=False, default="skip", server_default="skip"
     )
 
     @property

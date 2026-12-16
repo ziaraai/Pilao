@@ -81,14 +81,24 @@ MODULES: tuple[Module, ...] = (
     Module(
         key="crm",
         name="CRM",
-        description="Clients, devis et contrats d'entretien : la gestion commerciale de tous les jours.",
+        description="Clients, devis, contrats, planning et chantiers : la gestion de tous les jours.",
         contents=(
             "les clients, leurs contacts et leurs adresses d'intervention",
             "les devis, leur suivi et leur marge",
             "les contrats d'entretien et leurs échéances",
+            "l'équipe, le planning des passages et les chantiers",
+            "le pointage des heures depuis le téléphone des agents",
             "le tableau de bord du CRM",
         ),
-        nav=("Tableau de bord", "Clients", "Devis", "Contrats"),
+        nav=(
+            "Tableau de bord",
+            "Planning",
+            "Clients",
+            "Devis",
+            "Contrats",
+            "Chantiers",
+            "Équipe",
+        ),
     ),
 )
 # what a new company has when nothing says otherwise: the appels d'offres, not the CRM
