@@ -24,10 +24,13 @@ export function VisitList({
   visits,
   empty = "Aucun passage.",
   showClient = false,
+  href = (id) => `/crm/planning?passage=${id}`,
 }: {
   visits: CrmVisit[];
   empty?: string;
   showClient?: boolean;
+  /** Where a visit opens (the planning's panel by default). */
+  href?: (id: string) => string;
 }) {
   if (visits.length === 0) return <Empty>{empty}</Empty>;
   return (
@@ -38,7 +41,7 @@ export function VisitList({
           className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5"
         >
           <Link
-            href={`/crm/planning?passage=${v.id}`}
+            href={href(v.id)}
             className="w-36 font-semibold text-brand-navy underline"
           >
             {dayText(v.day)}

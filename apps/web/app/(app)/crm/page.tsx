@@ -17,8 +17,8 @@ const TODO_LABELS: Record<
   quote_follow_up: { label: "À relancer", tone: "warning" },
   quote_expiring: { label: "Expire bientôt", tone: "warning" },
   won_without_contract: { label: "Marché gagné", tone: "info" },
-  visit_not_clocked: { label: "Non pointé", tone: "danger" },
-  visit_without_agent: { label: "Sans agent", tone: "warning" },
+  visit_not_clocked: { label: "Passage non pointé", tone: "danger" },
+  visit_without_agent: { label: "Passage sans agent", tone: "warning" },
 };
 
 const STEP_LINK =
@@ -101,11 +101,33 @@ export default function CrmDashboardPage() {
 
       {d.empty && <FirstSteps />}
 
+      <Card title="Aujourd'hui" color="green" icon="planning">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-slate-800">
+            {cards.today_count === 0 ? (
+              "Aucun passage aujourd'hui."
+            ) : (
+              <>
+                <strong>{cards.today_count}</strong> passage(s)
+                aujourd&apos;hui, dont <strong>{cards.today_done}</strong>{" "}
+                fait(s).
+              </>
+            )}
+          </p>
+          <Link
+            href="/crm/planning"
+            className="text-sm font-semibold text-brand-navy underline"
+          >
+            Ouvrir le planning
+          </Link>
+        </div>
+      </Card>
+
       <Card title="À traiter" color="amber">
         {d.todo.length === 0 ? (
           <p className="text-sm text-slate-700">
             Rien à traiter aujourd&apos;hui : pas de devis à relancer, pas de
-            préavis proche.
+            préavis proche, tous les passages sont pointés et ont un agent.
           </p>
         ) : (
           <ul className="divide-y divide-slate-100">

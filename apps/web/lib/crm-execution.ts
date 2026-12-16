@@ -4,7 +4,13 @@
  */
 import { formatDuration, parseHours } from "@/lib/format";
 import type { Tone } from "@/lib/labels";
-import type { CrmSlot, ProjectStatus, VisitState } from "@/lib/types";
+import type {
+  CrmAgent,
+  CrmSlot,
+  CrmVisit,
+  ProjectStatus,
+  VisitState,
+} from "@/lib/types";
 
 /** 45 → « 45 min », 120 → « 2 h », 90 → « 1 h 30 ». */
 export const durationText = formatDuration;
@@ -168,4 +174,84 @@ export function dayText(day: string): string {
     month: "short",
     timeZone: "UTC",
   }).format(asDate(day));
+}
+
+export type AgentRow = {
+  agentId: string | null;
+  name: string;
+  days: Record<string, CrmVisit[]>;
+};
+
+/** The week's grid: one row per agent (a visit with two agents is in both rows), then a row
+ * « Sans agent » when some visit has none. */
+export function groupByAgent(
+  visits: CrmVisit[],
+  agents: CrmAgent[],
+): AgentRow[] {
+  const rows: AgentRow[] = agents.map((a) => ({
+    agentId: a.id,
+    name: a.name,
+    days: {},
+  }));
+  const byId = new Map(rows.map((r) => [r.agentId, r]));
+  const none: AgentRow = { agentId: null, name: "Sans agent", days: {} };
+  const put = (row: AgentRow, v: CrmVisit) => (row.days[v.day] ??= []).push(v);
+  for (const v of visits) {
+    if (v.agents.length === 0) put(none, v);
+    for (const a of v.agents) {
+      let row = byId.get(a.agent_id);
+      if (!row) {
+        row = { agentId: a.agent_id, name: a.name, days: {} };
+        byId.set(a.agent_id, row);
+        rows.push(row);
+      }
+      put(row, v);
+    }
+  }
+  return Object.keys(none.days).length ? [...rows, none] : rows;
+}
+
+const PARIS_PARTS = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Paris",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** How many minutes Paris is ahead of UTC at an instant (60 in winter, 120 in summer). */
+function parisOffset(ms: number): number {
+  const p = Object.fromEntries(
+    PARIS_PARTS.formatToParts(new Date(ms)).map((x) => [x.type, x.value]),
+  );
+  const local = Date.UTC(
+    Number(p.year),
+    Number(p.month) - 1,
+    Number(p.day),
+    Number(p.hour),
+    Number(p.minute),
+  );
+  return Math.round((local - Math.floor(ms / 60_000) * 60_000) / 60_000);
+}
+
+/** A clock (UTC instant) as the hour in Paris: « 07:05 ». */
+export function clockText(iso: string | null): string {
+  if (!iso) return "—";
+  return new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
+/** A Paris day and hour (« 07:05 ») as the UTC instant the API keeps. */
+export function parisInstant(day: string, hm: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const [h, mi] = hm.split(":").map(Number);
+  const wall = Date.UTC(y, m - 1, d, h, mi);
+  let at = wall - parisOffset(wall) * 60_000;
+  at = wall - parisOffset(at) * 60_000;
+  return new Date(at).toISOString();
 }

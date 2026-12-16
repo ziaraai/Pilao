@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import type { CrmVisit } from "@/lib/types";
+
 import {
+  clockText,
+  groupByAgent,
+  parisInstant,
   dayText,
   PROJECT_FILTERS,
   PROJECT_STATUS_LABELS,
@@ -136,5 +141,74 @@ describe("dayText", () => {
   it("says a calendar day shortly, whatever the time zone", () => {
     expect(dayText("2026-12-21")).toBe("lun. 21 déc.");
     expect(dayText("2027-03-28")).toBe("dim. 28 mars");
+  });
+});
+
+describe("groupByAgent", () => {
+  const agent = (id: string, name: string) => ({
+    id,
+    name,
+    phone: null,
+    qualification: null,
+    hourly_cost_cents: null,
+    archived: false,
+    has_link: false,
+    link_created_at: null,
+  });
+  const visit = (id: string, day: string, agentIds: string[]) =>
+    ({
+      id,
+      day,
+      start_time: "07:00:00",
+      agents: agentIds.map((a) => ({ agent_id: a, name: a })),
+    }) as unknown as CrmVisit;
+
+  it("puts each visit in the row of each of its agents, then « Sans agent »", () => {
+    const rows = groupByAgent(
+      [
+        visit("v1", "2026-12-21", ["a", "b"]),
+        visit("v2", "2026-12-22", []),
+        visit("v3", "2026-12-22", ["b"]),
+      ],
+      [agent("a", "Karim"), agent("b", "Sofia"), agent("c", "Léa")],
+    );
+    expect(rows.map((r) => r.name)).toEqual([
+      "Karim",
+      "Sofia",
+      "Léa",
+      "Sans agent",
+    ]);
+    expect(rows[0].days["2026-12-21"].map((v) => v.id)).toEqual(["v1"]);
+    expect(rows[1].days["2026-12-22"].map((v) => v.id)).toEqual(["v3"]);
+    expect(rows[2].days).toEqual({});
+    expect(rows[3].days["2026-12-22"].map((v) => v.id)).toEqual(["v2"]);
+  });
+
+  it("has no « Sans agent » row when every visit has one", () => {
+    const rows = groupByAgent(
+      [visit("v1", "2026-12-21", ["a"])],
+      [agent("a", "Karim")],
+    );
+    expect(rows.map((r) => r.agentId)).toEqual(["a"]);
+  });
+});
+
+describe("Paris clock times", () => {
+  it("reads an instant as a Paris hour, in winter and in summer", () => {
+    expect(clockText("2026-12-21T06:05:00Z")).toBe("07:05");
+    expect(clockText("2026-07-01T05:05:00Z")).toBe("07:05");
+    expect(clockText(null)).toBe("—");
+  });
+
+  it("turns a Paris day and hour into the UTC instant", () => {
+    expect(parisInstant("2026-12-21", "07:05")).toBe(
+      "2026-12-21T06:05:00.000Z",
+    );
+    expect(parisInstant("2026-07-01", "07:05")).toBe(
+      "2026-07-01T05:05:00.000Z",
+    );
+    expect(parisInstant("2026-03-29", "03:30")).toBe(
+      "2026-03-29T01:30:00.000Z",
+    );
   });
 });
