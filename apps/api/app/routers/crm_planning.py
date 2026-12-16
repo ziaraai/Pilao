@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.schemas.crm_execution import (
     ClockIn,
+    ContractFollowUpOut,
     ScheduleIn,
     ScheduleOut,
     TodayOut,
@@ -18,6 +19,7 @@ from app.schemas.crm_execution import (
     VisitIn,
     VisitOut,
 )
+from app.services import crm_follow_up
 from app.services import crm_visits as svc
 
 router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
@@ -33,6 +35,11 @@ def set_schedule(
     contract_id: uuid.UUID, data: ScheduleIn, ctx: CurrentAuth, db: ScopedDb
 ) -> ScheduleOut:
     return svc.set_schedule(db, ctx.user, contract_id, data, svc.today())
+
+
+@router.get("/contracts/{contract_id}/follow-up")
+def contract_follow_up(contract_id: uuid.UUID, _: CurrentAuth, db: ScopedDb) -> ContractFollowUpOut:
+    return crm_follow_up.contract_follow_up(db, contract_id)
 
 
 @router.post("/contracts/{contract_id}/visits", status_code=status.HTTP_201_CREATED)

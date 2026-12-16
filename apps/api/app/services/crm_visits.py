@@ -503,9 +503,9 @@ def list_visits(
     return visits_out(db, db.scalars(_ordered(query)).all(), _now())
 
 
-def today_out(db: Session) -> TodayOut:
+def today_out(db: Session, now: datetime | None = None) -> TodayOut:
     """« Aujourd'hui »: the day's visits and where they stand."""
-    now = _now()
+    now = now or _now()
     day = now.astimezone(PARIS).date()
     visits = visits_out(
         db, db.scalars(_ordered(select(CrmVisit).where(CrmVisit.day == day))).all(), now

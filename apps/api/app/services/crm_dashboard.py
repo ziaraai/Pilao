@@ -1,15 +1,17 @@
 """The CRM's dashboard (ADR-058): four figures, then what needs doing, each line leading to
 the screen where to act."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from typing import Literal
 
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Bid, CrmClient, CrmContract, Organization
+from app.db.models import Bid, CrmClient, CrmContract, CrmVisit, CrmVisitAgent, Organization
 from app.modules import has_module
 from app.schemas.crm import CrmDashboardOut, CrmQuoteOut, DashboardCardsOut, TodoOut
-from app.services import crm_contracts, crm_quotes
+from app.schemas.crm_execution import VisitOut
+from app.services import crm_contracts, crm_quotes, crm_visits
 from app.services.documents import PARIS
 
 
@@ -19,6 +21,49 @@ def _day(value: date) -> str:
 
 def _quote_title(q: CrmQuoteOut) -> str:
     return " — ".join(x for x in (f"Devis {q.number}", q.client_name or q.title) if x)
+
+
+def _visits_to_handle(db: Session, today: date, now: datetime) -> list[TodoOut]:
+    """Lot 2: the visits of the last 7 days still planned, then those of the next 7 days with
+    nobody on them; each leads to the visit in the planning."""
+    nobody = ~exists().where(CrmVisitAgent.visit_id == CrmVisit.id)
+    missed = db.scalars(
+        select(CrmVisit)
+        .where(
+            CrmVisit.status == "planned",
+            CrmVisit.day >= today - timedelta(days=7),
+            CrmVisit.day < today,
+        )
+        .order_by(CrmVisit.day, CrmVisit.start_time)
+    ).all()
+    alone = db.scalars(
+        select(CrmVisit)
+        .where(
+            CrmVisit.status == "planned",
+            CrmVisit.day >= today,
+            CrmVisit.day <= today + timedelta(days=7),
+            nobody,
+        )
+        .order_by(CrmVisit.day, CrmVisit.start_time)
+    ).all()
+    rows: list[TodoOut] = []
+    for v in crm_visits.visits_out(db, missed, now):
+        rows.append(_visit_row("visit_not_clocked", v, "non pointé"))
+    for v in crm_visits.visits_out(db, alone, now):
+        rows.append(_visit_row("visit_without_agent", v, "sans agent"))
+    return rows
+
+
+def _visit_row(
+    kind: Literal["visit_not_clocked", "visit_without_agent"], v: VisitOut, what: str
+) -> TodoOut:
+    return TodoOut(
+        kind=kind,
+        id=v.id,
+        title=f"{v.client_name} — {v.title}",
+        detail=f"Passage du {_day(v.day)} à {v.start_time:%H:%M}, {what}",
+        href=f"/crm/planning?passage={v.id}",
+    )
 
 
 def build(db: Session, org: Organization, now: datetime) -> CrmDashboardOut:
@@ -95,6 +140,8 @@ def build(db: Session, org: Organization, now: datetime) -> CrmDashboardOut:
             )
             for b in won
         ]
+    todo += _visits_to_handle(db, today, now)
+    day = crm_visits.today_out(db, now)
     has_client = db.scalar(select(exists().where(CrmClient.org_id == org.id)))
     return CrmDashboardOut(
         cards=DashboardCardsOut(
@@ -104,6 +151,8 @@ def build(db: Session, org: Organization, now: datetime) -> CrmDashboardOut:
             active_contracts=contracts.stats.active_count,
             active_yearly_cents=contracts.stats.active_yearly_cents,
             success_rate_bp=quotes.stats.success_rate_bp,
+            today_count=day.count,
+            today_done=day.done,
         ),
         todo=todo,
         empty=not (has_client or quotes.items or contracts.items),

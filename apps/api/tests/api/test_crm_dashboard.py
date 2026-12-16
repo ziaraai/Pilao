@@ -48,6 +48,8 @@ def test_an_empty_crm(make_client: Factory, outbox: Outbox, db: Session) -> None
         "active_contracts": 0,
         "active_yearly_cents": 0,
         "success_rate_bp": None,
+        "today_count": 0,
+        "today_done": 0,
     }
     new_client(c, "Résidence Les Tilleuls")
     assert c.get("/crm/dashboard").json()["empty"] is False
@@ -112,6 +114,8 @@ def test_what_needs_doing(
         "active_contracts": 1,
         "active_yearly_cents": 1_200_000,
         "success_rate_bp": 10000,
+        "today_count": 0,
+        "today_done": 0,
     }
     assert c.post(f"/crm/bids/{bid}/contract").status_code == 201
     kinds = [t["kind"] for t in c.get("/crm/dashboard").json()["todo"]]
@@ -135,3 +139,37 @@ def test_another_company_sees_nothing(make_client: Factory, outbox: Outbox, db: 
     c2 = crm_company(make_client, outbox, db, n=2)
     d = c2.get("/crm/dashboard").json()
     assert d["empty"] is True and d["todo"] == []
+
+
+def test_visits_to_handle(make_client: Factory, outbox: Outbox, db: Session) -> None:
+    from tests.api.crm_helpers import new_agent
+    from tests.api.test_crm_contracts import new_contract
+
+    c = crm_company(make_client, outbox, db)
+    karim = new_agent(c, "Karim Benali")
+    contract = new_contract(c, new_client(c, "Syndic Les Tilleuls"))
+
+    def visit(days: int, agents: list[str]) -> str:
+        body = {
+            "day": (paris_today() + timedelta(days=days)).isoformat(),
+            "start_time": "07:00",
+            "duration_minutes": 60,
+            "agent_ids": agents,
+        }
+        return str(c.post(f"/crm/contracts/{contract['id']}/visits", json=body).json()["id"])
+
+    missed = visit(-1, [karim])
+    visit(-8, [karim])  # too old
+    alone = visit(3, [])
+    visit(9, [])  # too far
+    visit(0, [karim])
+    done = visit(0, [karim])
+    c.post(f"/crm/visits/{done}/done")
+
+    board = c.get("/crm/dashboard").json()
+    assert (board["cards"]["today_count"], board["cards"]["today_done"]) == (2, 1)
+    rows = {(t["kind"], t["id"]): t for t in board["todo"]}
+    assert set(rows) == {("visit_not_clocked", missed), ("visit_without_agent", alone)}
+    row = rows[("visit_not_clocked", missed)]
+    assert row["href"] == f"/crm/planning?passage={missed}"
+    assert "Syndic Les Tilleuls" in row["title"]

@@ -322,10 +322,19 @@ class DashboardCardsOut(BaseModel):
     active_contracts: int
     active_yearly_cents: int
     success_rate_bp: int | None  # accepted ÷ (accepted + lost), last 12 months
+    today_count: int = 0  # the day's visits (lot 2), not cancelled
+    today_done: int = 0
 
 
 class TodoOut(BaseModel):
-    kind: Literal["quote_follow_up", "quote_expiring", "contract_notice", "won_without_contract"]
+    kind: Literal[
+        "quote_follow_up",
+        "quote_expiring",
+        "contract_notice",
+        "won_without_contract",
+        "visit_not_clocked",  # lot 2: still planned, in the last 7 days
+        "visit_without_agent",  # lot 2: nobody on it, in the next 7 days
+    ]
     id: uuid.UUID
     title: str
     detail: str

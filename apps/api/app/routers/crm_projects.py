@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Response, status
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.schemas.crm_execution import (
+    ProjectFiguresOut,
     ProjectIn,
     ProjectOut,
     ProjectsOut,
@@ -13,8 +14,8 @@ from app.schemas.crm_execution import (
     VisitIn,
     VisitOut,
 )
+from app.services import crm_follow_up, crm_quotes
 from app.services import crm_projects as svc
-from app.services import crm_quotes
 
 router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
 
@@ -44,6 +45,11 @@ def update_project(
     project_id: uuid.UUID, data: ProjectIn, ctx: CurrentAuth, db: ScopedDb
 ) -> ProjectOut:
     return svc.update_project(db, ctx.user, project_id, data)
+
+
+@router.get("/projects/{project_id}/figures")
+def project_figures(project_id: uuid.UUID, _: CurrentAuth, db: ScopedDb) -> ProjectFiguresOut:
+    return crm_follow_up.project_figures(db, project_id)
 
 
 @router.post("/projects/{project_id}/visits", status_code=status.HTTP_201_CREATED)

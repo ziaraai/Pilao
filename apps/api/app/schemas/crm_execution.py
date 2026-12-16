@@ -312,3 +312,29 @@ class AgentPageOut(BaseModel):
     agent_name: str
     days: list[AgentDayOut]
     products: list[AgentProductOut]
+
+
+# ---------- follow-up (hours and real margin; never on the agent's page) -------------------
+
+
+class ContractFollowUpOut(BaseModel):
+    planned_minutes_per_month: int
+    worked_minutes_month: int  # this calendar month (Paris), today included
+    worked_minutes_12m: int  # over the period below
+    period_start: date  # the last 365 days, never before the start of the contract
+    period_days: int  # up to yesterday
+    revenue_cents: int  # yearly price × period ÷ 365
+    cost_cents: int | None  # None: a cost is missing (never guessed)
+    margin_bp: int | None
+    costs_missing: bool
+    quote_margin_bp: int | None  # the margin planned on the quote it comes from
+    bid_hours: str | None  # the hours typed in the won dossier's price files
+
+
+class ProjectFiguresOut(BaseModel):
+    sold_minutes: int | None  # hour lines of its quote
+    worked_minutes: int
+    cost_cents: int | None
+    amount_ht_cents: int | None
+    margin_bp: int | None
+    costs_missing: bool
