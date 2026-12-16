@@ -1379,6 +1379,9 @@ export type CrmContract = {
   flags: ContractFlag[];
   quote_id: string | null;
   bid_id: string | null;
+  /** The rhythm (lot 2): every N weeks, public holidays skipped or kept. */
+  every_weeks: number;
+  holidays: HolidayMode;
 };
 export type CrmContracts = {
   stats: {
@@ -1398,13 +1401,18 @@ export type CrmDashboard = {
     active_contracts: number;
     active_yearly_cents: number;
     success_rate_bp: number | null;
+    /** The day's visits (lot 2), not cancelled, and those done. */
+    today_count: number;
+    today_done: number;
   };
   todo: {
     kind:
       | "quote_follow_up"
       | "quote_expiring"
       | "contract_notice"
-      | "won_without_contract";
+      | "won_without_contract"
+      | "visit_not_clocked"
+      | "visit_without_agent";
     id: string;
     title: string;
     detail: string;
@@ -1412,4 +1420,150 @@ export type CrmDashboard = {
   }[];
   /** No client, quote or contract yet: the first steps are shown. */
   empty: boolean;
+};
+
+/** The CRM's execution (ADR-059): the team, the rhythm, the visits, the works. */
+export type HolidayMode = "skip" | "keep";
+export type CrmAgent = {
+  id: string;
+  name: string;
+  phone: string | null;
+  qualification: string | null;
+  hourly_cost_cents: number | null;
+  archived: boolean;
+  has_link: boolean;
+  link_created_at: string | null;
+};
+export type CrmProduct = {
+  id: string;
+  name: string;
+  unit: string;
+  cost_cents: number;
+  archived: boolean;
+};
+export type CrmSlot = {
+  id?: string;
+  weekday: number;
+  start_time: string;
+  duration_minutes: number;
+  agent_ids: string[];
+};
+export type CrmSchedule = {
+  every_weeks: number;
+  holidays: HolidayMode;
+  slots: CrmSlot[];
+  planned_minutes_per_month: number;
+};
+export type VisitState =
+  "upcoming" | "in_progress" | "done" | "late" | "cancelled";
+export type VisitStatus = "planned" | "done" | "cancelled";
+export type CrmVisitAgent = {
+  agent_id: string;
+  name: string;
+  arrived_at: string | null;
+  left_at: string | null;
+  corrected: boolean;
+};
+export type CrmVisit = {
+  id: string;
+  day: string;
+  start_time: string;
+  duration_minutes: number;
+  status: VisitStatus;
+  state: VisitState;
+  contract_id: string | null;
+  project_id: string | null;
+  client_name: string;
+  title: string;
+  address: string | null;
+  agents: CrmVisitAgent[];
+  office_note: string | null;
+  agent_note: string | null;
+  edited: boolean;
+  worked_minutes: number;
+};
+export type CrmUsage = {
+  id: string;
+  product_id: string;
+  product_name: string;
+  unit: string;
+  quantity: string;
+  agent_name: string | null;
+};
+export type CrmVisitDetail = CrmVisit & { usages: CrmUsage[] };
+export type CrmToday = {
+  day: string;
+  visits: CrmVisit[];
+  count: number;
+  done: number;
+  in_progress: number;
+  late: number;
+};
+export type ProjectStatus = "planned" | "in_progress" | "done" | "cancelled";
+export type CrmProject = {
+  id: string;
+  client_id: string;
+  client_name: string;
+  site_id: string | null;
+  site_name: string | null;
+  title: string;
+  notes: string | null;
+  status: ProjectStatus;
+  quote_id: string | null;
+  next_day: string | null;
+  worked_minutes: number;
+  visits: CrmVisit[];
+};
+export type CrmProjects = { items: CrmProject[] };
+export type ContractFollowUp = {
+  planned_minutes_per_month: number;
+  worked_minutes_month: number;
+  worked_minutes_12m: number;
+  period_start: string;
+  period_days: number;
+  revenue_cents: number;
+  cost_cents: number | null;
+  margin_bp: number | null;
+  costs_missing: boolean;
+  quote_margin_bp: number | null;
+  bid_hours: string | null;
+};
+export type ProjectFigures = {
+  sold_minutes: number | null;
+  worked_minutes: number;
+  cost_cents: number | null;
+  amount_ht_cents: number | null;
+  margin_bp: number | null;
+  costs_missing: boolean;
+};
+
+/** The agent's page (`/a/[token]`): never a price, a cost, a phone or an e-mail. */
+export type AgentUsage = {
+  id: string;
+  product_name: string;
+  unit: string;
+  quantity: string;
+};
+export type AgentVisit = {
+  id: string;
+  day: string;
+  start_time: string;
+  end_time: string;
+  client_name: string;
+  title: string;
+  address: string | null;
+  colleagues: string[];
+  office_note: string | null;
+  my_arrived_at: string | null;
+  my_left_at: string | null;
+  agent_note: string | null;
+  usages: AgentUsage[];
+  can_arrive: boolean;
+  can_leave: boolean;
+  can_note: boolean;
+};
+export type AgentPage = {
+  agent_name: string;
+  days: { day: string; visits: AgentVisit[] }[];
+  products: { id: string; name: string; unit: string }[];
 };

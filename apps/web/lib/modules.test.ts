@@ -48,9 +48,12 @@ describe("modules", () => {
   it("gives a CRM-only company the CRM menu", () => {
     expect(labels(["crm"])).toEqual([
       "Tableau de bord",
+      "Planning",
       "Clients",
       "Devis",
       "Contrats",
+      "Chantiers",
+      "Équipe",
       "Profil",
     ]);
     expect(visibleNav(["crm"])[0].href).toBe("/crm");
@@ -79,10 +82,16 @@ describe("modules", () => {
     ]);
     expect(menuGroups(ALL)[1].items.map((n) => n.label)).toEqual([
       "Tableau de bord",
+      "Planning",
       "Clients",
       "Devis",
       "Contrats",
+      "Chantiers",
+      "Équipe",
     ]);
+    expect(menuGroups(ALL)[1].items.map((n) => n.href)).toContain(
+      "/crm/planning",
+    );
     expect(commonNav(ALL).map((n) => n.label)).toEqual(["Profil"]);
   });
 

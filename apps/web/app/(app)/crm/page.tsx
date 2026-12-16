@@ -17,6 +17,8 @@ const TODO_LABELS: Record<
   quote_follow_up: { label: "À relancer", tone: "warning" },
   quote_expiring: { label: "Expire bientôt", tone: "warning" },
   won_without_contract: { label: "Marché gagné", tone: "info" },
+  visit_not_clocked: { label: "Non pointé", tone: "danger" },
+  visit_without_agent: { label: "Sans agent", tone: "warning" },
 };
 
 const STEP_LINK =

@@ -110,7 +110,15 @@ def test_catalogue_and_counts(make_client: Factory, outbox: Outbox, db: Session)
     assert (crm["key"], crm["name"]) == ("crm", "CRM")  # ADR-058, never given by default
     assert veille["nav"] == ["Annonces"]
     assert reponse["nav"] == ["Dossiers", "Coffre-fort", "Base documentaire"]
-    assert crm["nav"] == ["Tableau de bord", "Clients", "Devis", "Contrats"]
+    assert crm["nav"] == [
+        "Tableau de bord",
+        "Planning",
+        "Clients",
+        "Devis",
+        "Contrats",
+        "Chantiers",
+        "Équipe",
+    ]
     assert veille["contents"] and reponse["description"]
     assert (veille["organizations"], reponse["organizations"], crm["organizations"]) == (2, 1, 0)
 

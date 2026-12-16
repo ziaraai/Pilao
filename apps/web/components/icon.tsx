@@ -16,6 +16,9 @@ export type IconName =
   | "clients"
   | "quotes"
   | "contracts"
+  | "planning"
+  | "projects"
+  | "team"
   | "chevron";
 
 const PATHS: Record<IconName, React.ReactNode> = {
@@ -100,6 +103,28 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <rect x="4" y="5" width="16" height="15.5" rx="2" />
       <path d="M4 9.5h16M8.5 3v4M15.5 3v4" />
       <path d="m9 15 2 2 4-4" />
+    </>
+  ),
+  planning: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+      <path d="M3.5 9.5h17M8 3v4M16 3v4" />
+      <path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2" />
+    </>
+  ),
+  projects: (
+    <>
+      <path d="M5.5 16.5v-2a6.5 6.5 0 0 1 13 0v2" />
+      <path d="M10 8.3V6h4v2.3" />
+      <path d="M3.5 16.5h17v2.5h-17z" />
+    </>
+  ),
+  team: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <circle cx="9" cy="10.5" r="2" />
+      <path d="M5.8 15.8c.5-1.6 1.7-2.6 3.2-2.6s2.7 1 3.2 2.6" />
+      <path d="M14.5 10h3.5M14.5 13.5h3.5" />
     </>
   ),
   chevron: <path d="m9 6 6 6-6 6" />,
