@@ -16,6 +16,7 @@ from app.core.logging import configure_logging
 from app.db.session import get_sessionmaker
 from app.routers import (
     admin,
+    agent_link,
     auth,
     bids,
     companies,
@@ -91,6 +92,7 @@ app.include_router(crm_contracts.router)
 app.include_router(crm_team.router)
 app.include_router(crm_planning.router)
 app.include_router(crm_projects.router)
+app.include_router(agent_link.router)
 app.include_router(organization.router)
 app.include_router(members.router)
 app.include_router(feedback.router)

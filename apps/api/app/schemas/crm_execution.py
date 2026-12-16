@@ -251,3 +251,64 @@ class TodayOut(BaseModel):
     done: int
     in_progress: int
     late: int
+
+
+# ---------- the agent's page (never a price, a cost, a phone or an e-mail) -----------------
+
+
+class PressIn(BaseModel):
+    """« J'arrive » / « Je pars »: the time of the press when it waited on the phone."""
+
+    at: datetime | None = None
+
+
+class AgentNoteIn(BaseModel):
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _empty(cls, value: object) -> object:
+        return _blank_to_none(value)
+
+
+class AgentUsageOut(BaseModel):
+    id: uuid.UUID
+    product_name: str
+    unit: str
+    quantity: str
+
+
+class AgentVisitOut(BaseModel):
+    id: uuid.UUID
+    day: date
+    start_time: time
+    end_time: time
+    client_name: str
+    title: str
+    address: str | None
+    colleagues: list[str]
+    office_note: str | None
+    my_arrived_at: datetime | None
+    my_left_at: datetime | None
+    agent_note: str | None
+    usages: list[AgentUsageOut]  # the lines this agent noted
+    can_arrive: bool
+    can_leave: bool
+    can_note: bool
+
+
+class AgentDayOut(BaseModel):
+    day: date
+    visits: list[AgentVisitOut]
+
+
+class AgentProductOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    unit: str
+
+
+class AgentPageOut(BaseModel):
+    agent_name: str
+    days: list[AgentDayOut]
+    products: list[AgentProductOut]

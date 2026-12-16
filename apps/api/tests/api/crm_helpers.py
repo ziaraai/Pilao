@@ -59,3 +59,8 @@ def agent_link(c: TestClient, agent_id: str) -> str:
     res = c.post(f"/crm/agents/{agent_id}/link")
     assert res.status_code == 201, res.text
     return str(res.json()["url"]).rsplit("/", 1)[1]
+
+
+def public_client(make_client: Factory) -> TestClient:
+    """A browser without account (the agent's phone): no cookie."""
+    return make_client()
