@@ -14,13 +14,16 @@ from app.db.models import (
     File,
     GeneratedDocument,
     Memoir,
+    Organization,
     Quote,
     User,
 )
 from app.domain.consultation import placeholder_title
+from app.modules import has_module
 from app.schemas.bids import BidIn, BidPatch, BidProgressOut
 from app.services import files as files_svc
 from app.services import pricing as pricing_svc
+from app.services.crm_clients import ensure_bid_client
 from app.services.missing import missing_count
 from app.services.tenders import release_matches
 from app.storage.objects import ObjectStorage
@@ -50,6 +53,8 @@ def update_bid(db: Session, user: User, bid: Bid, data: BidPatch) -> Bid:
             sources.pop(key, None)  # the user's own words now: a new reading keeps them
         setattr(bid, key, value)
     bid.facts_sources = sources
+    if changes.get("status") == "won" and has_module(db.get_one(Organization, bid.org_id), "crm"):
+        ensure_bid_client(db, bid)  # the buyer won becomes a client of the CRM (ADR-058)
     db.add(
         AuditLog(
             user_id=user.id,

@@ -21,6 +21,7 @@ from app.routers import (
     companies,
     credits,
     crm_clients,
+    crm_contracts,
     crm_quotes,
     dashboard,
     dce_mail,
@@ -83,6 +84,7 @@ app.include_router(pricing.router)
 app.include_router(quotes.router)
 app.include_router(crm_clients.router)
 app.include_router(crm_quotes.router)
+app.include_router(crm_contracts.router)
 app.include_router(organization.router)
 app.include_router(members.router)
 app.include_router(feedback.router)

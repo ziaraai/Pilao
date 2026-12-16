@@ -45,7 +45,7 @@ def get_quote(db: Session, quote_id: uuid.UUID) -> Quote:
     return quote
 
 
-def _client(db: Session, client_id: uuid.UUID, keep: uuid.UUID | None = None) -> CrmClient:
+def client_for(db: Session, client_id: uuid.UUID, keep: uuid.UUID | None = None) -> CrmClient:
     """The quote's client: this company's, never an archived one (unless already the quote's)."""
     client = db.get(CrmClient, client_id)
     if client is None:
@@ -55,7 +55,7 @@ def _client(db: Session, client_id: uuid.UUID, keep: uuid.UUID | None = None) ->
     return client
 
 
-def _site(db: Session, client: CrmClient, site_id: uuid.UUID | None) -> uuid.UUID | None:
+def site_for(db: Session, client: CrmClient, site_id: uuid.UUID | None) -> uuid.UUID | None:
     if site_id is None:
         return None
     site = db.get(CrmSite, site_id)
@@ -189,8 +189,8 @@ def _make_files(db: Session, user: User, quote: Quote, action: str, queue: JobQu
 
 def create_quote(db: Session, user: User, data: CrmQuoteIn, queue: JobQueue) -> CrmQuoteOut:
     credits.lock_org(db, user.org_id)  # a second click waits here; numbers never collide
-    client = _client(db, data.client_id)
-    site_id = _site(db, client, data.site_id)
+    client = client_for(db, data.client_id)
+    site_id = site_for(db, client, data.site_id)
     year = _today().year
     quote = Quote(
         org_id=user.org_id,
@@ -226,8 +226,8 @@ def update_quote(
         raise ApiError(409, "in_dossier", IN_DOSSIER)
     if quote.status == "drafting" and quote.updated_at >= datetime.now(UTC) - quotes.STALE_AFTER:
         raise ApiError(409, "busy", "Le devis est en cours de préparation : réessayez.")
-    client = _client(db, data.client_id, keep=quote.client_id)
-    quote.site_id = _site(db, client, data.site_id)
+    client = client_for(db, data.client_id, keep=quote.client_id)
+    quote.site_id = site_for(db, client, data.site_id)
     quote.client_id, quote.title = client.id, data.title
     quote.validity_days, quote.vat_bp = data.validity_days, data.vat_bp
     quotes._set_number(db, quote, data.number)

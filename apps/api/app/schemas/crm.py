@@ -232,3 +232,79 @@ class CrmQuoteStatsOut(BaseModel):
 class CrmQuotesOut(BaseModel):
     stats: CrmQuoteStatsOut
     items: list[CrmQuoteOut]
+
+
+# ---------- maintenance contracts -----------------------------------------------------------
+
+ContractStatus = Literal["active", "paused", "stopped"]
+Billing = Literal["monthly", "quarterly", "yearly"]
+Period = Literal["week", "month", "year"]
+
+
+class ContractIn(BaseModel):
+    """A maintenance contract: what is done, how often, for how much a year, for how long."""
+
+    client_id: uuid.UUID
+    site_id: uuid.UUID | None = None
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    frequency_count: int | None = Field(default=None, ge=1, le=1000)  # 2 …
+    frequency_period: Period | None = None  # … per week
+    frequency_note: Short | None = None  # « le lundi et le jeudi, avant 8 h »
+    annual_price_cents: int = Field(ge=0, le=10**13)
+    billing: Billing = "monthly"
+    starts_on: date
+    ends_on: date | None = None
+    tacit_renewal: bool = True
+    notice_days: int = Field(default=90, ge=0, le=365)
+    status: ContractStatus = "active"
+    number: QuoteNumber | None = None  # the company's own number; "" goes back to Pilao's
+    notes: Long | None = None
+
+    @field_validator("frequency_note", "notes", mode="before")
+    @classmethod
+    def _blank(cls, value: object) -> object:
+        return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def _dates(self) -> "ContractIn":
+        if self.ends_on is not None and self.ends_on < self.starts_on:
+            raise ValueError("La fin du contrat est avant son début.")
+        return self
+
+
+class ContractOut(BaseModel):
+    id: uuid.UUID
+    number: str
+    proposed_number: str
+    client_id: uuid.UUID
+    client_name: str
+    site_id: uuid.UUID | None
+    site_name: str | None
+    title: str
+    frequency_count: int | None
+    frequency_period: Period | None
+    frequency_note: str | None
+    annual_price_cents: int
+    billing: Billing
+    starts_on: date
+    ends_on: date | None
+    tacit_renewal: bool
+    notice_days: int
+    status: ContractStatus
+    notes: str | None
+    term_end: date | None  # the end of the current term (a tacit renewal moves it)
+    notice_deadline: date | None  # the last day to give notice
+    flags: list[Literal["notice_soon", "renewal_soon"]]
+    quote_id: uuid.UUID | None
+    bid_id: uuid.UUID | None
+
+
+class ContractStatsOut(BaseModel):
+    active_count: int
+    active_yearly_cents: int
+    renewal_soon_count: int
+
+
+class ContractsOut(BaseModel):
+    stats: ContractStatsOut
+    items: list[ContractOut]
