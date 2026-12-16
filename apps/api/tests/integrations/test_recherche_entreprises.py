@@ -211,3 +211,35 @@ def test_cache_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     for i in range(10):
         client.lookup_siret(f"{i:014d}")
     assert len(client._cache) <= 3
+
+
+def test_search_companies_reads_each_head_office() -> None:
+    calls: list[httpx.Request] = []
+    payload = {
+        "results": [
+            {
+                "siren": "123456789",
+                "nom_raison_sociale": "NETTOYAGE EXEMPLE",
+                "siege": {
+                    "siret": SIRET,
+                    "adresse": "1 RUE DE LA PAIX 75002 PARIS",
+                    "numero_voie": "1",
+                    "type_voie": "RUE",
+                    "libelle_voie": "DE LA PAIX",
+                    "code_postal": "75002",
+                    "libelle_commune": "PARIS",
+                },
+            },
+            {"siren": "999999999", "nom_complet": "SANS SIEGE"},
+        ]
+    }
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(req)
+        return httpx.Response(200, json=payload)
+
+    found = make_client(handler).search_companies("nettoyage", limit=5)
+    assert [(i.name, i.siret, i.postal_code, i.city) for i in found] == [
+        ("NETTOYAGE EXEMPLE", SIRET, "75002", "PARIS")
+    ]
+    assert calls[0].url.params["q"] == "nettoyage" and calls[0].url.params["per_page"] == "5"

@@ -30,3 +30,10 @@ def crm_company(
 
 def paris_today() -> date:
     return datetime.now(UTC).astimezone(PARIS).date()
+
+
+def new_client(c: TestClient, name: str, **fields: object) -> str:
+    """A client of the company (a firm by default): its id."""
+    res = c.post("/crm/clients", json={"kind": "company", "name": name, **fields})
+    assert res.status_code == 201, res.text
+    return str(res.json()["id"])

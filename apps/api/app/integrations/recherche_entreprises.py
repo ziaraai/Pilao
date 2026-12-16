@@ -50,6 +50,8 @@ class CompanyInfo:
 class CompanyDirectory(Protocol):
     def lookup_siret(self, siret: str) -> CompanyInfo | None: ...
 
+    def search_companies(self, q: str, limit: int = 5) -> list[CompanyInfo]: ...
+
 
 def _clean(value: Any) -> str | None:
     return value.strip() or None if isinstance(value, str) else None
@@ -147,6 +149,25 @@ class RechercheEntreprisesClient:
                     self._cache.pop(next(iter(self._cache)))
             self._cache[siret] = (now + CACHE_TTL_SECONDS, info)
         return info
+
+    def search_companies(self, q: str, limit: int = 5) -> list[CompanyInfo]:
+        """Companies found by name (the CRM's new client): each one's head office, in the
+        registry's order; a result without head office is left out."""
+        try:
+            payload = self._get({"q": q, "page": 1, "per_page": limit})
+            found: list[CompanyInfo] = []
+            for result in _dicts(payload.get("results")):
+                head = next(iter(_dicts(result.get("siege"))), None)
+                siret = _clean(head.get("siret")) if head else None
+                info = parse_company({"results": [result]}, siret) if siret else None
+                if info is not None:
+                    found.append(info)
+            return found[:limit]
+        except CompanyLookupUnavailable:
+            raise
+        except Exception as exc:  # unexpected response shape: callers only handle "unavailable"
+            logger.warning("recherche-entreprises unparseable response: %r", exc)
+            raise CompanyLookupUnavailable("unparseable response") from exc
 
     def _get(self, params: dict[str, Any]) -> dict[str, Any]:
         last: Exception | None = None
