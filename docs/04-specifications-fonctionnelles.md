@@ -371,6 +371,43 @@ L'exploitant voit où sont les DCE, pour savoir où le robot ou l'adresse e-mail
 - CA1 : « Plateformes des DCE » (menu de l'administration, lecture seule) : pour chaque plateforme (PLACE et chaque plateforme Atexo connue, AWS, achatpublic, e-marchespublics, Marchés Sécurisés, les autres sites par leur domaine, « Sans lien vers le DCE »), les annonces publiées, celles retenues pour les entreprises et les dossiers créés, sur 30, 90 ou 365 jours ; la récupération : « Robot », « Guidé » ou « Pas de lien ».
 - CA2 : le lien d'un dossier est celui collé dans le dossier, sinon celui de l'annonce ; une entreprise choisie limite les annonces retenues et les dossiers aux siens ; au-delà de 20 lignes, les autres sites sont additionnés sur « Autres sites » ; en tête, « N dossiers sur M récupérables par le robot ».
 
+## Module 7 — CRM
+
+Un second espace de Pilao, vendu en module (ADR-058) : la gestion commerciale de tous les jours d'une PME de services. En quatre lots : 1. Ventes (**fait**) ; 2. Exécution ; 3. Chiffres ; 4. Logistique (`docs/10-roadmap-taches.md`). Conception : `docs/superpowers/specs/2026-12-16-module-crm-lot1-ventes-design.md`. Le module « CRM » n'est jamais donné par défaut : il s'active par formule ou entreprise par entreprise dans l'admin. Aucun appel d'IA, aucun crédit.
+
+**US-7.1 Choisir son espace dans le menu**
+En tant qu'utilisateur d'une entreprise qui a les deux espaces, je choisis « Appels d'offres » ou « CRM » dans le menu, et l'espace ouvert replie l'autre.
+- CA1 La colonne de gauche montre un bloc par espace, « Appels d'offres » et « CRM » ; un seul est ouvert à la fois, celui de la page affichée (une page `/crm/...` ouvre le CRM). « Profil » reste commun, sous un trait.
+- CA2 Un clic sur le bloc fermé l'ouvre, replie l'autre et mène à son accueil (`/tableau-de-bord` ou `/crm`). Le dernier espace utilisé est retenu sur l'appareil ; après la connexion, l'utilisateur arrive sur l'accueil de cet espace.
+- CA3 Une entreprise qui n'a qu'un espace garde le menu à plat ; une entreprise qui n'a que le CRM arrive sur `/crm`, jamais sur le tableau de bord des appels d'offres. Sur téléphone, le menu ouvert par « Menu » montre les mêmes blocs.
+- CA4 Une entreprise qui n'a que le CRM garde dans son profil l'identité, le logo, les taux et « Ma liste de prix » ; les tiroirs du mémoire (moyens humains, matériel, références, certifications) sont cachés.
+
+**US-7.2 Les clients**
+- CA1 Liste (`/crm/clients`) : filtres Tous · Entreprises · Acheteurs publics · Particuliers · Avec contrat, recherche sur le nom, la ville, le contact et le SIRET ; colonnes nom et type, ville, téléphone, devis en cours, contrats actifs, signé HT (devis acceptés et contrats actifs sur un an).
+- CA2 « Nouveau client » : le SIRET ou le nom de l'entreprise cherché dans l'annuaire des entreprises remplit la raison sociale, l'adresse et le SIRET ; annuaire injoignable : « L'annuaire ne répond pas : saisissez les informations. » ; un particulier se saisit librement.
+- CA3 « Importer mes clients » : un fichier Excel (modèle téléchargeable) ou CSV (séparé par « ; » ou « , », en UTF-8 ou Windows-1252) ; un SIRET déjà présent, ou deux lignes au même nom dans la même ville, ne créent qu'un client ; le compte rendu dit ce qui est ajouté, déjà là, ou refusé et pourquoi.
+- CA4 Fiche : coordonnées (« Modifier »), contacts (nom, fonction, e-mail, téléphone), adresses d'intervention, notes datées, et un historique unique du plus récent au plus ancien (devis, contrats, dossiers d'appels d'offres, notes) dont chaque ligne mène à son écran ; « Nouveau devis » et « Nouveau contrat » préremplis avec ce client.
+- CA5 « Archiver ce client » : il quitte la liste ; ses devis et contrats restent consultables ; on ne lui fait plus de nouveau devis (« Ce client est archivé. »).
+
+**US-7.3 Les devis et leur marge**
+- CA1 Un devis du CRM et un devis de consultation forment un seul registre (même numérotation D-AAAA-NNNN ou celle de l'entreprise, même Word et PDF). Un devis de consultation est dans la liste (« Consultation », lien vers son dossier) et se modifie dans son dossier.
+- CA2 Nouveau devis : client (prérempli par la fiche), adresse d'intervention, objet, lignes saisies ou reprises de « Ma liste de prix » (le coût suit la prestation), une ligne en heures propose le taux horaire du profil comme prix, « Afficher seulement le prix global », validité, TVA, numéro ; « Enregistrer et préparer le document », puis « Télécharger le PDF » ou « le Word ».
+- CA3 Étapes : « Marquer comme envoyé » (document prêt), « Accepté », « Perdu » avec sa raison (prix, délai, un concurrent, sans suite, autre), « Remettre en brouillon ». Un devis envoyé depuis plus de 7 jours est « À relancer » ; sa validité dans les 7 jours, « Expire bientôt » ; passée, « Expiré ».
+- CA4 Marge : un coût de revient par ligne (le coût de la prestation de « Ma liste de prix », sinon saisi) ; une ligne en heures laissée vide prend le coût horaire chargé du profil (« Coût horaire chargé (salaire + charges) », aide « Sert à calculer la marge de vos devis. Il n'apparaît jamais sur un document. »). La marge s'affiche à côté du total seulement quand toutes les lignes ont leur coût, sinon « coûts à compléter » ; jamais sur le document ; aucune marge pour un devis à fichier de prix.
+- CA5 Liste (`/crm/devis`) : en attente (nombre et HT), acceptés cette année (HT), taux de réussite sur 12 mois (acceptés ÷ (acceptés + perdus)), marge moyenne des devis acceptés qui ont leurs coûts ; filtres par étape ; colonnes numéro, client et objet, date, valable jusqu'au, montant HT, marge, étape et ses alertes.
+
+**US-7.4 Les contrats d'entretien**
+- CA1 Un contrat (C-AAAA-NNNN, modifiable) : client, adresse d'intervention, prestation, fréquence (n passages par semaine, mois ou an, et une précision), prix par an HT, facturation (mensuelle, trimestrielle, annuelle), début, échéance, reconduction tacite et préavis en jours, état (actif, en pause, arrêté), remarques.
+- CA2 Pilao calcule l'échéance en cours (un contrat reconduit avance d'un an tant qu'elle est passée ; un 29 février devient le 28) et la date limite de résiliation (échéance − préavis), dite en clair sur la fiche : « Pour arrêter (ou renégocier), la résiliation doit partir au plus tard le … ».
+- CA3 Liste (`/crm/contrats`) : contrats actifs, chiffre d'affaires récurrent par an, à renouveler (échéance dans les 90 jours) ; filtres Actifs · En pause · Arrêtés · Tous ; alertes « Préavis proche » (date limite dans les 30 jours) et « Échéance proche ».
+- CA4 « Créer le contrat » sur un devis accepté : client, adresse, objet et montant repris, reconduction tacite ; un second clic ouvre le même contrat.
+
+**US-7.5 Le tableau de bord du CRM et le lien avec les appels d'offres**
+- CA1 `/crm` : quatre chiffres (devis en attente, signé ce mois, contrats actifs par an, taux de réussite), puis « À traiter » : préavis dans les 30 jours, devis à relancer (le plus ancien d'abord), devis qui expirent, marchés gagnés sans contrat ; chaque ligne mène à l'écran où agir. Rien à traiter : « Rien à traiter aujourd'hui ».
+- CA2 CRM vide (ni client, ni devis, ni contrat) : trois premiers pas, « Ajouter un client », « Importer mes clients », « Faire un devis ».
+- CA3 Avec les deux modules, un dossier gagné propose « Créer le contrat dans le CRM » dans sa carte « Prochaine étape » : l'acheteur devenu client (« Acheteur public », ou « Entreprise » pour une consultation), l'objet, le montant déposé, le lieu d'exécution comme adresse d'intervention, sans reconduction tacite ; un second clic ouvre le même contrat.
+- CA4 L'acheteur d'un dossier gagné ou d'une consultation chiffrée est retrouvé (même SIRET, sinon même nom) ou créé comme client, et le dossier rejoint son historique. Rien ne passe d'une entreprise à l'autre.
+
 ---
 
 ## Hors périmètre V1

@@ -583,14 +583,16 @@ let current; // the page, for a screenshot when a step fails
   await addDialog.getByLabel("Nombre").fill("4");
   await addDialog.getByRole("button", { name: "Ajouter", exact: true }).click();
   await memoirPanel.getByText("Rien ne manque").waitFor({ timeout: 90000 });
-  if (
-    await memoirPanel
-      .locator("mark", {
-        hasText: "[À COMPLÉTER : nombre d'agents affectés au site]",
-      })
-      .count()
-  )
-    throw new Error("the marker is still in the chapters");
+  // the chapters are read again just after the list empties: wait for that reading
+  await memoirPanel
+    .locator("mark", {
+      hasText: "[À COMPLÉTER : nombre d'agents affectés au site]",
+    })
+    .first()
+    .waitFor({ state: "detached", timeout: 15000 })
+    .catch(() => {
+      throw new Error("the marker is still in the chapters");
+    });
   await memoirPanel
     .getByText("4 agents affectés au site", { exact: false })
     .first()
@@ -1731,6 +1733,149 @@ let current; // the page, for a screenshot when a step fails
   step(
     "« Réponse » turned off: the menu entry leads to the card, then leaves the menu; turned on again; the catalogue read",
   );
+  // 16 bis. Module CRM, lot 1 (ADR-058), turned on by Pilao: the menu shows two blocks and
+  // the open one folds the other; a client typed by hand (the directory is closed), a quote
+  // with an hour line and its margin, sent then accepted, its contract; the won dossier's
+  // contract; the CRM's dashboard; the two blocks on a phone.
+  await admin.goto(`${WEB}/admin/entreprises`);
+  await admin
+    .getByRole("link", { name: "Nettoyage E2E", exact: true })
+    .first()
+    .click();
+  await admin.getByRole("heading", { name: "Nettoyage E2E" }).waitFor();
+  await admin.getByRole("button", { name: "Activer CRM" }).click();
+  await admin.getByText("« CRM » activé.").waitFor();
+  await page.goto(`${WEB}/tableau-de-bord`);
+  await page.getByRole("heading", { name: /^Bonjour/ }).waitFor();
+  const offersHead = menu.getByRole("button", { name: "Appels d'offres" });
+  const crmHead = menu.getByRole("button", { name: "CRM" });
+  if ((await offersHead.getAttribute("aria-expanded")) !== "true")
+    throw new Error("« Appels d'offres » should be open on its dashboard");
+  if ((await crmHead.getAttribute("aria-expanded")) !== "false")
+    throw new Error("« CRM » should be folded");
+  await crmHead.click();
+  await page.waitForURL(`${WEB}/crm`);
+  await page.getByRole("heading", { name: "CRM", exact: true }).waitFor();
+  await menu.getByRole("link", { name: "Clients" }).waitFor();
+  if ((await offersHead.getAttribute("aria-expanded")) !== "false")
+    throw new Error("« Appels d'offres » not folded by « CRM »");
+  if (await menu.getByRole("link", { name: "Dossiers" }).count())
+    throw new Error("« Dossiers » still shown in the CRM");
+  await page.screenshot({ path: `${S}/crm-menu.png` });
+  // the hourly cost of the staff, for the margin only
+  await page.goto(`${WEB}/profil?onglet=chiffre-affaires`);
+  await page.fill("#rate-labour", "22");
+  await page.getByRole("button", { name: "Enregistrer les taux" }).click();
+  await page.getByRole("status").getByText("Taux enregistrés").waitFor();
+  await page
+    .getByLabel("Coût de revient de la prestation 1 (facultatif)")
+    .waitFor();
+  // a client typed by hand: the directory does not answer in the journey
+  await menu.getByRole("link", { name: "Clients" }).click();
+  await page.waitForURL(`${WEB}/crm/clients`);
+  await page.getByRole("button", { name: "Nouveau client" }).click();
+  await page.getByLabel("SIRET ou nom de l'entreprise").fill("Les Tilleuls");
+  await page
+    .getByText("L'annuaire ne répond pas : saisissez les informations.")
+    .waitFor();
+  const clientName = `Syndic Les Tilleuls ${n}`;
+  await page.getByLabel("Nom", { exact: true }).fill(clientName);
+  await page.getByLabel("Ville").fill("Lyon");
+  await page.getByLabel("Téléphone").fill("04 72 00 00 00");
+  await page.getByRole("button", { name: "Créer le client" }).click();
+  await page.waitForURL(/\/crm\/clients\/[0-9a-f-]+$/);
+  await page.getByRole("heading", { name: clientName }).waitFor();
+  await page.getByRole("button", { name: "Ajouter un contact" }).click();
+  await page.fill("#contact-new-name", "Claire Martin");
+  await page.fill("#contact-new-email", "claire.martin@example.fr");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.getByText("claire.martin@example.fr").first().waitFor();
+  await page.screenshot({ path: `${S}/crm-client.png`, fullPage: true });
+  step(
+    "CRM turned on: two blocks in the menu, « CRM » folds the other; a client typed by hand with a contact",
+  );
+  // a quote with an hour line: the profile's rate proposed, 30 € typed, 22 € of cost
+  const ratesRead = page.waitForResponse(
+    (r) => r.url().endsWith("/profile/rates") && r.request().method() === "GET",
+  );
+  await page.getByRole("link", { name: "Nouveau devis" }).click();
+  await page.waitForURL(/\/crm\/devis\/nouveau\?client=/);
+  await ratesRead; // the rate is proposed only once the profile's rates are read
+  await page
+    .getByLabel("Objet du devis")
+    .fill("Entretien des parties communes");
+  await page
+    .getByLabel("Désignation de la ligne 1")
+    .fill("Entretien hebdomadaire");
+  await page.getByLabel("Unité de la ligne 1").selectOption("heure");
+  const linePrice = page.getByLabel("Prix unitaire HT de la ligne 1");
+  if ((await linePrice.inputValue()) !== "25")
+    throw new Error("the hourly rate of the profile is not proposed");
+  await linePrice.fill("30");
+  await page.getByLabel("Quantité de la ligne 1").fill("10");
+  await page
+    .getByRole("button", { name: "Enregistrer et préparer le document" })
+    .click();
+  await page.waitForURL(/\/crm\/devis\/[0-9a-f-]+$/);
+  await page
+    .getByRole("button", { name: "Télécharger le PDF" })
+    .waitFor({ timeout: 60000 });
+  await page.getByText("Marge : 26,7 %").waitFor();
+  const [crmPdf] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Télécharger le PDF" }).click(),
+  ]);
+  await crmPdf.saveAs(`${S}/crm-devis.pdf`);
+  if (
+    !fs
+      .readFileSync(`${S}/crm-devis.pdf`)
+      .subarray(0, 4)
+      .equals(Buffer.from("%PDF"))
+  )
+    throw new Error("the CRM quote is not a PDF");
+  await page.screenshot({ path: `${S}/crm-devis.png`, fullPage: true });
+  await page.getByRole("button", { name: "Marquer comme envoyé" }).click();
+  await page.getByText(/^Envoyé le /).waitFor();
+  await page.getByRole("button", { name: "Accepté", exact: true }).click();
+  await page.getByRole("button", { name: "Créer le contrat" }).click();
+  await page.waitForURL(/\/crm\/contrats\/[0-9a-f-]+$/);
+  await page
+    .getByRole("heading", { name: /^Contrat n° C-\d{4}-\d{4}$/ })
+    .waitFor();
+  await page.screenshot({ path: `${S}/crm-contrat.png`, fullPage: true });
+  step(
+    "quote with an hour line: rate proposed, margin 26,7 %, PDF, sent, accepted, its contract",
+  );
+  // the dossier waiting for its result is won: its contract in the CRM
+  await page.goto(`${WEB}/dossiers`);
+  await page.getByRole("link", { name: media }).first().click();
+  await page.getByRole("heading", { name: media }).waitFor();
+  await page.getByRole("button", { name: "Marché gagné" }).click();
+  await page
+    .getByRole("button", { name: "Créer le contrat dans le CRM" })
+    .click();
+  await page.waitForURL(/\/crm\/contrats\/[0-9a-f-]+$/);
+  await page.getByRole("link", { name: "du marché gagné" }).waitFor();
+  await menu.getByRole("link", { name: "Tableau de bord" }).click();
+  await page.waitForURL(`${WEB}/crm`);
+  await page.getByText("Rien à traiter aujourd'hui").waitFor();
+  await page.screenshot({
+    path: `${S}/crm-tableau-de-bord.png`,
+    fullPage: true,
+  });
+  // on a phone: the two blocks in the menu
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Menu" }).click();
+  await crmHead.waitFor();
+  await offersHead.waitFor();
+  await page.screenshot({ path: `${S}/crm-menu-telephone.png` });
+  await page.setViewportSize({ width: 1280, height: 900 }); // the open menu stays on a phone only
+  await page.goto(`${WEB}/tableau-de-bord`); // back in « Appels d'offres »
+  await page.getByRole("heading", { name: /^Bonjour/ }).waitFor();
+  step(
+    "won dossier → contract in the CRM; CRM dashboard with nothing to do; two blocks on a phone",
+  );
+
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits
   // left this month, the paid buttons are greyed out; Pilao adds credits, the analysis runs.
   await admin.getByRole("link", { name: "Formules", exact: true }).click();

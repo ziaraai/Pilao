@@ -84,7 +84,7 @@ def test_unknown_module_and_neighbour(make_client: Factory, outbox: Outbox, db: 
     org_id = org_id_of(db, "user1@example.fr")
     client, _, _ = admin(make_client, db)
 
-    res = toggle(client, org_id, "crm", True)
+    res = toggle(client, org_id, "stock", True)
     assert res.status_code == 404
     assert res.json()["error"] == {"code": "unknown_module", "message": "Module inconnu."}
     assert (
@@ -104,13 +104,15 @@ def test_catalogue_and_counts(make_client: Factory, outbox: Outbox, db: Session)
 
     res = client.get("/admin/modules")
     assert res.status_code == 200, res.text
-    veille, reponse = res.json()
+    veille, reponse, crm = res.json()
     assert (veille["key"], veille["name"]) == ("veille", "Veille des annonces")
     assert (reponse["key"], reponse["name"]) == ("reponse", "Réponse aux appels d'offres")
+    assert (crm["key"], crm["name"]) == ("crm", "CRM")  # ADR-058, never given by default
     assert veille["nav"] == ["Annonces"]
     assert reponse["nav"] == ["Dossiers", "Coffre-fort", "Base documentaire"]
+    assert crm["nav"] == ["Tableau de bord", "Clients", "Devis", "Contrats"]
     assert veille["contents"] and reponse["description"]
-    assert (veille["organizations"], reponse["organizations"]) == (2, 1)
+    assert (veille["organizations"], reponse["organizations"], crm["organizations"]) == (2, 1, 0)
 
 
 def test_list_and_detail_show_modules(make_client: Factory, outbox: Outbox, db: Session) -> None:
@@ -139,16 +141,16 @@ def test_toggle_keeps_keys_it_does_not_know(
     """A key outside the registry (a newer release, a module taken out of the code for a
     while) is ignored, never erased by a toggle."""
     signed_in_client(make_client, outbox)
-    set_modules(db, "user1@example.fr", ["veille", "reponse", "crm"])
+    set_modules(db, "user1@example.fr", ["veille", "reponse", "stock"])
     org_id = org_id_of(db, "user1@example.fr")
     client, _, _ = admin(make_client, db)
 
     assert toggle(client, org_id, "reponse", False).json() == {"modules": ["veille"]}
     db.expire_all()
-    assert db.get_one(Organization, uuid.UUID(org_id)).modules == ["veille", "crm"]
+    assert db.get_one(Organization, uuid.UUID(org_id)).modules == ["veille", "stock"]
     assert toggle(client, org_id, "reponse", True).json() == {"modules": ["veille", "reponse"]}
     db.expire_all()
-    assert db.get_one(Organization, uuid.UUID(org_id)).modules == ["veille", "reponse", "crm"]
+    assert db.get_one(Organization, uuid.UUID(org_id)).modules == ["veille", "reponse", "stock"]
 
 
 def test_list_percentage_follows_the_watch(

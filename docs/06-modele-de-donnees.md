@@ -255,7 +255,8 @@ generated_documents (
 ```sql
 pricing_rates (            -- une ligne par entreprise (Profil)
   id, org_id unique, hourly_rate_cents int null check (> 0),
-  night_pct int null, sunday_pct int null, holiday_pct int null
+  night_pct int null, sunday_pct int null, holiday_pct int null,
+  labour_cost_cents int null check (> 0)  -- CRM (ADR-058) : coût horaire chargé, pour la marge seulement
 )
 
 price_sheets (             -- un fichier de prix (BPU, DPGF, DQE) d'un dossier
@@ -293,11 +294,12 @@ consultation_reads (       -- la lecture des documents d'une consultation (ADR-0
 
 price_services (           -- « Ma liste de prix » : les prestations de l'entreprise
   id, org_id, name, unit check (m², ml, m³, heure, jour, forfait, u, passage, mois),
-  price_cents int check (>= 0), description null, position int
+  price_cents int check (>= 0), description null, position int,
+  cost_cents int null check (>= 0)   -- CRM (ADR-058) : coût de revient, pour la marge seulement
 )
 
-quotes (                   -- le devis de l'entreprise, un par dossier
-  id, org_id, bid_id unique, year int, seq int, unique (org_id, year, seq),  -- « D-2026-0001 »
+quotes (                   -- le devis de l'entreprise : un par dossier, ou sans dossier (CRM, ADR-058)
+  id, org_id, bid_id unique null, year int, seq int, unique (org_id, year, seq),  -- « D-2026-0001 »
   status text check (status in ('drafting','ready','error')), error null,
   inclusions jsonb,        -- [{text, file, page}] : « Prestations comprises », chacune avec sa page du CCTP (ou ajoutée par l'entreprise : file et page nuls)
   custom_number text null, -- le numéro de l'entreprise (son logiciel de devis) ; null : « D-AAAA-NNNN » (ADR-056)
@@ -305,8 +307,40 @@ quotes (                   -- le devis de l'entreprise, un par dossier
   global_price bool default false, -- le devis montre un seul « Prix global et forfaitaire HT » (ADR-057)
   validity_days int check (1..365) default 30, vat_bp int check (0..10000) default 2000,
   file_id null, docx_file_id null, zip_file_id null,   -- PDF, Word, ZIP (devis + fichier du client rempli)
+  created_by null,
+  -- CRM (ADR-058) ; dans added_lines, cost_cents facultatif (coût unitaire, jamais sur le document)
+  client_id null, site_id null, title text null,     -- le client, son adresse d'intervention, l'objet
+  stage text default 'draft' check (stage in ('draft','sent','accepted','lost')),
+  sent_at null, decided_at null,
+  lost_reason text null check (lost_reason in ('price','delay','competitor','no_follow_up','other')),
+  issued_on date null, total_ht_cents bigint null   -- date et total du document préparé
+)
+```
+
+## CRM (ADR-058)
+
+Toutes ces tables portent `org_id`, `created_at` et `updated_at` ; montants en centimes HT.
+
+```sql
+crm_clients (
+  id, org_id, kind text check (kind in ('company','public','individual')),
+  name, siret null, address_line null, postal_code null, city null, phone null, email null,
+  notes null, archived_at null,      -- archivé : hors de la liste, ses devis et contrats gardés
   created_by null
 )
+crm_contacts (id, org_id, client_id, name, role null, email null, phone null)
+crm_sites (id, org_id, client_id, name, address_line null, postal_code null, city null)  -- adresses d'intervention
+crm_notes (id, org_id, client_id, body, author_id null)   -- notes datées de l'historique
+crm_contracts (
+  id, org_id, client_id, site_id null, year int, seq int, unique (org_id, year, seq),  -- « C-2026-0001 »
+  custom_number text null, title,
+  frequency_count int null, frequency_period text null check (in ('week','month','year')), frequency_note null,
+  annual_price_cents bigint, billing text check (in ('monthly','quarterly','yearly')),
+  starts_on date, ends_on date null, tacit_renewal bool, notice_days int,
+  status text check (status in ('active','paused','stopped')),
+  quote_id null, bid_id null, notes null, created_by null
+)
+bids.client_id null          -- le client du CRM relié au dossier (dossier gagné, consultation chiffrée)
 ```
 
 ## Coffre-fort

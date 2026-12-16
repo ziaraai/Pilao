@@ -100,8 +100,17 @@ Reste à faire :
 - [x] P4-15 Consultations d'entreprises (US-4.10, ADR-052) : type de dossier « Consultation (devis) », « Ma liste de prix » rapprochée des lignes, rubriques des autres corps d'état mises de côté, devis numéroté en Word et PDF avec « Prestations comprises » sourcées du CCTP
 - [x] P4-17 Consultation lue dans ses documents (US-4.10 CA9-CA12, ADR-056) : création par le dépôt, fiche du client sourcée (cases jaunes), fichier de prix trouvé par son contenu, PDF/Word lu (OCR des lignes en image) et rendu en DPGF Excel, numéro de devis de l'entreprise, ligne de signature sans répétition
 - [x] P4-18 Lignes ajoutées au devis et devis forfaitaire (US-4.10 CA13-CA15, ADR-057) : lignes saisies ou reprises de « Ma liste de prix » (et gardées dedans), devis sans fichier de prix, prix global seul, numéro qui suit celui de l'entreprise
-- [ ] P4-16 Consultations, suite : import Excel de la liste de prix, suivi des devis envoyés (CRM)
+- [ ] P4-16 Consultations, suite : import Excel de la liste de prix (le suivi des devis envoyés est fait par CRM-1)
 - [ ] P4-14 Estimer les heures depuis les surfaces du CCTP et les cadences de l'entreprise (proposition à valider, jamais imposée)
+
+## Module CRM (ADR-058)
+
+Un second espace de Pilao, vendu en module : la gestion commerciale de tous les jours d'une PME de services. Conception : `docs/superpowers/specs/2026-12-16-module-crm-lot1-ventes-design.md`.
+
+- [x] CRM-1 Ventes : choix de l'espace dans le menu (l'espace ouvert replie l'autre), tableau de bord du CRM (quatre chiffres, « À traiter »), clients (annuaire, import Excel ou CSV, contacts, adresses d'intervention, notes, historique), devis sans dossier (étapes, relances, marge avec le coût horaire chargé et le coût des prestations), contrats d'entretien (échéance, date limite de résiliation), marché gagné → contrat (US-7.1 à US-7.5)
+- [ ] CRM-2 Exécution : chantiers, passages et interventions, agenda, « Aujourd'hui », heures saisies sur téléphone, matériaux
+- [ ] CRM-3 Chiffres : factures numérotées en PDF, encaissements, statistiques, exports Excel (facture électronique : plateforme agréée)
+- [ ] CRM-4 Logistique : commandes aux fournisseurs, listes « à emporter », dépôt
 
 ## V2 (après validation)
 

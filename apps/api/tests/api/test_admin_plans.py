@@ -60,7 +60,7 @@ def test_create_and_list(make_client: Factory, db: Session) -> None:
     dup = client.post("/admin/plans", json=body(name=" essentiel "))
     assert dup.status_code == 409
     assert dup.json()["error"]["message"] == "Une formule porte déjà ce nom."
-    assert client.post("/admin/plans", json=body(name="X", modules=["crm"])).status_code == 422
+    assert client.post("/admin/plans", json=body(name="X", modules=["stock"])).status_code == 422
     assert client.post("/admin/plans", json=body(name="Y", monthly_credits=-1)).status_code == 422
     assert client.post("/admin/plans", json=body(name="")).status_code == 422
     [line] = journal(db, "plan_created")
