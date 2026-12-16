@@ -29,12 +29,19 @@ export function ExcelImport({
   path,
   what,
   onImported,
+  accept = ".xlsx",
+  hint = "Remplissez le modèle Excel, puis déposez-le ici.",
+  imported = "importée(s)",
 }: {
   id: string;
   path: string;
   /** Plural noun for the report: « référence(s) », « ligne(s) de matériel »… */
   what: string;
   onImported: () => void;
+  accept?: string;
+  hint?: string;
+  /** The participle that agrees with ``what``: « importé(s) » for « client(s) ». */
+  imported?: string;
 }) {
   const [report, setReport] = useState<ImportReport | null>(null);
   const upload = useAction();
@@ -57,11 +64,11 @@ export function ExcelImport({
       <UploadButton
         id={id}
         label="Importer"
-        accept=".xlsx"
+        accept={accept}
         busy={upload.busy}
         onFiles={(files) => onImport(files[0])}
         title="Importer votre liste (Excel .xlsx)"
-        hint="Remplissez le modèle Excel, puis déposez-le ici."
+        hint={hint}
         pickLabel="Choisir le fichier Excel"
         compact
       />
@@ -69,7 +76,7 @@ export function ExcelImport({
       {report && (
         <div className="space-y-2">
           <Alert tone={report.errors.length ? "warning" : "ok"}>
-            {report.created} {what} importée(s) sur {report.total} ligne(s).
+            {report.created} {what} {imported} sur {report.total} ligne(s).
             {skipped.length > 0 &&
               ` ${skipped.length} en double, non ajoutée(s).`}
             {report.ignored_columns.length > 0 &&

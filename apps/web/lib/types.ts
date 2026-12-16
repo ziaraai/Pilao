@@ -1242,3 +1242,69 @@ export type DceNotice = {
   subject: string;
   links: string[];
 };
+
+// ---------- CRM (ADR-058) -----------------------------------------------------------------
+
+export type ClientKind = "company" | "public" | "individual";
+
+export type CrmClientItem = {
+  id: string;
+  kind: ClientKind;
+  name: string;
+  city: string | null;
+  phone: string | null;
+  open_quotes: number;
+  active_contracts: number;
+  signed_ht_cents: number;
+};
+
+export type CrmContact = {
+  id: string;
+  name: string;
+  role: string | null;
+  email: string | null;
+  phone: string | null;
+};
+
+export type CrmSite = {
+  id: string;
+  name: string;
+  address_line: string | null;
+  postal_code: string | null;
+  city: string | null;
+};
+
+export type CrmHistoryItem = {
+  kind: "quote" | "contract" | "bid" | "note";
+  id: string;
+  at: string;
+  title: string;
+  detail: string | null;
+};
+
+export type CrmClient = {
+  id: string;
+  kind: ClientKind;
+  name: string;
+  siret: string | null;
+  address_line: string | null;
+  postal_code: string | null;
+  city: string | null;
+  phone: string | null;
+  email: string | null;
+  notes: string | null;
+  archived_at: string | null;
+  contacts: CrmContact[];
+  sites: CrmSite[];
+  history: CrmHistoryItem[];
+};
+
+export type CompanyFound = {
+  siret: string;
+  name: string;
+  address_line: string | null;
+  postal_code: string | null;
+  city: string | null;
+};
+
+export type CompanySearch = { available: boolean; results: CompanyFound[] };
