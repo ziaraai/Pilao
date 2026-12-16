@@ -541,7 +541,8 @@ def test_visits_stay_in_their_company(make_client, outbox, db) -> None:
     title, address, colleagues: list[str], office_note, my_arrived_at, my_left_at, agent_note, usages:
     list[AgentUsageOut], can_arrive: bool, can_leave: bool, can_note: bool)` ; `AgentProductOut(id, name, unit)` ;
     `AgentUsageOut(id, product_name, unit, quantity)` ;
-  - `POST /agent/{token}/visits/{id}/arrive` et `/leave` → `AgentVisitOut` ;
+  - `POST /agent/{token}/visits/{id}/arrive` et `/leave` (corps facultatif `{"at": datetime}` : l'heure de
+    l'appui gardée hors ligne) → `AgentVisitOut` ;
   - `PUT /agent/{token}/visits/{id}/note` (`{"note": str}`) ; `POST /agent/{token}/visits/{id}/usages`
     (`UsageIn`) ; `DELETE /agent/{token}/visits/{id}/usages/{usage_id}` ;
   - service : `agent_by_token(db, token) -> CrmAgent` (recherche par `hash_token` sur la session non cloisonnée,
@@ -572,6 +573,10 @@ def test_note_and_usages(make_client, outbox, db) -> None:
 
 def test_a_visit_of_someone_else_is_404(make_client, outbox, db) -> None:
     ...  # passage de Nadia avec le jeton de Karim → 404 ; passage d'une autre entreprise → 404
+
+def test_a_clock_sent_late_keeps_the_time_of_the_press(make_client, outbox, db) -> None:
+    ...  # arrive avec at = il y a 40 min (aujourd'hui) → arrived_at == at ; at dans le futur ou d'un autre jour
+    ...  # ou de plus de 24 h → heure de réception
 
 def test_closed_links(make_client, outbox, db) -> None:
     ...  # jeton inconnu, lien coupé, agent archivé, entreprise suspendue (suspension du lot 2 admin),
@@ -802,6 +807,10 @@ def test_visits_to_handle(make_client, outbox, db) -> None:
   « Ajouter une note » et « Produits utilisés » (liste + quantité) ; heures pointées affichées (« Arrivé à 07:02 »).
 - Erreur `link_closed` : la phrase de l'API seule, sans autre lien.
 - Appels `fetch` sans cookie (`credentials: "omit"`).
+- Hors ligne : un appui qui échoue faute de réseau est gardé dans `localStorage` (clé par jeton) avec l'heure de
+  l'appui, la carte affiche « En attente d'envoi », et l'envoi est retenté à l'événement `online` et toutes les
+  30 secondes ; fonctions pures `queuePress` / `pendingFor` / `dropSent` dans `lib/crm-execution.ts`, testées
+  d'abord. La page déjà chargée reste affichée sans réseau.
 
 - [ ] **Étape 3 : `pnpm test && pnpm lint && pnpm typecheck && pnpm format:check`.**
 

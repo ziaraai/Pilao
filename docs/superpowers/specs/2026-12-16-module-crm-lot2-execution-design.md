@@ -150,6 +150,11 @@ Demain · Jeudi …
 - Ce qu'il voit : heure, client, adresse (lien d'itinéraire vers une carte), collègues du passage (prénom et
   nom), note du bureau. **Jamais** : prix, coûts, marges, téléphone ou e-mail du client.
 - Lien coupé ou inconnu : « Ce lien ne fonctionne plus. Demandez un nouveau lien à votre responsable. »
+- **Sans réseau** (cave, parking souterrain) : la page déjà ouverte reste lisible. Un appui sur « J'arrive » ou
+  « Je pars » est gardé sur le téléphone avec **l'heure de l'appui**, affiché « En attente d'envoi », puis envoyé
+  dès que le réseau revient. Le serveur accepte cette heure si elle tombe le jour du passage (ou la veille pour
+  un départ après minuit), n'est pas dans le futur et date de moins de 24 heures ; sinon il prend l'heure de
+  réception.
 
 ## 9. Marge réelle et heures
 
