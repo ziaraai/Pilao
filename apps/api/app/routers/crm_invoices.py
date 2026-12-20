@@ -17,6 +17,7 @@ from app.schemas.crm_billing import (
     InvoiceIn,
     InvoiceOut,
     InvoicesOut,
+    PaymentIn,
     ProjectTimeIn,
     ProjectTimeOut,
     QuoteBillingOut,
@@ -146,3 +147,32 @@ def invoice_project(
     project_id: uuid.UUID, data: ProjectTimeIn, ctx: CurrentAuth, db: ScopedDb
 ) -> InvoiceOut:
     return sources_svc.project_invoice(db, ctx.user, project_id, data)
+
+
+@router.post("/invoices/{invoice_id}/payments", status_code=status.HTTP_201_CREATED)
+def add_payment(
+    invoice_id: uuid.UUID, data: PaymentIn, ctx: CurrentAuth, db: ScopedDb
+) -> InvoiceOut:
+    return svc.add_payment(db, ctx.user, invoice_id, data)
+
+
+@router.delete(
+    "/invoices/{invoice_id}/payments/{payment_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_payment(
+    invoice_id: uuid.UUID, payment_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb
+) -> Response:
+    svc.delete_payment(db, ctx.user, invoice_id, payment_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/invoices/{invoice_id}/cancel", status_code=status.HTTP_201_CREATED)
+def cancel_invoice(
+    invoice_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, queue: Queue
+) -> InvoiceOut:
+    return svc.cancel(db, ctx.user, invoice_id, queue)
+
+
+@router.post("/invoices/{invoice_id}/copy", status_code=status.HTTP_201_CREATED)
+def copy_invoice(invoice_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> InvoiceOut:
+    return svc.copy(db, ctx.user, invoice_id)

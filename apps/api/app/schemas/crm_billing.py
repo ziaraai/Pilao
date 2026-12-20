@@ -394,3 +394,17 @@ class ProjectTimeOut(BaseModel):
     minutes: int
     rate_cents: int | None  # the quote's hour price, else the Profile's rate
     products: list[ProjectProductOut]
+
+
+class PaymentIn(BaseModel):
+    """A payment received (the date is checked against today in Paris by the service)."""
+
+    paid_on: date
+    amount_cents: Annotated[int, Field(ge=1, le=10**13)]
+    method: PaymentMethod
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+
+    @field_validator("note", mode="after")
+    @classmethod
+    def _blank(cls, value: str | None) -> str | None:
+        return value or None

@@ -45,6 +45,7 @@ from app.schemas.crm_billing import (
     InvoicesOut,
     InvoiceStatsOut,
     MissingOut,
+    PaymentIn,
     PaymentOut,
     ReminderOut,
     VatRowOut,
@@ -618,3 +619,198 @@ def issue(db: Session, user: User, invoice_id: uuid.UUID, queue: JobQueue) -> In
     db.commit()
     queue_file(db, invoice, queue)
     return invoice_out(db, invoice, today)
+
+
+# ---------- payments, credit notes, copies -------------------------------------------------
+
+NOT_PAYABLE = "Seule une facture émise s'encaisse."
+FUTURE_PAYMENT = "La date du paiement est dans le futur."
+HAS_PAYMENTS = (
+    "Cette facture a des paiements : supprimez-les d'abord (remboursés, ou reportés sur la "
+    "facture qui la remplace)."
+)
+
+
+def _money(cents: int) -> str:
+    """« 1 875,00 € »."""
+    sign = "-" if cents < 0 else ""
+    euros, rest = divmod(abs(cents), 100)
+    return f"{sign}{euros:,}".replace(",", " ") + f",{rest:02d} €"
+
+
+def add_payment(db: Session, user: User, invoice_id: uuid.UUID, data: PaymentIn) -> InvoiceOut:
+    """A payment received; never more than what is left to pay (the company's lock keeps two
+    clicks from both passing)."""
+    credits.lock_org(db, user.org_id)
+    invoice = get_invoice(db, invoice_id)
+    if invoice.status != "issued" or invoice.kind == "credit":
+        raise ApiError(409, "not_payable", NOT_PAYABLE)
+    today = paris_today()
+    if data.paid_on > today:
+        raise ApiError(422, "future_payment", FUTURE_PAYMENT)
+    paid = _paid(db, [invoice.id]).get(invoice.id, 0)
+    left = max(invoice.total_ttc_cents - paid, 0)
+    if data.amount_cents > left:
+        raise ApiError(422, "overpaid", f"Le paiement dépasse le reste à payer ({_money(left)}).")
+    db.add(
+        CrmInvoicePayment(
+            org_id=invoice.org_id,
+            invoice_id=invoice.id,
+            paid_on=data.paid_on,
+            amount_cents=data.amount_cents,
+            method=data.method,
+            note=data.note,
+            created_by=user.id,
+        )
+    )
+    audit(db, user, "payment", invoice)
+    db.commit()
+    return invoice_out(db, invoice, today)
+
+
+def delete_payment(db: Session, user: User, invoice_id: uuid.UUID, payment_id: uuid.UUID) -> None:
+    invoice = get_invoice(db, invoice_id)
+    payment = db.get(CrmInvoicePayment, payment_id)  # the session is scoped
+    if payment is None or payment.invoice_id != invoice.id:
+        raise ApiError(404, "not_found", "Paiement introuvable.")
+    db.add(
+        AuditLog(
+            org_id=invoice.org_id,
+            user_id=user.id,
+            action="payment_deleted",
+            entity="crm_invoice",
+            entity_id=invoice.id,
+            meta={
+                "number": invoice.number,
+                "amount_cents": payment.amount_cents,
+                "paid_on": payment.paid_on.isoformat(),
+                "method": payment.method,
+            },
+        )
+    )
+    db.delete(payment)
+    db.commit()
+
+
+def cancel(db: Session, user: User, invoice_id: uuid.UUID, queue: JobQueue) -> InvoiceOut:
+    """« Annuler par un avoir »: a credit note numbered AV-AAAA-NNNN, issued today with the
+    invoice's lines negated and its frozen mentions; the invoice is cancelled. Returns the
+    credit note."""
+    credits.lock_org(db, user.org_id)
+    invoice = get_invoice(db, invoice_id)
+    if invoice.kind == "credit":
+        raise ApiError(409, "credit_note", "Un avoir ne s'annule pas.")
+    if invoice.status == "draft":
+        raise ApiError(409, "not_issued", "Un brouillon se supprime : il ne s'annule pas.")
+    if invoice.status == "cancelled":
+        raise ApiError(409, "invoice_cancelled", "Cette facture est déjà annulée par un avoir.")
+    if _paid(db, [invoice.id]).get(invoice.id, 0):
+        raise ApiError(409, "has_payments", HAS_PAYMENTS)
+    settings = settings_row(db, invoice.org_id)
+    today = paris_today()
+    credit = CrmInvoice(
+        org_id=invoice.org_id,
+        kind="credit",
+        status="issued",
+        series="credit",
+        client_id=invoice.client_id,
+        site_id=invoice.site_id,
+        contract_id=invoice.contract_id,
+        quote_id=invoice.quote_id,
+        project_id=invoice.project_id,
+        credited_invoice_id=invoice.id,
+        title=f"Avoir sur la facture {invoice.number}",
+        lines=[
+            {**line, "price_cents": -int(line["price_cents"]), "origin": "credit", "flag": None}
+            for line in invoice.lines
+        ],
+        period_start=invoice.period_start,
+        period_end=invoice.period_end,
+        engagement_number=invoice.engagement_number,
+        service_code=invoice.service_code,
+        reverse_charge=invoice.reverse_charge,
+        created_by=user.id,
+        issued_by=user.id,
+    )
+    ht, vat, ttc = totals(credit.lines)
+    credit.total_ht_cents, credit.total_vat_cents, credit.total_ttc_cents = ht, vat, ttc
+    credit.seq, credit.number = take_number(
+        db, invoice.org_id, "credit", CREDIT_PREFIX, settings, today.year
+    )
+    credit.year = today.year
+    credit.issued_on = today
+    credit.due_on = None
+    credit.mentions = {
+        **(invoice.mentions or {}),
+        "credited": {
+            "number": invoice.number,
+            "issued_on": invoice.issued_on.isoformat() if invoice.issued_on else None,
+        },
+    }
+    credit.file_status = "making"
+    db.add(credit)
+    invoice.status = "cancelled"
+    db.flush()
+    audit(db, user, "cancel", invoice)
+    audit(db, user, "issue", credit)
+    db.commit()
+    queue_file(db, credit, queue)
+    return invoice_out(db, credit, today)
+
+
+def copy(db: Session, user: User, invoice_id: uuid.UUID) -> InvoiceOut:
+    """A new draft like this invoice (same kind, links, period, lines and note): to correct a
+    cancelled invoice, or to bill the same again."""
+    credits.lock_org(db, user.org_id)
+    invoice = get_invoice(db, invoice_id)
+    if invoice.kind == "credit":
+        raise ApiError(409, "credit_note", "Un avoir ne se copie pas.")
+    client = _usable_client(db, invoice.client_id)
+    if invoice.kind == "contract" and invoice.contract_id is not None:
+        taken = db.scalar(
+            select(CrmInvoice.id).where(
+                CrmInvoice.contract_id == invoice.contract_id,
+                CrmInvoice.kind == "contract",
+                CrmInvoice.status != "cancelled",
+                CrmInvoice.period_start == invoice.period_start,
+            )
+        )
+        if taken is not None and invoice.period_start and invoice.period_end:
+            raise ApiError(
+                409,
+                "period_billed",
+                f"La période du {invoice.period_start:%d/%m/%Y} au "
+                f"{invoice.period_end:%d/%m/%Y} a déjà sa facture.",
+            )
+    if invoice.kind == "quote" and invoice.quote_id is not None:
+        from app.services import crm_invoice_sources, crm_quotes  # sources import this module
+
+        quote = crm_quotes.get_quote(db, invoice.quote_id)
+        left = crm_invoice_sources.quote_billing(db, quote).remaining_cents
+        if left is not None and invoice.total_ht_cents > left:
+            raise ApiError(
+                422,
+                "too_much",
+                f"Le montant dépasse le reste à facturer ({_money(max(left, 0))}).",
+            )
+    draft = new_draft(
+        db,
+        user,
+        client,
+        kind=invoice.kind,
+        title=invoice.title,
+        lines=invoice.lines,
+        site_id=invoice.site_id,
+        contract_id=invoice.contract_id,
+        quote_id=invoice.quote_id,
+        project_id=invoice.project_id,
+        quote_part=invoice.quote_part,
+        period_start=invoice.period_start,
+        period_end=invoice.period_end,
+        note=invoice.note,
+        engagement_number=invoice.engagement_number,
+        service_code=invoice.service_code,
+        reverse_charge=invoice.reverse_charge,
+    )
+    db.commit()
+    return invoice_out(db, draft, paris_today())
