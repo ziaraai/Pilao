@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { AgentLinkPanel } from "@/components/crm/agent-link";
+import { PayrollPanel } from "@/components/crm/payroll";
 import { AgentForm, ProductForm } from "@/components/crm/team-forms";
 import {
   Alert,
@@ -25,7 +26,7 @@ const AGENT_GRID =
   "md:grid-cols-[minmax(0,1fr)_10rem_9rem_8rem_5rem_minmax(0,16rem)]";
 const PRODUCT_GRID = "md:grid-cols-[minmax(0,1fr)_8rem_9rem_minmax(0,12rem)]";
 
-type Tab = "agents" | "produits";
+type Tab = "agents" | "produits" | "heures";
 
 export default function TeamPage() {
   return (
@@ -38,20 +39,19 @@ export default function TeamPage() {
 function Team() {
   const router = useRouter();
   const params = useSearchParams();
-  const tab: Tab = params.get("onglet") === "produits" ? "produits" : "agents";
+  const asked = params.get("onglet");
+  const tab: Tab =
+    asked === "produits" || asked === "heures" ? asked : "agents";
   const choose = (t: Tab) =>
-    router.replace(
-      t === "produits" ? "/crm/equipe?onglet=produits" : "/crm/equipe",
-      {
-        scroll: false,
-      },
-    );
+    router.replace(t === "agents" ? "/crm/equipe" : `/crm/equipe?onglet=${t}`, {
+      scroll: false,
+    });
 
   return (
     <div className="space-y-6">
       <PageTitle
         title="Équipe"
-        subtitle="Vos agents, leur lien personnel pour pointer sur le téléphone, et les produits utilisés sur les passages."
+        subtitle="Vos agents, leur lien personnel pour pointer sur le téléphone, les produits utilisés sur les passages et les heures du mois pour la paie."
         icon="team"
         color="green"
       />
@@ -64,6 +64,7 @@ function Team() {
           [
             ["agents", "Agents"],
             ["produits", "Produits"],
+            ["heures", "Heures"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -78,7 +79,13 @@ function Team() {
           </button>
         ))}
       </div>
-      {tab === "agents" ? <Agents /> : <Products />}
+      {tab === "agents" ? (
+        <Agents />
+      ) : tab === "produits" ? (
+        <Products />
+      ) : (
+        <PayrollPanel />
+      )}
     </div>
   );
 }

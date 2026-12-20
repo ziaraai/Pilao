@@ -22,7 +22,7 @@ import { formatCents } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { CrmClientItem } from "@/lib/types";
 
-const GRID = "md:grid-cols-[minmax(0,1fr)_9rem_9rem_6rem_6rem_8rem]";
+const GRID = "md:grid-cols-[minmax(0,1fr)_8rem_8rem_5rem_5rem_7rem_7rem_7rem]";
 
 /** The panel open on arrival: the CRM's first steps link to « nouveau » and « importer ». */
 function panelFrom(params: URLSearchParams): "none" | "new" | "import" {
@@ -155,6 +155,8 @@ function Clients() {
             <span className="text-right">Devis en cours</span>
             <span className="text-right">Contrats actifs</span>
             <span className="text-right">Signé HT</span>
+            <span className="text-right">Facturé sur 12 mois</span>
+            <span className="text-right">À encaisser</span>
           </div>
           <ul>
             {clients.data.map((c) => (
@@ -194,6 +196,18 @@ function Clients() {
                 <p className="text-sm font-semibold text-slate-900 md:text-right">
                   <span className="font-normal md:hidden">Signé HT : </span>
                   {formatCents(c.signed_ht_cents)}
+                </p>
+                <p className="text-sm text-slate-800 md:text-right">
+                  <span className="md:hidden">Facturé sur 12 mois : </span>
+                  {formatCents(c.invoiced_12m_ht_cents)}
+                </p>
+                <p
+                  className={`text-sm md:text-right ${c.to_collect_ttc_cents ? "font-semibold text-slate-900" : "text-slate-800"}`}
+                >
+                  <span className="font-normal md:hidden">À encaisser : </span>
+                  {c.to_collect_ttc_cents
+                    ? formatCents(c.to_collect_ttc_cents)
+                    : "—"}
                 </p>
               </li>
             ))}

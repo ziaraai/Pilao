@@ -69,9 +69,9 @@ export default function QuotesPage() {
             sub="sur 12 mois"
           />
           <StatTile
-            label="Marge moyenne"
+            label="Marge moyenne (pondérée)"
             value={percent(stats.average_margin_bp)}
-            sub="devis acceptés, 12 mois"
+            sub="devis acceptés, 12 mois, selon leur montant"
           />
         </div>
       )}

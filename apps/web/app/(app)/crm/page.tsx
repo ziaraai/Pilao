@@ -3,10 +3,12 @@
 import Link from "next/link";
 
 import { StatTile } from "@/components/blocks";
+import { BudgetBar } from "@/components/crm/follow-up";
 import { Alert, Badge, Card, Loading, PageTitle } from "@/components/ui";
 import { percent } from "@/lib/crm";
 import { formatCents } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
+import { yearDelta } from "@/lib/stats";
 import type { CrmDashboard } from "@/lib/types";
 
 const TODO_LABELS: Record<
@@ -74,7 +76,7 @@ export default function CrmDashboardPage() {
     <div className="space-y-6">
       <PageTitle
         title="CRM"
-        subtitle="Vos clients, vos devis et vos contrats d'entretien, et ce qu'il faut faire aujourd'hui."
+        subtitle="Vos clients, vos devis, vos contrats et vos factures, et ce qu'il faut faire aujourd'hui."
         icon="clients"
         color="green"
       />
@@ -102,6 +104,38 @@ export default function CrmDashboardPage() {
         />
       </div>
 
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile
+          label="À facturer"
+          value={formatCents(cards.draft_ht_cents)}
+          sub="brouillons, HT"
+        />
+        <StatTile
+          label="À encaisser"
+          value={formatCents(cards.to_collect_ttc_cents)}
+          sub={
+            cards.late_ttc_cents
+              ? `TTC, dont ${formatCents(cards.late_ttc_cents)} en retard`
+              : "TTC, rien en retard"
+          }
+          tone={cards.late_ttc_cents ? "danger" : "neutral"}
+        />
+        <StatTile
+          label="Encaissé ce mois"
+          value={formatCents(cards.collected_month_cents)}
+          sub="TTC"
+          tone="ok"
+        />
+        <StatTile
+          label="CA de l'année"
+          value={formatCents(cards.revenue_year_ht_cents)}
+          sub={yearDelta(
+            cards.revenue_year_ht_cents,
+            cards.revenue_last_year_same_day_ht_cents,
+          )}
+        />
+      </div>
+
       {d.empty && <FirstSteps />}
 
       <Card title="Aujourd'hui" color="green" icon="planning">
@@ -126,11 +160,45 @@ export default function CrmDashboardPage() {
         </div>
       </Card>
 
+      {d.projects.length > 0 && (
+        <Card title="Chantiers en cours" color="green" icon="planning">
+          <ul className="space-y-4">
+            {d.projects.map((p) => (
+              <li key={p.id} className="space-y-1">
+                <Link
+                  href={`/crm/chantiers/${p.id}`}
+                  className="font-semibold text-brand-navy underline"
+                >
+                  {p.title}
+                </Link>{" "}
+                <span className="text-sm text-slate-600">{p.client_name}</span>
+                {p.budget_bp != null &&
+                p.cost_cents != null &&
+                p.planned_cost_cents != null ? (
+                  <BudgetBar
+                    bp={p.budget_bp}
+                    cost={p.cost_cents}
+                    planned={p.planned_cost_cents}
+                  />
+                ) : (
+                  <p className="text-sm text-slate-600">
+                    {p.cost_cents == null
+                      ? "Coût réel à compléter (taux des agents, coût des produits)."
+                      : `Coût réel ${formatCents(p.cost_cents)} — pas de budget prévu au devis.`}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <Card title="À traiter" color="amber">
         {d.todo.length === 0 ? (
           <p className="text-sm text-slate-700">
             Rien à traiter aujourd&apos;hui : pas de devis à relancer, pas de
-            préavis proche, tous les passages sont pointés et ont un agent.
+            préavis proche, tous les passages sont pointés et ont un agent,
+            aucune facture en attente.
           </p>
         ) : (
           <ul className="divide-y divide-slate-100">

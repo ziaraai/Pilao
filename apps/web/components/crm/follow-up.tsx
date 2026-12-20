@@ -188,7 +188,7 @@ const BAR_TONE = {
 } as const;
 
 /** « Budget consommé »: the real cost against the cost the quote planned. */
-function BudgetBar({
+export function BudgetBar({
   bp,
   cost,
   planned,

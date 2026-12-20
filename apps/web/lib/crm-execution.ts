@@ -115,6 +115,30 @@ export function weekDays(monday: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
+/** "2027-03" of "2027-03-14". */
+export function monthOf(day: string): string {
+  return day.slice(0, 7);
+}
+
+/** The month ``n`` months later (earlier when negative): "2027-01", -1 → "2026-12". */
+export function shiftMonth(month: string, n: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const index = y * 12 + (m - 1) + n;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+/** The days of the month view: from the Monday on or before the 1st to the Sunday on or
+ * after the last day (28, 35 or 42 days). */
+export function monthGrid(month: string): string[] {
+  const first = `${month}-01`;
+  const last = addDays(`${shiftMonth(month, 1)}-01`, -1);
+  const start = mondayOf(first);
+  const end = addDays(last, 6 - weekdayOf(last));
+  const days: string[] = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) days.push(d);
+  return days;
+}
+
 /** Today in Paris, as "YYYY-MM-DD". */
 export function parisToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -324,4 +348,24 @@ export function readQueue(raw: string | null): PendingPress[] {
   } catch {
     return [];
   }
+}
+
+/** The categorical colours of the charts, in their fixed order (validated palette). */
+export const SERIES_COLOURS = [
+  "#257de0",
+  "#f47230",
+  "#00b894",
+  "#f2a600",
+  "#ee7fac",
+  "#008a17",
+  "#6a4ce2",
+  "#ec4647",
+] as const;
+export const OTHER_AGENT_COLOUR = "#94a3b8";
+
+/** A colour per agent in the team's order, never cycled: past eight, grey. */
+export function agentColours(agentIds: string[]): Record<string, string> {
+  return Object.fromEntries(
+    agentIds.map((id, i) => [id, SERIES_COLOURS[i] ?? OTHER_AGENT_COLOUR]),
+  );
 }

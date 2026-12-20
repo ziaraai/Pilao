@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { StatTile } from "@/components/blocks";
+import { MonthView } from "@/components/crm/month-view";
 import { VisitList } from "@/components/crm/visit-list";
 import { VisitPanel } from "@/components/crm/visit-panel";
 import {
@@ -22,6 +23,7 @@ import {
   groupByAgent,
   hourText,
   mondayOf,
+  monthOf,
   parisToday,
   weekDays,
 } from "@/lib/crm-execution";
@@ -48,7 +50,12 @@ function Planning() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const week = params.get("vue") === "semaine";
+  const view =
+    params.get("vue") === "semaine"
+      ? "week"
+      : params.get("vue") === "mois"
+        ? "month"
+        : "today";
   const passage = params.get("passage");
   const [version, setVersion] = useState(0);
 
@@ -67,7 +74,7 @@ function Planning() {
     <div className="space-y-6">
       <PageTitle
         title="Planning"
-        subtitle="Les passages du jour et de la semaine : qui va où, qui a pointé, ce qui est en retard."
+        subtitle="Les passages du jour, de la semaine et du mois : qui va où, qui a pointé, ce qui est en retard."
         icon="planning"
         color="green"
       />
@@ -78,31 +85,55 @@ function Planning() {
       >
         {(
           [
-            [false, "Aujourd'hui"],
-            [true, "Semaine"],
+            ["today", null, "Aujourd'hui"],
+            ["week", "semaine", "Semaine"],
+            ["month", "mois", "Mois"],
           ] as const
-        ).map(([isWeek, label]) => (
+        ).map(([id, vue, label]) => (
           <button
             key={label}
             type="button"
             role="tab"
-            aria-selected={week === isWeek}
+            aria-selected={view === id}
             onClick={() =>
               router.replace(
                 withParams({
-                  vue: isWeek ? "semaine" : null,
+                  vue,
                   passage: null,
                 }),
                 { scroll: false },
               )
             }
-            className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${week === isWeek ? "border-brand-navy text-brand-navy" : "border-transparent text-slate-600 hover:text-slate-900"}`}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${view === id ? "border-brand-navy text-brand-navy" : "border-transparent text-slate-600 hover:text-slate-900"}`}
           >
             {label}
           </button>
         ))}
       </div>
-      {week ? (
+      {view === "month" ? (
+        <MonthView
+          key={version}
+          month={
+            /^20\d{2}-(0[1-9]|1[0-2])$/.test(params.get("mois") ?? "")
+              ? (params.get("mois") as string)
+              : monthOf(parisToday())
+          }
+          agentId={params.get("agent") ?? ""}
+          go={(changes) =>
+            router.replace(withParams(changes), { scroll: false })
+          }
+          week={(day) =>
+            router.replace(
+              withParams({
+                vue: "semaine",
+                semaine: mondayOf(day),
+                mois: null,
+              }),
+              { scroll: false },
+            )
+          }
+        />
+      ) : view === "week" ? (
         <Week
           key={version}
           monday={mondayOf(params.get("semaine") ?? parisToday())}

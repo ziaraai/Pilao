@@ -19,11 +19,12 @@ import {
 } from "@/components/ui";
 import { CONTRACT_FILTERS, contractsPath, frequencyText } from "@/lib/crm";
 import { formatCents, formatDate } from "@/lib/format";
+import { parisToday } from "@/lib/crm-execution";
 import { useApi } from "@/lib/hooks";
 import type { CrmContracts } from "@/lib/types";
 
 const GRID =
-  "md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_8rem_7rem_minmax(7rem,auto)]";
+  "md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_8rem_6rem_7rem_minmax(7rem,auto)]";
 
 export default function ContractsPage() {
   const [filter, setFilter] = useState("active");
@@ -47,7 +48,7 @@ export default function ContractsPage() {
         }
       />
       {stats && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <StatTile
             label="Contrats actifs"
             value={String(stats.active_count)}
@@ -64,6 +65,19 @@ export default function ContractsPage() {
             sub="échéance dans les 90 jours"
             tone={stats.renewal_soon_count > 0 ? "warning" : "neutral"}
           />
+          <StatTile
+            label="Passages du mois"
+            value={`${stats.visits_month_done} / ${stats.visits_month_planned}`}
+            sub="faits / prévus"
+          />
+          <Link href="/crm/factures?filtre=en-retard" className="contents">
+            <StatTile
+              label="Factures en retard"
+              value={String(stats.late_count)}
+              sub={stats.late_count ? "à relancer" : "aucune"}
+              tone={stats.late_count > 0 ? "danger" : "neutral"}
+            />
+          </Link>
         </div>
       )}
 
@@ -109,6 +123,9 @@ export default function ContractsPage() {
             <span>Client et prestation</span>
             <span>Adresse · fréquence</span>
             <span className="text-right">Prix par an HT</span>
+            <span className="text-right">
+              Passages {parisToday().slice(0, 4)}
+            </span>
             <span>Échéance</span>
             <span>État</span>
           </div>
@@ -144,6 +161,13 @@ export default function ContractsPage() {
                 </div>
                 <p className="text-sm font-semibold text-slate-900 md:text-right">
                   {formatCents(c.annual_price_cents)}
+                </p>
+                <p
+                  className="text-sm tabular-nums text-slate-800 md:text-right"
+                  title="Passages faits / prévus cette année"
+                >
+                  <span className="md:hidden">Passages de l&apos;année : </span>
+                  {c.visits_year_done} / {c.visits_year_planned}
                 </p>
                 <p className="text-sm text-slate-800">
                   <span className="md:hidden">Échéance : </span>

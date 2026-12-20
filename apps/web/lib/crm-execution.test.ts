@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { CrmVisit } from "@/lib/types";
 
 import {
+  agentColours,
   agentDayTitle,
+  OTHER_AGENT_COLOUR,
+  monthGrid,
+  monthOf,
+  shiftMonth,
   dropSent,
   pendingFor,
   queuePress,
@@ -267,5 +272,34 @@ describe("the presses kept on the phone", () => {
     expect(readQueue("not json")).toEqual([]);
     expect(readQueue(null)).toEqual([]);
     expect(readQueue(JSON.stringify([{ visitId: 3 }]))).toEqual([]);
+  });
+});
+
+describe("month view", () => {
+  it("lays out a month from Monday to Sunday", () => {
+    const days = monthGrid("2027-02");
+    expect(days.length).toBe(28);
+    expect([days[0], days[27]]).toEqual(["2027-02-01", "2027-02-28"]);
+    const march = monthGrid("2027-03");
+    expect([march[0], march.length, march[march.length - 1]]).toEqual([
+      "2027-03-01",
+      35,
+      "2027-04-04",
+    ]);
+    expect(monthGrid("2026-12")[0]).toBe("2026-11-30");
+    expect(shiftMonth("2027-01", -1)).toBe("2026-12");
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(monthOf("2027-03-14")).toBe("2027-03");
+  });
+});
+
+describe("agent colours", () => {
+  it("gives each agent a colour in the team's order, grey past eight", () => {
+    const ids = Array.from({ length: 9 }, (_, i) => `a${i}`);
+    const colours = agentColours(ids);
+    expect(colours.a0).toBe("#257de0");
+    expect(colours.a1).toBe("#f47230");
+    expect(new Set(ids.slice(0, 8).map((id) => colours[id])).size).toBe(8);
+    expect(colours.a8).toBe(OTHER_AGENT_COLOUR);
   });
 });
