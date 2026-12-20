@@ -1,6 +1,7 @@
 """The CRM's figures of a year (lot 3, ADR-060). Amounts in cents, HT."""
 
 import uuid
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel
@@ -78,3 +79,33 @@ class StatsOut(BaseModel):
     agents: list[AgentYearOut]
     quotes: QuoteYearOut
     contracts: ContractYearOut
+
+
+class PayrollLineOut(BaseModel):
+    visit_id: uuid.UUID
+    day: date  # Paris day of the arrival
+    client_name: str
+    title: str
+    arrived_at: datetime
+    left_at: datetime | None
+    minutes: int  # 0 while it has to be corrected
+    corrected: bool  # changed by the office
+    to_fix: bool  # an arrival without a departure: never counted
+
+
+class PayrollAgentOut(BaseModel):
+    agent_id: uuid.UUID
+    name: str
+    minutes: int
+    night_minutes: int  # « dont » nuit (21 h – 6 h)
+    sunday_minutes: int  # « dont » dimanche
+    holiday_minutes: int  # « dont » jours fériés
+    days: int
+    cost_cents: int | None  # at the person's hourly cost, else the Profile's loaded cost
+    to_fix: int
+    lines: list[PayrollLineOut]
+
+
+class PayrollOut(BaseModel):
+    month: str  # AAAA-MM
+    agents: list[PayrollAgentOut]

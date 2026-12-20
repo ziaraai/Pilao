@@ -316,3 +316,46 @@ def contract_with_clocked_hours(
     url = f"/crm/contracts/{contract}/visits"
     clocked_on(c, url, minutes, hourly_cost_cents=hourly_cost_cents, day=today.isoformat())
     return contract
+
+
+def clocked(
+    c: TestClient, db: Session, agent_id: str, arrived: datetime, left: datetime | None
+) -> str:
+    """A visit of the company's first contract (made when there is none) for this agent, clocked
+    at these instants (``left`` None: still there): its id."""
+    contracts = c.get("/crm/contracts").json()["items"]
+    if contracts:
+        contract = str(contracts[0]["id"])
+    else:
+        client = new_client(c, "Résidence du Parc")
+        res = c.post(
+            "/crm/contracts",
+            json={
+                "client_id": client,
+                "title": "Entretien des parties communes",
+                "annual_price_cents": 600_000,
+                "billing": "monthly",
+                "starts_on": "2026-01-01",
+            },
+        )
+        assert res.status_code == 201, res.text
+        contract = str(res.json()["id"])
+    local = arrived.astimezone(PARIS)
+    body = {
+        "day": local.date().isoformat(),
+        "start_time": local.strftime("%H:%M"),
+        "duration_minutes": 60,
+        "agent_ids": [agent_id],
+    }
+    res = c.post(f"/crm/contracts/{contract}/visits", json=body)
+    assert res.status_code == 201, res.text
+    visit = str(res.json()["id"])
+    res = c.put(
+        f"/crm/visits/{visit}/clock/{agent_id}",
+        json={
+            "arrived_at": arrived.astimezone(UTC).isoformat(),
+            "left_at": left.astimezone(UTC).isoformat() if left else None,
+        },
+    )
+    assert res.status_code == 200, res.text
+    return visit
