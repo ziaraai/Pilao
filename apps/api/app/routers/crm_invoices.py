@@ -10,6 +10,7 @@ from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.schemas.crm_billing import (
     BillingSettingsIn,
     BillingSettingsOut,
+    ContractInvoiceIn,
     InvoiceDownloadIn,
     InvoiceFilter,
     InvoiceIn,
@@ -19,6 +20,7 @@ from app.schemas.crm_billing import (
 from app.schemas.files import DownloadUrlOut
 from app.services import crm_billing_settings as settings_svc
 from app.services import crm_invoice_files as files_svc
+from app.services import crm_invoice_sources as sources_svc
 from app.services import crm_invoices as svc
 from app.storage.objects import ObjectStorage, get_storage
 from app.workers.queue import JobQueue, get_job_queue
@@ -102,3 +104,10 @@ def download_invoice(
     invoice_id: uuid.UUID, data: InvoiceDownloadIn, _: CurrentAuth, db: ScopedDb, storage: Storage
 ) -> DownloadUrlOut:
     return files_svc.download(db, invoice_id, data.format, storage)
+
+
+@router.post("/contracts/{contract_id}/invoices", status_code=status.HTTP_201_CREATED)
+def invoice_contract(
+    contract_id: uuid.UUID, data: ContractInvoiceIn, ctx: CurrentAuth, db: ScopedDb
+) -> InvoiceOut:
+    return sources_svc.contract_invoice(db, ctx.user, contract_id, data.day)

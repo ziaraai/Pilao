@@ -19,6 +19,7 @@ from app.workers.jobs import (
     import_tenders_job,
     plan_visits_job,
     poll_dce_mail_job,
+    prepare_invoices_job,
     purge_dce_mail_job,
     sweep_stale_works_job,
     watch_dces_job,
@@ -34,3 +35,5 @@ cron.register(poll_dce_mail_job, queue_name="default", cron="*/2 * * * *", job_t
 cron.register(purge_dce_mail_job, queue_name="default", cron="17 2 * * *", job_timeout=900)
 # 01:35 in Paris in winter: the CRM contracts' visits of the 8 weeks to come (ADR-059)
 cron.register(plan_visits_job, queue_name="default", cron="35 0 * * *", job_timeout=1800)
+# 01:50 in Paris in winter: the drafts of the CRM contracts' periods fallen due (ADR-060)
+cron.register(prepare_invoices_job, queue_name="default", cron="50 0 * * *", job_timeout=1800)

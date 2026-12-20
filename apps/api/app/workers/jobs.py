@@ -15,6 +15,7 @@ from app.integrations.atexo import get_robot
 from app.services.alerts import run_daily
 from app.services.consultation_read import run_read_consultation
 from app.services.crm_invoice_files import run_invoice_file
+from app.services.crm_invoice_sources import prepare_contracts as prepare_contract_invoices
 from app.services.crm_visits import plan_all as plan_crm_visits
 from app.services.crm_visits import today as paris_today
 from app.services.dce import run_process_dce
@@ -180,6 +181,14 @@ def plan_visits_job() -> None:
         made = plan_crm_visits(db, paris_today())
     if made:
         logging.getLogger("pilao.crm").info("CRM visits planned: %s", made)
+
+
+def prepare_invoices_job() -> None:
+    """Every night (ADR-060): the drafts of the CRM contracts' periods fallen due."""
+    with get_sessionmaker()() as db:  # unscoped: every company, scoped one at a time
+        made = prepare_contract_invoices(db, paris_today())
+    if made:
+        logging.getLogger("pilao.crm").info("CRM contract invoices prepared: %s", made)
 
 
 def import_source_job(source: str) -> None:

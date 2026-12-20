@@ -330,3 +330,9 @@ class InvoicesOut(BaseModel):
 
 class InvoiceDownloadIn(BaseModel):
     format: Literal["pdf", "docx"]
+
+
+class ContractInvoiceIn(BaseModel):
+    """The day whose period (month, quarter, year) of the contract is billed."""
+
+    day: date
