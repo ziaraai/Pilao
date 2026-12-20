@@ -3,7 +3,15 @@
  * shown while a draft is typed. The server makes the real totals; the same rounding here
  * (half away from zero, to the cent) keeps the screen and the invoice equal.
  */
-import type { InvoiceState, PaymentMethod, QuotePart } from "@/lib/types";
+import { parseEuros } from "@/lib/format";
+import type {
+  Invoice,
+  InvoiceLine,
+  InvoiceLineInput,
+  InvoiceState,
+  PaymentMethod,
+  QuotePart,
+} from "@/lib/types";
 
 export const INVOICE_STATE_LABELS: Record<InvoiceState, string> = {
   draft: "Brouillon",
@@ -142,4 +150,144 @@ export function parsePercent(text: string): number | null {
 
 export function percentInput(bp: number): string {
   return bp ? (bp / 100).toLocaleString("fr-FR") : "";
+}
+
+export type InvoiceAction =
+  | "edit"
+  | "issue"
+  | "delete"
+  | "download"
+  | "remake"
+  | "send"
+  | "mark_sent"
+  | "remind"
+  | "pay"
+  | "cancel"
+  | "copy";
+
+const OPEN: InvoiceState[] = ["issued", "sent", "partly_paid"];
+
+/** What the invoice page offers: a draft is edited, issued or deleted; an issued invoice is
+ * downloaded once its file is made, sent (once), reminded when late, paid, cancelled by a
+ * credit note while nothing is paid; a paid or cancelled one is copied. A credit note is only
+ * downloaded and sent. */
+export function invoiceActions(
+  invoice: Pick<Invoice, "state" | "late" | "file_status" | "kind">,
+): InvoiceAction[] {
+  if (invoice.state === "draft") return ["edit", "issue", "delete"];
+  const ready = invoice.file_status === "ready";
+  const actions: InvoiceAction[] = [];
+  if (ready) actions.push("download");
+  if (invoice.file_status === "error") actions.push("remake");
+  if (invoice.state === "issued" && ready) actions.push("send", "mark_sent");
+  if (invoice.kind === "credit") return actions;
+  if (OPEN.includes(invoice.state)) {
+    if (invoice.late && ready) actions.push("remind");
+    actions.push("pay");
+    if (invoice.state !== "partly_paid") actions.push("cancel");
+  }
+  if (invoice.state === "paid" || invoice.state === "cancelled")
+    actions.push("copy");
+  return actions;
+}
+
+/** A line as typed in the draft editor (the price as text, a deduction with « - »). */
+export type InvoiceRow = {
+  label: string;
+  unit: string;
+  quantity: string;
+  price: string;
+  vat_bp: number;
+  origin: NonNullable<InvoiceLineInput["origin"]>;
+  flag: "no_price" | null;
+};
+
+export function emptyInvoiceRow(vat_bp: number): InvoiceRow {
+  return {
+    label: "",
+    unit: "forfait",
+    quantity: "1",
+    price: "",
+    vat_bp,
+    origin: "free",
+    flag: null,
+  };
+}
+
+function priceInput(cents: number): string {
+  const text = (Math.abs(cents) / 100)
+    .toFixed(2)
+    .replace(".", ",")
+    .replace(/,00$/, "");
+  return cents < 0 ? `-${text}` : text;
+}
+
+export function rowsFromLines(lines: InvoiceLine[]): InvoiceRow[] {
+  return lines.map((l) => ({
+    label: l.label,
+    unit: l.unit,
+    quantity: l.quantity.replace(".", ","),
+    price:
+      l.flag === "no_price" && !l.price_cents ? "" : priceInput(l.price_cents),
+    vat_bp: l.vat_bp,
+    origin: l.origin === "credit" ? "free" : l.origin,
+    flag: l.flag,
+  }));
+}
+
+/** Cents from « 1 200,50 », « -300 » (a deduction) or « − 12,5 € »; null when unreadable. */
+export function parseLinePrice(text: string): number | null {
+  const t = text.replace(/[\s\u00a0\u202f€]/g, "").replace(/^[−–]/, "-");
+  const negative = t.startsWith("-");
+  const value = parseEuros(negative ? t.slice(1) : t);
+  if (value == null) return null;
+  return negative ? -value : value;
+}
+
+function quantityOf(text: string): string | null {
+  const t = text.replace(/\s/g, "").replace(",", ".");
+  if (!/^\d+(\.\d{1,3})?$/.test(t) || Number(t) <= 0) return null;
+  return t;
+}
+
+/** The price of a row: typed, else 0 for a line « sans prix » (flagged, it does not block). */
+function rowPrice(row: InvoiceRow): number | null {
+  if (!row.price.trim() && row.flag === "no_price") return 0;
+  return parseLinePrice(row.price);
+}
+
+export function invoiceRowErrors(rows: InvoiceRow[]): Record<number, string> {
+  const errors: Record<number, string> = {};
+  rows.forEach((row, i) => {
+    if (
+      !row.label.trim() ||
+      !row.unit.trim() ||
+      quantityOf(row.quantity) == null ||
+      rowPrice(row) == null
+    )
+      errors[i] = "Écrivez la désignation, l'unité, une quantité et un prix.";
+  });
+  return errors;
+}
+
+/** The lines sent to the server (rows checked first with ``invoiceRowErrors``). */
+export function linesFromRows(rows: InvoiceRow[]): InvoiceLineInput[] {
+  return rows.map((row) => ({
+    label: row.label.trim(),
+    unit: row.unit.trim(),
+    quantity: quantityOf(row.quantity) ?? "0",
+    price_cents: rowPrice(row) ?? 0,
+    vat_bp: row.vat_bp,
+    origin: row.origin,
+    flag: row.flag,
+  }));
+}
+
+/** The rows as ``draftTotals`` reads them. */
+export function draftLinesOf(rows: InvoiceRow[]): DraftLine[] {
+  return rows.map((row) => ({
+    quantity: row.quantity,
+    price_cents: rowPrice(row) ?? 0,
+    vat_bp: row.vat_bp,
+  }));
 }
