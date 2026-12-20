@@ -12,13 +12,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Bid, CrmAgent, CrmProduct, CrmUsage, CrmVisit, CrmVisitAgent, Quote
+from app.domain.crm import budget_bp, planned_cost_cents
 from app.domain.crm_schedule import (
     margin_bp,
     period_revenue_cents,
     worked_minutes,
 )
 from app.schemas.crm_execution import ContractFollowUpOut, ProjectFiguresOut
-from app.services import crm_projects, crm_quotes, crm_visits
+from app.services import crm_projects, crm_quotes, crm_visits, quotes
 from app.services.documents import PARIS
 
 YEAR = 365
@@ -137,13 +138,20 @@ def _sold_minutes(lines: Sequence[Mapping[str, Any]]) -> int:
 def project_figures(db: Session, project_id: uuid.UUID) -> ProjectFiguresOut:
     project = crm_projects.get_project(db, project_id)
     visits = db.scalars(select(CrmVisit).where(CrmVisit.project_id == project.id)).all()
-    costs = Costs(db, visits, _labour(db, project.org_id))
+    labour = _labour(db, project.org_id)
+    costs = Costs(db, visits, labour)
     quote = db.get(Quote, project.quote_id) if project.quote_id else None
     sold = _sold_minutes(quote.added_lines) if quote is not None else None
     amount = crm_quotes.quote_total(db, quote) if quote is not None else None
-    margin = None
-    if amount and costs.cost is not None and costs.minutes > 0:
-        margin = margin_bp(amount, costs.cost)
+    planned = None
+    if quote is not None:  # a quote with a price file has no typed costs, like its margin
+        bid = db.get(Bid, quote.bid_id) if quote.bid_id else None
+        if bid is None or quotes._sheet(db, bid) is None:
+            planned = planned_cost_cents(quote.added_lines, labour)
+    margin = budget = None
+    if costs.cost is not None and costs.minutes > 0:
+        margin = margin_bp(amount, costs.cost) if amount else None
+        budget = budget_bp(costs.cost, planned)
     return ProjectFiguresOut(
         sold_minutes=sold,
         worked_minutes=costs.minutes,
@@ -151,4 +159,6 @@ def project_figures(db: Session, project_id: uuid.UUID) -> ProjectFiguresOut:
         amount_ht_cents=amount,
         margin_bp=margin,
         costs_missing=costs.missing,
+        planned_cost_cents=planned,
+        budget_bp=budget,
     )

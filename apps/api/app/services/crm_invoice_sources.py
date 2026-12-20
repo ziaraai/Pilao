@@ -280,6 +280,14 @@ def _quote_invoices(db: Session, quote: Quote) -> Sequence[CrmInvoice]:
     ).all()
 
 
+def quote_remaining(db: Session, quote: Quote) -> int | None:
+    """What is left to invoice on a quote (HT): agreed − issued − drafts; None without total."""
+    agreed = crm_quotes.quote_total(db, quote)
+    if agreed is None:
+        return None
+    return agreed - sum(i.total_ht_cents for i in _quote_invoices(db, quote))
+
+
 def quote_billing(db: Session, quote: Quote) -> QuoteBillingOut:
     agreed = crm_quotes.quote_total(db, quote)
     rows = _quote_invoices(db, quote)

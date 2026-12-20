@@ -37,7 +37,9 @@ from app.schemas.crm import (
     SiteOut,
 )
 from app.schemas.profile import ImportErrorOut, ImportReportOut
+from app.services import crm_invoices
 from app.services import sheet_import as sheets
+from app.services.crm_billing_settings import paris_today
 from app.services.sheet_import import RowResult, Sheet, present, text
 
 NOT_FOUND = "Client introuvable."
@@ -232,6 +234,7 @@ def list_clients(
             or (c.siret is not None and compact and compact in c.siret)
         ]
     clients.sort(key=lambda c: normalize_name(c.name))
+    money = crm_invoices.client_money(db, paris_today())
     return [
         ClientItemOut(
             id=c.id,
@@ -242,6 +245,8 @@ def list_clients(
             open_quotes=open_quotes.get(c.id, 0),
             active_contracts=active.get(c.id, 0),
             signed_ht_cents=signed.get(c.id, 0),
+            invoiced_12m_ht_cents=money.get(c.id, (0, 0))[0],
+            to_collect_ttc_cents=money.get(c.id, (0, 0))[1],
         )
         for c in clients
     ]

@@ -3,10 +3,12 @@
 from datetime import UTC, date, datetime
 
 from app.domain.crm import (
+    budget_bp,
     contract_flags,
     line_cost_cents,
     normalize_name,
     notice_deadline,
+    planned_cost_cents,
     quote_flags,
     quote_margin_bp,
     success_rate_bp,
@@ -91,3 +93,21 @@ def test_the_average_margin_is_weighted_by_the_amounts() -> None:
     assert weighted_margin_bp([(5000, 100_000), (1000, 300_000)]) == 2000
     assert weighted_margin_bp([(5000, 100_000), (None, 300_000), (3000, None)]) == 5000
     assert weighted_margin_bp([]) is None and weighted_margin_bp([(None, 1)]) is None
+
+
+def test_the_planned_cost_of_a_quote() -> None:
+    lines = [
+        {"unit": "heure", "quantity": "10", "price_cents": 3_000},
+        {"unit": "forfait", "quantity": "1", "price_cents": 50_000, "cost_cents": 20_000},
+        {"unit": "forfait", "quantity": "1", "price_cents": 9_000, "option": True},
+    ]
+    assert planned_cost_cents(lines, 2_000) == 40_000  # the option left out
+    assert planned_cost_cents(lines, None) is None  # an hour without labour cost
+    assert planned_cost_cents([], 2_000) is None
+
+
+def test_the_budget_used() -> None:
+    assert budget_bp(10_000, 20_000) == 5000
+    assert budget_bp(30_000, 20_000) == 15000  # over budget
+    assert budget_bp(None, 20_000) is None and budget_bp(10_000, None) is None
+    assert budget_bp(10_000, 0) is None

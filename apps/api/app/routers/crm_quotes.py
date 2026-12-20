@@ -1,4 +1,5 @@
-"""CRM quotes: the list with its figures, a quote of the CRM, its stage, its files (ADR-058)."""
+"""CRM quotes: the list with its figures, a quote of the CRM, its copy, its stage, its files
+(ADR-058, ADR-060)."""
 
 import uuid
 from typing import Annotated
@@ -6,7 +7,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
-from app.schemas.crm import CrmQuoteIn, CrmQuoteOut, CrmQuotesOut, QuoteStage, StageIn
+from app.schemas.crm import (
+    CrmQuoteIn,
+    CrmQuoteOut,
+    CrmQuotesOut,
+    QuoteCopyIn,
+    QuoteStage,
+    StageIn,
+)
 from app.schemas.files import DownloadUrlOut
 from app.schemas.quotes import QuoteDownloadIn
 from app.services import crm_quotes as svc
@@ -45,6 +53,13 @@ def update_quote(
     quote_id: uuid.UUID, data: CrmQuoteIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
 ) -> CrmQuoteOut:
     return svc.update_quote(db, ctx.user, quote_id, data, queue)
+
+
+@router.post("/quotes/{quote_id}/copy", status_code=status.HTTP_201_CREATED)
+def copy_quote(
+    quote_id: uuid.UUID, data: QuoteCopyIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
+) -> CrmQuoteOut:
+    return svc.copy_quote(db, ctx.user, quote_id, data, queue)
 
 
 @router.put("/quotes/{quote_id}/stage")

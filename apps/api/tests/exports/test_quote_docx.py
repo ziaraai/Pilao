@@ -114,3 +114,9 @@ def test_unit_prices_only_give_no_totals() -> None:
 def test_a_reduced_vat_rate_is_written_with_its_decimal() -> None:
     text = text_of(build_quote(data(vat_bp=550)).to_bytes())
     assert "TVA 5,5 % | 218,67 €" in text
+
+
+def test_a_quote_to_a_person_names_the_mediator() -> None:
+    text = text_of(build_quote(data(mediator="CM2C, 75017 Paris")).to_bytes())
+    assert "Médiateur de la consommation : CM2C, 75017 Paris" in text
+    assert "Médiateur" not in text_of(build_quote(data()).to_bytes())

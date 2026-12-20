@@ -2,16 +2,16 @@
 notice; made by hand, from a won dossier or from an accepted quote."""
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
-from app.db.models import AuditLog, Bid, CrmClient, CrmContract, CrmSite, Quote, User
+from app.db.models import AuditLog, Bid, CrmClient, CrmContract, CrmSite, CrmVisit, Quote, User
 from app.domain.crm import contract_flags, normalize_name, notice_deadline, term_end
 from app.schemas.crm import ContractIn, ContractOut, ContractsOut, ContractStatsOut
-from app.services import credits, crm_quotes, crm_visits
+from app.services import credits, crm_invoices, crm_quotes, crm_visits
 from app.services.crm_clients import ensure_bid_client
 from app.services.documents import PARIS
 
@@ -33,7 +33,42 @@ def get_contract(db: Session, contract_id: uuid.UUID) -> CrmContract:
     return contract
 
 
-def contract_out(db: Session, contract: CrmContract, today: date) -> ContractOut:
+VisitCounts = dict[uuid.UUID, tuple[int, int]]
+
+
+def visit_counts(
+    db: Session, first: date, last: date, contract_ids: list[uuid.UUID] | None = None
+) -> VisitCounts:
+    """Per contract, (done, planned) visits between two days; cancelled ones left out."""
+    query = (
+        select(
+            CrmVisit.contract_id,
+            func.sum(case((CrmVisit.status == "done", 1), else_=0)),
+            func.count(),
+        )
+        .where(
+            CrmVisit.contract_id.is_not(None),
+            CrmVisit.status != "cancelled",
+            CrmVisit.day >= first,
+            CrmVisit.day <= last,
+        )
+        .group_by(CrmVisit.contract_id)
+    )
+    if contract_ids is not None:
+        query = query.where(CrmVisit.contract_id.in_(contract_ids))
+    return {k: (int(done or 0), int(total)) for k, done, total in db.execute(query) if k}
+
+
+def _year(today: date) -> tuple[date, date]:
+    return today.replace(month=1, day=1), today.replace(month=12, day=31)
+
+
+def contract_out(
+    db: Session, contract: CrmContract, today: date, year_visits: VisitCounts | None = None
+) -> ContractOut:
+    if year_visits is None:
+        year_visits = visit_counts(db, *_year(today), [contract.id])
+    done, planned = year_visits.get(contract.id, (0, 0))
     client = db.get_one(CrmClient, contract.client_id)
     site = db.get(CrmSite, contract.site_id) if contract.site_id else None
     end = term_end(contract.ends_on, contract.tacit_renewal, today)
@@ -69,6 +104,8 @@ def contract_out(db: Session, contract: CrmContract, today: date) -> ContractOut
         flags=contract_flags(contract.status, end, deadline, today),
         quote_id=contract.quote_id,
         bid_id=contract.bid_id,
+        visits_year_done=done,
+        visits_year_planned=planned,
     )
 
 
@@ -91,13 +128,22 @@ def list_contracts(
     if client_id is not None:
         query = query.where(CrmContract.client_id == client_id)
     today = _today()
-    items = [contract_out(db, k, today) for k in db.scalars(query)]
+    contracts = list(db.scalars(query))
+    ids = [k.id for k in contracts]
+    year_visits = visit_counts(db, *_year(today), ids)
+    items = [contract_out(db, k, today, year_visits) for k in contracts]
     active = [i for i in items if i.status == "active"]
+    month_end = (today.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    month = visit_counts(db, today.replace(day=1), month_end, ids).values()
+    late = {i.contract_id for i, _ in crm_invoices.late_invoices(db, today) if i.contract_id}
     return ContractsOut(
         stats=ContractStatsOut(
             active_count=len(active),
             active_yearly_cents=sum(i.annual_price_cents for i in active),
             renewal_soon_count=sum(1 for i in active if "renewal_soon" in i.flags),
+            visits_month_done=sum(done for done, _ in month),
+            visits_month_planned=sum(planned for _, planned in month),
+            late_count=len(late & set(ids)),
         ),
         items=[i for i in items if status is None or i.status == status],
     )

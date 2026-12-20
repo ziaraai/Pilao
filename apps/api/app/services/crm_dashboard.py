@@ -1,17 +1,42 @@
-"""The CRM's dashboard (ADR-058): four figures, then what needs doing, each line leading to
-the screen where to act."""
+"""The CRM's dashboard (ADR-058, ADR-060): the figures, then what needs doing, each line
+leading to the screen where to act, then the works under way and their budget."""
 
 from datetime import date, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Bid, CrmClient, CrmContract, CrmVisit, CrmVisitAgent, Organization
+from app.db.models import (
+    Bid,
+    CrmClient,
+    CrmContract,
+    CrmInvoice,
+    CrmInvoiceReminder,
+    CrmProject,
+    CrmVisit,
+    CrmVisitAgent,
+    Organization,
+    Quote,
+)
+from app.domain.crm_billing import reminder_due
 from app.modules import has_module
-from app.schemas.crm import CrmDashboardOut, CrmQuoteOut, DashboardCardsOut, TodoOut
+from app.schemas.crm import (
+    CrmDashboardOut,
+    CrmQuoteOut,
+    DashboardCardsOut,
+    ProjectProgressOut,
+    TodoOut,
+)
 from app.schemas.crm_execution import VisitOut
-from app.services import crm_contracts, crm_quotes, crm_visits
+from app.services import (
+    crm_contracts,
+    crm_follow_up,
+    crm_invoice_sources,
+    crm_invoices,
+    crm_quotes,
+    crm_visits,
+)
 from app.services.documents import PARIS
 
 
@@ -64,6 +89,128 @@ def _visit_row(
         detail=f"Passage du {_day(v.day)} à {v.start_time:%H:%M}, {what}",
         href=f"/crm/planning?passage={v.id}",
     )
+
+
+def _money(cents: int) -> str:
+    sign = "-" if cents < 0 else ""
+    euros, rest = divmod(abs(cents), 100)
+    return f"{sign}{euros:,}".replace(",", " ") + f",{rest:02d} €"
+
+
+def _same_day_last_year(today: date) -> date:
+    try:
+        return today.replace(year=today.year - 1)
+    except ValueError:  # the 29th of February
+        return today.replace(year=today.year - 1, day=28)
+
+
+def _revenue(db: Session, first: date, last: date) -> int:
+    """HT issued between two days: invoices, credit notes deducted."""
+    total = db.scalar(
+        select(func.coalesce(func.sum(CrmInvoice.total_ht_cents), 0)).where(
+            CrmInvoice.status != "draft",
+            CrmInvoice.issued_on >= first,
+            CrmInvoice.issued_on <= last,
+        )
+    )
+    return int(total or 0)
+
+
+def _invoices_to_handle(db: Session, today: date) -> list[TodoOut]:
+    """Lot 3: the drafts the night prepared, then the invoices a reminder is due for."""
+    clients = {c.id: c.name for c in db.scalars(select(CrmClient))}
+    ready = db.scalars(
+        select(CrmInvoice)
+        .where(CrmInvoice.status == "draft", CrmInvoice.created_by.is_(None))
+        .order_by(CrmInvoice.created_at)
+    ).all()
+    rows = [
+        TodoOut(
+            kind="invoice_ready",
+            id=i.id,
+            title=f"Facture prête à émettre — {clients.get(i.client_id, '')}",
+            detail=f"{i.title}, {_money(i.total_ht_cents)} HT",
+            href=f"/crm/factures/{i.id}",
+        )
+        for i in ready
+    ]
+    late = crm_invoices.late_invoices(db, today)
+    sent = dict(
+        db.execute(
+            select(CrmInvoiceReminder.invoice_id, func.count()).group_by(
+                CrmInvoiceReminder.invoice_id
+            )
+        ).all()
+    )
+    for invoice, remaining in late:
+        assert invoice.due_on is not None
+        if reminder_due(invoice.due_on, today, int(sent.get(invoice.id, 0))) is None:
+            continue
+        rows.append(
+            TodoOut(
+                kind="invoice_late",
+                id=invoice.id,
+                title=f"Facture {invoice.number} en retard : relancer",
+                detail=(
+                    f"{clients.get(invoice.client_id, '')} — échue le {_day(invoice.due_on)}, "
+                    f"reste {_money(remaining)} TTC"
+                ),
+                href=f"/crm/factures/{invoice.id}?relancer=1",
+            )
+        )
+    return rows
+
+
+def _projects_to_invoice(db: Session) -> list[TodoOut]:
+    """Lot 3: a finished work with something left to invoice — its quote not fully invoiced
+    (nor invoiced at the time spent), or, without a quote, no invoice at all."""
+    rows: list[TodoOut] = []
+    for project in db.scalars(
+        select(CrmProject).where(CrmProject.status == "done").order_by(CrmProject.updated_at)
+    ):
+        invoiced = db.scalar(
+            select(
+                exists().where(
+                    CrmInvoice.project_id == project.id, CrmInvoice.status != "cancelled"
+                )
+            )
+        )
+        if invoiced:
+            continue
+        quote = db.get(Quote, project.quote_id) if project.quote_id else None
+        if quote is not None and not (crm_invoice_sources.quote_remaining(db, quote) or 0) > 0:
+            continue
+        client = db.get(CrmClient, project.client_id)
+        rows.append(
+            TodoOut(
+                kind="project_to_invoice",
+                id=project.id,
+                title=f"{client.name if client else ''} — {project.title}",
+                detail="Chantier terminé : reste à facturer",
+                href=f"/crm/chantiers/{project.id}",
+            )
+        )
+    return rows
+
+
+def _projects_under_way(db: Session) -> list[ProjectProgressOut]:
+    out = []
+    for project in db.scalars(
+        select(CrmProject).where(CrmProject.status == "in_progress").order_by(CrmProject.title)
+    ):
+        figures = crm_follow_up.project_figures(db, project.id)
+        client = db.get(CrmClient, project.client_id)
+        out.append(
+            ProjectProgressOut(
+                id=project.id,
+                title=project.title,
+                client_name=client.name if client else "",
+                cost_cents=figures.cost_cents,
+                planned_cost_cents=figures.planned_cost_cents,
+                budget_bp=figures.budget_bp,
+            )
+        )
+    return out
 
 
 def build(db: Session, org: Organization, now: datetime) -> CrmDashboardOut:
@@ -140,8 +287,12 @@ def build(db: Session, org: Organization, now: datetime) -> CrmDashboardOut:
             )
             for b in won
         ]
+    todo += _invoices_to_handle(db, today)
+    todo += _projects_to_invoice(db)
     todo += _visits_to_handle(db, today, now)
     day = crm_visits.today_out(db, now)
+    money = crm_invoices.list_invoices(db, "draft").stats
+    year_ago = _same_day_last_year(today)
     has_client = db.scalar(select(exists().where(CrmClient.org_id == org.id)))
     return CrmDashboardOut(
         cards=DashboardCardsOut(
@@ -153,7 +304,16 @@ def build(db: Session, org: Organization, now: datetime) -> CrmDashboardOut:
             success_rate_bp=quotes.stats.success_rate_bp,
             today_count=day.count,
             today_done=day.done,
+            draft_ht_cents=money.draft_ht_cents,
+            to_collect_ttc_cents=money.to_collect_ttc_cents,
+            late_ttc_cents=money.late_ttc_cents,
+            collected_month_cents=money.collected_month_cents,
+            revenue_year_ht_cents=_revenue(db, today.replace(month=1, day=1), today),
+            revenue_last_year_same_day_ht_cents=_revenue(
+                db, year_ago.replace(month=1, day=1), year_ago
+            ),
         ),
         todo=todo,
+        projects=_projects_under_way(db),
         empty=not (has_client or quotes.items or contracts.items),
     )

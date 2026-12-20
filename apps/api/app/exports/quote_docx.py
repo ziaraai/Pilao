@@ -75,6 +75,8 @@ class QuoteDocData:
     global_price: bool = False
     # the prices follow the client's file and its quantities (a lump-sum quote has none)
     client_file: bool = True
+    # a quote to a person: the consumer mediator (the settings' text, or « [À COMPLÉTER : …] »)
+    mediator: str | None = None
 
 
 def _rows(rows: list[QuoteRow]) -> list[list[str]]:
@@ -184,4 +186,6 @@ def build_quote(d: QuoteDocData) -> DocBuilder:
     b.paragraph("Pour le client — date, nom et qualité du signataire, signature et cachet :")
     for _ in range(4):
         b.paragraph()
+    if d.mediator:
+        b.paragraph(f"Médiateur de la consommation : {d.mediator}")
     return b

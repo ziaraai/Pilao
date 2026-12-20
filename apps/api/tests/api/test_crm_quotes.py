@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Quote
 from tests.api.crm_helpers import (
+    BILLING,
     Factory,
+    accepted_quote,
     crm_company,
     downloaded_crm,
     new_client,
@@ -419,3 +421,95 @@ def test_a_kept_line_brings_its_cost_to_the_price_list(
     new_quote(c, client, lump(52000, cost_cents=34000, keep=True))
     got = {s["name"]: s["cost_cents"] for s in c.get("/profile/services").json()}
     assert got["Remise en état"] == 34000
+
+
+def test_a_quote_is_copied_for_another_client(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    queue: FakeQueue,
+    converter: FakeConverter,
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    q = accepted_quote(c, queue, converter, new_client(c, "Résidence Les Tilleuls"))
+    original = c.get(f"/crm/quotes/{q}").json()
+    other = new_client(c, "Clinique du Parc")
+    res = c.post(f"/crm/quotes/{q}/copy", json={"client_id": other})
+    assert res.status_code == 201, res.text
+    copy = res.json()
+    assert (copy["stage"], copy["client_id"], copy["status"]) == ("draft", other, "drafting")
+    assert copy["number"] != original["number"] and copy["id"] != q
+    assert (copy["title"], copy["total_ht_cents"]) == (
+        original["title"],
+        original["total_ht_cents"],
+    )
+    queue.drain_quotes(converter)
+    assert c.get(f"/crm/quotes/{copy['id']}").json()["status"] == "ready"
+    same = c.post(f"/crm/quotes/{q}/copy", json={}).json()
+    assert same["client_id"] == original["client_id"]
+    assert c.get(f"/crm/quotes/{q}").json()["stage"] == "accepted"  # the original is untouched
+
+
+def test_what_cannot_be_copied(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    queue: FakeQueue,
+    converter: FakeConverter,
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    consultation_quote(c, queue, converter, "Entreprise générale Exemple")
+    dossier = next(i for i in c.get("/crm/quotes").json()["items"] if i["bid_id"])
+    res = c.post(f"/crm/quotes/{dossier['id']}/copy", json={})
+    assert res.status_code == 409 and res.json()["error"]["code"] == "in_dossier"
+    client = new_client(c, "Résidence Les Tilleuls")
+    q = new_quote(c, client)["id"]
+    assert c.delete(f"/crm/clients/{client}").status_code == 204
+    res = c.post(f"/crm/quotes/{q}/copy", json={})
+    assert res.status_code == 409 and res.json()["error"]["code"] == "client_archived"
+    c2 = crm_company(make_client, outbox, db, n=2)
+    assert c2.post(f"/crm/quotes/{q}/copy", json={}).status_code == 404
+    other = crm_company(make_client, outbox, db, modules=("veille", "reponse"), n=3)
+    assert other.post(f"/crm/quotes/{q}/copy", json={}).status_code == 403
+
+
+def test_the_average_margin_is_weighted(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    queue: FakeQueue,
+    converter: FakeConverter,
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    client = new_client(c, "Résidence Les Tilleuls")
+    big = new_quote(c, client, lump(100_000, cost_cents=50_000))["id"]  # 1 000 € at 50 %
+    small = new_quote(c, client, lump(10_000, cost_cents=9_000))["id"]  # 100 € at 10 %
+    queue.drain_quotes(converter)
+    for quote in (big, small):
+        assert stage(c, quote, "sent").status_code == 200
+        assert stage(c, quote, "accepted").status_code == 200
+    assert c.get("/crm/quotes").json()["stats"]["average_margin_bp"] == 4636  # not 3000
+
+
+def test_a_quote_to_a_person_names_the_mediator(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    queue: FakeQueue,
+    converter: FakeConverter,
+    storage: MemoryStorage,
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    person = new_client(c, "Mme Hélène Martin", kind="individual")
+    first = new_quote(c, person)["id"]
+    queue.drain_quotes(converter)
+    text = docx_text(downloaded_crm(c, storage, first, "docx"))
+    assert "Médiateur de la consommation : [À COMPLÉTER : médiateur de la consommation]" in text
+    res = c.put("/crm/billing-settings", json={**BILLING, "mediator": "CM2C, 75017 Paris"})
+    assert res.status_code == 200, res.text
+    second = new_quote(c, person)["id"]
+    company = new_quote(c, new_client(c, "Résidence Les Tilleuls"))["id"]
+    queue.drain_quotes(converter)
+    text = docx_text(downloaded_crm(c, storage, second, "docx"))
+    assert "Médiateur de la consommation : CM2C, 75017 Paris" in text
+    assert "Médiateur" not in docx_text(downloaded_crm(c, storage, company, "docx"))

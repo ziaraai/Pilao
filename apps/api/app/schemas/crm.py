@@ -152,6 +152,8 @@ class ClientItemOut(BaseModel):
     open_quotes: int  # draft or sent
     active_contracts: int
     signed_ht_cents: int  # accepted quotes + active contracts over a year
+    invoiced_12m_ht_cents: int = 0  # invoices issued over 365 days, credit notes deducted
+    to_collect_ttc_cents: int = 0  # what its issued invoices still wait for
 
 
 class ClientOut(BaseModel):
@@ -243,7 +245,13 @@ class CrmQuoteStatsOut(BaseModel):
     pending_ht_cents: int
     accepted_year_ht_cents: int  # accepted this calendar year (Paris)
     success_rate_bp: int | None  # accepted ÷ (accepted + lost), last 12 months
-    average_margin_bp: int | None  # accepted with their costs, last 12 months
+    average_margin_bp: int | None  # accepted with their costs, last 12 months, weighted by total
+
+
+class QuoteCopyIn(BaseModel):
+    """« Copier » a quote of the CRM: a new draft, for the same client or another one."""
+
+    client_id: uuid.UUID | None = None
 
 
 class CrmQuotesOut(BaseModel):
@@ -334,12 +342,17 @@ class ContractOut(BaseModel):
     flags: list[Literal["notice_soon", "renewal_soon"]]
     quote_id: uuid.UUID | None
     bid_id: uuid.UUID | None
+    visits_year_done: int = 0  # the calendar year's visits, cancelled ones left out
+    visits_year_planned: int = 0
 
 
 class ContractStatsOut(BaseModel):
     active_count: int
     active_yearly_cents: int
     renewal_soon_count: int
+    visits_month_done: int = 0  # the month's visits (Paris), cancelled ones left out
+    visits_month_planned: int = 0
+    late_count: int = 0  # contracts with an invoice past its due date
 
 
 class ContractsOut(BaseModel):
@@ -359,6 +372,12 @@ class DashboardCardsOut(BaseModel):
     success_rate_bp: int | None  # accepted ÷ (accepted + lost), last 12 months
     today_count: int = 0  # the day's visits (lot 2), not cancelled
     today_done: int = 0
+    draft_ht_cents: int = 0  # lot 3: « À facturer », the drafts
+    to_collect_ttc_cents: int = 0  # « À encaisser »
+    late_ttc_cents: int = 0  # « dont en retard »
+    collected_month_cents: int = 0  # « Encaissé ce mois »
+    revenue_year_ht_cents: int = 0  # issued from the 1st of January to today
+    revenue_last_year_same_day_ht_cents: int = 0  # the same span a year before
 
 
 class TodoOut(BaseModel):
@@ -369,6 +388,9 @@ class TodoOut(BaseModel):
         "won_without_contract",
         "visit_not_clocked",  # lot 2: still planned, in the last 7 days
         "visit_without_agent",  # lot 2: nobody on it, in the next 7 days
+        "invoice_ready",  # lot 3: a draft prepared by the night
+        "invoice_late",  # lot 3: a reminder is due
+        "project_to_invoice",  # lot 3: a finished work with something left to invoice
     ]
     id: uuid.UUID
     title: str
@@ -376,7 +398,19 @@ class TodoOut(BaseModel):
     href: str  # the screen where to act
 
 
+class ProjectProgressOut(BaseModel):
+    """« Chantiers en cours »: the real cost against the cost planned in its quote."""
+
+    id: uuid.UUID
+    title: str
+    client_name: str
+    cost_cents: int | None
+    planned_cost_cents: int | None
+    budget_bp: int | None  # real ÷ planned (10 000 = 100 %); None when either is missing
+
+
 class CrmDashboardOut(BaseModel):
     cards: DashboardCardsOut
     todo: list[TodoOut]
+    projects: list[ProjectProgressOut] = []
     empty: bool  # no client, quote or contract yet: the first steps are shown

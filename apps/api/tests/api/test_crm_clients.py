@@ -17,9 +17,17 @@ from app.integrations.recherche_entreprises import (
 )
 from app.main import app
 from app.services.crm_clients import ensure_bid_client
-from tests.api.crm_helpers import Factory, crm_company, new_client
+from tests.api.crm_helpers import (
+    Factory,
+    billing_ready,
+    crm_company,
+    invoice_client,
+    issued,
+    new_client,
+    new_invoice,
+)
 from tests.api.helpers import signed_in_client, valid_siret
-from tests.conftest import Outbox
+from tests.conftest import FakeQueue, Outbox
 
 SIRET = valid_siret("5521234500001")
 
@@ -303,3 +311,22 @@ def test_a_dossier_buyer_becomes_a_client_once(
     # asked again, nothing is created twice
     assert ensure_bid_client(db, db.get_one(Bid, uuid.UUID(first))).id == clients[0].id
     assert len(c.get("/crm/clients").json()) == 2
+
+
+def test_the_money_of_each_client(
+    make_client: Factory, outbox: Outbox, db: Session, queue: FakeQueue
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    billing_ready(c)
+    cl = invoice_client(c)
+    issued(c, new_invoice(c, cl))
+    cancelled = issued(c, new_invoice(c, cl))
+    assert c.post(f"/crm/invoices/{cancelled['id']}/cancel").status_code == 201  # its credit note
+    new_invoice(c, cl)  # a draft counts nowhere
+    other = new_client(c, "Boulangerie Hélène")
+    rows = {r["id"]: r for r in c.get("/crm/clients").json()}
+    assert (rows[cl]["invoiced_12m_ht_cents"], rows[cl]["to_collect_ttc_cents"]) == (
+        15_000,
+        17_500,
+    )
+    assert (rows[other]["invoiced_12m_ht_cents"], rows[other]["to_collect_ttc_cents"]) == (0, 0)

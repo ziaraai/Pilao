@@ -58,6 +58,31 @@ def quote_margin_bp(
     return int((Decimal(total - cost) * 10000 / total).quantize(Decimal(1), ROUND_HALF_UP))
 
 
+def planned_cost_cents(
+    lines: Sequence[Mapping[str, Any]], labour_cost_cents: int | None
+) -> int | None:
+    """What a quote should cost: Σ quantity × unit cost of its lines, the options left out. None
+    when one line has no cost, or without any line: never guessed."""
+    cost = 0
+    counted = False
+    for line in lines:
+        if line.get("option"):
+            continue
+        unit_cost = line_cost_cents(line, labour_cost_cents)
+        if unit_cost is None:
+            return None
+        cost += _times(line.get("quantity"), unit_cost)
+        counted = True
+    return cost if counted else None
+
+
+def budget_bp(cost_cents: int | None, planned_cents: int | None) -> int | None:
+    """The budget used in basis points (5000 = 50 %): the real cost over the planned one."""
+    if cost_cents is None or not planned_cents:
+        return None
+    return int((Decimal(cost_cents) * 10000 / planned_cents).quantize(Decimal(1), ROUND_HALF_UP))
+
+
 def valid_until(issued_on: date | None, validity_days: int) -> date | None:
     return issued_on + timedelta(days=validity_days) if issued_on is not None else None
 

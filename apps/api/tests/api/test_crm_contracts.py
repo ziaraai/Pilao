@@ -6,10 +6,19 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.db.models import Bid
-from tests.api.crm_helpers import Factory, crm_company, new_client, paris_today
+from app.db.models import Bid, CrmInvoice
+from tests.api.crm_helpers import (
+    Factory,
+    billing_ready,
+    contract_with_clocked_hours,
+    crm_company,
+    issued,
+    new_client,
+    paris_today,
+)
 from tests.api.test_bids import new_bid
 from tests.api.test_exports import FakeConverter
 from tests.api.test_modules import set_modules
@@ -71,6 +80,9 @@ def test_a_contract_is_numbered_and_counted(
         "active_count": 2,
         "active_yearly_cents": 1_500_000,
         "renewal_soon_count": 0,
+        "visits_month_done": 0,
+        "visits_month_planned": 0,
+        "late_count": 0,
     }
     assert len(out["items"]) == 3
     assert len(c.get("/crm/contracts", params={"status": "paused"}).json()["items"]) == 1
@@ -260,3 +272,36 @@ def test_dates_and_sites_are_checked(make_client: Factory, outbox: Outbox, db: S
     assert c.delete(f"/crm/clients/{client}").status_code == 204
     res = c.post("/crm/contracts", json=contract_body(client))
     assert res.status_code == 409 and res.json()["error"]["code"] == "client_archived"
+
+
+def test_the_visits_of_the_month_and_of_the_year(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    billing_ready(c)
+    contract = contract_with_clocked_hours(c, db, 60, 2_000)  # one visit done today
+    today = paris_today()
+    url = f"/crm/contracts/{contract}/visits"
+    body = {"day": today.isoformat(), "start_time": "14:00", "duration_minutes": 60}
+    assert c.post(url, json=body).status_code == 201
+    cancelled = c.post(url, json={**body, "start_time": "16:00"}).json()["id"]
+    assert c.post(f"/crm/visits/{cancelled}/cancel").status_code == 200
+    out = c.get("/crm/contracts").json()
+    stats = out["stats"]
+    assert (stats["visits_month_done"], stats["visits_month_planned"], stats["late_count"]) == (
+        1,
+        2,
+        0,
+    )
+    [row] = out["items"]
+    assert (row["visits_year_done"], row["visits_year_planned"]) == (1, 2)
+    res = c.post(f"/crm/contracts/{contract}/invoices", json={"day": today.isoformat()})
+    assert res.status_code == 201, res.text
+    late = issued(c, res.json()["id"])
+    db.execute(
+        update(CrmInvoice)
+        .where(CrmInvoice.id == uuid.UUID(str(late["id"])))
+        .values(due_on=today - timedelta(days=1))
+    )
+    db.commit()
+    assert c.get("/crm/contracts").json()["stats"]["late_count"] == 1

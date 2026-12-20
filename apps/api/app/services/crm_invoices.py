@@ -437,6 +437,51 @@ def list_invoices(
     )
 
 
+def late_invoices(db: Session, today: date) -> list[tuple[CrmInvoice, int]]:
+    """The invoices past their due date and still waiting to be paid, with what remains (TTC)."""
+    rows = list(
+        db.scalars(
+            select(CrmInvoice)
+            .where(
+                CrmInvoice.kind != "credit",
+                CrmInvoice.status.not_in(("draft", "cancelled")),
+                CrmInvoice.due_on < today,
+            )
+            .order_by(CrmInvoice.due_on, CrmInvoice.created_at)
+        )
+    )
+    paid = _paid(db, [i.id for i in rows])
+    out: list[tuple[CrmInvoice, int]] = []
+    for invoice in rows:
+        got = paid.get(invoice.id, 0)
+        state = invoice_state(invoice.status, invoice.sent_at, invoice.total_ttc_cents, got)
+        if is_late(state, invoice.due_on, today):
+            out.append((invoice, _remaining(invoice, state, got)))
+    return out
+
+
+def client_money(db: Session, today: date) -> dict[uuid.UUID, tuple[int, int]]:
+    """Each client's (HT issued over the last 365 days, credit notes deducted; TTC still to
+    collect)."""
+    since = today - timedelta(days=365)
+    rows = list(db.scalars(select(CrmInvoice).where(CrmInvoice.status != "draft")))
+    paid = _paid(db, [i.id for i in rows])
+    issued: dict[uuid.UUID, int] = {}
+    to_collect: dict[uuid.UUID, int] = {}
+    for invoice in rows:
+        if invoice.issued_on is not None and since < invoice.issued_on <= today:
+            issued[invoice.client_id] = issued.get(invoice.client_id, 0) + invoice.total_ht_cents
+        got = paid.get(invoice.id, 0)
+        state = invoice_state(invoice.status, invoice.sent_at, invoice.total_ttc_cents, got)
+        left = _remaining(invoice, state, got)
+        if left:
+            to_collect[invoice.client_id] = to_collect.get(invoice.client_id, 0) + left
+    return {
+        client: (issued.get(client, 0), to_collect.get(client, 0))
+        for client in issued.keys() | to_collect.keys()
+    }
+
+
 # ---------- writing ------------------------------------------------------------------------
 
 

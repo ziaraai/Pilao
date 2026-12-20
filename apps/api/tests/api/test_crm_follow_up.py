@@ -8,7 +8,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.services.documents import PARIS
-from tests.api.crm_helpers import Factory, crm_company, new_agent, new_client, paris_today
+from tests.api.crm_helpers import (
+    Factory,
+    clocked_visit,
+    crm_company,
+    new_agent,
+    new_client,
+    paris_today,
+    project_from_quote,
+)
 from tests.api.test_crm_contracts import new_contract
 from tests.api.test_crm_quotes import HOURS, lump, new_quote, stage
 from tests.api.test_exports import FakeConverter
@@ -206,3 +214,36 @@ def test_figures_stay_in_their_company(make_client: Factory, outbox: Outbox, db:
     c2 = crm_company(make_client, outbox, db, n=2)
     assert c2.get(f"/crm/contracts/{contract['id']}/follow-up").status_code == 404
     assert c2.get(f"/crm/projects/{project['id']}/figures").status_code == 404
+
+
+def test_the_budget_of_a_project(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    queue: FakeQueue,
+    converter: FakeConverter,
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    project = project_from_quote(c, queue, converter, hour_price=3_000, hour_cost=2_000)
+    f = c.get(f"/crm/projects/{project}/figures").json()
+    assert (f["planned_cost_cents"], f["budget_bp"]) == (20_000, None)  # nothing spent yet
+    clocked_visit(c, db, project, minutes=300, hourly_cost_cents=2_000)
+    f = c.get(f"/crm/projects/{project}/figures").json()
+    assert (f["planned_cost_cents"], f["budget_bp"]) == (20_000, 5000)
+
+
+def test_no_budget_without_every_cost(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    queue: FakeQueue,
+    converter: FakeConverter,
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    quote = new_quote(c, new_client(c, "Syndic Les Tilleuls"), lump(50_000))  # no cost given
+    queue.drain_quotes(converter)
+    stage(c, quote["id"], "sent")
+    stage(c, quote["id"], "accepted")
+    project = c.post(f"/crm/quotes/{quote['id']}/project").json()
+    f = c.get(f"/crm/projects/{project['id']}/figures").json()
+    assert (f["planned_cost_cents"], f["budget_bp"]) == (None, None)

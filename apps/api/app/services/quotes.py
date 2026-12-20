@@ -32,6 +32,7 @@ from app.db.models import (
     File,
     Job,
     Organization,
+    OrgBillingSettings,
     PriceSheet,
     Quote,
     User,
@@ -518,7 +519,24 @@ def _doc_data(
         client_file=client_file,
         brand_color=org.brand_color,
         logo=load_logo(db, org, storage),
+        mediator=_mediator(db, quote) if bid is None else None,
     )
+
+
+MEDIATOR_MISSING = "[À COMPLÉTER : médiateur de la consommation]"
+
+
+def _mediator(db: Session, quote: Quote) -> str | None:
+    """A quote of the CRM to a person names the consumer mediator (Code de la consommation,
+    L. 616-1): the text of the billing settings, never invented."""
+    client = db.get(CrmClient, quote.client_id) if quote.client_id else None
+    if client is None or client.kind != "individual":
+        return None
+    settings = db.scalar(
+        select(OrgBillingSettings).where(OrgBillingSettings.org_id == quote.org_id)
+    )
+    text = (settings.mediator or "").strip() if settings is not None else ""
+    return text or MEDIATOR_MISSING
 
 
 def run_draft_quote(

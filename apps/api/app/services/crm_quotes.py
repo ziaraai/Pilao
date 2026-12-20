@@ -7,7 +7,6 @@ with the consultations' quotes, which the list shows too. Making its files is fr
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,8 +19,16 @@ from app.domain.crm import (
     quote_margin_bp,
     success_rate_bp,
     valid_until,
+    weighted_margin_bp,
 )
-from app.schemas.crm import CrmQuoteIn, CrmQuoteOut, CrmQuotesOut, CrmQuoteStatsOut, StageIn
+from app.schemas.crm import (
+    CrmQuoteIn,
+    CrmQuoteOut,
+    CrmQuotesOut,
+    CrmQuoteStatsOut,
+    QuoteCopyIn,
+    StageIn,
+)
 from app.services import credits, quotes
 from app.services import pricing as pricing_svc
 from app.services.documents import PARIS
@@ -128,12 +135,8 @@ def _stats(items: list[CrmQuoteOut], today: date) -> CrmQuoteStatsOut:
         and i.decided_at is not None
         and i.decided_at.astimezone(PARIS).year == today.year
     ]
-    margins = [i.margin_bp for i in accepted if i.margin_bp is not None]
-    average = (
-        int((Decimal(sum(margins)) / len(margins)).quantize(Decimal(1), ROUND_HALF_UP))
-        if margins
-        else None
-    )
+    # weighted by the totals: a big quote counts more than a small one
+    average = weighted_margin_bp([(i.margin_bp, i.total_ht_cents) for i in accepted])
     return CrmQuoteStatsOut(
         pending_count=len(pending),
         pending_ht_cents=sum(i.total_ht_cents or 0 for i in pending),
@@ -233,6 +236,43 @@ def update_quote(
     quotes._set_number(db, quote, data.number)
     quotes._apply(db, quote, data.lines, data.global_price)
     _make_files(db, user, quote, "update", queue)
+    return one_quote(db, quote.id)
+
+
+def copy_quote(
+    db: Session, user: User, quote_id: uuid.UUID, data: QuoteCopyIn, queue: JobQueue
+) -> CrmQuoteOut:
+    """« Copier »: a new draft with the same object, lines, VAT, validity and global price, for
+    the same client or another one, under the next number; its files made again."""
+    credits.lock_org(db, user.org_id)  # a second click waits here; numbers never collide
+    source = get_quote(db, quote_id)
+    if source.bid_id is not None:
+        raise ApiError(409, "in_dossier", IN_DOSSIER)
+    client_id = data.client_id or source.client_id
+    if client_id is None:
+        raise ApiError(409, "no_client", "Choisissez le client du nouveau devis.")
+    client = client_for(db, client_id)
+    year = _today().year
+    quote = Quote(
+        org_id=user.org_id,
+        client_id=client.id,
+        site_id=source.site_id if client.id == source.client_id else None,
+        title=source.title,
+        stage="draft",
+        year=year,
+        seq=quotes._next_seq(db, user.org_id, year),
+        inclusions=list(source.inclusions),
+        added_lines=[dict(line) for line in source.added_lines],
+        validity_days=source.validity_days,
+        vat_bp=source.vat_bp,
+        global_price=source.global_price,
+        created_by=user.id,
+    )
+    db.add(quote)
+    quotes._set_number(db, quote, quotes._following_number(db, user.org_id, year))
+    db.flush()
+    _audit(db, user, "copy", source, {"to": str(quote.id)})
+    _make_files(db, user, quote, "create", queue)
     return one_quote(db, quote.id)
 
 

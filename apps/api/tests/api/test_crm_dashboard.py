@@ -5,11 +5,24 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.db.models import Quote
+from app.db.models import CrmInvoice, Quote
 from app.services.documents import PARIS
-from tests.api.crm_helpers import Factory, crm_company, new_client, paris_today
+from tests.api.crm_helpers import (
+    Factory,
+    bare_project,
+    billing_ready,
+    clocked_visit,
+    crm_company,
+    invoice_client,
+    issued,
+    new_client,
+    new_invoice,
+    paris_today,
+    project_from_quote,
+)
 from tests.api.test_bids import new_bid
 from tests.api.test_exports import FakeConverter
 from tests.api.test_modules import set_modules
@@ -50,6 +63,12 @@ def test_an_empty_crm(make_client: Factory, outbox: Outbox, db: Session) -> None
         "success_rate_bp": None,
         "today_count": 0,
         "today_done": 0,
+        "draft_ht_cents": 0,
+        "to_collect_ttc_cents": 0,
+        "late_ttc_cents": 0,
+        "collected_month_cents": 0,
+        "revenue_year_ht_cents": 0,
+        "revenue_last_year_same_day_ht_cents": 0,
     }
     new_client(c, "Résidence Les Tilleuls")
     assert c.get("/crm/dashboard").json()["empty"] is False
@@ -116,6 +135,12 @@ def test_what_needs_doing(
         "success_rate_bp": 10000,
         "today_count": 0,
         "today_done": 0,
+        "draft_ht_cents": 0,
+        "to_collect_ttc_cents": 0,
+        "late_ttc_cents": 0,
+        "collected_month_cents": 0,
+        "revenue_year_ht_cents": 0,
+        "revenue_last_year_same_day_ht_cents": 0,
     }
     assert c.post(f"/crm/bids/{bid}/contract").status_code == 201
     kinds = [t["kind"] for t in c.get("/crm/dashboard").json()["todo"]]
@@ -173,3 +198,87 @@ def test_visits_to_handle(make_client: Factory, outbox: Outbox, db: Session) -> 
     row = rows[("visit_not_clocked", missed)]
     assert row["href"] == f"/crm/planning?passage={missed}"
     assert "Syndic Les Tilleuls" in row["title"]
+
+
+def test_the_dashboard_counts_the_money(make_client: Factory, outbox: Outbox, db: Session) -> None:
+    c = crm_company(make_client, outbox, db)
+    billing_ready(c)
+    cl = invoice_client(c)
+    draft = new_invoice(c, cl)
+    by_hand = new_invoice(c, cl)
+    late = issued(c, new_invoice(c, cl))
+    old = issued(c, new_invoice(c, cl))
+    today = paris_today()
+    year_ago = today.replace(year=today.year - 1)
+    db.execute(  # the night prepared it
+        update(CrmInvoice).where(CrmInvoice.id == uuid.UUID(draft)).values(created_by=None)
+    )
+    db.execute(
+        update(CrmInvoice)
+        .where(CrmInvoice.id == uuid.UUID(str(late["id"])))
+        .values(due_on=today - timedelta(days=8))
+    )
+    db.execute(
+        update(CrmInvoice)
+        .where(CrmInvoice.id == uuid.UUID(str(old["id"])))
+        .values(issued_on=year_ago)  # the same day counts
+    )
+    db.commit()
+    out = c.get("/crm/dashboard").json()
+    cards = out["cards"]
+    assert (cards["draft_ht_cents"], cards["to_collect_ttc_cents"]) == (30_000, 35_000)
+    assert (cards["late_ttc_cents"], cards["collected_month_cents"]) == (17_500, 0)
+    assert cards["revenue_year_ht_cents"] == 15_000
+    assert cards["revenue_last_year_same_day_ht_cents"] == 15_000
+    ready = [t for t in out["todo"] if t["kind"] == "invoice_ready"]
+    assert [t["href"] for t in ready] == [f"/crm/factures/{draft}"]  # not the one typed by hand
+    assert ready[0]["title"].startswith("Facture prête à émettre")
+    assert by_hand not in {t["id"] for t in out["todo"]}
+    row = next(t for t in out["todo"] if t["kind"] == "invoice_late")
+    assert row["href"] == f"/crm/factures/{late['id']}?relancer=1"
+    assert row["title"].startswith(f"Facture {late['number']} en retard")
+
+
+def test_a_finished_project_with_something_left_to_invoice(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    queue: FakeQueue,
+    converter: FakeConverter,
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    billing_ready(c)
+    project = project_from_quote(c, queue, converter, hour_price=3_000)
+    bare = bare_project(c)
+    for p in (project, bare):
+        assert c.post(f"/crm/projects/{p}/finish").status_code == 200
+    todo = c.get("/crm/dashboard").json()["todo"]
+    rows = [t for t in todo if t["kind"] == "project_to_invoice"]
+    assert {r["href"] for r in rows} == {f"/crm/chantiers/{project}", f"/crm/chantiers/{bare}"}
+    assert all(r["detail"] == "Chantier terminé : reste à facturer" for r in rows)
+    quote = c.get(f"/crm/projects/{project}").json()["quote_id"]
+    res = c.post(f"/crm/quotes/{quote}/invoices", json={"part": "balance"})
+    assert res.status_code == 201, res.text
+    todo = c.get("/crm/dashboard").json()["todo"]
+    rows = [t for t in todo if t["kind"] == "project_to_invoice"]
+    assert [r["href"] for r in rows] == [f"/crm/chantiers/{bare}"]
+
+
+def test_the_projects_under_way_and_their_budget(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    queue: FakeQueue,
+    converter: FakeConverter,
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    project = project_from_quote(c, queue, converter, hour_price=3_000, hour_cost=2_000)
+    assert c.get("/crm/dashboard").json()["projects"] == []  # planned, not started
+    clocked_visit(c, db, project, minutes=300, hourly_cost_cents=2_000)
+    [p] = c.get("/crm/dashboard").json()["projects"]
+    assert (p["id"], p["title"], p["client_name"]) == (
+        project,
+        "Remise en état",
+        "Résidence Les Tilleuls",
+    )
+    assert (p["cost_cents"], p["planned_cost_cents"], p["budget_bp"]) == (10_000, 20_000, 5000)
