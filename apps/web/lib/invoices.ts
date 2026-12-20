@@ -3,7 +3,7 @@
  * shown while a draft is typed. The server makes the real totals; the same rounding here
  * (half away from zero, to the cent) keeps the screen and the invoice equal.
  */
-import { parseEuros } from "@/lib/format";
+import { formatCents, parseEuros } from "@/lib/format";
 import type {
   Invoice,
   InvoiceLine,
@@ -123,6 +123,15 @@ export function budgetTone(
   if (bp < 8000) return "green";
   if (bp <= 10000) return "amber";
   return "red";
+}
+
+export function budgetText(costCents: number, plannedCents: number): string {
+  return `Coût réel ${formatCents(costCents)} sur ${formatCents(plannedCents)} prévus`;
+}
+
+/** The bar's width in % (full past the budget, the colour then says it). */
+export function budgetBarWidth(bp: number): number {
+  return Math.min(100, Math.max(0, Math.round(bp / 100)));
 }
 
 /** « Prochaine facture : … » as typed: the prefix and the next number replace those the server
@@ -290,4 +299,20 @@ export function draftLinesOf(rows: InvoiceRow[]): DraftLine[] {
     price_cents: rowPrice(row) ?? 0,
     vat_bp: row.vat_bp,
   }));
+}
+
+/** The amount of an advance (a share or an amount), a progress invoice (the share done, less
+ * what is invoiced, drafts included) or the balance — the server's ``quote_part_amount``. */
+export function quotePartPreview(
+  input: {
+    part: QuotePart;
+    percentBp?: number | null;
+    amountCents?: number | null;
+  },
+  money: { agreed: number; invoiced: number },
+): number {
+  if (input.part === "balance") return money.agreed - money.invoiced;
+  const share = roundHalfUp((money.agreed * (input.percentBp ?? 0)) / 10000);
+  if (input.part === "advance") return input.amountCents ?? share;
+  return share - money.invoiced;
 }

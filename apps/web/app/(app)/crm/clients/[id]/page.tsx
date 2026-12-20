@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { ClientForm } from "@/components/crm/client-form";
+import { InvoicesCard } from "@/components/crm/invoice-cards";
 import {
   Alert,
   Badge,
@@ -517,6 +518,19 @@ export default function ClientPage() {
           onChanged={client.reload}
         />
       </div>
+
+      <InvoicesCard
+        query={`client_id=${c.id}`}
+        empty="Aucune facture pour ce client."
+        actions={
+          <Link
+            href={`/crm/factures/nouvelle?client=${c.id}`}
+            className="rounded-md bg-white px-3 py-1.5 text-sm font-semibold text-brand-navy ring-1 ring-inset ring-slate-400 hover:bg-slate-50"
+          >
+            Nouvelle facture
+          </Link>
+        }
+      />
 
       <NotesCard clientId={c.id} onChanged={client.reload} />
       <HistoryCard items={c.history} onChanged={client.reload} />

@@ -5,14 +5,62 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 
 import { ProjectFiguresCard } from "@/components/crm/follow-up";
+import {
+  InvoicesCard,
+  ProjectTimeWindow,
+} from "@/components/crm/invoice-cards";
 import { ProjectStatusBadge } from "@/components/crm/project-badge";
 import { ProjectForm } from "@/components/crm/project-form";
+import { QuoteBillingWindow } from "@/components/crm/quote-billing";
 import { VisitForm } from "@/components/crm/visit-form";
 import { VisitList } from "@/components/crm/visit-list";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
-import type { CrmAgent, CrmProject } from "@/lib/types";
+import type { CrmAgent, CrmProject, QuoteBilling } from "@/lib/types";
+
+/** « Facturer » a work: by its quote (acompte, situation, solde) when it has one, and always
+ * « Au temps passé » (the hours clocked and the products used). */
+function ProjectInvoices({ project }: { project: CrmProject }) {
+  const [open, setOpen] = useState<"quote" | "time" | null>(null);
+  const billing = useApi<QuoteBilling>(
+    project.quote_id ? `/crm/quotes/${project.quote_id}/billing` : null,
+  );
+  const byQuote = billing.data?.agreed_cents != null;
+  return (
+    <InvoicesCard
+      query={`project_id=${project.id}`}
+      empty="Aucune facture sur ce chantier."
+      actions={
+        <div className="flex flex-wrap gap-2">
+          {byQuote && (
+            <Button onClick={() => setOpen("quote")}>Facturer le devis</Button>
+          )}
+          <Button
+            variant={byQuote ? "secondary" : "primary"}
+            onClick={() => setOpen("time")}
+          >
+            Au temps passé
+          </Button>
+        </div>
+      }
+    >
+      {open === "quote" && project.quote_id && billing.data && (
+        <QuoteBillingWindow
+          quoteId={project.quote_id}
+          billing={billing.data}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open === "time" && (
+        <ProjectTimeWindow
+          projectId={project.id}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </InvoicesCard>
+  );
+}
 
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
@@ -168,6 +216,7 @@ export default function ProjectPage() {
         </div>
       </Card>
       <ProjectFiguresCard key={figures} projectId={p.id} />
+      <ProjectInvoices project={p} />
     </div>
   );
 }

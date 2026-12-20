@@ -100,6 +100,7 @@ export function ConfirmWindow({
   children,
   confirmLabel,
   danger = false,
+  disabled = false,
   onConfirm,
   onClose,
 }: {
@@ -108,6 +109,7 @@ export function ConfirmWindow({
   children: ReactNode;
   confirmLabel: string;
   danger?: boolean;
+  disabled?: boolean;
   onConfirm: () => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -131,6 +133,7 @@ export function ConfirmWindow({
           type="button"
           variant={danger ? "danger" : "primary"}
           busy={action.busy}
+          disabled={disabled}
           onClick={confirm}
         >
           {confirmLabel}

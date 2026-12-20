@@ -11,6 +11,10 @@ import {
 import { ContractForm } from "@/components/crm/contract-form";
 import { ScheduleCard } from "@/components/crm/contract-schedule";
 import { ContractFollowUpCard } from "@/components/crm/follow-up";
+import {
+  ContractInvoiceForm,
+  InvoicesCard,
+} from "@/components/crm/invoice-cards";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { BILLING_LABELS, frequencyText } from "@/lib/crm";
 import { formatCents, formatDate } from "@/lib/format";
@@ -141,6 +145,12 @@ export default function ContractPage() {
         onChanged={() => setRound((r) => r + 1)}
       />
       <ContractFollowUpCard key={round} contractId={c.id} />
+      <InvoicesCard
+        query={`contract_id=${c.id}`}
+        empty="Aucune facture : chaque nuit, Pilao prépare le brouillon d'une période due."
+      >
+        <ContractInvoiceForm contractId={c.id} />
+      </InvoicesCard>
       <Card
         title="Modifier le contrat"
         color="green"

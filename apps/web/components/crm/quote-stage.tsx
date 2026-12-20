@@ -8,8 +8,13 @@ import { Alert, Badge, Button, Field, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { LOST_REASONS, QUOTE_FLAG_LABELS, STAGE_LABELS } from "@/lib/crm";
 import { formatDate } from "@/lib/format";
-import { useAction } from "@/lib/hooks";
-import type { CrmQuote, LostReason, QuoteStage } from "@/lib/types";
+import { useAction, useApi } from "@/lib/hooks";
+import type {
+  CrmClientItem,
+  CrmQuote,
+  LostReason,
+  QuoteStage,
+} from "@/lib/types";
 
 const STAGE_TONE = {
   draft: "neutral",
@@ -47,6 +52,9 @@ export function QuoteStagePanel({
 }) {
   const router = useRouter();
   const [losing, setLosing] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [copyTo, setCopyTo] = useState(quote.client_id ?? "");
+  const clients = useApi<CrmClientItem[]>(copying ? "/crm/clients" : null);
   const [reason, setReason] = useState<LostReason | "">("");
   const action = useAction();
 
@@ -80,6 +88,15 @@ export function QuoteStagePanel({
       }),
     );
     if (project) router.push(`/crm/chantiers/${project.id}`);
+  }
+
+  async function copy() {
+    const next = await action.run(() =>
+      api<CrmQuote>(`/crm/quotes/${quote.id}/copy`, {
+        json: { client_id: copyTo || null },
+      }),
+    );
+    if (next) router.push(`/crm/devis/${next.id}`);
   }
 
   const ready = quote.status === "ready";
@@ -157,6 +174,43 @@ export function QuoteStagePanel({
           </Button>
         )}
       </div>
+      {!quote.bid_id && (
+        <div>
+          <Button
+            variant="ghost"
+            aria-expanded={copying}
+            onClick={() => setCopying(!copying)}
+          >
+            Copier le devis
+          </Button>
+          {copying && (
+            <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-3">
+              <Field label="Pour le client" htmlFor="copy-client">
+                <Select
+                  id="copy-client"
+                  value={copyTo}
+                  onChange={(e) => setCopyTo(e.target.value)}
+                >
+                  {quote.client_id &&
+                    !clients.data?.some((c) => c.id === quote.client_id) && (
+                      <option value={quote.client_id}>
+                        {quote.client_name ?? "Le même client"}
+                      </option>
+                    )}
+                  {clients.data?.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Button busy={action.busy} disabled={!copyTo} onClick={copy}>
+                Faire une copie en brouillon
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       {losing && (
         <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-3">
           <Field label="Pourquoi est-il perdu ?" htmlFor="lost-reason">

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  budgetBarWidth,
+  budgetText,
   budgetTone,
   draftTotals,
   INVOICE_FILTERS,
@@ -14,6 +16,7 @@ import {
   nextNumberPreview,
   parseLinePrice,
   parsePercent,
+  quotePartPreview,
   percentInput,
   PAYMENT_METHOD_LABELS,
   QUOTE_PART_LABELS,
@@ -227,5 +230,40 @@ describe("billing settings", () => {
         flag: "no_price",
       },
     ]);
+  });
+
+  it("proposes the quote part from what is left", () => {
+    expect(
+      quotePartPreview(
+        { part: "advance", percentBp: 3000 },
+        { agreed: 1000000, invoiced: 0 },
+      ),
+    ).toBe(300000);
+    expect(
+      quotePartPreview(
+        { part: "progress", percentBp: 6000 },
+        { agreed: 1000000, invoiced: 300000 },
+      ),
+    ).toBe(300000);
+    expect(
+      quotePartPreview(
+        { part: "balance" },
+        { agreed: 1000000, invoiced: 600000 },
+      ),
+    ).toBe(400000);
+    expect(
+      quotePartPreview(
+        { part: "advance", amountCents: 150000 },
+        { agreed: 1000000, invoiced: 0 },
+      ),
+    ).toBe(150000);
+  });
+
+  it("says the budget used of a work", () => {
+    expect(budgetText(10000, 20000)).toBe(
+      "Coût réel 100,00 € sur 200,00 € prévus",
+    );
+    expect(budgetBarWidth(5000)).toBe(50);
+    expect(budgetBarWidth(13000)).toBe(100);
   });
 });

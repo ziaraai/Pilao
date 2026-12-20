@@ -8,6 +8,7 @@ import { percent } from "@/lib/crm";
 import { durationText } from "@/lib/crm-execution";
 import { formatCents, formatDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
+import { budgetBarWidth, budgetText, budgetTone } from "@/lib/invoices";
 import type { ContractFollowUp, ProjectFigures } from "@/lib/types";
 
 /** Shown when a cost is missing: the margin is never guessed. */
@@ -163,9 +164,61 @@ export function ProjectFiguresCard({ projectId }: { projectId: string }) {
               }
             />
           </div>
+          {d.budget_bp != null &&
+            d.cost_cents != null &&
+            d.planned_cost_cents != null && (
+              <BudgetBar
+                bp={d.budget_bp}
+                cost={d.cost_cents}
+                planned={d.planned_cost_cents}
+              />
+            )}
           {d.costs_missing && <CostsMissing />}
         </div>
       )}
     </Card>
+  );
+}
+
+const BAR_TONE = {
+  green: "bg-emerald-500",
+  amber: "bg-amber-500",
+  red: "bg-red-600",
+  slate: "bg-slate-400",
+} as const;
+
+/** « Budget consommé »: the real cost against the cost the quote planned. */
+function BudgetBar({
+  bp,
+  cost,
+  planned,
+}: {
+  bp: number;
+  cost: number;
+  planned: number;
+}) {
+  const tone = budgetTone(bp);
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap justify-between gap-2 text-sm">
+        <span className="font-semibold text-slate-900">
+          Budget consommé : {percent(bp)}
+        </span>
+        <span className="text-slate-700">{budgetText(cost, planned)}</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Budget consommé"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={budgetBarWidth(bp)}
+        className="h-3 overflow-hidden rounded-full bg-slate-200"
+      >
+        <div
+          className={`h-full ${BAR_TONE[tone]}`}
+          style={{ width: `${budgetBarWidth(bp)}%` }}
+        />
+      </div>
+    </div>
   );
 }

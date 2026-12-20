@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 
+import { QuoteBillingCard } from "@/components/crm/quote-billing";
 import { QuoteEditor } from "@/components/crm/quote-editor";
 import { QuoteStagePanel } from "@/components/crm/quote-stage";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { api } from "@/lib/api";
 import { vatLabel } from "@/lib/consultation";
-import { marginText } from "@/lib/crm";
+import { marginText, validUntilText } from "@/lib/crm";
+import { parisToday } from "@/lib/crm-execution";
 import { formatCents, formatDate } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import type { CrmQuote } from "@/lib/types";
@@ -96,7 +98,16 @@ export default function QuotePage() {
       </p>
       <PageTitle
         title={`Devis n° ${q.number}`}
-        subtitle={[q.client_name, q.title].filter(Boolean).join(" — ")}
+        subtitle={[
+          q.client_name,
+          q.title,
+          // only while an answer is awaited: an accepted quote no longer expires
+          q.stage === "draft" || q.stage === "sent"
+            ? validUntilText(q.valid_until, parisToday())
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" — ")}
         icon="quotes"
         color="green"
         actions={
@@ -151,6 +162,8 @@ export default function QuotePage() {
           </div>
         </div>
       </Card>
+
+      {q.stage === "accepted" && <QuoteBillingCard quoteId={q.id} />}
 
       {q.bid_id ? (
         <Card title="Devis d'une consultation" color="slate">
