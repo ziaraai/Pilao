@@ -3,9 +3,9 @@ their payments and reminders."""
 
 import uuid
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.core.email import Mailer, get_mailer
@@ -30,6 +30,7 @@ from app.schemas.crm_billing import (
 )
 from app.schemas.files import DownloadUrlOut
 from app.services import crm_billing_settings as settings_svc
+from app.services import crm_invoice_exports as exports_svc
 from app.services import crm_invoice_files as files_svc
 from app.services import crm_invoice_mail as mail_svc
 from app.services import crm_invoice_sources as sources_svc
@@ -74,6 +75,57 @@ def list_invoices(
         contract_id=contract_id,
         quote_id=quote_id,
         project_id=project_id,
+    )
+
+
+# Declared before "/invoices/{invoice_id}" so these names are not read as an id.
+@router.get("/invoices/export.xlsx")
+def export_invoices(
+    _: CurrentAuth,
+    db: ScopedDb,
+    filter: InvoiceFilter = "all",
+    q: str | None = None,
+    client_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
+    quote_id: uuid.UUID | None = None,
+    project_id: uuid.UUID | None = None,
+) -> Response:
+    content = exports_svc.list_xlsx(
+        db,
+        filter,
+        q,
+        client_id=client_id,
+        contract_id=contract_id,
+        quote_id=quote_id,
+        project_id=project_id,
+    )
+    return _attachment(content, exports_svc.XLSX_MIME, "factures.xlsx")
+
+
+@router.get("/invoices/accounting")
+def export_accounting(
+    ctx: CurrentAuth,
+    db: ScopedDb,
+    start: Annotated[date, Query(alias="from")],
+    end: Annotated[date, Query(alias="to")],
+    format: Literal["xlsx", "csv"] = "xlsx",
+    part: Literal["sales", "payments"] = "sales",
+) -> Response:
+    """The accountant's file: the sales per rate and the payments of a period (a year at most)."""
+    exports_svc.check_range(start, end)
+    if format == "xlsx":
+        content = exports_svc.accounting_xlsx(db, ctx.org.id, start, end)
+        name = exports_svc.accounting_name("comptabilite", start, end, "xlsx")
+        return _attachment(content, exports_svc.XLSX_MIME, name)
+    content = exports_svc.accounting_csv(db, ctx.org.id, start, end, part)
+    prefix = "ventes" if part == "sales" else "encaissements"
+    name = exports_svc.accounting_name(prefix, start, end, "csv")
+    return _attachment(content, "text/csv; charset=utf-8", name)
+
+
+def _attachment(content: bytes, mime: str, name: str) -> Response:
+    return Response(
+        content, media_type=mime, headers={"Content-Disposition": f'attachment; filename="{name}"'}
     )
 
 
