@@ -6,6 +6,12 @@ from app.db.models.bid import Bid, DceFile, DcePage, DceVersion
 from app.db.models.billing import CREDIT_KINDS, CreditEntry, CreditPrice, Plan
 from app.db.models.consultation_read import ConsultationRead
 from app.db.models.crm import CrmClient, CrmContact, CrmContract, CrmNote, CrmSite
+from app.db.models.crm_billing import (
+    CrmInvoice,
+    CrmInvoicePayment,
+    CrmInvoiceReminder,
+    OrgBillingSettings,
+)
 from app.db.models.crm_execution import (
     CrmAgent,
     CrmProduct,
@@ -73,6 +79,9 @@ __all__ = [
     "CrmClient",
     "CrmContact",
     "CrmContract",
+    "CrmInvoice",
+    "CrmInvoicePayment",
+    "CrmInvoiceReminder",
     "CrmNote",
     "CrmProduct",
     "CrmProject",
@@ -102,6 +111,7 @@ __all__ = [
     "MemoirSection",
     "MemoirSectionRevision",
     "Notification",
+    "OrgBillingSettings",
     "Organization",
     "Plan",
     "PlatformAdmin",

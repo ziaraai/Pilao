@@ -57,13 +57,18 @@ def test_marker_fill_is_a_free_paid_action() -> None:
 def test_the_crm_is_a_module_without_paid_action() -> None:
     crm = BY_KEY["crm"]
     assert (crm.name, crm.actions) == ("CRM", ())
-    assert crm.nav == (
+    assert DEFAULT_MODULES == ("veille", "reponse")  # never given by default
+
+
+def test_the_crm_menu_has_the_figures() -> None:
+    assert BY_KEY["crm"].nav == (
         "Tableau de bord",
         "Planning",
         "Clients",
         "Devis",
         "Contrats",
         "Chantiers",
+        "Factures",
+        "Statistiques",
         "Équipe",
     )
-    assert DEFAULT_MODULES == ("veille", "reponse")  # never given by default

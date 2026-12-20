@@ -53,6 +53,7 @@ class CrmClient(IdMixin, TimestampMixin, OrgScoped, Base):
     phone: Mapped[str | None] = mapped_column(Text)
     email: Mapped[str | None] = mapped_column(Text)
     notes: Mapped[str | None] = mapped_column(Text)
+    vat_number: Mapped[str | None] = mapped_column(Text)  # lot 3: shown on its invoices
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
@@ -118,6 +119,8 @@ class CrmContract(IdMixin, TimestampMixin, OrgScoped, Base):
         CheckConstraint("ends_on is null or ends_on >= starts_on", name="dates"),
         CheckConstraint("every_weeks between 1 and 52", name="every_weeks"),
         CheckConstraint("holidays in ('skip','keep')", name="holidays"),
+        CheckConstraint("billing_timing in ('end','start')", name="billing_timing"),
+        CheckConstraint("vat_bp between 0 and 10000", name="vat_bp"),
     )
 
     client_id: Mapped[uuid.UUID] = mapped_column(
@@ -168,6 +171,17 @@ class CrmContract(IdMixin, TimestampMixin, OrgScoped, Base):
     holidays: Mapped[str] = mapped_column(
         Text, nullable=False, default="skip", server_default="skip"
     )
+    # the invoices (lot 3): billed at the end or the start of each period, public references
+    billing_timing: Mapped[str] = mapped_column(
+        Text, nullable=False, default="end", server_default="end"
+    )
+    engagement_number: Mapped[str | None] = mapped_column(Text)
+    service_code: Mapped[str | None] = mapped_column(Text)
+    vat_bp: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=2000, server_default="2000"
+    )
+    # the last day already prepared for: the night never goes back over it (a deleted draft stays deleted)
+    invoiced_through: Mapped[date | None] = mapped_column(Date)
 
     @property
     def proposed_number(self) -> str:

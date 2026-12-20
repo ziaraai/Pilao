@@ -51,11 +51,15 @@ class CrmProduct(IdMixin, TimestampMixin, OrgScoped, Base):
     """A product the agents use (detergent, rolls…), with its unit cost."""
 
     __tablename__ = "crm_products"
-    __table_args__ = (CheckConstraint("cost_cents >= 0", name="cost"),)
+    __table_args__ = (
+        CheckConstraint("cost_cents >= 0", name="cost"),
+        CheckConstraint("price_cents is null or price_cents >= 0", name="price"),
+    )
 
     name: Mapped[str] = mapped_column(Text, nullable=False)
     unit: Mapped[str] = mapped_column(Text, nullable=False)
     cost_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    price_cents: Mapped[int | None] = mapped_column(Integer)  # lot 3: its sale price, when set
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

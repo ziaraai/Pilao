@@ -81,7 +81,9 @@ MODULES: tuple[Module, ...] = (
     Module(
         key="crm",
         name="CRM",
-        description="Clients, devis, contrats, planning et chantiers : la gestion de tous les jours.",
+        description=(
+            "Clients, devis, contrats, planning, chantiers et factures : la gestion de tous les jours."
+        ),
         contents=(
             "les clients, leurs contacts et leurs adresses d'intervention",
             "les devis, leur suivi et leur marge",
@@ -89,6 +91,8 @@ MODULES: tuple[Module, ...] = (
             "l'équipe, le planning des passages et les chantiers",
             "le pointage des heures depuis le téléphone des agents",
             "le tableau de bord du CRM",
+            "les factures (Factur-X), les paiements et les relances",
+            "les statistiques et les heures pour la paie",
         ),
         nav=(
             "Tableau de bord",
@@ -97,6 +101,8 @@ MODULES: tuple[Module, ...] = (
             "Devis",
             "Contrats",
             "Chantiers",
+            "Factures",
+            "Statistiques",
             "Équipe",
         ),
     ),
