@@ -23,15 +23,27 @@ class PdfConverter(Protocol):
     def convert(self, docx: bytes) -> bytes: ...
 
 
+class ArchiveConverter(Protocol):
+    """Word → PDF/A-3, the archive form an invoice's Factur-X XML is attached to."""
+
+    def convert_archive(self, docx: bytes) -> bytes: ...
+
+
 class LibreOfficeConverter:
     def __init__(self, soffice: str, timeout: int) -> None:
         self._soffice, self._timeout = soffice, timeout
 
     def convert(self, docx: bytes) -> bytes:
+        return self._run(docx, "pdf")
+
+    def convert_archive(self, docx: bytes) -> bytes:
+        return self._run(docx, "pdfa")
+
+    def _run(self, docx: bytes, target: str) -> bytes:
         if not self._soffice or shutil.which(self._soffice) is None:
             raise PdfUnavailable("LibreOffice n'est pas installé sur le serveur.")
         try:
-            return soffice_convert(docx, "docx", "pdf", self._timeout)
+            return soffice_convert(docx, "docx", target, self._timeout)
         except ConversionUnavailable as exc:
             message = str(exc).replace("La conversion", "La conversion PDF")
             raise PdfUnavailable(message) from exc
@@ -39,5 +51,11 @@ class LibreOfficeConverter:
 
 @lru_cache
 def get_pdf_converter() -> PdfConverter:
+    s = get_settings()
+    return LibreOfficeConverter(s.soffice_path, s.pdf_timeout_seconds)
+
+
+@lru_cache
+def get_archive_converter() -> ArchiveConverter:
     s = get_settings()
     return LibreOfficeConverter(s.soffice_path, s.pdf_timeout_seconds)

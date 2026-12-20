@@ -1,15 +1,18 @@
 """Helpers of the CRM tests (module CRM, lot 1)."""
 
+import io
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
+from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
 from sqlalchemy.orm import Session
 
 from app.services.documents import PARIS
 from tests.api.helpers import signed_in_client
 from tests.api.test_modules import set_modules
-from tests.conftest import MemoryStorage, Outbox
+from tests.conftest import FakeQueue, MemoryStorage, Outbox
 
 Factory = Callable[[], TestClient]
 ALL = ("veille", "reponse", "crm")
@@ -137,4 +140,40 @@ def issued(c: TestClient, invoice_id: str) -> dict[str, object]:
     res = c.post(f"/crm/invoices/{invoice_id}/issue")
     assert res.status_code == 200, res.text
     body: dict[str, object] = res.json()
+    return body
+
+
+class ArchiveFake:
+    """The PDF/A conversion: a real one-page PDF, or the error given."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+
+    def convert_archive(self, docx: bytes) -> bytes:
+        if self.error is not None:
+            raise self.error
+        writer = PdfWriter()
+        writer.add_blank_page(595, 842)
+        out = io.BytesIO()
+        writer.write(out)
+        return out.getvalue()
+
+
+def downloaded_invoice(
+    c: TestClient, storage: MemoryStorage, invoice_id: str, fmt: str
+) -> tuple[bytes, str]:
+    """The file of an invoice as the browser would get it, and its name."""
+    res = c.post(f"/crm/invoices/{invoice_id}/download", json={"format": fmt})
+    assert res.status_code == 200, res.text
+    url = res.json()["url"]
+    key = url.split("https://storage.test/")[1].split("?")[0]
+    name = parse_qs(urlparse(url).query)["name"][0]
+    return storage.objects[key], name
+
+
+def ready_invoice(c: TestClient, queue: FakeQueue) -> dict[str, object]:
+    """An issued invoice whose file is made: its JSON, read again."""
+    inv = issued(c, new_invoice(c, invoice_client(c)))
+    queue.drain_invoice_files(ArchiveFake())
+    body: dict[str, object] = c.get(f"/crm/invoices/{inv['id']}").json()
     return body

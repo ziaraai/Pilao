@@ -60,5 +60,5 @@ plugins = ["pydantic.mypy"]
 testpaths = ["tests"]
 
 [[tool.mypy.overrides]]
-module = ["pytesseract", "olefile", "lxml", "lxml.*"]  # no type information published
+module = ["pytesseract", "olefile", "lxml", "lxml.*", "facturx"]  # no type information published
 ignore_missing_imports = true

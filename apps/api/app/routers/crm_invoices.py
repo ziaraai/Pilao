@@ -10,16 +10,21 @@ from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.schemas.crm_billing import (
     BillingSettingsIn,
     BillingSettingsOut,
+    InvoiceDownloadIn,
     InvoiceFilter,
     InvoiceIn,
     InvoiceOut,
     InvoicesOut,
 )
+from app.schemas.files import DownloadUrlOut
 from app.services import crm_billing_settings as settings_svc
+from app.services import crm_invoice_files as files_svc
 from app.services import crm_invoices as svc
+from app.storage.objects import ObjectStorage, get_storage
 from app.workers.queue import JobQueue, get_job_queue
 
 Queue = Annotated[JobQueue, Depends(get_job_queue)]
+Storage = Annotated[ObjectStorage, Depends(get_storage)]
 router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
 
 
@@ -85,3 +90,15 @@ def issue_invoice(
     invoice_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, queue: Queue
 ) -> InvoiceOut:
     return svc.issue(db, ctx.user, invoice_id, queue)
+
+
+@router.post("/invoices/{invoice_id}/file")
+def remake_file(invoice_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, queue: Queue) -> InvoiceOut:
+    return files_svc.remake(db, ctx.user, invoice_id, queue)
+
+
+@router.post("/invoices/{invoice_id}/download")
+def download_invoice(
+    invoice_id: uuid.UUID, data: InvoiceDownloadIn, _: CurrentAuth, db: ScopedDb, storage: Storage
+) -> DownloadUrlOut:
+    return files_svc.download(db, invoice_id, data.format, storage)

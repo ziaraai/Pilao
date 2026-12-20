@@ -27,8 +27,11 @@ _FILTERS = {
     "pdf": "pdf",
     "docx": "docx:MS Word 2007 XML",
     "xlsx": "xlsx:Calc MS Excel 2007 XML",
+    # PDF/A-3 (the invoices, ADR-060): LibreOffice writes pdfaid:part 3
+    "pdfa": 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"3"}}',
 }
-_MAGIC = {"pdf": b"%PDF", "docx": b"PK", "xlsx": b"PK"}
+_MAGIC = {"pdf": b"%PDF", "docx": b"PK", "xlsx": b"PK", "pdfa": b"%PDF"}
+_SUFFIX = {"pdfa": "pdf"}  # the extension of the file LibreOffice writes
 
 
 class ConversionUnavailable(Exception):
@@ -36,7 +39,7 @@ class ConversionUnavailable(Exception):
 
 
 def soffice_convert(data: bytes, extension: str, target: str, timeout: int | None = None) -> bytes:
-    """``data`` (a ``.extension`` file) converted to ``target`` (pdf, docx or xlsx)."""
+    """``data`` (a ``.extension`` file) converted to ``target`` (pdf, pdfa, docx or xlsx)."""
     s = get_settings()
     binary = shutil.which(s.soffice_path) if s.soffice_path else None
     if binary is None:
@@ -71,7 +74,7 @@ def soffice_convert(data: bytes, extension: str, target: str, timeout: int | Non
         except subprocess.CalledProcessError as exc:
             logger.error("soffice failed: %s", exc.stderr[-2000:])
             raise ConversionUnavailable("La conversion a échoué.") from exc
-        result = outdir / f"document.{target}"
+        result = outdir / f"document.{_SUFFIX.get(target, target)}"
         if not result.exists() or not result.read_bytes().startswith(_MAGIC[target]):
             raise ConversionUnavailable("La conversion n'a produit aucun fichier lisible.")
         return result.read_bytes()

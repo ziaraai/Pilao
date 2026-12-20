@@ -66,10 +66,17 @@ _HREFS = {
     "mediator": _BILLING,
 }
 _OPEN = ("issued", "sent", "partly_paid")
+INTERRUPTED = "La préparation du fichier a été interrompue : réessayez."
+STALE_AFTER = timedelta(minutes=15)
 
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def stale(invoice: CrmInvoice, now: datetime) -> bool:
+    """A file « in the making » for 15 minutes: its work was lost (a worker restarted)."""
+    return invoice.file_status == "making" and now - invoice.updated_at > STALE_AFTER
 
 
 def get_invoice(db: Session, invoice_id: uuid.UUID) -> CrmInvoice:
@@ -259,6 +266,7 @@ def invoice_out(db: Session, invoice: CrmInvoice, today: date) -> InvoiceOut:
         db.get(CrmInvoice, invoice.credited_invoice_id) if invoice.credited_invoice_id else None
     )
     name, kind = _buyer_name(invoice, client)
+    interrupted = stale(invoice, _now())
     missing = (
         missing_of(db, invoice, client) if invoice.status == "draft" and client is not None else []
     )
@@ -311,8 +319,8 @@ def invoice_out(db: Session, invoice: CrmInvoice, today: date) -> InvoiceOut:
         engagement_number=invoice.engagement_number,
         service_code=invoice.service_code,
         reverse_charge=invoice.reverse_charge,
-        file_status=invoice.file_status,
-        file_error=invoice.file_error,
+        file_status="error" if interrupted else invoice.file_status,
+        file_error=INTERRUPTED if interrupted else invoice.file_error,
         sent_at=invoice.sent_at,
         sent_to=invoice.sent_to,
         sent_how=invoice.sent_how,

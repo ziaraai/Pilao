@@ -47,3 +47,22 @@ def test_the_pdf_contents_show_the_real_page_of_each_chapter() -> None:
 def test_a_missing_libreoffice_is_a_clear_error() -> None:
     with pytest.raises(PdfUnavailable, match="LibreOffice n'est pas installé"):
         LibreOfficeConverter("soffice-introuvable", 5).convert(b"PK")
+
+
+@pytest.mark.skipif(shutil.which("soffice") is None, reason="LibreOffice is not installed here")
+def test_an_invoice_becomes_a_pdf_a3_with_its_factur_x() -> None:
+    """Lot 3 (ADR-060): LibreOffice's PDF/A-3, then the XML attached and read back."""
+    import facturx
+
+    from app.exports.facturx_xml import invoice_xml
+    from app.exports.invoice_docx import build_invoice
+    from tests.exports.invoice_samples import sample
+
+    data = sample()
+    pdf = LibreOfficeConverter("soffice", 120).convert_archive(build_invoice(data).to_bytes())
+    assert b"pdfaid:part" in pdf or b"pdfaid" in pdf
+    made = facturx.generate_from_binary(
+        pdf, invoice_xml(data), flavor="factur-x", level="en16931", check_xsd=True, lang="fr-FR"
+    )
+    _, xml = facturx.get_xml_from_pdf(made, check_xsd=True)
+    assert b"F-2027-0001" in xml

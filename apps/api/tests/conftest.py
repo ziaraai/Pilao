@@ -410,6 +410,14 @@ class FakeQueue:
             raise ConnectionError("redis down")
         self.pending_invoice_files.append(invoice_id)
 
+    def drain_invoice_files(self, converter) -> None:  # type: ignore[no-untyped-def]
+        from app.services.crm_invoice_files import run_invoice_file
+
+        while self.pending_invoice_files:
+            invoice_id = self.pending_invoice_files.pop(0)
+            with _new_session(self._conn) as session:
+                run_invoice_file(session, invoice_id, self._storage, converter)
+
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None:
         if self.down:
             raise ConnectionError("redis down")

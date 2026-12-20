@@ -10,10 +10,11 @@ from app.core.email import get_mailer
 from app.core.logging import configure_logging
 from app.db.session import get_sessionmaker
 from app.documents.ocr import get_ocr_engine
-from app.exports.pdf import get_pdf_converter
+from app.exports.pdf import get_archive_converter, get_pdf_converter
 from app.integrations.atexo import get_robot
 from app.services.alerts import run_daily
 from app.services.consultation_read import run_read_consultation
+from app.services.crm_invoice_files import run_invoice_file
 from app.services.crm_visits import plan_all as plan_crm_visits
 from app.services.crm_visits import today as paris_today
 from app.services.dce import run_process_dce
@@ -149,6 +150,12 @@ def read_consultation_job(read_id: str) -> None:
 def draft_quote_job(quote_id: str, summarize: bool) -> None:
     with get_sessionmaker()() as db:
         run_draft_quote(db, uuid.UUID(quote_id), get_storage(), get_pdf_converter(), summarize)
+
+
+def invoice_file_job(invoice_id: str) -> None:
+    """CRM (ADR-060): the Word and the Factur-X PDF of an issued invoice."""
+    with get_sessionmaker()() as db:
+        run_invoice_file(db, uuid.UUID(invoice_id), get_storage(), get_archive_converter())
 
 
 def fill_marker_job(fill_id: str) -> None:

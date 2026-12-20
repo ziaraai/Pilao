@@ -326,3 +326,7 @@ class InvoiceStatsOut(BaseModel):
 class InvoicesOut(BaseModel):
     stats: InvoiceStatsOut
     items: list[InvoiceItemOut]
+
+
+class InvoiceDownloadIn(BaseModel):
+    format: Literal["pdf", "docx"]
