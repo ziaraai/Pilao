@@ -19,6 +19,9 @@ const TODO_LABELS: Record<
   won_without_contract: { label: "Marché gagné", tone: "info" },
   visit_not_clocked: { label: "Passage non pointé", tone: "danger" },
   visit_without_agent: { label: "Passage sans agent", tone: "warning" },
+  invoice_ready: { label: "Facture prête", tone: "info" },
+  invoice_late: { label: "Facture en retard", tone: "danger" },
+  project_to_invoice: { label: "À facturer", tone: "warning" },
 };
 
 const STEP_LINK =

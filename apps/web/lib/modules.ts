@@ -96,6 +96,20 @@ export const NAV: NavItem[] = [
     workspace: "crm",
   },
   {
+    href: "/crm/factures",
+    label: "Factures",
+    icon: "invoice",
+    module: "crm",
+    workspace: "crm",
+  },
+  {
+    href: "/crm/statistiques",
+    label: "Statistiques",
+    icon: "chart",
+    module: "crm",
+    workspace: "crm",
+  },
+  {
     href: "/crm/equipe",
     label: "Équipe",
     icon: "team",
@@ -269,6 +283,7 @@ export function rememberedWorkspace(): string | null {
 }
 
 const TENDER_TABS = ["veille", "moyens", "certifications", "references"];
+const CRM_TABS = ["facturation"];
 
 /** The tabs of the Profile a company needs: the trades and watch, means, certifications and
  * references only with the watch or the answers (a CRM-only company has no memoir). */
@@ -277,5 +292,9 @@ export function visibleProfileTabs(
   ids: readonly string[],
 ): string[] {
   const tenders = hasModule(modules, "veille") || hasModule(modules, "reponse");
-  return ids.filter((id) => tenders || !TENDER_TABS.includes(id));
+  const crm = hasModule(modules, "crm"); // « Facturation »: the CRM's invoices (ADR-060)
+  return ids.filter(
+    (id) =>
+      (tenders || !TENDER_TABS.includes(id)) && (crm || !CRM_TABS.includes(id)),
+  );
 }

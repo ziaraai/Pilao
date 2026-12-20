@@ -11,6 +11,7 @@ import {
   PERIOD_OPTIONS,
 } from "@/lib/crm";
 import { centsToInput, parseEuros } from "@/lib/format";
+import { VAT_OPTIONS } from "@/lib/invoices";
 import { useAction, useApi } from "@/lib/hooks";
 import type {
   Billing,
@@ -68,12 +69,22 @@ export function ContractForm({
   );
   const [number, setNumber] = useState(contract?.number ?? "");
   const [notes, setNotes] = useState(contract?.notes ?? "");
+  const [timing, setTiming] = useState<"end" | "start">(
+    contract?.billing_timing ?? "end",
+  );
+  const [vat, setVat] = useState(contract?.vat_bp ?? 2000);
+  const [engagement, setEngagement] = useState(
+    contract?.engagement_number ?? "",
+  );
+  const [serviceCode, setServiceCode] = useState(contract?.service_code ?? "");
   const [bad, setBad] = useState<string | null>(null);
   const save = useAction();
 
   const clients = useApi<CrmClientItem[]>("/crm/clients");
   const chosen = useApi<CrmClient>(client ? `/crm/clients/${client}` : null);
   const sites = chosen.data?.id === client ? chosen.data.sites : [];
+  const publicBuyer =
+    chosen.data?.id === client && chosen.data.kind === "public";
   const options = [...(clients.data ?? [])];
   if (contract && !options.some((c) => c.id === contract.client_id))
     options.push({
@@ -116,6 +127,10 @@ export function ContractForm({
       status,
       number: contract ? number.trim() : number.trim() || null,
       notes,
+      billing_timing: timing,
+      vat_bp: vat,
+      engagement_number: publicBuyer ? engagement : null,
+      service_code: publicBuyer ? serviceCode : null,
     };
     const saved = await save.run(() =>
       contract
@@ -229,6 +244,55 @@ export function ContractForm({
             ))}
           </Select>
         </Field>
+        <Field label="Facturer" htmlFor="contract-timing">
+          <Select
+            id="contract-timing"
+            value={timing}
+            onChange={(e) => setTiming(e.target.value as "end" | "start")}
+          >
+            <option value="end">En fin de période (terme échu)</option>
+            <option value="start">En début de période (terme à échoir)</option>
+          </Select>
+        </Field>
+        <Field label="Taux de TVA" htmlFor="contract-vat">
+          <Select
+            id="contract-vat"
+            value={vat}
+            onChange={(e) => setVat(Number(e.target.value))}
+          >
+            {VAT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {publicBuyer && (
+          <>
+            <Field
+              label="N° d'engagement"
+              htmlFor="contract-engagement"
+              hint="Donné par l'acheteur public ; repris sur chaque facture."
+            >
+              <Input
+                id="contract-engagement"
+                value={engagement}
+                onChange={(e) => setEngagement(e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Code service (Chorus Pro)"
+              htmlFor="contract-service"
+              hint="Si l'acheteur en demande un."
+            >
+              <Input
+                id="contract-service"
+                value={serviceCode}
+                onChange={(e) => setServiceCode(e.target.value)}
+              />
+            </Field>
+          </>
+        )}
         <Field label="Début" htmlFor="contract-starts">
           <Input
             id="contract-starts"

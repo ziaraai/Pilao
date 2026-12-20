@@ -10,6 +10,7 @@ import {
   frequencyText,
   KIND_LABELS,
   LOST_REASONS,
+  validUntilText,
   QUOTE_FILTERS,
   QUOTE_FLAG_LABELS,
   STAGE_LABELS,
@@ -146,5 +147,23 @@ describe("crm contracts", () => {
     ]);
     expect(contractsPath("active")).toBe("/crm/contracts?status=active");
     expect(contractsPath("tous")).toBe("/crm/contracts");
+  });
+});
+
+describe("crm quote validity", () => {
+  it("says how long a quote is valid", () => {
+    expect(validUntilText("2027-02-12", "2027-02-07")).toBe(
+      "valable jusqu'au 12/02/2027 (dans 5 jours)",
+    );
+    expect(validUntilText("2027-02-08", "2027-02-07")).toBe(
+      "valable jusqu'au 08/02/2027 (demain)",
+    );
+    expect(validUntilText("2027-02-07", "2027-02-07")).toBe(
+      "valable jusqu'au 07/02/2027 (aujourd'hui)",
+    );
+    expect(validUntilText("2027-02-04", "2027-02-07")).toBe(
+      "expiré depuis le 04/02/2027",
+    );
+    expect(validUntilText(null, "2027-02-07")).toBe("");
   });
 });

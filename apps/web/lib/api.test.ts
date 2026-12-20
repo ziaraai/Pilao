@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiDone } from "./api";
+import { ApiError, apiDone, validationFields } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -31,5 +31,23 @@ describe("apiDone", () => {
     await expect(
       apiDone("/crm/notes/1", { method: "DELETE" }),
     ).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("validationFields", () => {
+  it("puts each refusal under its field", () => {
+    expect(
+      validationFields([
+        { loc: ["body", "iban"], msg: "Value error, IBAN invalide." },
+        {
+          loc: ["body", "payment_days"],
+          msg: "Input should be less than or equal to 60",
+        },
+      ]),
+    ).toEqual({
+      iban: "IBAN invalide.",
+      payment_days: "Valeur trop grande.",
+    });
+    expect(validationFields(null)).toEqual({});
   });
 });

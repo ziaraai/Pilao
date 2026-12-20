@@ -24,6 +24,7 @@ type Form = {
   phone: string;
   email: string;
   notes: string;
+  vat_number: string;
 };
 
 const EMPTY: Form = {
@@ -36,6 +37,7 @@ const EMPTY: Form = {
   phone: "",
   email: "",
   notes: "",
+  vat_number: "",
 };
 
 const DOWN = "L'annuaire ne répond pas : saisissez les informations.";
@@ -52,6 +54,7 @@ function toForm(client: CrmClient | null): Form {
     phone: client.phone ?? "",
     email: client.email ?? "",
     notes: client.notes ?? "",
+    vat_number: client.vat_number ?? "",
   };
 }
 
@@ -244,6 +247,20 @@ export function ClientForm({
               value={form.siret}
               onChange={set("siret")}
               inputMode="numeric"
+            />
+          </Field>
+        )}
+        {form.kind !== "individual" && (
+          <Field
+            label="N° de TVA intracommunautaire (facultatif)"
+            htmlFor={`${prefix}-vat`}
+            hint="Imprimé sur ses factures."
+          >
+            <Input
+              id={`${prefix}-vat`}
+              value={form.vat_number}
+              placeholder="Ex. : FR44 732829320"
+              onChange={set("vat_number")}
             />
           </Field>
         )}

@@ -1262,6 +1262,9 @@ export type CrmClientItem = {
   open_quotes: number;
   active_contracts: number;
   signed_ht_cents: number;
+  /** Lot 3: HT issued over 365 days (credit notes deducted), TTC still to collect. */
+  invoiced_12m_ht_cents: number;
+  to_collect_ttc_cents: number;
 };
 
 export type CrmContact = {
@@ -1299,6 +1302,8 @@ export type CrmClient = {
   phone: string | null;
   email: string | null;
   notes: string | null;
+  /** Lot 3: printed on its invoices. */
+  vat_number: string | null;
   archived_at: string | null;
   contacts: CrmContact[];
   sites: CrmSite[];
@@ -1382,12 +1387,23 @@ export type CrmContract = {
   /** The rhythm (lot 2): every N weeks, public holidays skipped or kept. */
   every_weeks: number;
   holidays: HolidayMode;
+  /** Lot 3: invoiced at the end (terme échu) or the start (terme à échoir) of a period. */
+  billing_timing: "end" | "start";
+  engagement_number: string | null;
+  service_code: string | null;
+  vat_bp: number;
+  /** The calendar year's visits, cancelled ones left out. */
+  visits_year_done: number;
+  visits_year_planned: number;
 };
 export type CrmContracts = {
   stats: {
     active_count: number;
     active_yearly_cents: number;
     renewal_soon_count: number;
+    visits_month_done: number;
+    visits_month_planned: number;
+    late_count: number;
   };
   items: CrmContract[];
 };
@@ -1404,6 +1420,13 @@ export type CrmDashboard = {
     /** The day's visits (lot 2), not cancelled, and those done. */
     today_count: number;
     today_done: number;
+    /** Lot 3: À facturer, À encaisser (dont en retard), Encaissé ce mois, CA de l'année. */
+    draft_ht_cents: number;
+    to_collect_ttc_cents: number;
+    late_ttc_cents: number;
+    collected_month_cents: number;
+    revenue_year_ht_cents: number;
+    revenue_last_year_same_day_ht_cents: number;
   };
   todo: {
     kind:
@@ -1412,7 +1435,10 @@ export type CrmDashboard = {
       | "contract_notice"
       | "won_without_contract"
       | "visit_not_clocked"
-      | "visit_without_agent";
+      | "visit_without_agent"
+      | "invoice_ready"
+      | "invoice_late"
+      | "project_to_invoice";
     id: string;
     title: string;
     detail: string;
@@ -1420,6 +1446,16 @@ export type CrmDashboard = {
   }[];
   /** No client, quote or contract yet: the first steps are shown. */
   empty: boolean;
+  /** Lot 3: the works under way and their budget used. */
+  projects: ProjectProgress[];
+};
+export type ProjectProgress = {
+  id: string;
+  title: string;
+  client_name: string;
+  cost_cents: number | null;
+  planned_cost_cents: number | null;
+  budget_bp: number | null;
 };
 
 /** The CRM's execution (ADR-059): the team, the rhythm, the visits, the works. */
@@ -1439,6 +1475,8 @@ export type CrmProduct = {
   name: string;
   unit: string;
   cost_cents: number;
+  /** Lot 3: its sale price, if the company gives one. */
+  price_cents: number | null;
   archived: boolean;
 };
 export type CrmSlot = {
@@ -1535,6 +1573,9 @@ export type ProjectFigures = {
   amount_ht_cents: number | null;
   margin_bp: number | null;
   costs_missing: boolean;
+  /** Lot 3: the cost planned in its quote and the share used (10 000 = 100 %). */
+  planned_cost_cents: number | null;
+  budget_bp: number | null;
 };
 
 /** The agent's page (`/a/[token]`): never a price, a cost, a phone or an e-mail. */
@@ -1566,4 +1607,247 @@ export type AgentPage = {
   agent_name: string;
   days: { day: string; visits: AgentVisit[] }[];
   products: { id: string; name: string; unit: string }[];
+};
+
+// ---------- CRM, lot 3 « Chiffres » (ADR-060) ---------------------------------------------
+
+export type VatRegime = "normal" | "franchise";
+export type BillingSettings = {
+  vat_number: string | null;
+  capital: string | null;
+  registry: string | null;
+  iban: string | null;
+  bic: string | null;
+  payment_days: number;
+  penalty_text: string;
+  vat_regime: VatRegime;
+  vat_on_debits: boolean;
+  products_markup_bp: number;
+  mediator: string | null;
+  insurer: string | null;
+  invoice_prefix: string;
+  start_seq: number | null;
+  footer: string | null;
+  /** The last invoice issued this year, and the number the next one will take. */
+  last_number: string | null;
+  next_number: string;
+};
+
+export type InvoiceKind = "contract" | "quote" | "project" | "free" | "credit";
+export type InvoiceStatus = "draft" | "issued" | "cancelled";
+export type InvoiceState =
+  "draft" | "issued" | "sent" | "partly_paid" | "paid" | "cancelled";
+export type LineOrigin =
+  "free" | "contract" | "quote" | "deduction" | "hours" | "product" | "credit";
+export type PaymentMethod =
+  "transfer" | "cheque" | "cash" | "card" | "direct_debit";
+export type QuotePart = "advance" | "progress" | "balance";
+export type FileStatus = "none" | "making" | "ready" | "error";
+
+export type InvoiceLine = {
+  label: string;
+  unit: string;
+  quantity: string;
+  price_cents: number;
+  vat_bp: number;
+  origin: LineOrigin;
+  flag: "no_price" | null;
+  total_cents: number;
+};
+export type InvoiceLineInput = Omit<InvoiceLine, "total_cents" | "origin"> & {
+  origin?: Exclude<LineOrigin, "credit">;
+};
+export type InvoicePayment = {
+  id: string;
+  paid_on: string;
+  amount_cents: number;
+  method: PaymentMethod;
+  note: string | null;
+  created_at: string;
+};
+export type InvoiceReminder = {
+  id: string;
+  sent_at: string;
+  sent_to: string;
+  level: number;
+};
+export type Invoice = {
+  id: string;
+  kind: InvoiceKind;
+  status: InvoiceStatus;
+  state: InvoiceState;
+  late: boolean;
+  number: string | null;
+  title: string;
+  client_id: string;
+  client_name: string;
+  client_kind: string;
+  site_id: string | null;
+  contract_id: string | null;
+  quote_id: string | null;
+  project_id: string | null;
+  credited_invoice_id: string | null;
+  credit_note_id: string | null;
+  credited_number: string | null;
+  quote_part: QuotePart | null;
+  period_start: string | null;
+  period_end: string | null;
+  issued_on: string | null;
+  due_on: string | null;
+  lines: InvoiceLine[];
+  vat: { vat_bp: number; base_cents: number; vat_cents: number }[];
+  total_ht_cents: number;
+  total_vat_cents: number;
+  total_ttc_cents: number;
+  paid_cents: number;
+  remaining_cents: number;
+  note: string | null;
+  engagement_number: string | null;
+  service_code: string | null;
+  reverse_charge: boolean;
+  file_status: FileStatus;
+  file_error: string | null;
+  sent_at: string | null;
+  sent_to: string | null;
+  sent_how: "email" | "manual" | "chorus" | null;
+  /** A mention the law asks for and nobody typed: issuing waits for it. */
+  missing: { key: string; label: string; href: string }[];
+  payments: InvoicePayment[];
+  reminders: InvoiceReminder[];
+  reminder_due: number | null;
+  created_at: string;
+};
+export type InvoiceItem = {
+  id: string;
+  kind: InvoiceKind;
+  state: InvoiceState;
+  late: boolean;
+  number: string | null;
+  title: string;
+  client_id: string;
+  client_name: string;
+  issued_on: string | null;
+  due_on: string | null;
+  total_ht_cents: number;
+  total_ttc_cents: number;
+  remaining_cents: number;
+  created_at: string;
+};
+export type Invoices = {
+  stats: {
+    draft_count: number;
+    draft_ht_cents: number;
+    to_collect_ttc_cents: number;
+    late_count: number;
+    late_ttc_cents: number;
+    collected_month_cents: number;
+  };
+  items: InvoiceItem[];
+};
+export type QuoteBilling = {
+  agreed_cents: number | null;
+  invoiced_cents: number;
+  drafts_cents: number;
+  remaining_cents: number | null;
+  invoices: InvoiceItem[];
+};
+export type ProjectTime = {
+  start: string;
+  end: string;
+  minutes: number;
+  rate_cents: number | null;
+  products: {
+    name: string;
+    unit: string;
+    quantity: string;
+    price_cents: number | null;
+  }[];
+};
+export type InvoiceEmail = {
+  to: string | null;
+  recipients: { name: string; email: string }[];
+  subject: string;
+  message: string;
+  level: number | null;
+};
+
+export type Stats = {
+  year: number;
+  figures: {
+    revenue_ht_cents: number;
+    cost_cents: number | null;
+    costs_missing: boolean;
+    margin_bp: number | null;
+    collected_cents: number;
+  };
+  months: {
+    month: number;
+    contracts_cents: number;
+    quotes_cents: number;
+    free_cents: number;
+  }[];
+  sources: {
+    contracts_cents: number;
+    quotes_cents: number;
+    free_cents: number;
+  };
+  top_clients: { client_id: string; name: string; revenue_ht_cents: number }[];
+  profitability: {
+    kind: "contract" | "project";
+    id: string;
+    label: string;
+    client_name: string;
+    sold_cents: number | null;
+    invoiced_cents: number;
+    cost_cents: number | null;
+    margin_bp: number | null;
+    href: string;
+  }[];
+  agents: {
+    agent_id: string;
+    name: string;
+    minutes: number;
+    days: number;
+    cost_cents: number | null;
+  }[];
+  quotes: {
+    success_rate_bp: number | null;
+    average_decision_days: number | null;
+    won_ht_cents: number;
+    lost_ht_cents: number;
+    average_margin_bp: number | null;
+  };
+  contracts: {
+    recurring_yearly_cents: number;
+    recurring_monthly_cents: number;
+    visits_done: number;
+    visits_planned: number;
+  };
+};
+
+export type PayrollLine = {
+  visit_id: string;
+  day: string;
+  client_name: string;
+  title: string;
+  arrived_at: string;
+  left_at: string | null;
+  minutes: number;
+  corrected: boolean;
+  to_fix: boolean;
+};
+export type Payroll = {
+  month: string;
+  agents: {
+    agent_id: string;
+    name: string;
+    minutes: number;
+    night_minutes: number;
+    sunday_minutes: number;
+    holiday_minutes: number;
+    days: number;
+    cost_cents: number | null;
+    to_fix: number;
+    lines: PayrollLine[];
+  }[];
 };

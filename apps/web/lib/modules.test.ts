@@ -53,10 +53,15 @@ describe("modules", () => {
       "Devis",
       "Contrats",
       "Chantiers",
+      "Factures",
+      "Statistiques",
       "Équipe",
       "Profil",
     ]);
     expect(visibleNav(["crm"])[0].href).toBe("/crm");
+    const hrefs = visibleNav(["crm"]).map((n) => n.href);
+    expect(hrefs).toContain("/crm/factures");
+    expect(hrefs).toContain("/crm/statistiques");
     expect(labels([])).toEqual(["Tableau de bord", "Profil"]);
   });
 
@@ -87,6 +92,8 @@ describe("modules", () => {
       "Devis",
       "Contrats",
       "Chantiers",
+      "Factures",
+      "Statistiques",
       "Équipe",
     ]);
     expect(menuGroups(ALL)[1].items.map((n) => n.href)).toContain(
@@ -167,5 +174,14 @@ describe("modules", () => {
     // « Métiers » stays with the answers alone, as before the CRM
     expect(visibleProfileTabs(["reponse", "crm"], ids)).toEqual(ids);
     expect(visibleProfileTabs(["veille"], ids)).toEqual(ids);
+  });
+
+  it("shows « Facturation » with the CRM only", () => {
+    const ids = ["identite", "facturation", "utilisateurs"];
+    expect(visibleProfileTabs(["crm"], ids)).toEqual(ids);
+    expect(visibleProfileTabs(["veille", "reponse"], ids)).toEqual([
+      "identite",
+      "utilisateurs",
+    ]);
   });
 });

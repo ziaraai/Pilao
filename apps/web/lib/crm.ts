@@ -178,3 +178,27 @@ export function contractsPath(filter: string): string {
     ? `/crm/contracts?status=${filter}`
     : "/crm/contracts";
 }
+
+function dayNumber(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  return Date.UTC(y, m - 1, d) / 86_400_000;
+}
+
+function shortDate(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+/** « valable jusqu'au 12/02/2027 (dans 5 jours) », « (demain) », « (aujourd'hui) », or
+ * « expiré depuis le 04/02/2027 »; nothing without a date. */
+export function validUntilText(
+  validUntil: string | null,
+  today: string,
+): string {
+  if (!validUntil) return "";
+  const left = dayNumber(validUntil) - dayNumber(today);
+  if (left < 0) return `expiré depuis le ${shortDate(validUntil)}`;
+  const when =
+    left === 0 ? "aujourd'hui" : left === 1 ? "demain" : `dans ${left} jours`;
+  return `valable jusqu'au ${shortDate(validUntil)} (${when})`;
+}

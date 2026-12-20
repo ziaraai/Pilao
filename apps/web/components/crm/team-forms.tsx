@@ -109,7 +109,8 @@ export function AgentForm({
   );
 }
 
-/** Add or change a product used on the visits: name, unit, unit cost (never shown to agents). */
+/** Add or change a product used on the visits: name, unit, unit cost and sale price (never
+ * shown to agents). */
 export function ProductForm({
   product,
   onSaved,
@@ -122,6 +123,7 @@ export function ProductForm({
   const [name, setName] = useState(product?.name ?? "");
   const [unit, setUnit] = useState(product?.unit ?? "");
   const [cost, setCost] = useState(centsToInput(product?.cost_cents));
+  const [price, setPrice] = useState(centsToInput(product?.price_cents));
   const save = useAction();
   const id = product ? `product-${product.id}` : "product-new";
 
@@ -132,7 +134,12 @@ export function ProductForm({
       save.setError("Coût unitaire : écrivez un montant, par exemple 3,20.");
       return;
     }
-    const json = { name, unit, cost_cents: cents };
+    const sale = price.trim() ? parseEuros(price) : null;
+    if (price.trim() && (sale === null || sale < 0)) {
+      save.setError("Prix de vente : écrivez un montant, par exemple 4,50.");
+      return;
+    }
+    const json = { name, unit, cost_cents: cents, price_cents: sale };
     const res = await save.run(() =>
       product
         ? api<CrmProduct>(`/crm/products/${product.id}`, {
@@ -147,7 +154,7 @@ export function ProductForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       {save.error && <Alert tone="danger">{save.error}</Alert>}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-4">
         <Field label="Produit" htmlFor={`${id}-name`}>
           <Input
             id={`${id}-name`}
@@ -175,6 +182,19 @@ export function ProductForm({
             value={cost}
             onChange={(e) => setCost(e.target.value)}
             placeholder="3,20"
+          />
+        </Field>
+        <Field
+          label="Prix de vente HT (facultatif)"
+          htmlFor={`${id}-price`}
+          hint="Sinon, son coût majoré (Profil, Facturation)."
+        >
+          <Input
+            id={`${id}-price`}
+            inputMode="decimal"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            placeholder="4,50"
           />
         </Field>
       </div>

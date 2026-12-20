@@ -13,6 +13,8 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** A 422: the message of each refused field, to show under it. */
+    public fields: Record<string, string> = {},
   ) {
     super(message);
   }
@@ -33,6 +35,25 @@ export function validationMessage(detail: unknown): string {
     return translate(msg, field);
   });
   return [...new Set(parts)].join(" ");
+}
+
+/** Each refused field of a 422 and its French message, without the field's name (it is
+ * shown under the field). */
+export function validationFields(detail: unknown): Record<string, string> {
+  if (!Array.isArray(detail)) return {};
+  const out: Record<string, string> = {};
+  for (const d of detail as FastApiDetail) {
+    const key = d.loc?.filter((x) => x !== "body").pop();
+    if (key === undefined || String(key) in out) continue;
+    const msg = d.msg ?? "";
+    const text = msg.startsWith("Value error, ")
+      ? msg.slice("Value error, ".length)
+      : translate(msg, "")
+          .replace(/^Champ : /, "")
+          .replace(/^ : /, "");
+    out[String(key)] = text.charAt(0).toUpperCase() + text.slice(1);
+  }
+  return out;
 }
 
 function translate(msg: string, field: string): string {
@@ -144,7 +165,12 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     if (body?.error)
       throw new ApiError(res.status, body.error.code, body.error.message);
     if (res.status === 422)
-      throw new ApiError(422, "validation", validationMessage(body?.detail));
+      throw new ApiError(
+        422,
+        "validation",
+        validationMessage(body?.detail),
+        validationFields(body?.detail),
+      );
     if (res.status === 413)
       throw new ApiError(413, "too_large", "Fichier trop volumineux.");
     throw new ApiError(
