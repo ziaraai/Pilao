@@ -15,7 +15,9 @@ from pydantic import (
     model_validator,
 )
 
+from app.domain.crm_billing import VAT_RATES
 from app.schemas.auth import siret_ok
+from app.schemas.crm_billing import clean_vat_number
 from app.schemas.quotes import AddedLineIn, QuoteNumber, QuoteOut
 
 ClientKind = Literal["company", "public", "individual"]
@@ -43,13 +45,27 @@ class ClientIn(BaseModel):
     phone: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] | None = None
     email: EmailStr | None = None
     notes: Long | None = None
+    vat_number: str | None = None  # lot 3: on its invoices
 
     @field_validator(
-        "siret", "address_line", "postal_code", "city", "phone", "email", "notes", mode="before"
+        "siret",
+        "address_line",
+        "postal_code",
+        "city",
+        "phone",
+        "email",
+        "notes",
+        "vat_number",
+        mode="before",
     )
     @classmethod
     def _empty(cls, value: object) -> object:
         return _blank_to_none(value)
+
+    @field_validator("vat_number")
+    @classmethod
+    def _vat(cls, value: str | None) -> str | None:
+        return clean_vat_number(value)
 
     @field_validator("siret")
     @classmethod
@@ -149,6 +165,7 @@ class ClientOut(BaseModel):
     phone: str | None
     email: str | None
     notes: str | None
+    vat_number: str | None
     archived_at: datetime | None
     contacts: list[ContactOut]
     sites: list[SiteOut]
@@ -259,11 +276,25 @@ class ContractIn(BaseModel):
     status: ContractStatus = "active"
     number: QuoteNumber | None = None  # the company's own number; "" goes back to Pilao's
     notes: Long | None = None
+    # its invoices (lot 3): at the end (« terme échu ») or the start of each period
+    billing_timing: Literal["end", "start"] = "end"
+    engagement_number: Short | None = None  # a public buyer's « numéro d'engagement »
+    service_code: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None
+    ) = None
+    vat_bp: int = 2000
 
-    @field_validator("frequency_note", "notes", mode="before")
+    @field_validator("frequency_note", "notes", "engagement_number", "service_code", mode="before")
     @classmethod
     def _blank(cls, value: object) -> object:
         return _blank_to_none(value)
+
+    @field_validator("vat_bp")
+    @classmethod
+    def _vat_rate(cls, value: int) -> int:
+        if value not in VAT_RATES:
+            raise ValueError("Taux de TVA : 20, 10, 5,5, 2,1 ou 0 %.")
+        return value
 
     @model_validator(mode="after")
     def _dates(self) -> "ContractIn":
@@ -294,6 +325,10 @@ class ContractOut(BaseModel):
     notes: str | None
     every_weeks: int  # the rhythm (lot 2): every N weeks
     holidays: Literal["skip", "keep"]
+    billing_timing: Literal["end", "start"]
+    engagement_number: str | None
+    service_code: str | None
+    vat_bp: int
     term_end: date | None  # the end of the current term (a tacit renewal moves it)
     notice_deadline: date | None  # the last day to give notice
     flags: list[Literal["notice_soon", "renewal_soon"]]

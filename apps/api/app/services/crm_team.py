@@ -159,6 +159,7 @@ def product_out(product: CrmProduct) -> ProductOut:
         name=product.name,
         unit=product.unit,
         cost_cents=product.cost_cents,
+        price_cents=product.price_cents,
         archived=product.archived_at is not None,
     )
 

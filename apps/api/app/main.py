@@ -23,6 +23,7 @@ from app.routers import (
     credits,
     crm_clients,
     crm_contracts,
+    crm_invoices,
     crm_planning,
     crm_projects,
     crm_quotes,
@@ -92,6 +93,7 @@ app.include_router(crm_contracts.router)
 app.include_router(crm_team.router)
 app.include_router(crm_planning.router)
 app.include_router(crm_projects.router)
+app.include_router(crm_invoices.router)
 app.include_router(agent_link.router)
 app.include_router(organization.router)
 app.include_router(members.router)

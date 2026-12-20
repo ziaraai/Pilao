@@ -61,6 +61,7 @@ class ProductIn(BaseModel):
     name: AgentName
     unit: Unit
     cost_cents: Annotated[int, Field(ge=0, le=100_000_000)] = 0
+    price_cents: Annotated[int, Field(ge=0, le=100_000_000)] | None = None  # lot 3: sale price
 
 
 class ProductOut(BaseModel):
@@ -68,6 +69,7 @@ class ProductOut(BaseModel):
     name: str
     unit: str
     cost_cents: int
+    price_cents: int | None
     archived: bool
 
 

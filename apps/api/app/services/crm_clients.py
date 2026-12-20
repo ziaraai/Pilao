@@ -176,6 +176,7 @@ def client_out(db: Session, client: CrmClient) -> ClientOut:
         phone=client.phone,
         email=client.email,
         notes=client.notes,
+        vat_number=client.vat_number,
         archived_at=client.archived_at,
         contacts=[ContactOut.model_validate(c) for c in contacts],
         sites=[SiteOut.model_validate(s) for s in sites],

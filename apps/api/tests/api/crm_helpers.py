@@ -64,3 +64,47 @@ def agent_link(c: TestClient, agent_id: str) -> str:
 def public_client(make_client: Factory) -> TestClient:
     """A browser without account (the agent's phone): no cookie."""
     return make_client()
+
+
+# ---------- lot 3: invoices ----------------------------------------------------------------
+
+BILLING = {
+    "vat_number": "FR44732829320",
+    "capital": "10 000 €",
+    "registry": "RCS Lyon",
+    "iban": "FR7630006000011234567890189",
+    "bic": "AGRIFRPP",
+    "penalty_text": "trois fois le taux d'intérêt légal",
+}
+
+
+def billing_ready(c: TestClient) -> None:
+    """The company's identity and billing settings, enough to issue an invoice."""
+    res = c.put(
+        "/profile/company",
+        json={
+            "name": "Entreprise 1",
+            "legal_form": "SAS",
+            "address_line": "12 rue des Lilas",
+            "postal_code": "69003",
+            "city": "Lyon",
+        },
+    )
+    assert res.status_code == 200, res.text
+    res = c.put("/crm/billing-settings", json=BILLING)
+    assert res.status_code == 200, res.text
+
+
+def invoice_client(c: TestClient, name: str = "Résidence Les Tilleuls", **fields: object) -> str:
+    """A client with everything an invoice needs: a firm, its SIRET and its address."""
+    return new_client(
+        c,
+        name,
+        **{
+            "siret": "73282932000074",
+            "address_line": "1 place Bellecour",
+            "postal_code": "69002",
+            "city": "Lyon",
+            **fields,
+        },
+    )
