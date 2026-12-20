@@ -230,26 +230,26 @@ def bare_project(c: TestClient) -> str:
     return str(res.json()["id"])
 
 
-def clocked_visit(
+def clocked_on(
     c: TestClient,
-    db: Session,
-    project: str,
+    url: str,
     minutes: int,
     products: Sequence[tuple[str, int, int | None, str]] = (),
     hourly_cost_cents: int | None = None,
     day: str = "2027-01-10",
 ) -> str:
-    """A visit of the project that day at 08:00 (Paris), clocked ``minutes`` by one agent, with
-    the products (name, cost, sale price | None, quantity) used: its id."""
+    """A visit made with ``url`` (a contract's or a project's visits) that day at 08:00 (Paris),
+    clocked ``minutes`` by one agent, with the products (name, cost, sale price | None,
+    quantity) used: its id."""
     fields = {} if hourly_cost_cents is None else {"hourly_cost_cents": hourly_cost_cents}
-    agent = new_agent(c, f"Agent {minutes} {day}", **fields)
+    agent = new_agent(c, f"Agent {minutes} {day} {url[-6:]}", **fields)
     body = {
         "day": day,
         "start_time": "08:00",
         "duration_minutes": minutes,
         "agent_ids": [agent],
     }
-    res = c.post(f"/crm/projects/{project}/visits", json=body)
+    res = c.post(url, json=body)
     assert res.status_code == 201, res.text
     visit = str(res.json()["id"])
     arrived = datetime.combine(date.fromisoformat(day), time(8), PARIS)
@@ -279,3 +279,40 @@ def clocked_visit(
         )
         assert res.status_code == 201, res.text
     return visit
+
+
+def clocked_visit(
+    c: TestClient,
+    db: Session,
+    project: str,
+    minutes: int,
+    products: Sequence[tuple[str, int, int | None, str]] = (),
+    hourly_cost_cents: int | None = None,
+    day: str = "2027-01-10",
+) -> str:
+    """A visit of the project, clocked (see ``clocked_on``): its id."""
+    url = f"/crm/projects/{project}/visits"
+    return clocked_on(c, url, minutes, products, hourly_cost_cents, day)
+
+
+def contract_with_clocked_hours(
+    c: TestClient, db: Session, minutes: int, hourly_cost_cents: int
+) -> str:
+    """A contract of ``invoice_client`` begun on the 1st of January, with a visit clocked today:
+    its id."""
+    today = paris_today()
+    res = c.post(
+        "/crm/contracts",
+        json={
+            "client_id": invoice_client(c),
+            "title": "Entretien des bureaux",
+            "annual_price_cents": 1_200_000,
+            "billing": "monthly",
+            "starts_on": today.replace(month=1, day=1).isoformat(),
+        },
+    )
+    assert res.status_code == 201, res.text
+    contract = str(res.json()["id"])
+    url = f"/crm/contracts/{contract}/visits"
+    clocked_on(c, url, minutes, hourly_cost_cents=hourly_cost_cents, day=today.isoformat())
+    return contract

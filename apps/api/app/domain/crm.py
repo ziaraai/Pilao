@@ -118,3 +118,14 @@ def success_rate_bp(accepted: int, lost: int) -> int | None:
     if decided == 0:
         return None
     return int((Decimal(accepted) * 10000 / decided).quantize(Decimal(1), ROUND_HALF_UP))
+
+
+def weighted_margin_bp(pairs: Sequence[tuple[int | None, int | None]]) -> int | None:
+    """The average margin of (margin, amount) pairs, weighted by the amounts: a big quote counts
+    more than a small one. Pairs without a margin or an amount are left out; None without any."""
+    kept = [(m, a) for m, a in pairs if m is not None and a]
+    total = sum(a for _, a in kept)
+    if not total:
+        return None
+    weighted = sum((Decimal(m) * a for m, a in kept), Decimal(0)) / total
+    return int(weighted.quantize(Decimal(1), ROUND_HALF_UP))

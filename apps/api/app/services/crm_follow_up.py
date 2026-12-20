@@ -32,7 +32,7 @@ def _cents(value: Decimal) -> int:
     return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-class _Costs:
+class Costs:
     """Minutes and cost of a set of visits."""
 
     def __init__(self, db: Session, visits: Sequence[CrmVisit], labour: int | None) -> None:
@@ -88,8 +88,8 @@ def contract_follow_up(db: Session, contract_id: uuid.UUID) -> ContractFollowUpO
             )
         ).all()
 
-    period = _Costs(db, visits(start, yesterday), labour)
-    month = _Costs(db, visits(today.replace(day=1), today), labour)
+    period = Costs(db, visits(start, yesterday), labour)
+    month = Costs(db, visits(today.replace(day=1), today), labour)
     revenue = period_revenue_cents(contract.annual_price_cents, days)
     planned = crm_visits.schedule_out(db, contract).planned_minutes_per_month
 
@@ -137,7 +137,7 @@ def _sold_minutes(lines: Sequence[Mapping[str, Any]]) -> int:
 def project_figures(db: Session, project_id: uuid.UUID) -> ProjectFiguresOut:
     project = crm_projects.get_project(db, project_id)
     visits = db.scalars(select(CrmVisit).where(CrmVisit.project_id == project.id)).all()
-    costs = _Costs(db, visits, _labour(db, project.org_id))
+    costs = Costs(db, visits, _labour(db, project.org_id))
     quote = db.get(Quote, project.quote_id) if project.quote_id else None
     sold = _sold_minutes(quote.added_lines) if quote is not None else None
     amount = crm_quotes.quote_total(db, quote) if quote is not None else None

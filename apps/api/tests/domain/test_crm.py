@@ -83,3 +83,11 @@ def test_success_rate() -> None:
     assert success_rate_bp(2, 1) == 6667
     assert success_rate_bp(0, 0) is None
     assert success_rate_bp(0, 3) == 0
+
+
+def test_the_average_margin_is_weighted_by_the_amounts() -> None:
+    from app.domain.crm import weighted_margin_bp
+
+    assert weighted_margin_bp([(5000, 100_000), (1000, 300_000)]) == 2000
+    assert weighted_margin_bp([(5000, 100_000), (None, 300_000), (3000, None)]) == 5000
+    assert weighted_margin_bp([]) is None and weighted_margin_bp([(None, 1)]) is None
