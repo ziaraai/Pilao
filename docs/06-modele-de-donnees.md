@@ -343,6 +343,27 @@ crm_contracts (
 bids.client_id null          -- le client du CRM relié au dossier (dossier gagné, consultation chiffrée)
 ```
 
+### Exécution (ADR-059, lot 2)
+
+```sql
+crm_contracts.every_weeks int default 1 check (1..52)          -- le rythme : toutes les N semaines
+crm_contracts.holidays text default 'skip' check (in ('skip','keep'))
+crm_agents (id, org_id, name, phone null, qualification null, hourly_cost_cents null,
+  archived_at null, link_token_hash unique null, link_created_at null)  -- seule l'empreinte du lien
+crm_products (id, org_id, name, unit, cost_cents default 0, archived_at null)
+crm_slots (id, org_id, contract_id, position, weekday 0..6, start_time, duration_minutes 15..1440,
+  agent_ids uuid[])                                   -- une plage du rythme, 14 par contrat
+crm_projects (id, org_id, client_id, site_id null, title, quote_id null unique par entreprise,
+  status check (in ('planned','in_progress','done','cancelled')), notes null, created_by null)
+crm_visits (id, org_id, contract_id null, project_id null, day, start_time,  -- jour et heure de Paris
+  duration_minutes, status check (in ('planned','done','cancelled')),
+  slot_id null, slot_date null, unique (slot_id, slot_date) quand slot_id,   -- créé par le rythme
+  edited bool, office_note null, agent_note null)
+crm_visit_agents (id, org_id, visit_id, agent_id, arrived_at null, left_at null, corrected bool,
+  unique (visit_id, agent_id))                        -- pointages en UTC
+crm_usages (id, org_id, visit_id, product_id, quantity numeric(10,2) > 0, agent_id null)  -- null : le bureau
+```
+
 ## Coffre-fort
 
 ```sql

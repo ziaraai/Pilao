@@ -142,7 +142,7 @@ export function QuoteStagePanel({
               Créer le contrat
             </Button>
           ))}
-        {quote.stage === "accepted" && !quote.contract_id && (
+        {quote.stage === "accepted" && (
           <Button variant="secondary" busy={action.busy} onClick={planProject}>
             Planifier le chantier
           </Button>

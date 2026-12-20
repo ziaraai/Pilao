@@ -94,7 +94,9 @@ export function ContractFollowUpCard({ contractId }: { contractId: string }) {
               sub={
                 d.quote_margin_bp !== null
                   ? `Prévue au devis : ${percent(d.quote_margin_bp)}`
-                  : undefined
+                  : d.worked_minutes_12m === 0
+                    ? "Rien de pointé sur la période"
+                    : undefined
               }
             />
           </div>
@@ -153,9 +155,11 @@ export function ProjectFiguresCard({ projectId }: { projectId: string }) {
               value={percent(d.margin_bp)}
               tone={marginTone(d.margin_bp)}
               sub={
-                d.amount_ht_cents !== null
-                  ? `Sur ${formatCents(d.amount_ht_cents)} HT`
-                  : "Sans devis : pas de marge"
+                d.amount_ht_cents === null
+                  ? "Sans devis : pas de marge"
+                  : d.worked_minutes === 0
+                    ? "Rien de pointé pour l'instant"
+                    : `Sur ${formatCents(d.amount_ht_cents)} HT`
               }
             />
           </div>

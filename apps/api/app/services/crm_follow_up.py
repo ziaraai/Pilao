@@ -78,7 +78,7 @@ def contract_follow_up(db: Session, contract_id: uuid.UUID) -> ContractFollowUpO
     today = _today()
     yesterday = today - timedelta(days=1)
     start = max(contract.starts_on, today - timedelta(days=YEAR))
-    days = max(1, (yesterday - start).days + 1)
+    days = max(0, (yesterday - start).days + 1)
     labour = _labour(db, contract.org_id)
 
     def visits(first: date, last: date) -> Sequence[CrmVisit]:
@@ -111,7 +111,11 @@ def contract_follow_up(db: Session, contract_id: uuid.UUID) -> ContractFollowUpO
         period_days=days,
         revenue_cents=revenue,
         cost_cents=period.cost,
-        margin_bp=margin_bp(revenue, period.cost) if period.cost is not None else None,
+        margin_bp=(
+            margin_bp(revenue, period.cost)
+            if period.cost is not None and period.minutes > 0
+            else None
+        ),
         costs_missing=period.missing,
         quote_margin_bp=quote_margin,
         bid_hours=bid_hours,
@@ -138,7 +142,7 @@ def project_figures(db: Session, project_id: uuid.UUID) -> ProjectFiguresOut:
     sold = _sold_minutes(quote.added_lines) if quote is not None else None
     amount = crm_quotes.quote_total(db, quote) if quote is not None else None
     margin = None
-    if amount and costs.cost is not None:
+    if amount and costs.cost is not None and costs.minutes > 0:
         margin = margin_bp(amount, costs.cost)
     return ProjectFiguresOut(
         sold_minutes=sold,

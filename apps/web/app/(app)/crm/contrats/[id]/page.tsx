@@ -46,6 +46,7 @@ export default function ContractPage() {
   const { id } = useParams<{ id: string }>();
   const contract = useApi<CrmContract>(`/crm/contracts/${id}`);
   const [editing, setEditing] = useState(false);
+  const [round, setRound] = useState(0);
 
   if (contract.error && !contract.data)
     return <Alert tone="danger">{contract.error}</Alert>;
@@ -134,8 +135,12 @@ export default function ContractPage() {
           )}
         </div>
       </Card>
-      <ScheduleCard contractId={c.id} status={c.status} />
-      <ContractFollowUpCard contractId={c.id} />
+      <ScheduleCard
+        contractId={c.id}
+        status={c.status}
+        onChanged={() => setRound((r) => r + 1)}
+      />
+      <ContractFollowUpCard key={round} contractId={c.id} />
       <Card
         title="Modifier le contrat"
         color="green"

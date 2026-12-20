@@ -46,9 +46,12 @@ type Draft = {
 export function ScheduleCard({
   contractId,
   status,
+  onChanged,
 }: {
   contractId: string;
   status: ContractStatus;
+  /** Called after the rhythm is saved or a visit is added (the « Suivi » card reloads). */
+  onChanged?: () => void;
 }) {
   const today = parisToday();
   const schedule = useApi<CrmSchedule>(`/crm/contracts/${contractId}/schedule`);
@@ -144,6 +147,7 @@ export function ScheduleCard({
               schedule.setData(saved);
               setPanel("none");
               visits.reload();
+              onChanged?.();
             }}
             onCancel={() => setPanel("none")}
           />
@@ -156,6 +160,7 @@ export function ScheduleCard({
               onSaved={() => {
                 setPanel("none");
                 visits.reload();
+                onChanged?.();
               }}
               onCancel={() => setPanel("none")}
             />

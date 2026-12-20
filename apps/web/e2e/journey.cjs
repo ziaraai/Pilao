@@ -1817,6 +1817,7 @@ let current; // the page, for a screenshot when a step fails
     .getByRole("button", { name: "Enregistrer et préparer le document" })
     .click();
   await page.waitForURL(/\/crm\/devis\/[0-9a-f-]+$/);
+  const crmQuoteUrl = page.url();
   await page
     .getByRole("button", { name: "Télécharger le PDF" })
     .waitFor({ timeout: 60000 });
@@ -1842,6 +1843,7 @@ let current; // the page, for a screenshot when a step fails
   await page
     .getByRole("heading", { name: /^Contrat n° C-\d{4}-\d{4}$/ })
     .waitFor();
+  const crmContractUrl = page.url();
   await page.screenshot({ path: `${S}/crm-contrat.png`, fullPage: true });
   step(
     "quote with an hour line: rate proposed, margin 26,7 %, PDF, sent, accepted, its contract",
@@ -1874,6 +1876,226 @@ let current; // the page, for a screenshot when a step fails
   await page.getByRole("heading", { name: /^Bonjour/ }).waitFor();
   step(
     "won dossier → contract in the CRM; CRM dashboard with nothing to do; two blocks on a phone",
+  );
+
+  // 16 ter. Module CRM, lot 2 (ADR-059): the team and the agent's link, a product; the
+  // contract's rhythm and its visits; the planning (today, the week, a visit's panel); the
+  // agent's page on a phone with no cookie (arrive, leave, a note, a product, never a «€»);
+  // the clock corrected by the office, the contract's follow-up; a works from the quote.
+  const parisHm = (minutes) =>
+    `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  const [nowH, nowM] = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+    .format(new Date())
+    .split(":")
+    .map(Number);
+  const nowMinutes = nowH * 60 + nowM;
+  const visitStart = parisHm(nowMinutes);
+  await page.goto(`${WEB}/crm`);
+  await menu.getByRole("link", { name: "Équipe" }).click();
+  await page.waitForURL(`${WEB}/crm/equipe`);
+  await page.getByRole("button", { name: "Ajouter un agent" }).click();
+  await page.fill("#agent-new-name", "Karim Benali");
+  await page.fill("#agent-new-phone", "06 12 34 56 78");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.getByRole("button", { name: "Créer le lien" }).click();
+  const agentLink = page.locator("p.font-mono");
+  await agentLink.waitFor();
+  const agentUrl = (await agentLink.innerText()).trim();
+  if (!/^http:\/\/localhost:3000\/a\/[A-Za-z0-9_-]{20,}$/.test(agentUrl))
+    throw new Error(`unexpected agent link: ${agentUrl}`);
+  await page.getByRole("link", { name: "Envoyer par SMS" }).waitFor();
+  await page
+    .getByText("Actif", { exact: true })
+    .filter({ visible: true })
+    .waitFor();
+  await page.screenshot({ path: `${S}/crm-equipe.png`, fullPage: true });
+  await page.getByRole("tab", { name: "Produits" }).click();
+  await page.waitForURL(`${WEB}/crm/equipe?onglet=produits`);
+  await page.getByRole("button", { name: "Ajouter un produit" }).click();
+  await page.fill("#product-new-name", "Détergent");
+  await page.fill("#product-new-unit", "bidon");
+  await page.fill("#product-new-cost", "3,20");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.getByText("3,20 €").filter({ visible: true }).waitFor();
+  step("CRM team: an agent and their personal link (shown once), a product");
+
+  // the contract's rhythm: Monday and Thursday at 07:00 for 2 h, with Karim
+  await page.goto(crmContractUrl);
+  await page.getByRole("button", { name: "Modifier le rythme" }).click();
+  await page.getByRole("button", { name: "Ajouter une plage" }).click();
+  await page
+    .locator("li", { has: page.locator("#slot-0-day") })
+    .getByLabel("Karim Benali")
+    .check();
+  await page.getByRole("button", { name: "Ajouter une plage" }).click();
+  await page.selectOption("#slot-1-day", "3");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.getByText("Lun. et jeu. à 07:00, 2 h").waitFor();
+  // The « Suivi » card reloads with the rhythm (it showed « 0 min » before).
+  await page
+    .getByText("17 h 20", { exact: true })
+    .filter({ visible: true })
+    .waitFor();
+  await page
+    .getByRole("link", { name: /^(lun|jeu)\. \d+ / })
+    .first()
+    .waitFor();
+  // a visit today, now, with a note for the agent
+  await page.getByRole("button", { name: "Ajouter un passage" }).click();
+  await page.fill("#visit-new-start", visitStart);
+  await page.fill("#visit-new-length", "1 h");
+  await page
+    .locator("form", { has: page.locator("#visit-new-day") })
+    .getByLabel("Karim Benali")
+    .check();
+  await page.fill("#visit-new-note", "Code porte 1234");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.locator("#visit-new-day").waitFor({ state: "detached" });
+  await page.screenshot({ path: `${S}/crm-passages.png`, fullPage: true });
+  step(
+    "contract rhythm Monday and Thursday 07:00 with Karim: visits created; one added now",
+  );
+
+  // the planning: today, the visit's panel, the week
+  await menu.getByRole("link", { name: "Planning" }).click();
+  await page.waitForURL(`${WEB}/crm/planning`);
+  const todayRow = page
+    .locator("li", { hasText: `${visitStart} · 1 h` })
+    .filter({ visible: true });
+  await todayRow.waitFor();
+  await page.screenshot({ path: `${S}/crm-planning.png`, fullPage: true });
+  await todayRow.getByRole("link").click();
+  const visitPanel = page.getByRole("dialog");
+  await visitPanel.getByText("Code porte 1234").waitFor();
+  await visitPanel.getByRole("button", { name: "Fermer" }).click();
+  await visitPanel.waitFor({ state: "hidden" });
+  await page.getByRole("tab", { name: "Semaine" }).click();
+  await page.waitForURL(/vue=semaine/);
+  await page.getByRole("rowheader", { name: "Karim Benali" }).waitFor();
+  await page.screenshot({ path: `${S}/crm-semaine.png`, fullPage: true });
+  step("planning: today with the visit, its panel, the week by agent");
+
+  // the agent's page on a phone, in a browser with no session
+  const phoneContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    locale: "fr-FR",
+  });
+  const agentPage = await phoneContext.newPage();
+  await agentPage.goto(agentUrl);
+  await agentPage.getByRole("heading", { name: "Bonjour Karim" }).waitFor();
+  const agentRobots = await agentPage
+    .locator('meta[name="robots"]')
+    .getAttribute("content");
+  if (!/noindex/.test(agentRobots ?? ""))
+    throw new Error("the agent's page may be indexed");
+  const agentCard = agentPage.locator("article", {
+    hasText: "Code porte 1234",
+  });
+  await agentCard.getByRole("button", { name: "J'arrive" }).click();
+  await agentCard.getByText(/^Arrivé à \d\d:\d\d/).waitFor();
+  await agentCard.getByRole("button", { name: "Je pars" }).click();
+  await agentCard.getByText(/Parti à \d\d:\d\d/).waitFor();
+  await agentCard.getByRole("button", { name: "Ajouter une note" }).click();
+  await agentCard
+    .getByLabel("Ma note pour le bureau")
+    .fill("Clé rendue au gardien.");
+  await agentCard.getByRole("button", { name: "Enregistrer" }).click();
+  await agentCard.getByText("Clé rendue au gardien.").waitFor();
+  await agentCard
+    .getByLabel("Produit")
+    .selectOption({ label: "Détergent (bidon)" });
+  await agentCard.getByLabel("Quantité").fill("2");
+  await agentCard.getByRole("button", { name: "Ajouter" }).click();
+  await agentCard.getByText("Détergent : 2 bidon").waitFor();
+  if ((await agentPage.locator("body").innerText()).includes("€"))
+    throw new Error("a price on the agent's page");
+  await agentPage.screenshot({
+    path: `${S}/crm-agent-telephone.png`,
+    fullPage: true,
+  });
+  await phoneContext.close();
+  step(
+    "agent's page on a phone, no cookie: arrive, leave, a note, a product, no price",
+  );
+
+  // back in the planning: the visit is done; the office corrects the clock (1 h of work)
+  await page.goto(`${WEB}/crm/planning`);
+  await todayRow.getByText("Fait", { exact: true }).waitFor();
+  await todayRow.getByRole("link").click();
+  await visitPanel.getByText("Clé rendue au gardien.").waitFor();
+  await visitPanel.getByText(/^Détergent : 2 bidon/).waitFor();
+  await visitPanel.getByRole("button", { name: "Corriger" }).click();
+  await visitPanel
+    .getByLabel("Arrivée")
+    .fill(parisHm(Math.max(0, nowMinutes - 60)));
+  await visitPanel.getByLabel("Départ").fill(parisHm(nowMinutes));
+  await visitPanel
+    .getByRole("button", { name: "Enregistrer", exact: true })
+    .click();
+  await visitPanel.getByText("corrigé", { exact: true }).waitFor();
+  await visitPanel.getByRole("button", { name: "Fermer" }).click();
+  await page.goto(crmContractUrl);
+  const followUp = page.locator("section", {
+    has: page.getByRole("heading", { name: "Suivi" }),
+  });
+  await followUp.getByText("Pointé ce mois-ci").waitFor();
+  await followUp.getByText("1 h", { exact: true }).first().waitFor();
+  step(
+    "visit done in the planning; clock corrected; the contract's follow-up shows the hour",
+  );
+
+  // a works from the accepted quote, with a date tomorrow
+  await page.goto(crmQuoteUrl);
+  await page.getByRole("button", { name: "Planifier le chantier" }).click();
+  await page.waitForURL(/\/crm\/chantiers\/[0-9a-f-]+$/);
+  await page
+    .getByRole("heading", { name: "Entretien des parties communes" })
+    .waitFor();
+  await page.getByRole("link", { name: "du devis accepté" }).waitFor();
+  await page.getByRole("button", { name: "Ajouter une date" }).click();
+  const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
+  await page.fill(
+    "#visit-new-day",
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(
+      tomorrow,
+    ),
+  );
+  await page.fill("#visit-new-start", "09:00");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.locator("#visit-new-day").waitFor({ state: "detached" });
+  await page
+    .getByText("Sans agent")
+    .filter({ visible: true })
+    .first()
+    .waitFor();
+  await page.getByText("Heures vendues").filter({ visible: true }).waitFor();
+  // Nothing clocked yet: no made-up 100 % margin.
+  await page
+    .getByText("Rien de pointé pour l'instant")
+    .filter({ visible: true })
+    .waitFor();
+  await page.screenshot({ path: `${S}/crm-chantier.png`, fullPage: true });
+  await menu.getByRole("link", { name: "Chantiers" }).click();
+  await page.waitForURL(`${WEB}/crm/chantiers`);
+  await page
+    .getByRole("link", { name: "Entretien des parties communes" })
+    .waitFor();
+  await menu.getByRole("link", { name: "Tableau de bord" }).click();
+  await page.waitForURL(`${WEB}/crm`);
+  await page
+    .getByText(/passage\(s\) aujourd/)
+    .filter({ visible: true })
+    .waitFor();
+  await page.goto(`${WEB}/tableau-de-bord`); // back in « Appels d'offres »
+  await page.getByRole("heading", { name: /^Bonjour/ }).waitFor();
+  step(
+    "works planned from the accepted quote, a date added; the CRM dashboard's « Aujourd'hui »",
   );
 
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits

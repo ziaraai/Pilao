@@ -98,6 +98,34 @@ def test_costs_missing_without_labour_cost(
     assert (f["cost_cents"], f["margin_bp"], f["costs_missing"]) == (None, None, True)
 
 
+def test_a_contract_starting_today_has_an_empty_period(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    c.put("/profile/rates", json={"hourly_rate_cents": 3000, "labour_cost_cents": 2200})
+    karim = new_agent(c, "Karim Benali")
+    contract = new_contract(
+        c, new_client(c, "Syndic Les Tilleuls"), starts_on=paris_today().isoformat()
+    )
+    worked(c, f"/crm/contracts/{contract['id']}/visits", karim, 0, (7, 9))
+    f = c.get(f"/crm/contracts/{contract['id']}/follow-up").json()
+    assert (f["period_days"], f["revenue_cents"], f["margin_bp"]) == (0, 0, None)
+    assert f["worked_minutes_month"] == 120 and f["worked_minutes_12m"] == 0
+
+
+def test_no_margin_without_clocked_hours(make_client: Factory, outbox: Outbox, db: Session) -> None:
+    c = crm_company(make_client, outbox, db)
+    c.put("/profile/rates", json={"hourly_rate_cents": 3000, "labour_cost_cents": 2200})
+    contract = new_contract(
+        c,
+        new_client(c, "Syndic Les Tilleuls"),
+        starts_on=(paris_today() - timedelta(days=30)).isoformat(),
+    )
+    f = c.get(f"/crm/contracts/{contract['id']}/follow-up").json()
+    assert f["revenue_cents"] > 0 and f["worked_minutes_12m"] == 0
+    assert f["margin_bp"] is None
+
+
 def test_a_contract_of_a_quote_shows_its_planned_margin(
     make_client: Factory, outbox: Outbox, db: Session
 ) -> None:
@@ -155,6 +183,19 @@ def test_a_project_without_quote_has_no_margin(
     project = c.post("/crm/projects", json={"client_id": client, "title": "Vitrerie"}).json()
     f = c.get(f"/crm/projects/{project['id']}/figures").json()
     assert (f["sold_minutes"], f["amount_ht_cents"], f["margin_bp"]) == (None, None, None)
+
+
+def test_a_project_with_nothing_clocked_has_no_margin(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    c.put("/profile/rates", json={"hourly_rate_cents": 3000, "labour_cost_cents": 2200})
+    quote = new_quote(c, new_client(c, "Syndic Les Tilleuls"), HOURS)
+    stage(c, quote["id"], "accepted")
+    project = c.post(f"/crm/quotes/{quote['id']}/project").json()
+    f = c.get(f"/crm/projects/{project['id']}/figures").json()
+    assert (f["worked_minutes"], f["cost_cents"]) == (0, 0)
+    assert f["amount_ht_cents"] == 30_000 and f["margin_bp"] is None
 
 
 def test_figures_stay_in_their_company(make_client: Factory, outbox: Outbox, db: Session) -> None:

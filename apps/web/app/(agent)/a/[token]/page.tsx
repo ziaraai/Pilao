@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import { AgentVisitCard } from "@/components/crm/agent-visit";
 import { Alert, Loading } from "@/components/ui";
@@ -47,6 +47,14 @@ const isOffline = (err: unknown) => err instanceof ApiError && err.status === 0;
 /** The agent's page (ADR-059): no account, no password, the link is the key. Today and the
  * next six days, « J'arrive » / « Je pars » kept on the phone when the network is lost. */
 export default function AgentPageScreen() {
+  return (
+    <Suspense>
+      <AgentScreen />
+    </Suspense>
+  );
+}
+
+function AgentScreen() {
   const { token } = useParams<{ token: string }>();
   const [page, setPage] = useState<AgentPage | null>(null);
   const [closed, setClosed] = useState<string | null>(null);

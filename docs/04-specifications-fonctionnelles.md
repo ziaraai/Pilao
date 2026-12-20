@@ -373,7 +373,7 @@ L'exploitant voit où sont les DCE, pour savoir où le robot ou l'adresse e-mail
 
 ## Module 7 — CRM
 
-Un second espace de Pilao, vendu en module (ADR-058) : la gestion commerciale de tous les jours d'une PME de services. En quatre lots : 1. Ventes (**fait**) ; 2. Exécution ; 3. Chiffres ; 4. Logistique (`docs/10-roadmap-taches.md`). Conception : `docs/superpowers/specs/2026-12-16-module-crm-lot1-ventes-design.md`. Le module « CRM » n'est jamais donné par défaut : il s'active par formule ou entreprise par entreprise dans l'admin. Aucun appel d'IA, aucun crédit.
+Un second espace de Pilao, vendu en module (ADR-058) : la gestion commerciale de tous les jours d'une PME de services. En quatre lots : 1. Ventes (**fait**) ; 2. Exécution (**fait**, ADR-059) ; 3. Chiffres ; 4. Logistique (`docs/10-roadmap-taches.md`). Conception : `docs/superpowers/specs/2026-12-16-module-crm-lot1-ventes-design.md`. Le module « CRM » n'est jamais donné par défaut : il s'active par formule ou entreprise par entreprise dans l'admin. Aucun appel d'IA, aucun crédit.
 
 **US-7.1 Choisir son espace dans le menu**
 En tant qu'utilisateur d'une entreprise qui a les deux espaces, je choisis « Appels d'offres » ou « CRM » dans le menu, et l'espace ouvert replie l'autre.
@@ -407,6 +407,36 @@ En tant qu'utilisateur d'une entreprise qui a les deux espaces, je choisis « Ap
 - CA2 CRM vide (ni client, ni devis, ni contrat) : trois premiers pas, « Ajouter un client », « Importer mes clients », « Faire un devis ».
 - CA3 Avec les deux modules, un dossier gagné propose « Créer le contrat dans le CRM » dans sa carte « Prochaine étape » : l'acheteur devenu client (« Acheteur public », ou « Entreprise » pour une consultation), l'objet, le montant déposé, le lieu d'exécution comme adresse d'intervention, sans reconduction tacite ; un second clic ouvre le même contrat.
 - CA4 L'acheteur d'un dossier gagné ou d'une consultation chiffrée est retrouvé (même SIRET, sinon même nom) ou créé comme client, et le dossier rejoint son historique. Rien ne passe d'une entreprise à l'autre.
+
+**US-7.6 L'équipe et le lien de l'agent**
+En tant que responsable, j'enregistre mes agents et les produits qu'ils utilisent, et je donne à chaque agent un lien qui ouvre sa page sur son téléphone.
+- CA1 `/crm/equipe`, onglet « Agents » : nom, qualification, téléphone, coût horaire (vide : « coût chargé », celui du profil), lien « Actif » ou « Aucun » ; « Ajouter un agent », « Modifier », « Archiver » (confirmation : son lien est coupé et ses passages à venir n'ont plus d'agent).
+- CA2 « Lien » : « Créer le lien » le montre une seule fois avec « Copier », « Envoyer par SMS », « Envoyer par WhatsApp » ; « Nouveau lien » (confirmation) rend l'ancien inutilisable ; « Couper le lien ».
+- CA3 Onglet « Produits » (`?onglet=produits`) : nom, unité, coût unitaire HT ; ajout, modification, archivage (les quantités déjà notées restent comptées).
+- CA4 500 agents et 500 produits au plus ; un agent ou un produit d'une autre entreprise n'existe pas (404).
+
+**US-7.7 Le rythme d'un contrat et ses passages**
+- CA1 Fiche contrat, carte « Passages » : le rythme en une ligne (« Lun. et jeu. à 07:00, 2 h », « Toutes les 2 semaines : … »), les heures par mois, les jours fériés, les agents de chaque plage (« sans agent » en orange) ; les 10 prochains passages.
+- CA2 « Modifier le rythme » : plages (jour, heure, durée de 15 min à 24 h, agents en cases à cocher), 14 au plus ; « Toutes les … semaines » (1 à 52) ; jours fériés « Pas de passage » ou « Passage maintenu » ; « Enregistrer » recrée les passages des 8 semaines à venir, sauf ceux déplacés à la main, pointés, annotés ou avec des produits.
+- CA3 Les passages sont créés chaque nuit 8 semaines à l'avance pour les contrats actifs, jamais après la fin d'un contrat sans reconduction tacite ; un contrat en pause ou arrêté n'en reçoit plus (« Le contrat n'est pas actif… »).
+- CA4 « Ajouter un passage » : jour, heure, durée, agents, consigne pour les agents.
+- CA5 Carte « Suivi » : heures prévues par mois, pointées ce mois-ci et sur la période (365 jours au plus jusqu'à hier), prix de la période, coût réel, marge réelle « pour vous seulement », marge prévue au devis, heures du chiffrage d'un marché gagné ; un coût manquant : « Coûts à compléter » avec les liens vers Équipe et le Profil ; sans heure pointée sur la période, la marge réelle affiche « — » ; la carte se recharge après un changement de rythme ou un passage ajouté.
+
+**US-7.8 Le planning et les chantiers**
+- CA1 `/crm/planning`, « Aujourd'hui » : passages, faits, en cours, en retard (plus de 15 min sans arrivée, heure de Paris), la liste du jour avec l'état de chaque passage.
+- CA2 « Semaine » (`?vue=semaine&semaine=AAAA-MM-JJ`) : grille agents × 7 jours sur ordinateur avec une ligne « Sans agent », liste par jour sur téléphone ; « Semaine précédente », « Cette semaine », « Semaine suivante » ; filtre par agent.
+- CA3 Un passage (`?passage=…`) s'ouvre dans un panneau : « Modifier le passage » (jour, heure, durée, agents, consigne), « Marquer comme fait », « Annuler ce passage », « Rétablir » ; les pointages de chaque agent en heure de Paris avec « Corriger » (« corrigé » affiché ensuite) ; la note de l'agent ; les produits utilisés (ajout, retrait).
+- CA4 `/crm/chantiers` : filtres Tous, À venir, En cours, Terminés, Annulés ; client, objet, prochaine date, heures pointées, état ; « Nouveau chantier » (client, adresse, objet, notes) ; « Planifier le chantier » sur un devis accepté.
+- CA5 Fiche chantier : dates (« Ajouter une date »), chiffres (heures vendues au devis, pointées, coût réel, marge réelle), « Terminer le chantier » (dates pointées faites, les autres annulées), « Annuler le chantier », lien vers le devis d'origine.
+- CA6 Tableau de bord : carte « Aujourd'hui » (n passages, dont n faits) ; « À traiter » : « Passage non pointé » (7 derniers jours) et « Passage sans agent » (7 prochains jours), chacun mène au panneau du passage.
+
+**US-7.9 La page de l'agent**
+En tant qu'agent, j'ouvre le lien reçu par SMS et je vois mes passages, je pointe mon arrivée et mon départ, sans application ni mot de passe.
+- CA1 « Bonjour {prénom} » ; un bloc par jour (« Aujourd'hui · jeudi 17 décembre », « Demain · … »), aujourd'hui et les 6 jours suivants ; une carte par passage : heures, client, objet, adresse avec « Itinéraire », collègues, consigne du bureau.
+- CA2 « J'arrive » le jour du passage, puis « Je pars » ; « Arrivé à 07:02 · Parti à 09:01 » ; un double appui garde la première heure ; tous les agents partis, le passage est fait.
+- CA3 Après l'arrivée (le jour même ou le lendemain) : « Ajouter une note » et « Produits utilisés » (produit, quantité, « Retirer » pour ses propres lignes).
+- CA4 Sans réseau, l'appui est gardé sur le téléphone avec son heure (« en attente d'envoi ») et envoyé au retour du réseau ; l'heure de l'appui est gardée si elle tombe le jour du passage, n'est pas dans le futur et date de moins de 24 h.
+- CA5 Jamais un prix, un coût, une marge, ni les coordonnées du client ; page jamais indexée ; aucun cookie. Un lien coupé, d'un agent archivé ou d'une entreprise suspendue ou sans CRM : « Ce lien ne fonctionne plus. Demandez un nouveau lien à votre responsable. », rien d'autre.
 
 ---
 
