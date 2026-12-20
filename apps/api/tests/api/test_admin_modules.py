@@ -117,6 +117,8 @@ def test_catalogue_and_counts(make_client: Factory, outbox: Outbox, db: Session)
         "Devis",
         "Contrats",
         "Chantiers",
+        "Factures",  # ADR-060
+        "Statistiques",
         "Équipe",
     ]
     assert veille["contents"] and reponse["description"]

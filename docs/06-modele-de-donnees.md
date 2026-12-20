@@ -364,6 +364,47 @@ crm_visit_agents (id, org_id, visit_id, agent_id, arrived_at null, left_at null,
 crm_usages (id, org_id, visit_id, product_id, quantity numeric(10,2) > 0, agent_id null)  -- null : le bureau
 ```
 
+### Chiffres (ADR-060, lot 3, migration 0040)
+
+```sql
+org_billing_settings (id, org_id unique,           -- « Facturation » du Profil
+  vat_number null, capital null, registry null,    -- TVA intracommunautaire, capital, RCS ou RM
+  iban null, bic null, payment_days int default 30 check (0..60),
+  penalty_text default 'trois fois le taux d''intérêt légal',
+  vat_regime text default 'normal' check (in ('normal','franchise')), vat_on_debits bool,
+  products_markup_bp int default 0 check (0..100000),  -- produits refacturés : coût + marge
+  mediator null, insurer null,                     -- médiateur (particuliers), assurance (BTP)
+  invoice_prefix text default 'F', start_year null, start_seq null check (>= 1),  -- reprise d'un logiciel
+  footer null)
+crm_invoices (id, org_id,
+  kind check (in ('contract','quote','project','free','credit')),
+  status default 'draft' check (in ('draft','issued','cancelled')),  -- payée, en retard : calculés
+  series check (in ('invoice','credit')), year null, seq null, number null,  -- donnés à l'émission
+  unique (org_id, series, year, seq) quand seq, unique (org_id, number) quand number,
+  client_id, site_id null, contract_id null, project_id null, quote_id null,
+  credited_invoice_id null unique,                 -- l'avoir et la facture qu'il annule
+  quote_part null check (in ('advance','progress','balance')),
+  title, period_start null, period_end null,       -- unique (contract_id, period_start) hors annulées
+  issued_on null, due_on null,
+  lines jsonb,       -- [{label, unit, quantity, price_cents, vat_bp, no_price?}] : figées à l'émission
+  note null, total_ht_cents, total_vat_cents, total_ttc_cents,
+  mentions jsonb null,                             -- les mentions de l'entreprise et du client, figées
+  engagement_number null, service_code null, reverse_charge bool,  -- Chorus Pro, autoliquidation
+  file_status check (in ('none','making','ready','error')), file_error null,
+  pdf_file_id null, docx_file_id null,             -- PDF Factur-X et Word
+  sent_at null, sent_to null, sent_how null check (in ('email','manual','chorus')),
+  created_by null, issued_by null)
+crm_invoice_payments (id, org_id, invoice_id, paid_on date, amount_cents > 0,
+  method check (in ('transfer','cheque','cash','card','direct_debit')), note null, created_by null)
+crm_invoice_reminders (id, org_id, invoice_id, sent_at, sent_to, level >= 1)  -- relances envoyées
+crm_clients.vat_number null
+crm_contracts.billing_timing text default 'end' check (in ('end','start'))  -- facturer à terme échu ou à échoir
+crm_contracts.engagement_number null, crm_contracts.service_code null    -- client public (Chorus Pro)
+crm_contracts.vat_bp int default 2000 check (0..10000)
+crm_contracts.invoiced_through date null          -- dernière période mise en brouillon par la nuit
+crm_products.price_cents int null check (>= 0)   -- prix de vente HT ; vide : coût + marge
+```
+
 ## Coffre-fort
 
 ```sql

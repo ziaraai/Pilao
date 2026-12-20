@@ -438,6 +438,41 @@ En tant qu'agent, j'ouvre le lien reçu par SMS et je vois mes passages, je poin
 - CA4 Sans réseau, l'appui est gardé sur le téléphone avec son heure (« en attente d'envoi ») et envoyé au retour du réseau ; l'heure de l'appui est gardée si elle tombe le jour du passage, n'est pas dans le futur et date de moins de 24 h.
 - CA5 Jamais un prix, un coût, une marge, ni les coordonnées du client ; page jamais indexée ; aucun cookie. Un lien coupé, d'un agent archivé ou d'une entreprise suspendue ou sans CRM : « Ce lien ne fonctionne plus. Demandez un nouveau lien à votre responsable. », rien d'autre.
 
+**US-7.10 Facturer**
+En tant que gérant, je facture un contrat, un devis accepté, un chantier ou une prestation libre, sans ressaisir.
+- CA1 Chaque nuit, un brouillon pour chaque période de contrat due (31 jours au plus en arrière), jamais émis ni envoyé seul ; « Facturer une période » sur la fiche du contrat ; un brouillon supprimé n'est pas recréé.
+- CA2 Devis accepté : « Facturer » → « Acompte » (pourcentage ou montant), « Situation » (avancement global en %), « Solde » ; aperçu du montant ; « Convenu · Déjà facturé · Reste à facturer » toujours visible ; jamais plus que le reste.
+- CA3 Chantier : « Au temps passé » (heures pointées, taux, produits, dates modifiables) ; une ligne sans prix est en jaune, sans bloquer.
+- CA4 « Nouvelle facture » : lignes (désignation, unité, quantité, prix HT, TVA, « Reprendre de ma liste de prix »), totaux par taux en direct, période, note, n° d'engagement et code service, autoliquidation.
+
+**US-7.11 Émettre et envoyer**
+En tant que gérant, j'émets une facture conforme et je l'envoie en un clic.
+- CA1 « À compléter avant d'émettre » liste les mentions qui manquent (avec le lien pour les remplir) ; tant qu'il en manque, l'émission est refusée.
+- CA2 « Émettre la facture » (« Une fois émise, la facture ne se modifie plus. ») donne le numéro suivant (F-AAAA-NNNN) ; le PDF Factur-X et le Word se préparent (« Le fichier se prépare… »), « Refaire le fichier » en cas d'erreur.
+- CA3 « Envoyer par e-mail » : destinataire, objet et message proposés et modifiables, « Le PDF est joint. Vous recevez une copie. » ; rien ne part sans ce clic. « Marquer comme envoyée » ; acheteur public : « Déposer sur Chorus Pro ».
+- CA4 Une facture émise ne se modifie ni ne se supprime ; « Annuler par un avoir » (AV-AAAA-NNNN) puis « Copier en brouillon » ; l'avoir est refusé tant qu'un paiement existe.
+
+**US-7.12 Encaisser et relancer**
+En tant que gérant, je sais ce qu'on me doit, j'enregistre les paiements et je relance les retards.
+- CA1 Liste : « À facturer » HT, « À encaisser » TTC, « En retard » TTC et nombre, « Encaissé ce mois-ci » ; filtres Brouillons, À encaisser, En retard, Payées, Toutes ; recherche ; « Exporter » et « Export comptable » (Excel, ventes CSV, encaissements CSV).
+- CA2 « Enregistrer un paiement » (date, montant prérempli du reste, moyen, note) ; la facture passe « Payée en partie » puis « Payée » ; un paiement se supprime.
+- CA3 Après l'échéance, « En retard » en rouge ; relance proposée à +7 puis +21 jours dans « À traiter » ; « Relancer » ouvre l'e-mail prérempli (niveau 1 ou 2) ; historique des relances.
+- CA4 Tableau de bord : À facturer, À encaisser dont en retard, Encaissé ce mois, CA de l'année et l'écart avec l'an dernier à la même date ; « Facture prête », « Facture en retard », « À facturer » (chantier terminé) dans « À traiter ».
+
+**US-7.13 Statistiques**
+En tant que gérant, je vois ce que je facture, ce que cela me coûte et ce qui me rapporte.
+- CA1 Choix de l'année ; « CA facturé » (factures émises, avoirs déduits), « Coût réel », « Marge réelle », « Encaissé ».
+- CA2 « CA par mois » en barres empilées (contrats, devis et chantiers, factures libres), avec les chiffres en tableau ; « D'où vient l'argent » et les 10 premiers clients.
+- CA3 « Rentabilité » par contrat et chantier, triable, chaque ligne mène à sa fiche ; un coût manquant s'affiche « À compléter », jamais deviné.
+- CA4 Heures par agent, devis (réussite, délai, gagnés, perdus, marge moyenne pondérée), contrats (récurrent, passages faits / prévus) ; « Tout exporter vers Excel ».
+
+**US-7.14 Heures pour la paie**
+En tant que gérant, je donne chaque mois les heures de mes agents à mon gestionnaire de paie.
+- CA1 Équipe → « Heures » : choix du mois ; Agent · Heures · dont nuit · dont dimanche · dont fériés · Jours · Coût · À corriger.
+- CA2 Nuit de 21 h à 6 h, dimanche et jours fériés lus à l'heure de Paris, même pour un pointage à cheval sur minuit ; « Pilao ne calcule ni salaire ni majoration. »
+- CA3 Un clic sur un agent montre ses passages (corrigé marqué, « à corriger » en jaune avec le lien vers le passage).
+- CA4 « Exporter pour la paie » : un Excel (totaux et détail).
+
 ---
 
 ## Hors périmètre V1

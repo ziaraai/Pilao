@@ -2098,6 +2098,254 @@ let current; // the page, for a screenshot when a step fails
     "works planned from the accepted quote, a date added; the CRM dashboard's « Aujourd'hui »",
   );
 
+  // 16 quater. Module CRM, lot 3 (ADR-060): a contract's period invoiced; its missing
+  // mentions completed through their links (company, billing details, client); issued
+  // (number, Factur-X PDF), sent by e-mail and paid; the accepted quote invoiced in two
+  // parts (30 % advance, balance) down to nothing left; the statistics; the hours for the
+  // payroll; nothing of the invoices on the agent's page.
+  await page.goto(crmContractUrl);
+  await page.getByRole("button", { name: "Facturer une période" }).click();
+  await page.waitForURL(/\/crm\/factures\/[0-9a-f-]+$/);
+  const contractInvoiceUrl = page.url();
+  await page.getByRole("heading", { name: "Brouillon de facture" }).waitFor();
+  await page.getByText("À compléter avant d'émettre").waitFor();
+  if (
+    !(await page
+      .getByRole("button", { name: "Émettre la facture" })
+      .isDisabled())
+  )
+    throw new Error("an invoice can be issued without its mentions");
+  // the company: legal form and address (Profil → Identité), through the box's link
+  await page.getByRole("link", { name: "adresse de l'entreprise" }).click();
+  await page.waitForURL(`${WEB}/profil?onglet=identite`);
+  await page.getByLabel("Forme juridique").fill("SAS");
+  await page.getByLabel("Adresse du siège").fill("12 rue de la République");
+  await page.getByLabel("Code postal").fill("69002");
+  await page.getByLabel("Ville").fill("Lyon");
+  await page.getByRole("button", { name: "Enregistrer l'identité" }).click();
+  await page.getByRole("status").getByText("Enregistré.").waitFor();
+  // the billing details (Profil → Facturation): a wrong IBAN is refused, never guessed
+  await page.goto(`${WEB}/profil?onglet=facturation`);
+  await page.fill("#billing-vat_number", "FR44 732829320");
+  await page.fill("#billing-capital", "10 000 €");
+  await page.fill("#billing-registry", "RCS Lyon 732 829 320");
+  await page.fill("#billing-iban", "FR76 0000 0000 0000");
+  await page
+    .getByRole("button", { name: "Enregistrer la facturation" })
+    .click();
+  await page.getByText("IBAN invalide.").waitFor();
+  await page.fill("#billing-iban", "FR76 3000 6000 0112 3456 7890 189");
+  await page.fill("#billing-bic", "AGRIFRPP");
+  await page
+    .getByRole("button", { name: "Enregistrer la facturation" })
+    .click();
+  await page.getByRole("status").getByText("Facturation enregistrée").waitFor();
+  await page.screenshot({ path: `${S}/crm-facturation.png`, fullPage: true });
+  // the client: SIRET and address, through the box's link
+  await page.goto(contractInvoiceUrl);
+  await page.getByRole("link", { name: "adresse du client" }).click();
+  await page.waitForURL(/\/crm\/clients\/[0-9a-f-]+$/);
+  await page
+    .locator("section", {
+      has: page.getByRole("heading", { name: "Coordonnées" }),
+    })
+    .getByRole("button", { name: "Modifier", exact: true })
+    .click();
+  await page
+    .getByLabel("SIRET", { exact: true })
+    .fill(luhnSiret("4123456780001"));
+  await page.getByLabel("Adresse", { exact: true }).fill("4 place Bellecour");
+  await page.getByLabel("Code postal").fill("69002");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.getByText("4 place Bellecour").first().waitFor();
+  // nothing missing now: issued with the next number, the Factur-X PDF made in the background
+  await page.goto(contractInvoiceUrl);
+  await page.getByRole("heading", { name: "Brouillon de facture" }).waitFor();
+  if (await page.getByText("À compléter avant d'émettre").count())
+    throw new Error("mentions still missing once completed");
+  await page.getByRole("button", { name: "Émettre la facture" }).click();
+  const issueWindow = page.getByRole("dialog");
+  const invoiceYear = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+  }).format(new Date());
+  await issueWindow.getByText(`F-${invoiceYear}-0001`).waitFor();
+  await issueWindow.getByRole("button", { name: "Émettre la facture" }).click();
+  await page
+    .getByRole("heading", { name: `Facture F-${invoiceYear}-0001` })
+    .waitFor();
+  const invoicePdfButton = page.getByRole("button", {
+    name: "Télécharger le PDF",
+  });
+  await invoicePdfButton.waitFor({ timeout: 90000 });
+  const [invoicePdf] = await Promise.all([
+    page.waitForEvent("download"),
+    invoicePdfButton.click(),
+  ]);
+  await invoicePdf.saveAs(`${S}/crm-facture.pdf`);
+  const invoiceBytes = fs.readFileSync(`${S}/crm-facture.pdf`);
+  if (!invoiceBytes.subarray(0, 4).equals(Buffer.from("%PDF")))
+    throw new Error("the invoice is not a PDF");
+  const attached = execFileSync(PY, [
+    "-I",
+    "-c",
+    "import sys; from pypdf import PdfReader; print(list(PdfReader(sys.argv[1]).attachments))",
+    `${S}/crm-facture.pdf`,
+  ]).toString();
+  if (!attached.includes("factur-x.xml"))
+    throw new Error(`the invoice PDF carries no Factur-X file: ${attached}`);
+  // sent by e-mail to the client's contact, then paid in full
+  await page.getByRole("button", { name: "Envoyer par e-mail" }).click();
+  const mailWindow = page.getByRole("dialog");
+  await mailWindow
+    .getByText("Le PDF est joint. Vous recevez une copie.")
+    .waitFor();
+  if (
+    (await mailWindow.getByLabel("À").inputValue()) !==
+    "claire.martin@example.fr"
+  )
+    throw new Error("the invoice is not addressed to the client's contact");
+  await mailWindow
+    .getByRole("button", { name: "Envoyer", exact: true })
+    .click();
+  await mailWindow.waitFor({ state: "hidden" });
+  await page.getByText("Envoyée", { exact: true }).first().waitFor();
+  await page.getByRole("button", { name: "Enregistrer un paiement" }).click();
+  const payWindow = page.getByRole("dialog");
+  await payWindow
+    .getByRole("button", { name: "Enregistrer le paiement" })
+    .click();
+  await payWindow.waitFor({ state: "hidden" });
+  await page.getByText("Payée", { exact: true }).first().waitFor();
+  await page.screenshot({ path: `${S}/crm-facture.png`, fullPage: true });
+  step(
+    "contract period invoiced: mentions completed through their links (wrong IBAN refused), issued F-AAAA-0001, Factur-X PDF, sent by e-mail, paid",
+  );
+
+  // the accepted quote (300 € HT): a 30 % advance, then the balance; nothing left to invoice
+  const quoteBilling = page.locator("section", {
+    has: page.getByRole("heading", { name: "Facturation du devis" }),
+  });
+  for (const [part, amount] of [
+    ["Acompte", "90,00 €"],
+    ["Solde", "210,00 €"],
+  ]) {
+    await page.goto(crmQuoteUrl);
+    await quoteBilling.getByRole("button", { name: "Facturer" }).click();
+    const billWindow = page.getByRole("dialog");
+    await billWindow.getByRole("radio", { name: part }).click();
+    await billWindow
+      .getByText(`Montant de la facture : ${amount} HT`)
+      .waitFor();
+    await billWindow
+      .getByRole("button", { name: "Préparer le brouillon" })
+      .click();
+    await page.waitForURL(/\/crm\/factures\/[0-9a-f-]+$/);
+    await page.getByRole("button", { name: "Émettre la facture" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Émettre la facture" })
+      .click();
+    await page
+      .getByRole("heading", { name: /^Facture F-\d{4}-\d{4}$/ })
+      .waitFor();
+  }
+  await page.goto(crmQuoteUrl);
+  await quoteBilling.getByText("300,00 € HT").first().waitFor();
+  await quoteBilling.getByText("0,00 € HT", { exact: true }).waitFor();
+  if (await quoteBilling.getByRole("button", { name: "Facturer" }).isEnabled())
+    await quoteBilling.getByRole("button", { name: "Facturer" }).click();
+  await page
+    .getByRole("dialog")
+    .getByText("Rien à facturer : c'est déjà facturé.")
+    .waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Retour" })
+    .click();
+  await page.screenshot({ path: `${S}/crm-devis-facture.png`, fullPage: true });
+  step(
+    "accepted quote: 30 % advance then balance issued, nothing left to invoice",
+  );
+
+  // the invoices list, the statistics of the year, the CRM dashboard's money tiles
+  await menu.getByRole("link", { name: "Factures" }).click();
+  await page.waitForURL(`${WEB}/crm/factures`);
+  await page
+    .getByText(`F-${invoiceYear}-0003`)
+    .filter({ visible: true })
+    .first()
+    .waitFor();
+  await page.screenshot({ path: `${S}/crm-factures.png`, fullPage: true });
+  await menu.getByRole("link", { name: "Statistiques" }).click();
+  await page.waitForURL(`${WEB}/crm/statistiques`);
+  await page
+    .getByText("CA facturé", { exact: true })
+    .filter({ visible: true })
+    .waitFor();
+  await page
+    .getByText("HT, avoirs déduits")
+    .filter({ visible: true })
+    .waitFor();
+  if ((await page.getByText(`CA par mois — ${invoiceYear}`).count()) !== 1)
+    throw new Error("no chart of the year's months");
+  await page.getByText("Voir les chiffres").first().click();
+  await page.screenshot({ path: `${S}/crm-statistiques.png`, fullPage: true });
+  await menu.getByRole("link", { name: "Tableau de bord" }).click();
+  await page.waitForURL(`${WEB}/crm`);
+  await page
+    .getByText("Encaissé ce mois", { exact: true })
+    .filter({ visible: true })
+    .waitFor();
+  await page.screenshot({
+    path: `${S}/crm-tableau-de-bord-chiffres.png`,
+    fullPage: true,
+  });
+  step(
+    "invoices list, statistics of the year (chart and its table), dashboard tiles",
+  );
+
+  // the hours of the month for the payroll, exported to Excel
+  await menu.getByRole("link", { name: "Équipe" }).click();
+  await page.waitForURL(`${WEB}/crm/equipe`);
+  await page.getByRole("tab", { name: "Heures" }).click();
+  await page.waitForURL(`${WEB}/crm/equipe?onglet=heures`);
+  await page
+    .getByRole("button", { name: /Karim Benali/ })
+    .first()
+    .waitFor();
+  const [payroll] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Exporter pour la paie" }).click(),
+  ]);
+  await payroll.saveAs(`${S}/crm-paie.xlsx`);
+  if (
+    !fs
+      .readFileSync(`${S}/crm-paie.xlsx`)
+      .subarray(0, 2)
+      .equals(Buffer.from("PK"))
+  )
+    throw new Error("the payroll export is not an Excel file");
+  await page.screenshot({ path: `${S}/crm-heures.png`, fullPage: true });
+  // the agent's page still says nothing of invoices or prices
+  const phoneAgain = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    locale: "fr-FR",
+  });
+  const agentAgain = await phoneAgain.newPage();
+  await agentAgain.goto(agentUrl);
+  await agentAgain.getByRole("heading", { name: "Bonjour Karim" }).waitFor();
+  const agentText = await agentAgain.locator("body").innerText();
+  if (/factur|€/i.test(agentText))
+    throw new Error("invoices or prices on the agent's page");
+  await phoneAgain.close();
+  await page.goto(`${WEB}/tableau-de-bord`); // back in « Appels d'offres »
+  await page.getByRole("heading", { name: /^Bonjour/ }).waitFor();
+  step(
+    "payroll: the month's hours by agent, Excel export; nothing of invoices for the agent",
+  );
+
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits
   // left this month, the paid buttons are greyed out; Pilao adds credits, the analysis runs.
   await admin.getByRole("link", { name: "Formules", exact: true }).click();

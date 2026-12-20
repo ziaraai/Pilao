@@ -109,7 +109,7 @@ Un second espace de Pilao, vendu en module : la gestion commerciale de tous les 
 
 - [x] CRM-1 Ventes : choix de l'espace dans le menu (l'espace ouvert replie l'autre), tableau de bord du CRM (quatre chiffres, « À traiter »), clients (annuaire, import Excel ou CSV, contacts, adresses d'intervention, notes, historique), devis sans dossier (étapes, relances, marge avec le coût horaire chargé et le coût des prestations), contrats d'entretien (échéance, date limite de résiliation), marché gagné → contrat (US-7.1 à US-7.5)
 - [x] CRM-2 Exécution : équipe (agents, lien personnel, produits), rythme des contrats et passages créés 8 semaines à l'avance, chantiers, planning « Aujourd'hui » et « Semaine », page de l'agent sur téléphone sans compte (pointage hors ligne, note, produits), marge réelle (US-7.6 à US-7.9, ADR-059)
-- [ ] CRM-3 Chiffres : factures numérotées en PDF, encaissements, statistiques, exports Excel (facture électronique : plateforme agréée)
+- [x] CRM-3 Chiffres : factures numérotées en PDF Factur-X (contrats, devis en acompte, situation et solde, chantiers au temps passé, libres), avoirs, envoi par e-mail, Chorus Pro guidé, encaissements et relances, statistiques, heures par agent pour la paie, exports Excel et comptables (US-7.10 à US-7.14, ADR-060). Suite : dépôt par une plateforme agréée (2027)
 - [ ] CRM-4 Logistique : commandes aux fournisseurs, listes « à emporter », dépôt
 
 ## V2 (après validation)

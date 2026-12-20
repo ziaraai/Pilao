@@ -136,10 +136,11 @@ def test_deletion_is_scheduled_cancellable_then_erases_everything(
     wrong = a.post("/organization/deletion", json={"confirmation": "Entreprise 2"})
     assert wrong.status_code == 422 and wrong.json()["error"]["code"] == "confirmation_mismatch"
     sent = len(outbox.sent)
+    asked = datetime.now(UTC)  # not NOW: the whole suite can run longer than a few minutes
     scheduled = a.post("/organization/deletion", json={"confirmation": "  entreprise 1 "})
     assert scheduled.status_code == 202
     due = datetime.fromisoformat(scheduled.json()["due_at"])
-    assert timedelta(days=29, hours=23) < due - NOW <= timedelta(days=30, minutes=5)
+    assert timedelta(days=29, hours=23) < due - asked <= timedelta(days=30, minutes=5)
     [mail] = outbox.sent[sent:]
     assert mail.to == "user1@example.fr" and "programmée le" in mail.subject
     assert (

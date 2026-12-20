@@ -59,3 +59,10 @@ export function yearDelta(current: number, last: number): string {
   const sign = change > 0 ? "+" : change < 0 ? "−" : "";
   return `${sign}${Math.abs(change)} % sur l'an dernier à la même date`;
 }
+
+const oneDecimal = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+
+/** « 0 jour », « 1,5 jour », « 2 jours »: French keeps the singular below two. */
+export function daysText(days: number): string {
+  return `${oneDecimal.format(days)} ${days >= 2 ? "jours" : "jour"}`;
+}

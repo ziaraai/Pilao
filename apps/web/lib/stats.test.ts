@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { axisLabel, niceTicks, sortRows, yearDelta } from "./stats";
+import { axisLabel, daysText, niceTicks, sortRows, yearDelta } from "./stats";
 
 describe("statistics", () => {
+  it("writes a delay in days, singular below two", () => {
+    expect(daysText(0)).toBe("0 jour");
+    expect(daysText(1)).toBe("1 jour");
+    expect(daysText(1.5)).toBe("1,5 jour");
+    expect(daysText(2)).toBe("2 jours");
+    expect(daysText(12.25)).toBe("12,3 jours");
+  });
+
   it("rounds the axis to clean steps", () => {
     expect(niceTicks(0)).toEqual([0]);
     expect(niceTicks(1234567)).toEqual([0, 500000, 1000000, 1500000]);

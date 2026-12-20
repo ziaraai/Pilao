@@ -17,7 +17,7 @@ import { percent } from "@/lib/crm";
 import { durationText, parisToday } from "@/lib/crm-execution";
 import { formatCents } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import { axisLabel, niceTicks, sortRows } from "@/lib/stats";
+import { axisLabel, daysText, niceTicks, sortRows } from "@/lib/stats";
 import type { Stats } from "@/lib/types";
 
 /* The first three categorical slots of the validated chart palette (light surface): they
@@ -107,7 +107,7 @@ function MonthlyChart({ months }: { months: Stats["months"] }) {
           {ticks.map((t) => (
             <span
               key={t}
-              className="absolute right-0 -translate-y-1/2"
+              className="absolute right-0 translate-y-1/2"
               style={{ bottom: px(t) }}
             >
               {axisLabel(t)}
@@ -589,7 +589,7 @@ export default function StatsPage() {
                   <dd className="text-lg font-bold">
                     {s.quotes.average_decision_days == null
                       ? "—"
-                      : `${s.quotes.average_decision_days} jours`}
+                      : daysText(s.quotes.average_decision_days)}
                   </dd>
                 </div>
                 <div>
