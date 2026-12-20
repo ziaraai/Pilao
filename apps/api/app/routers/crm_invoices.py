@@ -2,6 +2,7 @@
 their payments and reminders."""
 
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
@@ -16,6 +17,10 @@ from app.schemas.crm_billing import (
     InvoiceIn,
     InvoiceOut,
     InvoicesOut,
+    ProjectTimeIn,
+    ProjectTimeOut,
+    QuoteBillingOut,
+    QuotePartIn,
 )
 from app.schemas.files import DownloadUrlOut
 from app.services import crm_billing_settings as settings_svc
@@ -111,3 +116,33 @@ def invoice_contract(
     contract_id: uuid.UUID, data: ContractInvoiceIn, ctx: CurrentAuth, db: ScopedDb
 ) -> InvoiceOut:
     return sources_svc.contract_invoice(db, ctx.user, contract_id, data.day)
+
+
+@router.get("/quotes/{quote_id}/billing")
+def quote_billing(quote_id: uuid.UUID, _: CurrentAuth, db: ScopedDb) -> QuoteBillingOut:
+    return sources_svc.one_quote_billing(db, quote_id)
+
+
+@router.post("/quotes/{quote_id}/invoices", status_code=status.HTTP_201_CREATED)
+def invoice_quote(
+    quote_id: uuid.UUID, data: QuotePartIn, ctx: CurrentAuth, db: ScopedDb
+) -> InvoiceOut:
+    return sources_svc.quote_invoice(db, ctx.user, quote_id, data)
+
+
+@router.get("/projects/{project_id}/time")
+def project_time(
+    project_id: uuid.UUID,
+    _: CurrentAuth,
+    db: ScopedDb,
+    start: date | None = None,
+    end: date | None = None,
+) -> ProjectTimeOut:
+    return sources_svc.project_time(db, project_id, start, end)
+
+
+@router.post("/projects/{project_id}/invoices", status_code=status.HTTP_201_CREATED)
+def invoice_project(
+    project_id: uuid.UUID, data: ProjectTimeIn, ctx: CurrentAuth, db: ScopedDb
+) -> InvoiceOut:
+    return sources_svc.project_invoice(db, ctx.user, project_id, data)

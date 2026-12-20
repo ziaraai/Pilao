@@ -2,7 +2,7 @@
 
 import io
 from collections.abc import Callable, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
@@ -177,3 +177,105 @@ def ready_invoice(c: TestClient, queue: FakeQueue) -> dict[str, object]:
     queue.drain_invoice_files(ArchiveFake())
     body: dict[str, object] = c.get(f"/crm/invoices/{inv['id']}").json()
     return body
+
+
+ONE_LUMP = {"label": "Remise en état", "unit": "forfait", "quantity": "1", "price_cents": 1_000_000}
+# the unit of the products the tests use (any other name: « u »)
+PRODUCT_UNITS = {"Détergent": "litre"}
+
+
+def accepted_quote(
+    c: TestClient,
+    queue: FakeQueue,
+    converter: object,
+    client_id: str,
+    lines: Sequence[dict[str, object]] | None = None,
+) -> str:
+    """A quote of the CRM (one lump sum of 10 000 € by default), its files made, sent then
+    accepted: its id."""
+    body = {"client_id": client_id, "title": "Remise en état", "lines": list(lines or [ONE_LUMP])}
+    res = c.post("/crm/quotes", json=body)
+    assert res.status_code == 201, res.text
+    queue.drain_quotes(converter)
+    quote = str(res.json()["id"])
+    for name in ("sent", "accepted"):
+        res = c.put(f"/crm/quotes/{quote}/stage", json={"stage": name})
+        assert res.status_code == 200, res.text
+    return quote
+
+
+def project_from_quote(
+    c: TestClient,
+    queue: FakeQueue,
+    converter: object,
+    hour_price: int,
+    hour_cost: int | None = None,
+    hours: str = "10",
+) -> str:
+    """A project made from an accepted quote with one hour line: its id."""
+    if hour_cost is not None:
+        c.put("/profile/rates", json={"labour_cost_cents": hour_cost})
+    line = {"label": "Nettoyage", "unit": "heure", "quantity": hours, "price_cents": hour_price}
+    quote = accepted_quote(c, queue, converter, invoice_client(c), lines=[line])
+    res = c.post(f"/crm/quotes/{quote}/project")
+    assert res.status_code in (200, 201), res.text
+    return str(res.json()["id"])
+
+
+def bare_project(c: TestClient) -> str:
+    """A project without a quote (its own client): its id."""
+    client = invoice_client(c, "Copropriété du Parc", siret="40483304800022")
+    res = c.post("/crm/projects", json={"client_id": client, "title": "Vitrerie"})
+    assert res.status_code == 201, res.text
+    return str(res.json()["id"])
+
+
+def clocked_visit(
+    c: TestClient,
+    db: Session,
+    project: str,
+    minutes: int,
+    products: Sequence[tuple[str, int, int | None, str]] = (),
+    hourly_cost_cents: int | None = None,
+    day: str = "2027-01-10",
+) -> str:
+    """A visit of the project that day at 08:00 (Paris), clocked ``minutes`` by one agent, with
+    the products (name, cost, sale price | None, quantity) used: its id."""
+    fields = {} if hourly_cost_cents is None else {"hourly_cost_cents": hourly_cost_cents}
+    agent = new_agent(c, f"Agent {minutes} {day}", **fields)
+    body = {
+        "day": day,
+        "start_time": "08:00",
+        "duration_minutes": minutes,
+        "agent_ids": [agent],
+    }
+    res = c.post(f"/crm/projects/{project}/visits", json=body)
+    assert res.status_code == 201, res.text
+    visit = str(res.json()["id"])
+    arrived = datetime.combine(date.fromisoformat(day), time(8), PARIS)
+    left = arrived + timedelta(minutes=minutes)
+    res = c.put(
+        f"/crm/visits/{visit}/clock/{agent}",
+        json={
+            "arrived_at": arrived.astimezone(UTC).isoformat(),
+            "left_at": left.astimezone(UTC).isoformat(),
+        },
+    )
+    assert res.status_code == 200, res.text
+    for name, cost, price, quantity in products:
+        product = c.post(
+            "/crm/products",
+            json={
+                "name": name,
+                "unit": PRODUCT_UNITS.get(name, "u"),
+                "cost_cents": cost,
+                "price_cents": price,
+            },
+        )
+        assert product.status_code == 201, product.text
+        res = c.post(
+            f"/crm/visits/{visit}/usages",
+            json={"product_id": product.json()["id"], "quantity": quantity},
+        )
+        assert res.status_code == 201, res.text
+    return visit

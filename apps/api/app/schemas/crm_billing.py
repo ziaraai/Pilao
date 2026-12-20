@@ -336,3 +336,61 @@ class ContractInvoiceIn(BaseModel):
     """The day whose period (month, quarter, year) of the contract is billed."""
 
     day: date
+
+
+class QuotePartIn(BaseModel):
+    """An advance (a share or an amount), a progress invoice (the share done) or the balance."""
+
+    part: QuotePart
+    percent_bp: Annotated[int, Field(ge=1, le=10_000)] | None = None
+    amount_cents: Annotated[int, Field(gt=0, le=10**11)] | None = None
+
+    @model_validator(mode="after")
+    def _one_way(self) -> "QuotePartIn":
+        if self.part == "advance" and (self.percent_bp is None) == (self.amount_cents is None):
+            raise ValueError("Un acompte se donne en pourcentage ou en montant, pas les deux.")
+        if self.part == "progress" and (self.percent_bp is None or self.amount_cents is not None):
+            raise ValueError("Une situation se donne en pourcentage.")
+        if self.part == "balance" and (
+            self.percent_bp is not None or self.amount_cents is not None
+        ):
+            raise ValueError("Le solde se calcule seul.")
+        return self
+
+
+class QuoteBillingOut(BaseModel):
+    """What an accepted quote has been invoiced so far."""
+
+    agreed_cents: int | None  # HT, options left out; None: the quote has no total
+    invoiced_cents: int  # issued invoices, cancelled ones and credit notes left out
+    drafts_cents: int
+    remaining_cents: int | None  # what can still be invoiced (drafts counted)
+    invoices: list[InvoiceItemOut]
+
+
+class ProjectTimeIn(BaseModel):
+    start: date
+    end: date
+
+    @model_validator(mode="after")
+    def _order(self) -> "ProjectTimeIn":
+        if self.end < self.start:
+            raise ValueError("La fin est avant le début.")
+        return self
+
+
+class ProjectProductOut(BaseModel):
+    name: str
+    unit: str
+    quantity: str
+    price_cents: int | None  # its sale price; None: no price nor cost
+
+
+class ProjectTimeOut(BaseModel):
+    """The preview of « Facturer le temps passé »."""
+
+    start: date
+    end: date
+    minutes: int
+    rate_cents: int | None  # the quote's hour price, else the Profile's rate
+    products: list[ProjectProductOut]
