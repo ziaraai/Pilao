@@ -14,7 +14,7 @@ from app.exports.docx_builder import DocBuilder
 from app.exports.quote_docx import money, vat_label
 
 HEADERS = ("Désignation", "Unité", "Quantité", "Prix unitaire HT", "TVA", "Total HT")
-WIDTHS = (6.0, 1.6, 1.8, 2.6, 1.4, 2.6)
+WIDTHS = (6.0, 1.8, 2.2, 2.6, 1.4, 2.6)  # cm, as wide as the quote (16.6)
 FRANCHISE = "TVA non applicable, art. 293 B du CGI"
 REVERSE_CHARGE = "Autoliquidation"
 

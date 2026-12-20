@@ -37,3 +37,15 @@ def test_special_mentions() -> None:
     credit = text_of(build_invoice(sample_credit()).to_bytes())
     assert "Avoir n° AV-2027-0001" in credit and "Annule la facture F-2027-0001" in credit
     assert "Échéance" not in credit
+
+
+def test_no_header_word_is_cut() -> None:
+    """« Quantité » broke into « Quantit / é » at 1.8 cm: each column is at least as wide as
+    the quote's column of the same name, and the table keeps the page's width."""
+    from app.exports import invoice_docx, quote_docx
+
+    quote = dict(zip(quote_docx.HEADERS, quote_docx.WIDTHS, strict=True))
+    for header, width in zip(invoice_docx.HEADERS, invoice_docx.WIDTHS, strict=True):
+        if header in quote and header != "Désignation":
+            assert width >= quote[header], header
+    assert sum(invoice_docx.WIDTHS) == sum(quote_docx.WIDTHS)
