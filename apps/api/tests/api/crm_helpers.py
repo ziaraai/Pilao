@@ -108,3 +108,25 @@ def invoice_client(c: TestClient, name: str = "Résidence Les Tilleuls", **field
             **fields,
         },
     )
+
+
+LINES = [
+    {
+        "label": "Nettoyage des vitres",
+        "unit": "forfait",
+        "quantity": "1",
+        "price_cents": 10_000,
+        "vat_bp": 2000,
+    },
+    {"label": "Produits", "unit": "u", "quantity": "2", "price_cents": 2_500, "vat_bp": 1000},
+]
+
+
+def new_invoice(
+    c: TestClient, client_id: str, lines: Sequence[object] = tuple(LINES), **fields: object
+) -> str:
+    """A free invoice (a draft): its id."""
+    body = {"client_id": client_id, "title": "Prestation", "lines": list(lines), **fields}
+    res = c.post("/crm/invoices", json=body)
+    assert res.status_code == 201, res.text
+    return str(res.json()["id"])

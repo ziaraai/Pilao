@@ -1,0 +1,495 @@
+"""The invoices of the CRM (ADR-060): drafts, their totals and missing mentions, the list.
+
+A draft reads the Profil and the client of the moment; an issued invoice reads only its
+frozen ``mentions``. An issued invoice never changes: it is cancelled by a credit note."""
+
+import uuid
+from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.errors import ApiError
+from app.db.models import (
+    AuditLog,
+    CrmClient,
+    CrmInvoice,
+    CrmInvoicePayment,
+    CrmInvoiceReminder,
+    CrmSite,
+    Organization,
+    User,
+)
+from app.domain.crm import normalize_name
+from app.domain.crm_billing import (
+    InvoiceState,
+    invoice_state,
+    is_late,
+    line_total_cents,
+    missing_mentions,
+    reminder_due,
+    totals,
+    vat_breakdown,
+)
+from app.schemas.crm_billing import (
+    InvoiceFilter,
+    InvoiceIn,
+    InvoiceItemOut,
+    InvoiceLineOut,
+    InvoiceOut,
+    InvoicesOut,
+    InvoiceStatsOut,
+    MissingOut,
+    PaymentOut,
+    ReminderOut,
+    VatRowOut,
+)
+from app.services.crm_billing_settings import paris_today, settings_row
+
+ISSUED = "Une facture émise ne se modifie plus : annulez-la par un avoir."
+NOT_FOUND = "Facture introuvable."
+_IDENTITY = "/profil?onglet=identite"
+_BILLING = "/profil?onglet=facturation"
+_HREFS = {
+    "company_address": _IDENTITY,
+    "legal_form": _IDENTITY,
+    "capital": _BILLING,
+    "registry": _BILLING,
+    "vat_number": _BILLING,
+    "mediator": _BILLING,
+}
+_OPEN = ("issued", "sent", "partly_paid")
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def get_invoice(db: Session, invoice_id: uuid.UUID) -> CrmInvoice:
+    invoice = db.get(CrmInvoice, invoice_id)  # the session is scoped
+    if invoice is None:
+        raise ApiError(404, "not_found", NOT_FOUND)
+    return invoice
+
+
+def audit(db: Session, user: User | None, action: str, invoice: CrmInvoice) -> None:
+    db.add(
+        AuditLog(
+            org_id=invoice.org_id,
+            user_id=user.id if user else None,
+            action=action,
+            entity="crm_invoice",
+            entity_id=invoice.id,
+            meta={"title": invoice.title, "number": invoice.number},
+        )
+    )
+
+
+def recount(invoice: CrmInvoice, regime: str) -> None:
+    """Totals again from the lines; no VAT under the franchise or a reverse charge."""
+    if regime == "franchise" or invoice.reverse_charge:
+        invoice.lines = [{**line, "vat_bp": 0} for line in invoice.lines]
+    ht, vat, ttc = totals(invoice.lines)
+    invoice.total_ht_cents, invoice.total_vat_cents, invoice.total_ttc_cents = ht, vat, ttc
+
+
+def _check_client(db: Session, client_id: uuid.UUID) -> CrmClient:
+    client = db.get(CrmClient, client_id)
+    if client is None:
+        raise ApiError(404, "not_found", "Client introuvable.")
+    return client
+
+
+def _check_site(db: Session, client: CrmClient, site_id: uuid.UUID | None) -> None:
+    if site_id is None:
+        return
+    site = db.get(CrmSite, site_id)
+    if site is None or site.client_id != client.id:
+        raise ApiError(422, "bad_site", "Cette adresse d'intervention n'est pas celle du client.")
+
+
+def new_draft(
+    db: Session,
+    user: User | None,
+    client: CrmClient,
+    *,
+    kind: str,
+    title: str,
+    lines: Sequence[Mapping[str, Any]],
+    **links: Any,
+) -> CrmInvoice:
+    """A draft for ``client`` (``user`` None: prepared by the night). Flushed, not committed."""
+    invoice = CrmInvoice(
+        org_id=client.org_id,
+        kind=kind,
+        status="draft",
+        series="credit" if kind == "credit" else "invoice",
+        client_id=client.id,
+        title=title,
+        lines=[dict(line) for line in lines],
+        created_by=user.id if user else None,
+        **links,
+    )
+    recount(invoice, settings_row(db, client.org_id).vat_regime)
+    db.add(invoice)
+    db.flush()
+    audit(db, user, "create", invoice)
+    return invoice
+
+
+# ---------- reading ------------------------------------------------------------------------
+
+
+def _paid(db: Session, invoice_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, int]:
+    if not invoice_ids:
+        return {}
+    rows = db.execute(
+        select(CrmInvoicePayment.invoice_id, func.sum(CrmInvoicePayment.amount_cents))
+        .where(CrmInvoicePayment.invoice_id.in_(invoice_ids))
+        .group_by(CrmInvoicePayment.invoice_id)
+    )
+    return {invoice_id: int(total or 0) for invoice_id, total in rows}
+
+
+def _remaining(invoice: CrmInvoice, state: InvoiceState, paid: int) -> int:
+    if invoice.kind == "credit" or state not in _OPEN:
+        return 0
+    return max(invoice.total_ttc_cents - paid, 0)
+
+
+def _buyer_name(invoice: CrmInvoice, client: CrmClient | None) -> tuple[str, str]:
+    """The client's name and kind: frozen at issue, read from its record before."""
+    buyer = (invoice.mentions or {}).get("buyer") if invoice.status != "draft" else None
+    if buyer:
+        return str(buyer.get("name") or ""), str(buyer.get("kind") or "company")
+    if client is None:
+        return "", "company"
+    return client.name, client.kind
+
+
+def seller_of(org: Organization) -> dict[str, Any]:
+    return {
+        "name": org.name,
+        "legal_form": org.legal_form,
+        "address_line": org.address_line,
+        "postal_code": org.postal_code,
+        "city": org.city,
+        "siret": org.siret,
+        "siren": org.siren,
+        "phone": org.phone,
+        "email": org.contact_email,
+    }
+
+
+def buyer_of(client: CrmClient) -> dict[str, Any]:
+    return {
+        "name": client.name,
+        "kind": client.kind,
+        "address_line": client.address_line,
+        "postal_code": client.postal_code,
+        "city": client.city,
+        "siret": client.siret,
+        "vat_number": client.vat_number,
+        "email": client.email,
+    }
+
+
+def settings_of(db: Session, org_id: uuid.UUID) -> dict[str, Any]:
+    row = settings_row(db, org_id)
+    return {
+        "vat_number": row.vat_number,
+        "capital": row.capital,
+        "registry": row.trade_registry,
+        "iban": row.iban,
+        "bic": row.bic,
+        "payment_days": row.payment_days,
+        "penalty_text": row.penalty_text,
+        "vat_regime": row.vat_regime,
+        "vat_on_debits": row.vat_on_debits,
+        "mediator": row.mediator,
+        "insurer": row.insurer,
+        "footer": row.footer,
+    }
+
+
+def missing_of(db: Session, invoice: CrmInvoice, client: CrmClient) -> list[MissingOut]:
+    org = db.get_one(Organization, invoice.org_id)
+    found = missing_mentions(seller_of(org), settings_of(db, invoice.org_id), buyer_of(client))
+    return [
+        MissingOut(key=m.key, label=m.label, href=_HREFS.get(m.key, f"/crm/clients/{client.id}"))
+        for m in found
+    ]
+
+
+def invoice_out(db: Session, invoice: CrmInvoice, today: date) -> InvoiceOut:
+    client = db.get(CrmClient, invoice.client_id)
+    payments = list(
+        db.scalars(
+            select(CrmInvoicePayment)
+            .where(CrmInvoicePayment.invoice_id == invoice.id)
+            .order_by(CrmInvoicePayment.paid_on, CrmInvoicePayment.created_at)
+        )
+    )
+    reminders = list(
+        db.scalars(
+            select(CrmInvoiceReminder)
+            .where(CrmInvoiceReminder.invoice_id == invoice.id)
+            .order_by(CrmInvoiceReminder.sent_at)
+        )
+    )
+    paid = sum(p.amount_cents for p in payments)
+    state = invoice_state(invoice.status, invoice.sent_at, invoice.total_ttc_cents, paid)
+    late = invoice.kind != "credit" and is_late(state, invoice.due_on, today)
+    due = (
+        reminder_due(invoice.due_on, today, len(reminders))
+        if late and invoice.due_on is not None
+        else None
+    )
+    credit_note = db.scalar(
+        select(CrmInvoice.id).where(CrmInvoice.credited_invoice_id == invoice.id)
+    )
+    credited = (
+        db.get(CrmInvoice, invoice.credited_invoice_id) if invoice.credited_invoice_id else None
+    )
+    name, kind = _buyer_name(invoice, client)
+    missing = (
+        missing_of(db, invoice, client) if invoice.status == "draft" and client is not None else []
+    )
+    return InvoiceOut(
+        id=invoice.id,
+        kind=invoice.kind,
+        status=invoice.status,
+        state=state,
+        late=late,
+        number=invoice.number,
+        title=invoice.title,
+        client_id=invoice.client_id,
+        client_name=name,
+        client_kind=kind,
+        site_id=invoice.site_id,
+        contract_id=invoice.contract_id,
+        quote_id=invoice.quote_id,
+        project_id=invoice.project_id,
+        credited_invoice_id=invoice.credited_invoice_id,
+        credit_note_id=credit_note,
+        credited_number=credited.number if credited else None,
+        quote_part=invoice.quote_part,
+        period_start=invoice.period_start,
+        period_end=invoice.period_end,
+        issued_on=invoice.issued_on,
+        due_on=invoice.due_on,
+        lines=[
+            InvoiceLineOut(
+                label=line["label"],
+                unit=line["unit"],
+                quantity=str(line["quantity"]),
+                price_cents=int(line["price_cents"]),
+                vat_bp=int(line["vat_bp"]),
+                origin=line.get("origin") or "free",
+                flag=line.get("flag"),
+                total_cents=line_total_cents(line["quantity"], line["price_cents"]),
+            )
+            for line in invoice.lines
+        ],
+        vat=[
+            VatRowOut(vat_bp=r, base_cents=b, vat_cents=v)
+            for r, b, v in vat_breakdown(invoice.lines)
+        ],
+        total_ht_cents=invoice.total_ht_cents,
+        total_vat_cents=invoice.total_vat_cents,
+        total_ttc_cents=invoice.total_ttc_cents,
+        paid_cents=paid,
+        remaining_cents=_remaining(invoice, state, paid),
+        note=invoice.note,
+        engagement_number=invoice.engagement_number,
+        service_code=invoice.service_code,
+        reverse_charge=invoice.reverse_charge,
+        file_status=invoice.file_status,
+        file_error=invoice.file_error,
+        sent_at=invoice.sent_at,
+        sent_to=invoice.sent_to,
+        sent_how=invoice.sent_how,
+        missing=missing,
+        payments=[
+            PaymentOut(
+                id=p.id,
+                paid_on=p.paid_on,
+                amount_cents=p.amount_cents,
+                method=p.method,
+                note=p.note,
+                created_at=p.created_at,
+            )
+            for p in payments
+        ],
+        reminders=[
+            ReminderOut(id=r.id, sent_at=r.sent_at, sent_to=r.sent_to, level=r.level)
+            for r in reminders
+        ],
+        reminder_due=due,
+        created_at=invoice.created_at,
+    )
+
+
+def one_invoice(db: Session, invoice_id: uuid.UUID) -> InvoiceOut:
+    return invoice_out(db, get_invoice(db, invoice_id), paris_today())
+
+
+def list_invoices(
+    db: Session,
+    filter_: InvoiceFilter = "all",
+    q: str | None = None,
+    *,
+    client_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
+    quote_id: uuid.UUID | None = None,
+    project_id: uuid.UUID | None = None,
+) -> InvoicesOut:
+    today = paris_today()
+    invoices = list(db.scalars(select(CrmInvoice).order_by(CrmInvoice.created_at.desc())))
+    paid = _paid(db, [i.id for i in invoices])
+    clients = {c.id: c for c in db.scalars(select(CrmClient))}
+    month = today.replace(day=1)
+    collected = db.scalar(
+        select(func.coalesce(func.sum(CrmInvoicePayment.amount_cents), 0)).where(
+            CrmInvoicePayment.paid_on >= month, CrmInvoicePayment.paid_on <= today
+        )
+    )
+    stats = {
+        "draft_count": 0,
+        "draft_ht_cents": 0,
+        "to_collect_ttc_cents": 0,
+        "late_count": 0,
+        "late_ttc_cents": 0,
+    }
+    wanted = normalize_name(q) if q and q.strip() else None
+    items: list[InvoiceItemOut] = []
+    for invoice in invoices:
+        got = paid.get(invoice.id, 0)
+        state = invoice_state(invoice.status, invoice.sent_at, invoice.total_ttc_cents, got)
+        credit = invoice.kind == "credit"
+        late = not credit and is_late(state, invoice.due_on, today)
+        remaining = _remaining(invoice, state, got)
+        if state == "draft":
+            stats["draft_count"] += 1
+            stats["draft_ht_cents"] += invoice.total_ht_cents
+        if remaining:
+            stats["to_collect_ttc_cents"] += remaining
+        if late:
+            stats["late_count"] += 1
+            stats["late_ttc_cents"] += remaining
+        name, _ = _buyer_name(invoice, clients.get(invoice.client_id))
+        if filter_ == "draft" and state != "draft":
+            continue
+        if filter_ == "to_collect" and not remaining:
+            continue
+        if filter_ == "late" and not late:
+            continue
+        if filter_ == "paid" and state != "paid":
+            continue
+        links = (
+            (client_id, invoice.client_id),
+            (contract_id, invoice.contract_id),
+            (quote_id, invoice.quote_id),
+            (project_id, invoice.project_id),
+        )
+        if any(want is not None and want != have for want, have in links):
+            continue
+        if wanted and wanted not in normalize_name(
+            " ".join([invoice.number or "", invoice.title, name])
+        ):
+            continue
+        items.append(
+            InvoiceItemOut(
+                id=invoice.id,
+                kind=invoice.kind,
+                state=state,
+                late=late,
+                number=invoice.number,
+                title=invoice.title,
+                client_id=invoice.client_id,
+                client_name=name,
+                issued_on=invoice.issued_on,
+                due_on=invoice.due_on,
+                total_ht_cents=invoice.total_ht_cents,
+                total_ttc_cents=invoice.total_ttc_cents,
+                remaining_cents=remaining,
+                created_at=invoice.created_at,
+            )
+        )
+    return InvoicesOut(
+        stats=InvoiceStatsOut(**stats, collected_month_cents=int(collected or 0)), items=items
+    )
+
+
+# ---------- writing ------------------------------------------------------------------------
+
+
+def _draft(invoice: CrmInvoice) -> None:
+    if invoice.status != "draft":
+        raise ApiError(409, "invoice_issued", ISSUED)
+
+
+def _fields(data: InvoiceIn) -> dict[str, Any]:
+    return {
+        "site_id": data.site_id,
+        "period_start": data.period_start,
+        "period_end": data.period_end,
+        "note": data.note,
+        "engagement_number": data.engagement_number,
+        "service_code": data.service_code,
+        "reverse_charge": data.reverse_charge,
+    }
+
+
+def _usable_client(db: Session, client_id: uuid.UUID) -> CrmClient:
+    client = _check_client(db, client_id)
+    if client.archived_at is not None:
+        raise ApiError(409, "client_archived", "Ce client est archivé : réactivez-le d'abord.")
+    return client
+
+
+def create_invoice(db: Session, user: User, data: InvoiceIn) -> InvoiceOut:
+    client = _usable_client(db, data.client_id)
+    _check_site(db, client, data.site_id)
+    invoice = new_draft(
+        db,
+        user,
+        client,
+        kind="free",
+        title=data.title,
+        lines=[line.stored() for line in data.lines],
+        **_fields(data),
+    )
+    db.commit()
+    return invoice_out(db, invoice, paris_today())
+
+
+def update_invoice(db: Session, user: User, invoice_id: uuid.UUID, data: InvoiceIn) -> InvoiceOut:
+    invoice = get_invoice(db, invoice_id)
+    _draft(invoice)
+    client = (
+        _check_client(db, data.client_id)
+        if data.client_id == invoice.client_id
+        else _usable_client(db, data.client_id)
+    )
+    _check_site(db, client, data.site_id)
+    invoice.client_id = client.id
+    invoice.title = data.title
+    invoice.lines = [line.stored() for line in data.lines]
+    for key, value in _fields(data).items():
+        setattr(invoice, key, value)
+    recount(invoice, settings_row(db, invoice.org_id).vat_regime)
+    audit(db, user, "update", invoice)
+    db.commit()
+    return invoice_out(db, invoice, paris_today())
+
+
+def delete_invoice(db: Session, user: User, invoice_id: uuid.UUID) -> None:
+    """Only a draft goes; an issued invoice keeps its number for good."""
+    invoice = get_invoice(db, invoice_id)
+    _draft(invoice)
+    audit(db, user, "delete", invoice)
+    db.delete(invoice)
+    db.commit()
