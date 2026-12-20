@@ -38,6 +38,7 @@ class JobQueue(Protocol):
     def enqueue_read_prices(self, sheet_id: uuid.UUID) -> None: ...
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None: ...
     def enqueue_draft_quote(self, quote_id: uuid.UUID, summarize: bool) -> None: ...
+    def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None: ...
 
 
 class RqJobQueue:
@@ -183,6 +184,16 @@ class RqJobQueue:
             "app.workers.jobs.read_consultation_job",
             str(read_id),
             job_timeout=600,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None:
+        # CRM invoices (ADR-060): the Word, the PDF/A-3 and its Factur-X XML, no AI.
+        self._q.enqueue(
+            "app.workers.jobs.invoice_file_job",
+            str(invoice_id),
+            job_timeout=300,
             result_ttl=3600,
             failure_ttl=7 * 24 * 3600,
         )

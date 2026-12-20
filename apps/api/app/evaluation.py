@@ -186,6 +186,9 @@ class InlineQueue:
     def enqueue_draft_quote(self, quote_id: uuid.UUID, summarize: bool) -> None:
         pass  # nor quotes
 
+    def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None:
+        pass  # nor invoices
+
     def enqueue_profile_prefill(self, org_id: uuid.UUID) -> None:
         pass  # the model comparison does not pre-fill profiles
 

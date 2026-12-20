@@ -130,3 +130,11 @@ def new_invoice(
     res = c.post("/crm/invoices", json=body)
     assert res.status_code == 201, res.text
     return str(res.json()["id"])
+
+
+def issued(c: TestClient, invoice_id: str) -> dict[str, object]:
+    """Issue a draft; its JSON."""
+    res = c.post(f"/crm/invoices/{invoice_id}/issue")
+    assert res.status_code == 200, res.text
+    body: dict[str, object] = res.json()
+    return body

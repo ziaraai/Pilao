@@ -2,6 +2,7 @@
 their payments and reminders."""
 
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
 
@@ -16,7 +17,9 @@ from app.schemas.crm_billing import (
 )
 from app.services import crm_billing_settings as settings_svc
 from app.services import crm_invoices as svc
+from app.workers.queue import JobQueue, get_job_queue
 
+Queue = Annotated[JobQueue, Depends(get_job_queue)]
 router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
 
 
@@ -75,3 +78,10 @@ def update_invoice(
 def delete_invoice(invoice_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> Response:
     svc.delete_invoice(db, ctx.user, invoice_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/invoices/{invoice_id}/issue")
+def issue_invoice(
+    invoice_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, queue: Queue
+) -> InvoiceOut:
+    return svc.issue(db, ctx.user, invoice_id, queue)

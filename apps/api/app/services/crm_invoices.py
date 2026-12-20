@@ -5,7 +5,7 @@ frozen ``mentions``. An issued invoice never changes: it is cancelled by a credi
 
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -20,15 +20,18 @@ from app.db.models import (
     CrmInvoiceReminder,
     CrmSite,
     Organization,
+    OrgBillingSettings,
     User,
 )
 from app.domain.crm import normalize_name
 from app.domain.crm_billing import (
     InvoiceState,
+    format_number,
     invoice_state,
     is_late,
     line_total_cents,
     missing_mentions,
+    next_seq,
     reminder_due,
     totals,
     vat_breakdown,
@@ -46,7 +49,9 @@ from app.schemas.crm_billing import (
     ReminderOut,
     VatRowOut,
 )
-from app.services.crm_billing_settings import paris_today, settings_row
+from app.services import credits
+from app.services.crm_billing_settings import last_seq, paris_today, settings_row
+from app.workers.queue import JobQueue
 
 ISSUED = "Une facture émise ne se modifie plus : annulez-la par un avoir."
 NOT_FOUND = "Facture introuvable."
@@ -493,3 +498,115 @@ def delete_invoice(db: Session, user: User, invoice_id: uuid.UUID) -> None:
     audit(db, user, "delete", invoice)
     db.delete(invoice)
     db.commit()
+
+
+# ---------- issuing ------------------------------------------------------------------------
+
+QUEUE_DOWN = "File d'attente indisponible : refaites le fichier."
+CREDIT_PREFIX = "AV"
+
+
+def take_number(
+    db: Session,
+    org_id: uuid.UUID,
+    series: str,
+    prefix: str,
+    settings: OrgBillingSettings,
+    year: int,
+) -> tuple[int, str]:
+    """The next number of the series and the year. The caller holds the company's lock until
+    it commits, so two issues never read the same last number."""
+    last = last_seq(db, org_id, series, year)
+    if series == "invoice":
+        seq = next_seq(last, settings.start_year, settings.start_seq, year)
+    else:
+        seq = next_seq(last, None, None, year)
+    return seq, format_number(prefix, year, seq)
+
+
+def snapshot(
+    db: Session, invoice: CrmInvoice, org: Organization, settings: OrgBillingSettings
+) -> dict[str, Any]:
+    """What the invoice says for good: the company, the client and the terms of the day."""
+    client = db.get_one(CrmClient, invoice.client_id)
+    site = db.get(CrmSite, invoice.site_id) if invoice.site_id else None
+    seller = {
+        **seller_of(org),
+        "capital": settings.capital,
+        "registry": settings.trade_registry,
+        "vat_number": settings.vat_number,
+        "iban": settings.iban,
+        "bic": settings.bic,
+        "insurer": settings.insurer,
+    }
+    buyer = {
+        **buyer_of(client),
+        "siren": client.siret[:9] if client.siret else None,
+        "site": (
+            {
+                "name": site.name,
+                "address_line": site.address_line,
+                "postal_code": site.postal_code,
+                "city": site.city,
+            }
+            if site
+            else None
+        ),
+    }
+    terms = {
+        "payment_days": settings.payment_days,
+        "penalty_text": settings.penalty_text,
+        "vat_regime": settings.vat_regime,
+        "vat_on_debits": settings.vat_on_debits,
+        "mediator": settings.mediator,
+        "footer": settings.footer,
+        "indemnity": client.kind in ("company", "public"),  # the 40 € of the professionals
+    }
+    return {"seller": seller, "buyer": buyer, "terms": terms, "credited": None}
+
+
+def queue_file(db: Session, invoice: CrmInvoice, queue: JobQueue) -> None:
+    """Ask the worker for the file; a queue down leaves the invoice issued, file to redo."""
+    try:
+        queue.enqueue_invoice_file(invoice.id)
+    except Exception:  # noqa: BLE001 — Redis down: the invoice stays issued
+        invoice.file_status = "error"
+        invoice.file_error = QUEUE_DOWN
+        db.commit()
+
+
+def issue(db: Session, user: User, invoice_id: uuid.UUID, queue: JobQueue) -> InvoiceOut:
+    credits.lock_org(db, user.org_id)
+    invoice = get_invoice(db, invoice_id)
+    _draft(invoice)
+    settings = settings_row(db, invoice.org_id)
+    recount(invoice, settings.vat_regime)
+    if invoice.total_ht_cents == 0:
+        raise ApiError(
+            422, "empty_invoice", "La facture est à 0 € : ajoutez une ligne avec un prix."
+        )
+    client = db.get_one(CrmClient, invoice.client_id)
+    missing = missing_of(db, invoice, client)
+    if missing:
+        labels = ", ".join(m.label for m in missing)
+        raise ApiError(409, "mentions_missing", f"À compléter avant d'émettre : {labels}.")
+    org = db.get_one(Organization, invoice.org_id)
+    today = paris_today()
+    prefix = CREDIT_PREFIX if invoice.series == "credit" else settings.invoice_prefix
+    invoice.seq, invoice.number = take_number(
+        db, invoice.org_id, invoice.series, prefix, settings, today.year
+    )
+    invoice.year = today.year
+    invoice.issued_on = today
+    invoice.due_on = (
+        None if invoice.kind == "credit" else today + timedelta(days=settings.payment_days)
+    )
+    invoice.mentions = snapshot(db, invoice, org, settings)
+    invoice.status = "issued"
+    invoice.issued_by = user.id
+    invoice.file_status = "making"
+    invoice.file_error = None
+    audit(db, user, "issue", invoice)
+    db.commit()
+    queue_file(db, invoice, queue)
+    return invoice_out(db, invoice, today)

@@ -216,6 +216,7 @@ class FakeQueue:
         self.pending_price_reads: list[uuid.UUID] = []
         self.pending_consultation_reads: list[uuid.UUID] = []
         self.pending_quotes: list[tuple[uuid.UUID, bool]] = []
+        self.pending_invoice_files: list[uuid.UUID] = []
         self.pending_imports: list[str] = []
         self.pending_fetches: list[tuple[uuid.UUID, int]] = []  # (fetch, delay in seconds)
         self.ocr = None  # set to an OCR engine to exercise scanned pages
@@ -403,6 +404,11 @@ class FakeQueue:
             quote_id, summarize = self.pending_quotes.pop(0)
             with _new_session(self._conn) as session:
                 run_draft_quote(session, quote_id, self._storage, converter, summarize)
+
+    def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_invoice_files.append(invoice_id)
 
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None:
         if self.down:
