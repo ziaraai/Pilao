@@ -12,7 +12,7 @@ import smtplib
 import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import formataddr, formatdate, make_msgid, parseaddr
 from functools import lru_cache
 from typing import Protocol
 
@@ -23,10 +23,21 @@ logger = logging.getLogger("pilao.email")
 
 
 @dataclass(frozen=True)
+class Attachment:
+    filename: str
+    content: bytes
+    mime: str  # « application/pdf »
+
+
+@dataclass(frozen=True)
 class Email:
     to: str
     subject: str
     body: str
+    attachments: tuple[Attachment, ...] = ()
+    reply_to: str | None = None
+    bcc: str | None = None  # a hidden copy: added to the recipients, never written in a header
+    sender_name: str | None = None  # « Net Pro via Pilao »: the address stays Pilao's
 
 
 class Mailer(Protocol):
@@ -37,7 +48,14 @@ class ConsoleMailer:
     """Local default: logs the message (never used in production)."""
 
     def send(self, message: Email) -> None:
-        logger.info("EMAIL to=%s subject=%s\n%s", message.to, message.subject, message.body)
+        files = ", ".join(a.filename for a in message.attachments) or "-"
+        logger.info(
+            "EMAIL to=%s subject=%s attachments=%s\n%s",
+            message.to,
+            message.subject,
+            files,
+            message.body,
+        )
 
 
 class SmtpMailer:
@@ -68,17 +86,26 @@ class SmtpMailer:
 
     def send(self, message: Email) -> None:
         msg = EmailMessage()
-        msg["From"], msg["To"], msg["Subject"] = self._sender, message.to, message.subject
+        sender = self._sender
+        if message.sender_name:
+            sender = formataddr((message.sender_name, parseaddr(self._sender)[1]))
+        msg["From"], msg["To"], msg["Subject"] = sender, message.to, message.subject
+        if message.reply_to:
+            msg["Reply-To"] = message.reply_to
         msg["Date"] = formatdate(localtime=False)
         msg["Message-ID"] = make_msgid(domain=self._sender.rsplit("@", 1)[-1].strip("> "))
         msg.set_content(message.body)  # UTF-8, French accents included
+        for item in message.attachments:
+            main, sub = item.mime.split("/", 1)
+            msg.add_attachment(item.content, maintype=main, subtype=sub, filename=item.filename)
+        recipients = [message.to] + ([message.bcc] if message.bcc else [])
         try:
             with smtplib.SMTP(self._host, self._port, timeout=self._timeout) as smtp:
                 if self._starttls:
                     smtp.starttls(context=self._context)
                 if self._user:
                     smtp.login(self._user, self._password)
-                smtp.send_message(msg)
+                smtp.send_message(msg, to_addrs=recipients)
         except (OSError, smtplib.SMTPException) as exc:
             logger.exception("e-mail to %s not sent", message.to)
             raise ApiError(

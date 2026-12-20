@@ -8,15 +8,20 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response, status
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.core.email import Mailer, get_mailer
 from app.schemas.crm_billing import (
     BillingSettingsIn,
     BillingSettingsOut,
     ContractInvoiceIn,
+    EmailDraftOut,
     InvoiceDownloadIn,
     InvoiceFilter,
     InvoiceIn,
+    InvoiceMailIn,
     InvoiceOut,
     InvoicesOut,
+    MailPurpose,
+    MarkSentIn,
     PaymentIn,
     ProjectTimeIn,
     ProjectTimeOut,
@@ -26,6 +31,7 @@ from app.schemas.crm_billing import (
 from app.schemas.files import DownloadUrlOut
 from app.services import crm_billing_settings as settings_svc
 from app.services import crm_invoice_files as files_svc
+from app.services import crm_invoice_mail as mail_svc
 from app.services import crm_invoice_sources as sources_svc
 from app.services import crm_invoices as svc
 from app.storage.objects import ObjectStorage, get_storage
@@ -33,6 +39,7 @@ from app.workers.queue import JobQueue, get_job_queue
 
 Queue = Annotated[JobQueue, Depends(get_job_queue)]
 Storage = Annotated[ObjectStorage, Depends(get_storage)]
+MailerDep = Annotated[Mailer, Depends(get_mailer)]
 router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
 
 
@@ -176,3 +183,41 @@ def cancel_invoice(
 @router.post("/invoices/{invoice_id}/copy", status_code=status.HTTP_201_CREATED)
 def copy_invoice(invoice_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> InvoiceOut:
     return svc.copy(db, ctx.user, invoice_id)
+
+
+@router.get("/invoices/{invoice_id}/email")
+def invoice_email(
+    invoice_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, purpose: MailPurpose = "send"
+) -> EmailDraftOut:
+    return mail_svc.one_draft(db, ctx.user, invoice_id, purpose)
+
+
+@router.post("/invoices/{invoice_id}/send")
+def send_invoice(
+    invoice_id: uuid.UUID,
+    data: InvoiceMailIn,
+    ctx: CurrentAuth,
+    db: ScopedDb,
+    mailer: MailerDep,
+    storage: Storage,
+) -> InvoiceOut:
+    return mail_svc.send(db, ctx.user, invoice_id, data, mailer, storage)
+
+
+@router.post("/invoices/{invoice_id}/reminders", status_code=status.HTTP_201_CREATED)
+def remind_invoice(
+    invoice_id: uuid.UUID,
+    data: InvoiceMailIn,
+    ctx: CurrentAuth,
+    db: ScopedDb,
+    mailer: MailerDep,
+    storage: Storage,
+) -> InvoiceOut:
+    return mail_svc.remind(db, ctx.user, invoice_id, data, mailer, storage)
+
+
+@router.post("/invoices/{invoice_id}/mark-sent")
+def mark_invoice_sent(
+    invoice_id: uuid.UUID, data: MarkSentIn, ctx: CurrentAuth, db: ScopedDb
+) -> InvoiceOut:
+    return mail_svc.mark_sent(db, ctx.user, invoice_id, data)

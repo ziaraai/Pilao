@@ -13,7 +13,14 @@ from sqlalchemy.orm import Session
 from app.ai.embeddings import LiteLLMEmbedder
 from app.core import email as email_mod
 from app.core.config import get_settings
-from app.core.email import ConsoleMailer, Email, SmtpMailer, get_mailer, send_quietly
+from app.core.email import (
+    Attachment,
+    ConsoleMailer,
+    Email,
+    SmtpMailer,
+    get_mailer,
+    send_quietly,
+)
 from app.core.errors import ApiError
 from app.db.models import Notification, Organization
 from app.services.tenders import notify
@@ -29,6 +36,7 @@ class FakeSMTP:
 
     def __init__(self, host: str, port: int, timeout: float) -> None:
         self.host, self.port, self.calls, self.sent = host, port, [], []
+        self.to_addrs: list[Any] = []
         FakeSMTP.instances.append(self)
 
     def __enter__(self) -> Self:
@@ -45,8 +53,9 @@ class FakeSMTP:
     def login(self, user: str, password: str) -> None:
         self.calls.append(f"login {user}")
 
-    def send_message(self, msg: Any) -> None:
+    def send_message(self, msg: Any, to_addrs: Any = None) -> None:
         self.sent.append(msg)
+        self.to_addrs.append(to_addrs)
 
 
 @pytest.fixture
@@ -86,6 +95,27 @@ def test_smtp_sends_a_plain_french_message(smtp: type[FakeSMTP]) -> None:
     with pytest.raises(ApiError) as err:
         mailer.send(Email(to="a@example.fr", subject="s", body="b"))
     assert err.value.status == 503 and err.value.code == "email_unavailable"
+
+
+def test_smtp_sends_the_attachment_the_reply_to_and_a_hidden_copy(smtp: type[FakeSMTP]) -> None:
+    SmtpMailer("smtp.test", 587, "Pilao <factures@pilao.pro>").send(
+        Email(
+            to="client@example.fr",
+            subject="Facture",
+            body="Bonjour",
+            attachments=(Attachment("Facture F-2027-0001.pdf", b"%PDF-1.7", "application/pdf"),),
+            reply_to="contact@netpro.fr",
+            bcc="contact@netpro.fr",
+            sender_name="Net Pro via Pilao",
+        )
+    )
+    [conn] = smtp.instances
+    [msg] = conn.sent
+    assert msg["From"] == "Net Pro via Pilao <factures@pilao.pro>"
+    assert msg["Reply-To"] == "contact@netpro.fr" and msg["Bcc"] is None
+    assert conn.to_addrs == [["client@example.fr", "contact@netpro.fr"]]
+    assert [p.get_filename() for p in msg.iter_attachments()] == ["Facture F-2027-0001.pdf"]
+    assert next(msg.iter_attachments()).get_content() == b"%PDF-1.7"
 
 
 def test_the_sender_follows_the_settings(monkeypatch: pytest.MonkeyPatch) -> None:

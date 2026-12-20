@@ -6,7 +6,14 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 from stdnum import iban as std_iban
 from stdnum.eu import vat as eu_vat
 from stdnum.exceptions import ValidationError
@@ -408,3 +415,33 @@ class PaymentIn(BaseModel):
     @classmethod
     def _blank(cls, value: str | None) -> str | None:
         return value or None
+
+
+MailPurpose = Literal["send", "reminder"]
+
+
+class RecipientOut(BaseModel):
+    name: str
+    email: str
+
+
+class EmailDraftOut(BaseModel):
+    """The e-mail proposed: the user reads it, changes it, then sends it."""
+
+    to: str | None
+    recipients: list[RecipientOut]
+    subject: str
+    message: str
+    level: int | None  # the reminder's level (1: « Rappel », 2 and more: « Deuxième relance »)
+
+
+class InvoiceMailIn(BaseModel):
+    to: EmailStr
+    subject: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
+
+
+class MarkSentIn(BaseModel):
+    """Sent another way: by post or by hand (« manual »), or put on Chorus Pro."""
+
+    how: Literal["manual", "chorus"]
