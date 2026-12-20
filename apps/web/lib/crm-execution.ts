@@ -255,3 +255,73 @@ export function parisInstant(day: string, hm: string): string {
   at = wall - parisOffset(at) * 60_000;
   return new Date(at).toISOString();
 }
+
+/** « Aujourd'hui · jeudi 17 décembre », « Demain · … », « Hier · … », else the plain date. */
+export function agentDayTitle(day: string, today: string): string {
+  const date = new Intl.DateTimeFormat("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(asDate(day));
+  if (day === today) return `Aujourd'hui · ${date}`;
+  if (day === addDays(today, 1)) return `Demain · ${date}`;
+  if (day === addDays(today, -1)) return `Hier · ${date}`;
+  return date;
+}
+
+/** A press of « J'arrive » / « Je pars » that waits on the phone for the network, with the time
+ * it was made (the API keeps that time when it is plausible). */
+export type PendingPress = {
+  visitId: string;
+  kind: "arrive" | "leave";
+  at: string;
+};
+
+/** Adds a press at the end; a press made twice keeps its first time (as the API does). */
+export function queuePress(
+  queue: PendingPress[],
+  press: PendingPress,
+): PendingPress[] {
+  if (queue.some((p) => p.visitId === press.visitId && p.kind === press.kind))
+    return queue;
+  return [...queue, press];
+}
+
+/** What waits for a visit: the time of each press, or null. */
+export function pendingFor(
+  queue: PendingPress[],
+  visitId: string,
+): { arrive: string | null; leave: string | null } {
+  const at = (kind: PendingPress["kind"]) =>
+    queue.find((p) => p.visitId === visitId && p.kind === kind)?.at ?? null;
+  return { arrive: at("arrive"), leave: at("leave") };
+}
+
+export function dropSent(
+  queue: PendingPress[],
+  sent: PendingPress,
+): PendingPress[] {
+  return queue.filter(
+    (p) => !(p.visitId === sent.visitId && p.kind === sent.kind),
+  );
+}
+
+/** The queue as stored on the phone; anything unreadable is dropped. */
+export function readQueue(raw: string | null): PendingPress[] {
+  if (!raw) return [];
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (!Array.isArray(data)) return [];
+    return data.filter(
+      (p): p is PendingPress =>
+        typeof p === "object" &&
+        p !== null &&
+        typeof p.visitId === "string" &&
+        (p.kind === "arrive" || p.kind === "leave") &&
+        typeof p.at === "string",
+    );
+  } catch {
+    return [];
+  }
+}

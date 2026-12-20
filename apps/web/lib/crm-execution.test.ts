@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { CrmVisit } from "@/lib/types";
 
 import {
+  agentDayTitle,
+  dropSent,
+  pendingFor,
+  queuePress,
+  readQueue,
   clockText,
   groupByAgent,
   parisInstant,
@@ -210,5 +215,57 @@ describe("Paris clock times", () => {
     expect(parisInstant("2026-03-29", "03:30")).toBe(
       "2026-03-29T01:30:00.000Z",
     );
+  });
+});
+
+describe("agentDayTitle", () => {
+  it("names today, tomorrow and yesterday, then the plain date", () => {
+    expect(agentDayTitle("2026-12-17", "2026-12-17")).toBe(
+      "Aujourd'hui · jeudi 17 décembre",
+    );
+    expect(agentDayTitle("2026-12-18", "2026-12-17")).toBe(
+      "Demain · vendredi 18 décembre",
+    );
+    expect(agentDayTitle("2026-12-16", "2026-12-17")).toBe(
+      "Hier · mercredi 16 décembre",
+    );
+    expect(agentDayTitle("2026-12-19", "2026-12-17")).toBe(
+      "samedi 19 décembre",
+    );
+  });
+});
+
+describe("the presses kept on the phone", () => {
+  const arrive = {
+    visitId: "v1",
+    kind: "arrive" as const,
+    at: "2026-12-17T06:02:00.000Z",
+  };
+  const leave = {
+    visitId: "v1",
+    kind: "leave" as const,
+    at: "2026-12-17T08:01:00.000Z",
+  };
+
+  it("keeps the first time of a press made twice", () => {
+    const q = queuePress(queuePress([], arrive), {
+      ...arrive,
+      at: "2026-12-17T06:09:00.000Z",
+    });
+    expect(q).toEqual([arrive]);
+  });
+
+  it("keeps the order and tells what waits for a visit", () => {
+    const q = queuePress(queuePress([], arrive), leave);
+    expect(pendingFor(q, "v1")).toEqual({ arrive: arrive.at, leave: leave.at });
+    expect(pendingFor(q, "v2")).toEqual({ arrive: null, leave: null });
+    expect(dropSent(q, arrive)).toEqual([leave]);
+  });
+
+  it("reads a stored queue, or nothing when it is unreadable", () => {
+    expect(readQueue(JSON.stringify([arrive]))).toEqual([arrive]);
+    expect(readQueue("not json")).toEqual([]);
+    expect(readQueue(null)).toEqual([]);
+    expect(readQueue(JSON.stringify([{ visitId: 3 }]))).toEqual([]);
   });
 });
