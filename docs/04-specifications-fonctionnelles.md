@@ -373,7 +373,7 @@ L'exploitant voit où sont les DCE, pour savoir où le robot ou l'adresse e-mail
 
 ## Module 7 — CRM
 
-Un second espace de Pilao, vendu en module (ADR-058) : la gestion commerciale de tous les jours d'une PME de services. En quatre lots : 1. Ventes (**fait**) ; 2. Exécution (**fait**, ADR-059) ; 3. Chiffres ; 4. Logistique (`docs/10-roadmap-taches.md`). Conception : `docs/superpowers/specs/2026-12-16-module-crm-lot1-ventes-design.md`. Le module « CRM » n'est jamais donné par défaut : il s'active par formule ou entreprise par entreprise dans l'admin. Aucun appel d'IA, aucun crédit.
+Un second espace de Pilao, vendu en module (ADR-058) : la gestion commerciale de tous les jours d'une PME de services. En quatre lots : 1. Ventes (**fait**) ; 2. Exécution (**fait**, ADR-059) ; 3. Chiffres (**fait**, ADR-060) ; 4. Logistique (**fait**, ADR-061) (`docs/10-roadmap-taches.md`). Conception : `docs/superpowers/specs/2026-12-16-module-crm-lot1-ventes-design.md`. Le module « CRM » n'est jamais donné par défaut : il s'active par formule ou entreprise par entreprise dans l'admin. Aucun appel d'IA, aucun crédit.
 
 **US-7.1 Choisir son espace dans le menu**
 En tant qu'utilisateur d'une entreprise qui a les deux espaces, je choisis « Appels d'offres » ou « CRM » dans le menu, et l'espace ouvert replie l'autre.
@@ -412,7 +412,7 @@ En tant qu'utilisateur d'une entreprise qui a les deux espaces, je choisis « Ap
 En tant que responsable, j'enregistre mes agents et les produits qu'ils utilisent, et je donne à chaque agent un lien qui ouvre sa page sur son téléphone.
 - CA1 `/crm/equipe`, onglet « Agents » : nom, qualification, téléphone, coût horaire (vide : « coût chargé », celui du profil), lien « Actif » ou « Aucun » ; « Ajouter un agent », « Modifier », « Archiver » (confirmation : son lien est coupé et ses passages à venir n'ont plus d'agent).
 - CA2 « Lien » : « Créer le lien » le montre une seule fois avec « Copier », « Envoyer par SMS », « Envoyer par WhatsApp » ; « Nouveau lien » (confirmation) rend l'ancien inutilisable ; « Couper le lien ».
-- CA3 Onglet « Produits » (`?onglet=produits`) : nom, unité, coût unitaire HT ; ajout, modification, archivage (les quantités déjà notées restent comptées).
+- CA3 Les produits sont dans Stock depuis le lot 4 (US-7.15) ; l'ancienne adresse `?onglet=produits` mène à `/crm/stock`.
 - CA4 500 agents et 500 produits au plus ; un agent ou un produit d'une autre entreprise n'existe pas (404).
 
 **US-7.7 Le rythme d'un contrat et ses passages**
@@ -472,6 +472,34 @@ En tant que gérant, je donne chaque mois les heures de mes agents à mon gestio
 - CA2 Nuit de 21 h à 6 h, dimanche et jours fériés lus à l'heure de Paris, même pour un pointage à cheval sur minuit ; « Pilao ne calcule ni salaire ni majoration. »
 - CA3 Un clic sur un agent montre ses passages (corrigé marqué, « à corriger » en jaune avec le lien vers le passage).
 - CA4 « Exporter pour la paie » : un Excel (totaux et détail).
+
+**US-7.15 Le stock du dépôt**
+En tant que responsable, je sais ce qu'il y a au dépôt et ce qu'il faut commander.
+- CA1 `/crm/stock` : « Articles », « À commander », « À compter » ; recherche ; filtres Tout, À commander, Matériel, Archivés ; colonnes nom et rangement, au dépôt, seuil, besoin sur 7 jours, en commande, état.
+- CA2 « Nouvel article » : nom, unité, sorte (produit ou matériel), fournisseur et référence, rangement, au dépôt, seuil et quantité habituelle à commander (produits seulement), coût et prix de vente. Le matériel n'est jamais décompté.
+- CA3 « À commander » quand au dépôt − besoin des 7 jours + en commande passe sous le seuil (sous zéro sans seuil) ; sous zéro, l'article est « À compter », jamais bloquant.
+- CA4 « Compter » (l'écart devient un mouvement « Inventaire »), « Faire l'inventaire » (seules les cases remplies comptent), « Corriger » avec un motif, « Mouvements » (les 50 derniers, puis « Voir plus »), « Archiver ».
+
+**US-7.16 Commander aux fournisseurs**
+En tant que responsable, je commande ce qu'il faut sans ressaisir et je suis la livraison.
+- CA1 Commandes → « Fournisseurs » : nom, contact, e-mail, téléphone, délai de livraison, note ; archiver.
+- CA2 « Préparer les commandes » : un brouillon par fournisseur avec les articles à commander et la quantité proposée ; un brouillon ouvert est complété, rien n'est commandé deux fois ; les articles sans fournisseur sont nommés à part.
+- CA3 « Passer la commande » donne BC-AAAA-NNNN et prépare le bon de commande (Word, PDF) ; « Envoyer par e-mail » (destinataire, objet et message modifiables, PDF joint) ne part que sur ce clic ; « Commandée autrement » note la façon.
+- CA4 « Réception » ligne par ligne ou « Tout reçu » : jamais plus que le reste (« Il reste N à recevoir sur cette ligne. ») ; Livrée en partie puis Livrée ; un prix différent propose de mettre à jour le coût de l'article ; « Clore », « Annuler » (rien de reçu), « En retard » après la date souhaitée.
+- CA5 Une commande livrée sur un chantier ne touche pas le stock et compte dans la marge du chantier (« dont achats »), listée sur sa fiche.
+
+**US-7.17 À emporter**
+En tant que responsable, je n'ai aucune liste à préparer : chaque agent sait ce qu'il charge.
+- CA1 Fiche contrat et chantier, carte « À emporter » : article, quantité, rythme (à chaque passage, au 1er passage de la semaine, au 1er passage du mois), 50 lignes au plus, « Reprendre la liste d'un autre contrat ».
+- CA2 Panneau d'un passage : ses lignes et leur source (liste type, ajoutée, manque signalé), « chargé », « Rapporté au dépôt », « Ajouter une ligne ».
+- CA3 `/crm/a-emporter` : 7 jours avec le nombre de lignes à charger, « Toute l'équipe » ou un agent ; une carte par agent (passages, « 4 sur 9 chargés ») ; Matériel puis Produits dans l'ordre des rangements, « 2 pour Les Pins, 1 pour Mairie » ; cocher sort un produit du dépôt, décocher le rend ; « Imprimer ».
+- CA4 Téléphone de l'agent : « À emporter » d'aujourd'hui et de demain, une case par article ; sans réseau : « Pas de réseau : cochez à nouveau dans un instant. » ; jamais un prix, un fournisseur ni une commande.
+
+**US-7.18 Il manque…**
+En tant qu'agent, je signale ce qui manque chez le client pour que ce soit apporté au passage suivant.
+- CA1 Après « J'arrive » (le jour même ou le lendemain) : « Il manque… » (article, quantité 1 par défaut, note) ; « Signalé : Savon 5 l × 2 » sous le passage, « Retirer » tant que ce n'est pas chargé ; 20 au plus par passage.
+- CA2 Le manque va au premier passage prévu à partir d'aujourd'hui de ce contrat ou chantier ; chargé, il est soldé ; un passage annulé le passe au suivant.
+- CA3 Sans passage prévu : « Manque » dans « À traiter » du tableau de bord, avec « N articles à commander », « N articles à compter » et chaque commande en retard.
 
 ---
 

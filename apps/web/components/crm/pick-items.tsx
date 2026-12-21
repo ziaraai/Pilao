@@ -60,6 +60,7 @@ export function PickItemsCard(
 
   return (
     <Card
+      id="a-emporter"
       title="À emporter"
       color="green"
       icon="pick"

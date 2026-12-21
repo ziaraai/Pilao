@@ -405,6 +405,42 @@ crm_contracts.invoiced_through date null          -- dernière période mise en 
 crm_products.price_cents int null check (>= 0)   -- prix de vente HT ; vide : coût + marge
 ```
 
+### Logistique (ADR-061, lot 4, migration 0041)
+
+```sql
+crm_suppliers (id, org_id, name, contact_name null, email null, phone null,
+  delay_days int null check (0..365), note null, archived_at null)   -- 200 au plus ; archivé, jamais supprimé s'il a des commandes
+crm_products.kind text default 'product' check (in ('product','equipment'))  -- le matériel n'est jamais décompté
+crm_products.supplier_id null -> crm_suppliers set null, crm_products.supplier_ref null
+crm_products.storage null                         -- rangement en texte libre, trié dans l'ordre naturel (A1, A2, A10)
+crm_products.stock_qty numeric(10,2) default 0    -- au dépôt ; peut passer sous zéro (« à compter »)
+crm_products.alert_qty numeric(10,2) null, crm_products.reorder_qty numeric(10,2) null  -- produits seulement
+crm_stock_moves (id, org_id, product_id, created_at,
+  kind check (in ('received','loaded','returned','count','adjust')),
+  quantity numeric(10,2) check (<> 0),            -- signée : + entrée, − sortie
+  order_line_id null, visit_id null, note null, user_id null, agent_id null)  -- index (org_id, product_id, created_at)
+crm_orders (id, org_id, supplier_id, created_by null,
+  destination default 'depot' check (in ('depot','project')), project_id null,  -- un chantier : hors stock, dans sa marge
+  status default 'draft' check (in ('draft','ordered','partial','received','cancelled')),
+  year null, seq null, number null,                -- BC-AAAA-NNNN donné en passant la commande ; unique (org_id, year, seq)
+  ordered_on null, expected_on null, delivery_address null, note null, closed_short bool,
+  sent_at null, sent_to null, sent_how null check (in ('email','other')),
+  docx_file_id null, pdf_file_id null, file_status check (in ('none','making','ready','error')), file_error null,
+  total_ht_cents bigint)
+crm_order_lines (id, org_id, order_id -> cascade, position, product_id null,  -- null : ligne libre
+  label, supplier_ref null, unit, quantity numeric(10,2) > 0, unit_cost_cents >= 0,
+  received_qty numeric(10,2) default 0 check (0..quantity))           -- 100 lignes au plus
+crm_pick_items (id, org_id, contract_id null, project_id null,        -- liste type : l'un des deux ; 50 lignes au plus
+  product_id, quantity > 0, rhythm default 'each' check (in ('each','week','month')), position)
+crm_pick_extras (id, org_id, product_id, quantity > 0, note null, agent_id null, user_id null,
+  kind check (in ('added','missing')),
+  visit_id null,                                   -- 'added' : ligne ajoutée à un passage (30 au plus)
+  contract_id null, project_id null, reported_visit_id null,  -- 'missing' : « Il manque… » (20 au plus par passage)
+  loaded_visit_id null)                            -- le manque soldé : le passage où il a été chargé
+crm_pick_loads (id, org_id, visit_id -> cascade, product_id, quantity > 0, agent_id null, user_id null, created_at,
+  unique (visit_id, product_id))                   -- « chargé » ; le mouvement « Chargé » porte le même visit_id
+```
+
 ## Coffre-fort
 
 ```sql

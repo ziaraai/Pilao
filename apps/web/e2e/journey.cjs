@@ -1913,14 +1913,19 @@ let current; // the page, for a screenshot when a step fails
     .filter({ visible: true })
     .waitFor();
   await page.screenshot({ path: `${S}/crm-equipe.png`, fullPage: true });
-  await page.getByRole("tab", { name: "Produits" }).click();
-  await page.waitForURL(`${WEB}/crm/equipe?onglet=produits`);
-  await page.getByRole("button", { name: "Ajouter un produit" }).click();
-  await page.fill("#product-new-name", "Détergent");
-  await page.fill("#product-new-unit", "bidon");
-  await page.fill("#product-new-cost", "3,20");
+  // the products live in « Stock » since lot 4 (the old tab's address leads there)
+  await page.goto(`${WEB}/crm/equipe?onglet=produits`);
+  await page.waitForURL(`${WEB}/crm/stock`);
+  await page.getByRole("button", { name: "Nouvel article" }).click();
+  await page.fill("#article-new-name", "Détergent");
+  await page.fill("#article-new-unit", "bidon");
+  await page.fill("#article-new-cost", "3,20");
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
-  await page.getByText("3,20 €").filter({ visible: true }).waitFor();
+  await page
+    .locator("li", { hasText: "Détergent" })
+    .filter({ visible: true })
+    .getByText("0 bidon")
+    .waitFor();
   step("CRM team: an agent and their personal link (shown once), a product");
 
   // the contract's rhythm: Monday and Thursday at 07:00 for 2 h, with Karim
@@ -2345,6 +2350,190 @@ let current; // the page, for a screenshot when a step fails
   step(
     "payroll: the month's hours by agent, Excel export; nothing of invoices for the agent",
   );
+
+  // 16 quinquies. Module CRM, lot 4 (ADR-061): a supplier and a stocked article with its
+  // threshold; the contract's list « à emporter »; Karim loads it on his phone (no price, no
+  // supplier) and reports « Il manque… »; the stock goes down; « Préparer les commandes »,
+  // ordered BC-AAAA-0001, its PDF, sent by e-mail on a click; received in part, then in
+  // full: the stock goes up; the day's list « 1 sur 1 chargés ».
+  await page.goto(`${WEB}/crm`);
+  await menu.getByRole("link", { name: "Commandes" }).click();
+  await page.waitForURL(`${WEB}/crm/commandes`);
+  await page.getByRole("tab", { name: "Fournisseurs" }).click();
+  await page.waitForURL(/onglet=fournisseurs/);
+  await page.getByRole("button", { name: "Nouveau fournisseur" }).click();
+  await page.fill("#supplier-new-name", "Hygiène Pro");
+  await page.fill("#supplier-new-email", "commandes@hygiene-pro.fr");
+  await page.fill("#supplier-new-delay", "3");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page
+    .getByText("commandes@hygiene-pro.fr")
+    .filter({ visible: true })
+    .waitFor();
+  await menu.getByRole("link", { name: "Stock" }).click();
+  await page.waitForURL(`${WEB}/crm/stock`);
+  const newArticle = async (name, unit, fields) => {
+    await page.getByRole("button", { name: "Nouvel article" }).click();
+    await page.fill("#article-new-name", name);
+    await page.fill("#article-new-unit", unit);
+    for (const [id, value] of Object.entries(fields))
+      if (id === "supplier")
+        await page.selectOption("#article-new-supplier", { label: value });
+      else await page.fill(`#article-new-${id}`, value);
+    await page
+      .getByRole("button", { name: "Enregistrer", exact: true })
+      .click();
+    await page.locator("#article-new-name").waitFor({ state: "detached" });
+  };
+  await newArticle("Sac poubelle 90 l", "rouleau", {
+    storage: "A2",
+    stock: "10",
+    supplier: "Hygiène Pro",
+    ref: "SP90",
+    cost: "4,50",
+    alert: "5",
+    reorder: "20",
+  });
+  await newArticle("Savon 5 l", "bidon", { storage: "B1", cost: "12" });
+  const bagsRow = page
+    .locator("li", { hasText: "Sac poubelle 90 l" })
+    .filter({ visible: true });
+  await bagsRow.getByText("10 rouleau").waitFor();
+  step(
+    "logistics: supplier Hygiène Pro, article « Sac poubelle 90 l » (A2, 10, threshold 5, order 20)",
+  );
+
+  // the contract's list « à emporter »: 3 bags at each visit
+  await page.goto(crmContractUrl);
+  const pickCard = page.getByRole("region", { name: "À emporter" });
+  await pickCard.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await pickCard.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await pickCard
+    .getByLabel("Article")
+    .selectOption({ label: "Sac poubelle 90 l" });
+  await pickCard.getByLabel(/^Quantité/).fill("3");
+  await pickCard.getByRole("button", { name: "Enregistrer" }).click();
+  await pickCard.getByText("3 rouleau · à chaque passage").waitFor();
+  step("contract's list « à emporter »: 3 bags at each visit");
+
+  // Karim's phone: today's list, loaded; nothing of prices or suppliers; « Il manque… »
+  const phonePicks = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    locale: "fr-FR",
+  });
+  const agentPicks = await phonePicks.newPage();
+  await agentPicks.goto(agentUrl);
+  const pickList = agentPicks.getByRole("region", { name: "À emporter" });
+  const bagsBox = pickList.getByLabel(/Sac poubelle 90 l/);
+  await bagsBox.click();
+  await pickList.getByText("Tout est chargé.").waitFor();
+  const phoneText = await agentPicks.locator("body").innerText();
+  if (/€|Hygiène|BC-/.test(phoneText))
+    throw new Error("a price, a supplier or an order on the agent's page");
+  const reportCard = agentPicks.locator("article", {
+    hasText: "Code porte 1234",
+  });
+  await reportCard.getByRole("button", { name: "Il manque…" }).click();
+  await reportCard
+    .getByLabel("Article")
+    .selectOption({ label: "Savon 5 l (bidon)" });
+  await reportCard.getByLabel("Quantité").last().fill("2");
+  await reportCard.getByRole("button", { name: "Signaler" }).click();
+  await reportCard.getByText("Savon 5 l × 2").waitFor();
+  await agentPicks.screenshot({
+    path: `${S}/crm-agent-a-emporter.png`,
+    fullPage: true,
+  });
+  await phonePicks.close();
+  step(
+    "agent's phone: today's list loaded, no price nor supplier; « Il manque… » Savon × 2",
+  );
+
+  // the stock went down; prepared, ordered, its PDF, sent on a click; received in two goes
+  await page.goto(`${WEB}/crm/stock`);
+  // 3 bags left for the visit added now (and 3 more when the rhythm also falls today)
+  await bagsRow.getByText(/\b[47] rouleau$/).waitFor();
+  await bagsRow.getByText(/^À commander/).waitFor();
+  await page.screenshot({ path: `${S}/crm-stock.png`, fullPage: true });
+  await page.getByRole("button", { name: "Préparer les commandes" }).click();
+  await page.getByText("Sans fournisseur : Savon 5 l.").waitFor();
+  await page.getByRole("link", { name: "Voir les commandes" }).click();
+  await page.waitForURL(`${WEB}/crm/commandes`);
+  await page
+    .locator("li", { hasText: "Hygiène Pro" })
+    .filter({ visible: true })
+    .getByRole("link", { name: "Brouillon" })
+    .click();
+  await page.waitForURL(/\/crm\/commandes\/[0-9a-f-]+$/);
+  await page
+    .getByRole("heading", { name: "Brouillon de commande — Hygiène Pro" })
+    .waitFor();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Passer la commande" }).click();
+  const orderYear = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+  }).format(new Date());
+  await page
+    .getByRole("heading", { name: `Commande BC-${orderYear}-0001` })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Télécharger le PDF" })
+    .waitFor({ timeout: 90000 });
+  await page.getByRole("button", { name: "Envoyer par e-mail" }).click();
+  const orderMail = page.getByRole("dialog");
+  if (
+    (await orderMail.getByLabel("À").inputValue()) !==
+    "commandes@hygiene-pro.fr"
+  )
+    throw new Error("the order is not addressed to the supplier");
+  await orderMail.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await orderMail.waitFor({ state: "hidden" });
+  await page
+    .getByText(/^par e-mail le .* à commandes@hygiene-pro\.fr$/)
+    .waitFor();
+  await page.getByRole("button", { name: "Réception", exact: true }).click();
+  const receive = page.getByRole("dialog");
+  await receive.getByLabel("Reçu aujourd'hui").fill("5");
+  await receive
+    .getByRole("button", { name: "Enregistrer la réception" })
+    .click();
+  await receive.waitFor({ state: "hidden" });
+  await page.getByText("Livrée en partie", { exact: true }).first().waitFor();
+  await page.getByRole("button", { name: "Tout reçu" }).click();
+  await receive
+    .getByRole("button", { name: "Enregistrer la réception" })
+    .click();
+  await receive.waitFor({ state: "hidden" });
+  await page.getByText("Livrée", { exact: true }).first().waitFor();
+  await page.screenshot({ path: `${S}/crm-commande.png`, fullPage: true });
+  await page.goto(`${WEB}/crm/stock`);
+  const bagsNow = await bagsRow.innerText();
+  if (!/\b(2[4-9]|[3-9]\d) rouleau/.test(bagsNow))
+    throw new Error(`the stock did not go up on reception: ${bagsNow}`);
+  step(
+    "stock 7 « À commander »; prepared, ordered BC-AAAA-0001, PDF, e-mailed; received 5 then all: stock up",
+  );
+
+  // the day's lists: Karim's is loaded
+  await menu.getByRole("link", { name: "À emporter" }).click();
+  await page.waitForURL(`${WEB}/crm/a-emporter`);
+  const karimList = page.locator("section", { hasText: "Karim Benali" });
+  await karimList.getByText(/^1 sur [12] chargé$/).waitFor();
+  if (
+    !(await karimList
+      .getByRole("checkbox", { name: /Sac poubelle 90 l/ })
+      .isChecked())
+  )
+    throw new Error(
+      "the bags loaded on the phone are not loaded at the office",
+    );
+  await page.screenshot({ path: `${S}/crm-a-emporter.png`, fullPage: true });
+  await page.goto(`${WEB}/tableau-de-bord`); // back in « Appels d'offres »
+  await page.getByRole("heading", { name: /^Bonjour/ }).waitFor();
+  step("the day's lists « à emporter »: Karim's bags loaded");
 
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits
   // left this month, the paid buttons are greyed out; Pilao adds credits, the analysis runs.
