@@ -96,6 +96,27 @@ export const NAV: NavItem[] = [
     workspace: "crm",
   },
   {
+    href: "/crm/a-emporter",
+    label: "À emporter",
+    icon: "pick",
+    module: "crm",
+    workspace: "crm",
+  },
+  {
+    href: "/crm/stock",
+    label: "Stock",
+    icon: "stock",
+    module: "crm",
+    workspace: "crm",
+  },
+  {
+    href: "/crm/commandes",
+    label: "Commandes",
+    icon: "orders",
+    module: "crm",
+    workspace: "crm",
+  },
+  {
     href: "/crm/factures",
     label: "Factures",
     icon: "invoice",

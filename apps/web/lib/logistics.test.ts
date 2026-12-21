@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  byStorage,
+  expectedText,
+  MOVE_LABELS,
+  ORDER_STATUS_LABELS,
+  orderStateLabel,
+  qtyInput,
+  quantityText,
+  RHYTHM_LABELS,
+  STOCK_FILTERS,
+  stockFilterOf,
+  stockPath,
+} from "./logistics";
+
+const order = (fields: Record<string, unknown>) =>
+  ({
+    status: "ordered",
+    expected_on: null,
+    closed_short: false,
+    ...fields,
+  }) as Parameters<typeof expectedText>[0];
+
+describe("logistics", () => {
+  it("writes a quantity the French way, without « ,00 »", () => {
+    expect(quantityText("2.50", "bidon")).toBe("2,5 bidon");
+    expect(quantityText("12.00", "u")).toBe("12 u");
+    expect(quantityText("-1.00", "pièce")).toBe("-1 pièce");
+    expect(quantityText("0.25", "l")).toBe("0,25 l");
+  });
+
+  it("reads a typed quantity", () => {
+    expect(qtyInput("2,5")).toBe("2.5");
+    expect(qtyInput(" 12 ")).toBe("12");
+    expect(qtyInput("")).toBeNull();
+    expect(qtyInput("abc")).toBe("invalid");
+    expect(qtyInput("-3", { signed: true })).toBe("-3");
+    expect(qtyInput("-3")).toBe("invalid");
+  });
+
+  it("names the moves, the states and the rhythms", () => {
+    expect(MOVE_LABELS.received).toBe("Reçu");
+    expect(MOVE_LABELS.count).toBe("Inventaire");
+    expect(MOVE_LABELS.adjust).toBe("Correction");
+    expect(ORDER_STATUS_LABELS).toEqual({
+      draft: "Brouillon",
+      ordered: "Commandée",
+      partial: "Livrée en partie",
+      received: "Livrée",
+      cancelled: "Annulée",
+    });
+    expect(RHYTHM_LABELS.week).toBe("au 1er passage de la semaine");
+  });
+
+  it("says an order closed short", () => {
+    expect(orderStateLabel(order({ status: "received" }))).toBe("Livrée");
+    expect(
+      orderStateLabel(order({ status: "received", closed_short: true })),
+    ).toBe("Livrée, reste non livré");
+  });
+
+  it("says when an order is expected", () => {
+    const today = "2026-12-21";
+    expect(expectedText(order({ expected_on: "2026-12-24" }), today)).toBe(
+      "dans 3 jours",
+    );
+    expect(expectedText(order({ expected_on: "2026-12-22" }), today)).toBe(
+      "demain",
+    );
+    expect(expectedText(order({ expected_on: today }), today)).toBe(
+      "aujourd'hui",
+    );
+    expect(expectedText(order({ expected_on: "2026-12-19" }), today)).toBe(
+      "2 jours de retard",
+    );
+    expect(expectedText(order({ expected_on: "2026-12-20" }), today)).toBe(
+      "1 jour de retard",
+    );
+    expect(
+      expectedText(
+        order({ status: "received", expected_on: "2026-12-01" }),
+        today,
+      ),
+    ).toBe("livrée");
+    expect(expectedText(order({ expected_on: null }), today)).toBe("—");
+  });
+
+  it("maps the stock filters to French addresses", () => {
+    expect(STOCK_FILTERS.map((f) => f.label)).toEqual([
+      "Tout",
+      "À commander",
+      "À compter",
+      "Matériel",
+      "Archivés",
+    ]);
+    expect(stockPath("order")).toBe("/crm/stock?filtre=commander");
+    expect(stockPath("all")).toBe("/crm/stock");
+    expect(stockFilterOf("compter")).toBe("count");
+    expect(stockFilterOf("materiel")).toBe("equipment");
+    expect(stockFilterOf(null)).toBe("all");
+    expect(stockFilterOf("n'importe")).toBe("all");
+  });
+
+  it("walks the depot in the natural order of the storages", () => {
+    const items = [
+      { name: "Gants", storage: "A10" },
+      { name: "Seau", storage: null },
+      { name: "Sacs", storage: "a2" },
+      { name: "Savon", storage: "B1" },
+      { name: "Éponges", storage: "A2" },
+    ];
+    expect(byStorage(items).map((i) => i.name)).toEqual([
+      "Éponges",
+      "Sacs",
+      "Gants",
+      "Savon",
+      "Seau",
+    ]);
+  });
+});

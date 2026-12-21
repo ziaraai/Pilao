@@ -1470,6 +1470,7 @@ export type CrmAgent = {
   has_link: boolean;
   link_created_at: string | null;
 };
+export type ProductKind = "product" | "equipment";
 export type CrmProduct = {
   id: string;
   name: string;
@@ -1478,6 +1479,15 @@ export type CrmProduct = {
   /** Lot 3: its sale price, if the company gives one. */
   price_cents: number | null;
   archived: boolean;
+  /** Lot 4 (ADR-061): the stock. Quantities are "12.00". */
+  kind: ProductKind;
+  supplier_id: string | null;
+  supplier_name: string | null;
+  supplier_ref: string | null;
+  storage: string | null;
+  stock_qty: string;
+  alert_qty: string | null;
+  reorder_qty: string | null;
 };
 export type CrmSlot = {
   id?: string;
@@ -1850,4 +1860,166 @@ export type Payroll = {
     to_fix: number;
     lines: PayrollLine[];
   }[];
+};
+
+// ---------- CRM, lot 4 (ADR-061): stock, suppliers, orders, lists « à emporter » ----------
+
+export type StockState = "ok" | "to_order" | "to_count";
+export type StockFilter = "all" | "order" | "count" | "equipment" | "archived";
+export type StockRow = {
+  product: CrmProduct;
+  need: string;
+  on_order: string;
+  state: StockState;
+  suggested: string | null;
+};
+export type StockList = {
+  rows: StockRow[];
+  articles: number;
+  to_order: number;
+  to_count: number;
+};
+export type MoveKind = "count" | "received" | "loaded" | "returned" | "adjust";
+export type StockMove = {
+  id: string;
+  created_at: string;
+  kind: MoveKind;
+  quantity: string;
+  what: string;
+  who: string | null;
+};
+export type StockMoves = { items: StockMove[]; more: boolean };
+
+export type CrmSupplier = {
+  id: string;
+  name: string;
+  contact_name: string | null;
+  email: string | null;
+  phone: string | null;
+  delay_days: number | null;
+  note: string | null;
+  archived: boolean;
+  orders: number;
+};
+
+export type OrderStatus =
+  "draft" | "ordered" | "partial" | "received" | "cancelled";
+export type CrmOrderLine = {
+  id: string;
+  product_id: string | null;
+  label: string;
+  supplier_ref: string | null;
+  unit: string;
+  quantity: string;
+  unit_cost_cents: number;
+  received_qty: string;
+  total_cents: number;
+  /** The article's cost now: a different price proposes an update on reception. */
+  product_cost_cents: number | null;
+};
+export type CrmOrder = {
+  id: string;
+  number: string | null;
+  status: OrderStatus;
+  late: boolean;
+  supplier: { id: string; name: string; email: string | null };
+  destination: "depot" | "project";
+  project: { id: string; title: string } | null;
+  ordered_on: string | null;
+  expected_on: string | null;
+  delivery_address: string | null;
+  note: string | null;
+  closed_short: boolean;
+  sent_at: string | null;
+  sent_to: string | null;
+  sent_how: string | null;
+  file_status: "none" | "making" | "ready" | "error";
+  file_error: string | null;
+  total_ht_cents: number;
+  lines: CrmOrderLine[];
+  lines_received: number;
+  created_at: string;
+};
+export type PreparedOrders = { orders: CrmOrder[]; without_supplier: string[] };
+
+export type Rhythm = "each" | "week" | "month";
+export type PickItem = {
+  id: string;
+  product_id: string;
+  product_name: string;
+  unit: string;
+  kind: ProductKind;
+  quantity: string;
+  rhythm: Rhythm;
+};
+export type PickSource = "item" | "added" | "missing";
+export type VisitPick = {
+  product_id: string;
+  product_name: string;
+  unit: string;
+  kind: ProductKind;
+  storage: string | null;
+  quantity: string;
+  sources: PickSource[];
+  added_ids: string[];
+  notes: string[];
+  loaded_qty: string | null;
+  loaded_by: string | null;
+  returned_qty: string;
+};
+export type PickLine = {
+  product_id: string;
+  name: string;
+  unit: string;
+  kind: ProductKind;
+  storage: string | null;
+  quantity: string;
+  loaded: boolean;
+  parts: {
+    visit_id: string;
+    client_name: string;
+    start_time: string;
+    quantity: string;
+  }[];
+  missing: boolean;
+};
+export type PickList = {
+  agent_id: string | null;
+  agent_name: string;
+  visits: {
+    id: string;
+    start_time: string;
+    client_name: string;
+    title: string;
+  }[];
+  lines: PickLine[];
+  loaded: number;
+  total: number;
+};
+export type PickDay = {
+  day: string;
+  week: { day: string; to_load: number }[];
+  lists: PickList[];
+};
+
+/** The agent's phone: today's and tomorrow's lines, never a price. */
+export type AgentPickLine = {
+  product_id: string;
+  name: string;
+  unit: string;
+  kind: ProductKind;
+  storage: string | null;
+  quantity: string;
+  loaded: boolean;
+  clients: string[];
+  missing: boolean;
+};
+export type AgentPickDay = { day: string; lines: AgentPickLine[] };
+export type AgentMissing = {
+  id: string;
+  product_name: string;
+  unit: string;
+  quantity: string;
+  note: string | null;
+  loaded: boolean;
 };

@@ -1,11 +1,11 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 import { AgentLinkPanel } from "@/components/crm/agent-link";
 import { PayrollPanel } from "@/components/crm/payroll";
-import { AgentForm, ProductForm } from "@/components/crm/team-forms";
+import { AgentForm } from "@/components/crm/team-forms";
 import {
   Alert,
   Badge,
@@ -20,13 +20,12 @@ import {
 import { apiDone } from "@/lib/api";
 import { formatCents } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import type { CrmAgent, CrmProduct } from "@/lib/types";
+import type { CrmAgent } from "@/lib/types";
 
 const AGENT_GRID =
   "md:grid-cols-[minmax(0,1fr)_10rem_9rem_8rem_5rem_minmax(0,16rem)]";
-const PRODUCT_GRID = "md:grid-cols-[minmax(0,1fr)_8rem_9rem_minmax(0,12rem)]";
 
-type Tab = "agents" | "produits" | "heures";
+type Tab = "agents" | "heures";
 
 export default function TeamPage() {
   return (
@@ -40,8 +39,11 @@ function Team() {
   const router = useRouter();
   const params = useSearchParams();
   const asked = params.get("onglet");
-  const tab: Tab =
-    asked === "produits" || asked === "heures" ? asked : "agents";
+  const tab: Tab = asked === "heures" ? asked : "agents";
+  useEffect(() => {
+    // lot 4: the products moved to the Stock page
+    if (asked === "produits") router.replace("/crm/stock");
+  }, [asked, router]);
   const choose = (t: Tab) =>
     router.replace(t === "agents" ? "/crm/equipe" : `/crm/equipe?onglet=${t}`, {
       scroll: false,
@@ -51,7 +53,7 @@ function Team() {
     <div className="space-y-6">
       <PageTitle
         title="Équipe"
-        subtitle="Vos agents, leur lien personnel pour pointer sur le téléphone, les produits utilisés sur les passages et les heures du mois pour la paie."
+        subtitle="Vos agents, leur lien personnel pour pointer sur le téléphone et les heures du mois pour la paie. Les produits sont dans Stock."
         icon="team"
         color="green"
       />
@@ -63,7 +65,6 @@ function Team() {
         {(
           [
             ["agents", "Agents"],
-            ["produits", "Produits"],
             ["heures", "Heures"],
           ] as const
         ).map(([id, label]) => (
@@ -79,13 +80,7 @@ function Team() {
           </button>
         ))}
       </div>
-      {tab === "agents" ? (
-        <Agents />
-      ) : tab === "produits" ? (
-        <Products />
-      ) : (
-        <PayrollPanel />
-      )}
+      {tab === "agents" ? <Agents /> : <PayrollPanel />}
     </div>
   );
 }
@@ -238,116 +233,6 @@ function Agents() {
                         onCancel={() => setOpen(null)}
                       />
                     )}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-    </div>
-  );
-}
-
-function Products() {
-  const products = useApi<CrmProduct[]>("/crm/products");
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
-  const archive = useAction();
-
-  async function onArchive(p: CrmProduct) {
-    if (
-      !window.confirm(
-        `Archiver « ${p.name} » ? Les quantités déjà saisies restent comptées.`,
-      )
-    )
-      return;
-    const done = await archive.run(() =>
-      apiDone(`/crm/products/${p.id}`, { method: "DELETE" }),
-    );
-    if (done) products.reload();
-  }
-
-  return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <Button aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
-          Ajouter un produit
-        </Button>
-      </div>
-      {adding && (
-        <Card title="Nouveau produit" color="green">
-          <ProductForm
-            onSaved={() => {
-              setAdding(false);
-              products.reload();
-            }}
-            onCancel={() => setAdding(false)}
-          />
-        </Card>
-      )}
-      {(products.error || archive.error) && (
-        <Alert tone="danger">{products.error ?? archive.error}</Alert>
-      )}
-      {!products.data ? (
-        <Loading />
-      ) : products.data.length === 0 ? (
-        <Empty>
-          Ajoutez les produits que vos agents utilisent (détergent, sacs,
-          papier) : leur coût entre dans la marge réelle.
-        </Empty>
-      ) : (
-        <Card title={`Produits (${products.data.length})`} color="green" flush>
-          <div
-            aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${PRODUCT_GRID} ${tableHead}`}
-          >
-            <span>Produit</span>
-            <span>Unité</span>
-            <span className="text-right">Coût unitaire HT</span>
-            <span />
-          </div>
-          <ul>
-            {products.data.map((p) => (
-              <li key={p.id} className={tableRow}>
-                <div
-                  className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${PRODUCT_GRID}`}
-                >
-                  <p className="font-semibold text-slate-900">{p.name}</p>
-                  <p className="text-sm text-slate-800">{p.unit}</p>
-                  <p className="text-sm text-slate-800 md:text-right">
-                    <span className="md:hidden">Coût unitaire HT : </span>
-                    {formatCents(p.cost_cents)}
-                  </p>
-                  <div className="flex flex-wrap gap-2 md:justify-end">
-                    <Button
-                      variant="ghost"
-                      aria-expanded={editing === p.id}
-                      onClick={() =>
-                        setEditing((e) => (e === p.id ? null : p.id))
-                      }
-                    >
-                      Modifier
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => onArchive(p)}
-                      disabled={archive.busy}
-                    >
-                      Archiver
-                    </Button>
-                  </div>
-                </div>
-                {editing === p.id && (
-                  <div className="px-5 pb-4">
-                    <ProductForm
-                      product={p}
-                      onSaved={() => {
-                        setEditing(null);
-                        products.reload();
-                      }}
-                      onCancel={() => setEditing(null)}
-                    />
                   </div>
                 )}
               </li>

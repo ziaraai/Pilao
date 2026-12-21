@@ -425,8 +425,8 @@ function Usages({
         products.data && (
           <p className="text-sm text-slate-600">
             Aucun produit : ajoutez-les dans{" "}
-            <Link href="/crm/equipe?onglet=produits" className="underline">
-              Équipe › Produits
+            <Link href="/crm/stock" className="underline">
+              Stock
             </Link>
             .
           </p>

@@ -24,8 +24,8 @@ function CostsMissing() {
         Profil › Chiffre d&apos;affaires
       </Link>
       ), ou le coût d&apos;un produit (
-      <Link href="/crm/equipe?onglet=produits" className="underline">
-        Équipe › Produits
+      <Link href="/crm/stock" className="underline">
+        Stock
       </Link>
       ). La marge réelle s&apos;affiche une fois ces coûts saisis.
     </Alert>

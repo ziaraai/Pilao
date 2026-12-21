@@ -21,6 +21,9 @@ export type IconName =
   | "team"
   | "invoice"
   | "chart"
+  | "pick"
+  | "stock"
+  | "orders"
   | "chevron";
 
 const PATHS: Record<IconName, React.ReactNode> = {
@@ -140,6 +143,26 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M4 3.5v17h16.5" />
       <path d="M8 16v-4M12 16V8M16 16v-6.5" />
+    </>
+  ),
+  pick: (
+    <>
+      <path d="M5 8.5h14l-1.2 11.1a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9Z" />
+      <path d="M9 8.5V7a3 3 0 0 1 6 0v1.5" />
+      <path d="m9.5 14 1.8 1.8 3.4-3.6" />
+    </>
+  ),
+  stock: (
+    <>
+      <path d="M3.5 20.5v-11L12 4l8.5 5.5v11" />
+      <path d="M7.5 20.5v-6h4v6M11.5 20.5v-4h4v4M9.5 14.5v-3h4v3" />
+    </>
+  ),
+  orders: (
+    <>
+      <path d="M3 4.5h2.2l2.3 10.5h10.3l2.2-7.5H6.4" />
+      <circle cx="9" cy="19" r="1.3" />
+      <circle cx="16.5" cy="19" r="1.3" />
     </>
   ),
   chevron: <path d="m9 6 6 6-6 6" />,
