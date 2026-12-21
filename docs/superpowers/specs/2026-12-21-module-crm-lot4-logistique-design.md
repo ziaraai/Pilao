@@ -229,11 +229,11 @@ calculée à la lecture : changer la liste type change les passages à venir, pa
 - `crm_stock_moves` : `product_id`, `kind` (`received` | `loaded` | `returned` | `count` | `adjust`),
   `quantity` numeric(10,2) signée (≠ 0), `order_line_id` null, `visit_id` null, `note`, `user_id` null,
   `agent_id` null, `created_at`. Index (`org_id`, `product_id`, `created_at`).
-- `crm_orders` : `supplier_id`, `project_id` null (chantier), `status` (`draft` | `ordered` | `partial` |
+- `crm_orders` : `supplier_id`, `destination` (`depot` | `project`), `project_id` null (chantier), `status` (`draft` | `ordered` | `partial` |
   `received` | `cancelled`), `year`, `seq`, `number` (null en brouillon ; unique `org_id`, `year`, `seq`),
   `ordered_on`, `expected_on`, `delivery_address`, `note`, `closed_short` bool, `sent_at`, `sent_to`,
-  `sent_how` (`email` | `other`), `docx_file_id`, `pdf_file_id`, `file_status` (`none` | `pending` |
-  `ready` | `failed`), `total_ht_cents`, `created_by`.
+  `sent_how` (`email` | `other`), `docx_file_id`, `pdf_file_id`, `file_status` (`none` | `making` |
+  `ready` | `error`, comme les factures), `file_error`, `total_ht_cents`, `created_by`.
 - `crm_order_lines` : `order_id` (CASCADE), `position`, `product_id` null, `label`, `supplier_ref`, `unit`,
   `quantity` numeric(10,2) > 0, `unit_cost_cents` ≥ 0, `received_qty` numeric(10,2) ≥ 0 défaut 0.
 - `crm_pick_items` (liste type) : `contract_id` ou `project_id` (un des deux), `product_id`, `quantity`,
