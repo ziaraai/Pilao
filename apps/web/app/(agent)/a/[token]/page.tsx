@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
+import { AgentPicks } from "@/components/crm/agent-picks";
 import { AgentVisitCard } from "@/components/crm/agent-visit";
 import { Alert, Loading } from "@/components/ui";
 import { agentApi } from "@/lib/agent-api";
@@ -210,6 +211,13 @@ function AgentScreen() {
         </Alert>
       )}
       {loadError && <Alert tone="danger">{loadError}</Alert>}
+      {page.picks && page.picks.length > 0 && (
+        <AgentPicks
+          token={token}
+          days={page.picks}
+          onChange={(picks) => setPage((p) => p && { ...p, picks })}
+        />
+      )}
       {days.length === 0 ? (
         <p className="rounded-xl bg-white p-4 text-slate-700 shadow-sm ring-1 ring-slate-200">
           Aucun passage prévu cette semaine.
@@ -231,6 +239,7 @@ function AgentScreen() {
                 busy={busy === v.id}
                 onPress={(kind) => void press(v, kind)}
                 onChanged={replace}
+                onReported={() => void load()}
               />
             ))}
           </section>

@@ -1438,7 +1438,11 @@ export type CrmDashboard = {
       | "visit_without_agent"
       | "invoice_ready"
       | "invoice_late"
-      | "project_to_invoice";
+      | "project_to_invoice"
+      | "stock_to_order"
+      | "stock_to_count"
+      | "order_late"
+      | "missing_without_visit";
     id: string;
     title: string;
     detail: string;
@@ -1614,11 +1618,16 @@ export type AgentVisit = {
   can_arrive: boolean;
   can_leave: boolean;
   can_note: boolean;
+  /** « Il manque… » reported from this visit (lot 4), and whether one can be reported now. */
+  missing?: AgentMissing[];
+  can_report?: boolean;
 };
 export type AgentPage = {
   agent_name: string;
   days: { day: string; visits: AgentVisit[] }[];
   products: { id: string; name: string; unit: string }[];
+  /** Today's and tomorrow's lists « à emporter » (lot 4). */
+  picks?: AgentPickDay[];
 };
 
 // ---------- CRM, lot 3 « Chiffres » (ADR-060) ---------------------------------------------

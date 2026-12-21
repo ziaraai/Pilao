@@ -7,6 +7,7 @@ import type {
   CrmOrder,
   MoveKind,
   OrderStatus,
+  ProductKind,
   PickSource,
   Rhythm,
   StockFilter,
@@ -224,3 +225,13 @@ export const PICK_SOURCE_LABELS: Record<PickSource, string> = {
   added: "ajoutée",
   missing: "manque signalé",
 };
+
+/** The agent's lines: equipment first, then products, each in the order received (the depot's). */
+export function groupPicks<T extends { kind: ProductKind }>(
+  lines: readonly T[],
+): { equipment: T[]; products: T[] } {
+  return {
+    equipment: lines.filter((l) => l.kind === "equipment"),
+    products: lines.filter((l) => l.kind !== "equipment"),
+  };
+}

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   byStorage,
   expectedText,
+  groupPicks,
   MOVE_LABELS,
   ORDER_STATUS_LABELS,
   orderStateLabel,
@@ -154,5 +155,22 @@ describe("logistics", () => {
     expect(pickDayLabel("2026-12-21", "2026-12-21")).toBe("Aujourd'hui");
     expect(pickDayLabel("2026-12-22", "2026-12-21")).toBe("mar. 22");
     expect(pickDayLabel("2026-12-27", "2026-12-21")).toBe("dim. 27");
+  });
+
+  it("splits the agent's lines into equipment then products, order kept", () => {
+    const line = (name: string, kind: "product" | "equipment") => ({
+      name,
+      kind,
+    });
+    const lines = [
+      line("Savon", "product"),
+      line("Aspirateur", "equipment"),
+      line("Gants", "product"),
+      line("Escabeau", "equipment"),
+    ];
+    const { equipment, products } = groupPicks(lines);
+    expect(equipment.map((l) => l.name)).toEqual(["Aspirateur", "Escabeau"]);
+    expect(products.map((l) => l.name)).toEqual(["Savon", "Gants"]);
+    expect(groupPicks([])).toEqual({ equipment: [], products: [] });
   });
 });

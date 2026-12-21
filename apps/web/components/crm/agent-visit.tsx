@@ -6,6 +6,7 @@ import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { agentApi } from "@/lib/agent-api";
 import { errorMessage } from "@/lib/api";
 import { clockText, hourText, mapsHref } from "@/lib/crm-execution";
+import { qtyInput, qtyText } from "@/lib/logistics";
 import type { AgentPage, AgentVisit } from "@/lib/types";
 
 const BIG =
@@ -22,6 +23,7 @@ export function AgentVisitCard({
   busy,
   onPress,
   onChanged,
+  onReported,
 }: {
   token: string;
   visit: AgentVisit;
@@ -32,6 +34,8 @@ export function AgentVisitCard({
   busy: boolean;
   onPress: (kind: "arrive" | "leave") => void;
   onChanged: (visit: AgentVisit) => void;
+  /** « Il manque… » changed: the lists « à emporter » are read again. */
+  onReported?: () => void;
 }) {
   const arrivedAt = v.my_arrived_at ?? pending.arrive;
   const leftAt = v.my_left_at ?? pending.leave;
@@ -129,7 +133,174 @@ export function AgentVisitCard({
           />
         </>
       )}
+      {(v.can_report || (v.missing ?? []).length > 0) && (
+        <MissingBox
+          token={token}
+          visit={v}
+          products={products}
+          onChanged={(next) => {
+            onChanged(next);
+            onReported?.();
+          }}
+        />
+      )}
     </article>
+  );
+}
+
+/** « Il manque… »: what was missing on site goes to the next visit's list « à emporter ». */
+function MissingBox({
+  token,
+  visit: v,
+  products,
+  onChanged,
+}: {
+  token: string;
+  visit: AgentVisit;
+  products: AgentPage["products"];
+  onChanged: (visit: AgentVisit) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [product, setProduct] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const missing = v.missing ?? [];
+
+  async function call(
+    path: string,
+    options: { method?: string; json?: unknown },
+  ) {
+    setBusy(true);
+    setError(null);
+    try {
+      onChanged(await agentApi<AgentVisit>(token, path, options));
+      return true;
+    } catch (err) {
+      setError(errorMessage(err));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const q = qtyInput(quantity);
+    if (!product || q === null || q === "invalid" || !(Number(q) > 0)) {
+      setError("Choisissez un article et une quantité.");
+      return;
+    }
+    if (
+      await call(`/visits/${v.id}/missing`, {
+        json: { product_id: product, quantity: q, note: note.trim() || null },
+      })
+    ) {
+      setProduct("");
+      setQuantity("1");
+      setNote("");
+      setOpen(false);
+    }
+  }
+
+  return (
+    <section className="space-y-2 border-t border-slate-200 pt-3">
+      {missing.length > 0 && (
+        <ul className="space-y-1">
+          {missing.map((m) => (
+            <li
+              key={m.id}
+              className="flex items-center justify-between gap-3 text-sm"
+            >
+              <span>
+                <span className="font-semibold">Signalé : </span>
+                {m.product_name} × {qtyText(m.quantity)}
+                {m.note && <span className="text-slate-600"> — {m.note}</span>}
+                {m.loaded && (
+                  <span className="text-emerald-800"> (chargé)</span>
+                )}
+              </span>
+              {v.can_report && !m.loaded && (
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() =>
+                    call(`/visits/${v.id}/missing/${m.id}`, {
+                      method: "DELETE",
+                    })
+                  }
+                >
+                  Retirer
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {v.can_report && !open && (
+        <Button variant="secondary" onClick={() => setOpen(true)}>
+          Il manque…
+        </Button>
+      )}
+      {v.can_report && open && (
+        <form onSubmit={submit} className="space-y-2">
+          <p className="text-sm text-slate-700">
+            Ce qui manque ici sera sur la liste « à emporter » du prochain
+            passage.
+          </p>
+          <div className="grid grid-cols-[1fr_5rem] items-end gap-2">
+            <Field label="Article" htmlFor={`missing-${v.id}`}>
+              <Select
+                id={`missing-${v.id}`}
+                value={product}
+                onChange={(e) => setProduct(e.target.value)}
+              >
+                <option value="">Choisir…</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.unit})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Quantité" htmlFor={`missing-qty-${v.id}`}>
+              <Input
+                id={`missing-qty-${v.id}`}
+                inputMode="decimal"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+              />
+            </Field>
+          </div>
+          <Field label="Note (facultatif)" htmlFor={`missing-note-${v.id}`}>
+            <Input
+              id={`missing-note-${v.id}`}
+              value={note}
+              maxLength={200}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Bidon presque vide, il en faut un neuf…"
+            />
+          </Field>
+          <div className="flex gap-2">
+            <Button type="submit" busy={busy}>
+              Signaler
+            </Button>
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setError(null);
+              }}
+            >
+              Annuler
+            </Button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 

@@ -24,6 +24,10 @@ const TODO_LABELS: Record<
   invoice_ready: { label: "Facture prête", tone: "info" },
   invoice_late: { label: "Facture en retard", tone: "danger" },
   project_to_invoice: { label: "À facturer", tone: "warning" },
+  stock_to_order: { label: "À commander", tone: "warning" },
+  stock_to_count: { label: "À compter", tone: "warning" },
+  order_late: { label: "Commande en retard", tone: "danger" },
+  missing_without_visit: { label: "Manque", tone: "danger" },
 };
 
 const STEP_LINK =
