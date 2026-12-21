@@ -424,6 +424,14 @@ class FakeQueue:
             raise ConnectionError("redis down")
         self.pending_order_files.append(order_id)
 
+    def drain_order_files(self, converter) -> None:  # type: ignore[no-untyped-def]
+        from app.services.crm_order_files import run_order_file
+
+        while self.pending_order_files:
+            order_id = self.pending_order_files.pop(0)
+            with _new_session(self._conn) as session:
+                run_order_file(session, order_id, self._storage, converter)
+
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None:
         if self.down:
             raise ConnectionError("redis down")

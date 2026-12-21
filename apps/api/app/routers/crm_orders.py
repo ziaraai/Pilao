@@ -6,21 +6,30 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.core.email import Mailer, get_mailer
+from app.schemas.crm_billing import EmailDraftOut, InvoiceDownloadIn, InvoiceMailIn
 from app.schemas.crm_logistics import (
     OrderIn,
     OrderNewIn,
     OrderOut,
     OrderTermsIn,
+    ReceivedIn,
+    ReceiveIn,
     SupplierIn,
     SupplierOut,
 )
+from app.schemas.files import DownloadUrlOut
+from app.services import crm_order_files as files
 from app.services import crm_orders as orders
 from app.services import crm_suppliers as suppliers
 from app.services.crm_billing_settings import paris_today
+from app.storage.objects import ObjectStorage, get_storage
 from app.workers.queue import JobQueue, get_job_queue
 
 router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
 Queue = Annotated[JobQueue, Depends(get_job_queue)]
+Storage = Annotated[ObjectStorage, Depends(get_storage)]
+MailerDep = Annotated[Mailer, Depends(get_mailer)]
 OrderStatus = Literal["draft", "ordered", "partial", "received", "cancelled"]
 
 
@@ -96,3 +105,60 @@ def order_terms(
 @router.post("/orders/{order_id}/cancel")
 def cancel_order(order_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> OrderOut:
     return orders.cancel(db, ctx.user, order_id)
+
+
+# ---------- reception -----------------------------------------------------------------------
+
+
+@router.post("/orders/{order_id}/receive")
+def receive_order(order_id: uuid.UUID, data: ReceiveIn, ctx: CurrentAuth, db: ScopedDb) -> OrderOut:
+    return orders.receive(db, ctx.user, order_id, data)
+
+
+@router.put("/orders/{order_id}/lines/{line_id}/received")
+def correct_received(
+    order_id: uuid.UUID, line_id: uuid.UUID, data: ReceivedIn, ctx: CurrentAuth, db: ScopedDb
+) -> OrderOut:
+    return orders.correct_received(db, ctx.user, order_id, line_id, data)
+
+
+@router.post("/orders/{order_id}/close")
+def close_order(order_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> OrderOut:
+    return orders.close(db, ctx.user, order_id)
+
+
+# ---------- the bon de commande -------------------------------------------------------------
+
+
+@router.post("/orders/{order_id}/file")
+def remake_file(order_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, queue: Queue) -> OrderOut:
+    return files.remake(db, ctx.user, order_id, queue)
+
+
+@router.post("/orders/{order_id}/download")
+def download_order(
+    order_id: uuid.UUID, data: InvoiceDownloadIn, _: CurrentAuth, db: ScopedDb, storage: Storage
+) -> DownloadUrlOut:
+    return files.download(db, order_id, data.format, storage)
+
+
+@router.get("/orders/{order_id}/email")
+def order_email(order_id: uuid.UUID, _: CurrentAuth, db: ScopedDb) -> EmailDraftOut:
+    return files.draft_email(db, order_id)
+
+
+@router.post("/orders/{order_id}/send")
+def send_order(
+    order_id: uuid.UUID,
+    data: InvoiceMailIn,
+    ctx: CurrentAuth,
+    db: ScopedDb,
+    mailer: MailerDep,
+    storage: Storage,
+) -> OrderOut:
+    return files.send(db, ctx.user, order_id, data, mailer, storage)
+
+
+@router.post("/orders/{order_id}/ordered-other")
+def ordered_other(order_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> OrderOut:
+    return files.ordered_other(db, ctx.user, order_id)

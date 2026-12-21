@@ -24,7 +24,7 @@ from app.db.models import (
     User,
 )
 from app.domain.crm_billing import format_number, line_total_cents
-from app.domain.crm_logistics import ORDER_PREFIX
+from app.domain.crm_logistics import ORDER_PREFIX, order_status
 from app.schemas.crm_logistics import (
     OrderIn,
     OrderLineOut,
@@ -33,10 +33,12 @@ from app.schemas.crm_logistics import (
     OrderProjectOut,
     OrderSupplierOut,
     OrderTermsIn,
+    ReceivedIn,
+    ReceiveIn,
 )
 from app.services import credits
 from app.services.crm_billing_settings import paris_today
-from app.services.crm_stock import qty
+from app.services.crm_stock import move, qty
 from app.services.crm_suppliers import usable_supplier
 from app.workers.queue import JobQueue
 
@@ -57,7 +59,7 @@ def get_order(db: Session, order_id: uuid.UUID) -> CrmOrder:
     return order
 
 
-def _audit(db: Session, user: User | None, action: str, order: CrmOrder) -> None:
+def audit(db: Session, user: User | None, action: str, order: CrmOrder) -> None:
     db.add(
         AuditLog(
             org_id=order.org_id,
@@ -259,7 +261,7 @@ def new_draft(db: Session, user: User, data: OrderNewIn) -> OrderOut:
     )
     db.add(order)
     db.flush()
-    _audit(db, user, "order_create", order)
+    audit(db, user, "order_create", order)
     db.commit()
     return order_out(db, order, today)
 
@@ -320,7 +322,7 @@ def delete_draft(db: Session, user: User, order_id: uuid.UUID) -> None:
     order = get_order(db, order_id)
     if order.status != "draft":
         raise ApiError(409, "order_placed", "Une commande passée ne se supprime pas : annulez-la.")
-    _audit(db, user, "order_delete", order)
+    audit(db, user, "order_delete", order)
     db.delete(order)
     db.commit()
 
@@ -364,7 +366,7 @@ def place(db: Session, user: User, order_id: uuid.UUID, queue: JobQueue) -> Orde
     order.ordered_on = today
     order.status = "ordered"
     order.total_ht_cents = sum(line_total_cents(ln.quantity, ln.unit_cost_cents) for ln in lines)
-    _audit(db, user, "order_place", order)
+    audit(db, user, "order_place", order)
     queue_file(db, order, queue)
     return order_out(db, order, today)
 
@@ -393,6 +395,131 @@ def cancel(db: Session, user: User, order_id: uuid.UUID) -> OrderOut:
         raise ApiError(409, "order_received", ORDER_RECEIVED)
     if order.status != "cancelled":
         order.status = "cancelled"
-        _audit(db, user, "order_cancel", order)
+        audit(db, user, "order_cancel", order)
         db.commit()
     return order_out(db, order, paris_today())
+
+
+# ---------- reception -----------------------------------------------------------------------
+
+
+def _open(order: CrmOrder) -> None:
+    if order.status not in OPEN:
+        raise ApiError(409, "not_open", "Cette commande n'attend plus de livraison.")
+
+
+def _plain(value: Decimal) -> str:
+    """« 7 », « 2,5 »: a quantity as the user says it."""
+    text = format(value.normalize(), "f")
+    return text.replace(".", ",")
+
+
+def _stocked(db: Session, order: CrmOrder, line: CrmOrderLine) -> CrmProduct | None:
+    """The article whose stock a line moves: an article's line on an order to the depot (the
+    equipment is only counted)."""
+    if order.destination != "depot" or line.product_id is None:
+        return None
+    product = db.get(CrmProduct, line.product_id)
+    return product if product is not None and product.kind == "product" else None
+
+
+def _restatus(order: CrmOrder, lines: Sequence[CrmOrderLine]) -> None:
+    """From the lines; an order closed short stays closed while something of it came."""
+    found = order_status([(ln.quantity, ln.received_qty) for ln in lines])
+    if found == "partial" and order.closed_short:
+        found = "received"
+    order.status = found
+    if found == "ordered":
+        order.closed_short = False
+
+
+def receive(db: Session, user: User, order_id: uuid.UUID, data: ReceiveIn) -> OrderOut:
+    """« Reçu aujourd'hui », line by line; nothing is recorded when one line is over its rest."""
+    order = get_order(db, order_id)
+    _open(order)
+    lines = _lines(db, [order.id])[order.id]
+    by_id = {line.id: line for line in lines}
+    wanted: dict[uuid.UUID, Decimal] = {}
+    for item in data.lines:
+        if item.line_id not in by_id:
+            raise ApiError(422, "unknown_line", "Ligne inconnue sur cette commande.")
+        wanted[item.line_id] = wanted.get(item.line_id, ZERO) + item.quantity
+    for line_id, quantity in wanted.items():
+        line = by_id[line_id]
+        left = line.quantity - line.received_qty
+        if quantity > left:
+            raise ApiError(422, "too_much", f"Il reste {_plain(left)} à recevoir sur cette ligne.")
+    for line_id, quantity in wanted.items():
+        line = by_id[line_id]
+        line.received_qty = line.received_qty + quantity
+        product = _stocked(db, order, line)
+        if product is not None:
+            move(db, product, "received", quantity, user_id=user.id, order_line_id=line.id)
+    for line_id in set(data.update_cost_line_ids):
+        priced = by_id.get(line_id)
+        if priced is not None and priced.product_id is not None:
+            article = db.get(CrmProduct, priced.product_id)
+            if article is not None:
+                article.cost_cents = priced.unit_cost_cents
+    _restatus(order, lines)
+    audit(db, user, "order_receive", order)
+    db.commit()
+    return order_out(db, order, paris_today())
+
+
+def correct_received(
+    db: Session, user: User, order_id: uuid.UUID, line_id: uuid.UUID, data: ReceivedIn
+) -> OrderOut:
+    """A typing error on a reception: the line takes the right quantity, the stock the gap."""
+    order = get_order(db, order_id)
+    if order.status in ("draft", "cancelled"):
+        raise ApiError(409, "not_open", "Cette commande n'a rien reçu.")
+    lines = _lines(db, [order.id])[order.id]
+    line = next((ln for ln in lines if ln.id == line_id), None)
+    if line is None:
+        raise ApiError(404, "not_found", "Ligne introuvable.")
+    if data.received_qty > line.quantity:
+        raise ApiError(422, "too_much", f"Cette ligne compte {_plain(line.quantity)} au plus.")
+    gap = data.received_qty - line.received_qty
+    if gap != 0:
+        line.received_qty = data.received_qty
+        product = _stocked(db, order, line)
+        if product is not None:
+            move(db, product, "received", gap, user_id=user.id, order_line_id=line.id)
+        _restatus(order, lines)
+        audit(db, user, "order_correct", order)
+        db.commit()
+    return order_out(db, order, paris_today())
+
+
+def close(db: Session, user: User, order_id: uuid.UUID) -> OrderOut:
+    """« Clore »: the rest of an order delivered in part will not come."""
+    order = get_order(db, order_id)
+    if order.status != "partial":
+        raise ApiError(409, "not_partial", "Seule une commande livrée en partie se clôt.")
+    order.status = "received"
+    order.closed_short = True
+    audit(db, user, "order_close", order)
+    db.commit()
+    return order_out(db, order, paris_today())
+
+
+def project_purchases(db: Session, project_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """What the work's orders cost, in cents HT: what was received, at the order's price."""
+    if not project_ids:
+        return {}
+    rows = db.execute(
+        select(CrmOrder.project_id, CrmOrderLine.received_qty, CrmOrderLine.unit_cost_cents)
+        .join(CrmOrder, CrmOrder.id == CrmOrderLine.order_id)
+        .where(
+            CrmOrder.destination == "project",
+            CrmOrder.project_id.in_(project_ids),
+            CrmOrder.status != "cancelled",
+            CrmOrderLine.received_qty > 0,
+        )
+    )
+    found: dict[uuid.UUID, int] = {}
+    for project_id, received, cost in rows:
+        if project_id is not None:
+            found[project_id] = found.get(project_id, 0) + line_total_cents(received, cost)
+    return found

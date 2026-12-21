@@ -195,3 +195,20 @@ class OrderOut(BaseModel):
     lines: list[OrderLineOut]
     lines_received: int
     created_at: datetime
+
+
+# ---------- reception -----------------------------------------------------------------------
+
+
+class ReceiveLineIn(BaseModel):
+    line_id: uuid.UUID
+    quantity: Quantity
+
+
+class ReceiveIn(BaseModel):
+    lines: Annotated[list[ReceiveLineIn], Field(min_length=1, max_length=100)]
+    update_cost_line_ids: Annotated[list[uuid.UUID], Field(max_length=100)] = []
+
+
+class ReceivedIn(BaseModel):
+    received_qty: StockQty

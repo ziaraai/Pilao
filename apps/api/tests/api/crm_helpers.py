@@ -387,3 +387,61 @@ def new_supplier(c: TestClient, name: str = "Hygiène Pro", **fields: object) ->
     res = c.post("/crm/suppliers", json=body)
     assert res.status_code == 201, res.text
     return str(res.json()["id"])
+
+
+class PdfFake:
+    """The PDF conversion of a Word (bon de commande): a real one-page PDF, or the error given."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+
+    def convert(self, docx: bytes) -> bytes:
+        return ArchiveFake(self.error).convert_archive(docx)
+
+
+def placed_order(
+    c: TestClient, lines: Sequence[tuple[str | None, str, int]], **fields: object
+) -> str:
+    """An order to « Hygiène Pro », to the depot unless told, with the lines (article or None,
+    quantity, price): placed, its id. A line without an article is « Gants nitrile » by the box."""
+    supplier = new_supplier(c)
+    body: dict[str, object] = {"supplier_id": supplier, "destination": "depot", **fields}
+    res = c.post(
+        "/crm/orders",
+        json={k: body[k] for k in ("supplier_id", "destination", "project_id") if k in body},
+    )
+    assert res.status_code == 201, res.text
+    draft = res.json()
+    order_id = str(draft["id"])
+    known = {p["id"]: p for p in c.get("/crm/products").json()}
+    rows = []
+    for product_id, quantity, price in lines:
+        if product_id is None:
+            rows.append(
+                {
+                    "label": "Gants nitrile",
+                    "unit": "boîte",
+                    "quantity": quantity,
+                    "unit_cost_cents": price,
+                }
+            )
+        else:
+            p = known[product_id]
+            rows.append(
+                {
+                    "product_id": product_id,
+                    "label": p["name"],
+                    "supplier_ref": p["supplier_ref"],
+                    "unit": p["unit"],
+                    "quantity": quantity,
+                    "unit_cost_cents": price,
+                }
+            )
+    res = c.put(
+        f"/crm/orders/{order_id}",
+        json={**draft, **body, "supplier_id": supplier, "lines": rows},
+    )
+    assert res.status_code == 200, res.text
+    res = c.post(f"/crm/orders/{order_id}/place")
+    assert res.status_code == 200, res.text
+    return order_id

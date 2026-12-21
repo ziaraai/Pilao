@@ -62,12 +62,12 @@ def _level(db: Session, invoice: CrmInvoice) -> int:
     return int(count or 0) + 1
 
 
-def _company_email(org: Organization, user: User) -> str:
+def company_email(org: Organization, user: User) -> str:
     """Where the answers and the hidden copy go: the company's address, else the user's."""
     return org.contact_email or user.email
 
 
-def _signature(org: Organization) -> str:
+def signature(org: Organization) -> str:
     """The signatory then the company, the company alone without one (never twice)."""
     return f"{org.signatory_name}\n{org.name}" if org.signatory_name else org.name
 
@@ -155,7 +155,7 @@ def draft_email(
         to=found[0].email if found else None,
         recipients=found,
         subject=subject,
-        message=f"Bonjour,\n\n{body}\n\nCordialement,\n{_signature(org)}",
+        message=f"Bonjour,\n\n{body}\n\nCordialement,\n{signature(org)}",
         level=level,
     )
 
@@ -192,7 +192,7 @@ def _mail(
     """Sends it (a 503 when the mail server refuses: nothing is recorded then)."""
     org = db.get_one(Organization, invoice.org_id)
     attachment = _pdf(db, invoice, storage)
-    company = _company_email(org, user)
+    company = company_email(org, user)
     mailer.send(
         Email(
             to=str(data.to),
