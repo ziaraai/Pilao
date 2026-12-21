@@ -31,6 +31,7 @@ def test_paid_actions() -> None:
         ("profile_prefill", "Pré-remplir le profil depuis vos documents", 1, "profile_extraction"),
         ("marker_fill", "Compléter une information", 0, "marker_fill"),
         ("price_read", "Lire un fichier de prix", 1, "price_read"),
+        ("surface_read", "Lire les surfaces", 1, "surface_read"),
         ("quote_draft", "Préparer un devis", 1, "quote_draft"),
     ]
     assert set(ACTION_BY_KEY) == {a.key for a in PAID_ACTIONS}
@@ -51,6 +52,23 @@ def test_marker_fill_is_a_free_paid_action() -> None:
     assert REFUNDED_JOBS["fill_marker"] == (
         "marker_fill",
         "Remboursé : la complétion n'a pas abouti.",
+    )
+
+
+def test_surface_read_is_wired_everywhere() -> None:
+    from app.domain.admin_watch import JOB_LABELS, TASK_LABELS
+    from app.modules import MODULE_OF_ACTION
+    from app.platform_settings import MODEL_LABELS, TASK_MODELS
+    from app.services.credits import REFUNDED_JOBS
+
+    assert MODULE_OF_ACTION["surface_read"] == "reponse"
+    assert TASK_MODELS["surface_read"] == "llm_model_extraction"
+    assert MODEL_LABELS["surface_read"] == "Lecture des surfaces"
+    assert TASK_LABELS["surface_read"] == "Lecture des surfaces"
+    assert JOB_LABELS["read_surfaces"] == "Lecture des surfaces"
+    assert REFUNDED_JOBS["read_surfaces"] == (
+        "surface_read",
+        "Remboursé : la lecture des surfaces n'a pas abouti.",
     )
 
 

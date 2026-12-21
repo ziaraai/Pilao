@@ -74,8 +74,8 @@ def test_unreadable_key_falls_back_to_server(db: Session, monkeypatch: pytest.Mo
 
 def test_registry() -> None:
     names = [s.name for s in SETTINGS]
-    assert len(names) == 18 and len(set(names)) == 18  # + the DCE mailbox (ADR-055)
-    assert [s.kind for s in SETTINGS].count("model") == 9  # + quote_draft (ADR-052)
+    assert len(names) == 19 and len(set(names)) == 19  # + surface_read (ADR-062)
+    assert [s.kind for s in SETTINGS].count("model") == 10  # + surface_read (ADR-062)
     assert {f"model.{task}" for task in TASK_MODELS} <= set(names)
     budget = BY_NAME["ai_monthly_budget_eur_per_org"]
     assert (budget.kind, budget.minimum, budget.maximum) == ("int", 1, 10_000)

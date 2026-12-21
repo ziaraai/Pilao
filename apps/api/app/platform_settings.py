@@ -21,6 +21,7 @@ TASK_MODELS = {
     "compliance_reading": "llm_model_vision",
     "marker_fill": "llm_model_generation",  # one sentence completed (ADR-048)
     "price_read": "llm_model_extraction",  # the cells to price in a BPU / DPGF / DQE (ADR-049)
+    "surface_read": "llm_model_extraction",  # the surfaces to clean in a DCE (ADR-062)
     "quote_draft": "llm_model_generation",  # a quote's « Prestations comprises » (ADR-052)
 }
 # The screen's labels of the tasks (not the AI costs' labels, admin_watch.TASK_LABELS)
@@ -33,6 +34,7 @@ MODEL_LABELS = {
     "compliance_reading": "Lecture des attestations",
     "marker_fill": "Compléter une information",
     "price_read": "Lecture des fichiers de prix",
+    "surface_read": "Lecture des surfaces",
     "quote_draft": "Prestations des devis",
 }
 

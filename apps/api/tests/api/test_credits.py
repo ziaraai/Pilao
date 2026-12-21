@@ -24,6 +24,7 @@ PRICES = {
     "profile_prefill": 1,
     "marker_fill": 0,
     "price_read": 1,
+    "surface_read": 1,
     "quote_draft": 1,
 }
 
@@ -90,6 +91,7 @@ def test_credits_page(make_client: Factory, outbox: Outbox) -> None:
         ("profile_prefill", "Pré-remplir le profil depuis vos documents", 1),
         ("marker_fill", "Compléter une information", 0),
         ("price_read", "Lire un fichier de prix", 1),
+        ("surface_read", "Lire les surfaces", 1),
         ("quote_draft", "Préparer un devis", 1),
     ]
     [line] = body["history"]

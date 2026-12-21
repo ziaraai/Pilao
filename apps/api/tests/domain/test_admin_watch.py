@@ -108,6 +108,7 @@ def test_labels() -> None:
         "compliance_reading",
         "marker_fill",
         "price_read",
+        "surface_read",
         "quote_draft",
         "embedding",
     }
