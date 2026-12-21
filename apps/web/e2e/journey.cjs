@@ -2107,10 +2107,10 @@ let current; // the page, for a screenshot when a step fails
   await visitPanel.getByText("Clé rendue au gardien.").waitFor();
   await visitPanel.getByText(/^Détergent : 2 bidon/).waitFor();
   await visitPanel.getByRole("button", { name: "Corriger" }).click();
-  await visitPanel
-    .getByLabel("Arrivée")
-    .fill(parisHm(Math.max(0, nowMinutes - 60)));
-  await visitPanel.getByLabel("Départ").fill(parisHm(nowMinutes));
+  // one hour, even when the journey runs between midnight and 1 a.m.
+  const leftAt = Math.max(60, nowMinutes);
+  await visitPanel.getByLabel("Arrivée").fill(parisHm(leftAt - 60));
+  await visitPanel.getByLabel("Départ").fill(parisHm(leftAt));
   await visitPanel
     .getByRole("button", { name: "Enregistrer", exact: true })
     .click();
