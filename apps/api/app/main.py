@@ -46,6 +46,7 @@ from app.routers import (
     pricing,
     profile,
     quotes,
+    surfaces,
     tenders,
     vault,
 )
@@ -90,6 +91,7 @@ app.include_router(credits.router)
 app.include_router(missing.router)
 app.include_router(pricing.profile_prices_router)
 app.include_router(pricing.router)
+app.include_router(surfaces.router)
 app.include_router(quotes.router)
 app.include_router(crm_clients.router)
 app.include_router(crm_quotes.router)

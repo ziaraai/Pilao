@@ -1,9 +1,20 @@
 """Chiffrage (ADR-049): the company's rates and each price file of a dossier."""
 
 import uuid
+from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -96,3 +107,40 @@ class PriceService(IdMixin, TimestampMixin, OrgScoped, Base):
     description: Mapped[str | None] = mapped_column(Text)
     cost_cents: Mapped[int | None] = mapped_column(Integer)  # CRM: its cost price, optional
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class ProductivityRate(IdMixin, TimestampMixin, OrgScoped, Base):
+    """One of « Mes cadences » (ADR-062): the m² an hour the company does in a type of room.
+    Always typed by the company, never suggested."""
+
+    __tablename__ = "productivity_rates"
+    __table_args__ = (CheckConstraint("m2_per_hour > 0", name="m2_per_hour"),)
+
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    m2_per_hour: Mapped[Decimal] = mapped_column(Numeric(9, 2), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class SurfaceRead(IdMixin, TimestampMixin, OrgScoped, Base):
+    """The surfaces of a dossier (ADR-062): the zones read in its DCE, corrected or added by
+    hand, each tied to its price line."""
+
+    __tablename__ = "surface_reads"
+    __table_args__ = (
+        UniqueConstraint("bid_id", name="uq_surface_reads_bid_id"),
+        CheckConstraint("status in ('reading','ready','error')", name="status"),
+    )
+
+    bid_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("bids.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="ready")
+    error: Mapped[str | None] = mapped_column(Text)
+    warnings: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    # the zones (``domain.surface_hours.Zone``); a zone added by hand has no file
+    rows: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
+    # when the documents were last read (None: zones added by hand only)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )

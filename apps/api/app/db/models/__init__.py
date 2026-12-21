@@ -48,7 +48,13 @@ from app.db.models.memoir import (
 from app.db.models.organization import Organization
 from app.db.models.platform import PlatformAdmin, PlatformAdminSession, PlatformAuditLog
 from app.db.models.platform_setting import PlatformSetting
-from app.db.models.pricing import PriceService, PriceSheet, PricingRates
+from app.db.models.pricing import (
+    PriceService,
+    PriceSheet,
+    PricingRates,
+    ProductivityRate,
+    SurfaceRead,
+)
 from app.db.models.profile import (
     Certification,
     CompanyProfile,
@@ -137,10 +143,12 @@ __all__ = [
     "PriceService",
     "PriceSheet",
     "PricingRates",
+    "ProductivityRate",
     "ProfileSuggestion",
     "PurgeLog",
     "Quote",
     "Requirement",
+    "SurfaceRead",
     "Tender",
     "TenderImport",
     "TenderMatch",
