@@ -18,6 +18,7 @@ from app.services.surfaces import MAX_CHARS
 from tests.api.helpers import signed_in_client
 from tests.api.test_analysis import RC, zipped
 from tests.api.test_bids import deposit, new_bid
+from tests.api.test_dce_add import send
 from tests.api.test_pricing import LINES, PriceModel, credits_left, prices, read
 from tests.conftest import FakeQueue, Outbox
 from tests.documents_helpers import make_pdf
@@ -120,7 +121,7 @@ def test_a_reading_takes_one_credit_and_keeps_each_source(
     read_surfaces(c, queue, bid)
     assert credits_left(c) == before - 1
     row = row_of(db, bid)
-    assert (row.status, row.error) == ("ready", None) and row.read_at is not None
+    assert (row.status, row.error) == ("ready", None) and len(row.read_files) == 2
     assert [(z["room"], z["area"], z["passes"], z["page"]) for z in row.rows] == [
         ("Salle de sport", "900", "260", 2),
         ("Vestiaires et sanitaires", "80", "260", 2),
@@ -284,4 +285,259 @@ def test_the_model_sees_no_price_and_no_other_company(
     assert "- Bureaux" in prompt
 
 
-assert LINES[0]["label"] == "Gymnase A"  # the lines the zones above are tied to
+# ---------- the proposals, the corrections, « Reprendre toutes les heures » --------------------
+
+CADENCES = [
+    {"name": "Salles de sport", "m2_per_hour": 600},
+    {"name": "Sanitaires", "m2_per_hour": 80},
+]
+
+
+def lines_of(c: TestClient, bid: str) -> dict[str, dict[str, Any]]:
+    sheet = prices(c, bid)["files"][0]["sheet"]
+    return {f"{ln['section'][:14].strip()}|{ln['label']}": ln for ln in sheet["lines"]}
+
+
+def surfaces(c: TestClient, bid: str) -> dict[str, Any]:
+    return dict(prices(c, bid)["surfaces"])
+
+
+def edited(zone: dict[str, Any], **changes: Any) -> dict[str, Any]:
+    keep = ("id", "site", "room", "kind", "area", "frequency", "passes", "line")
+    return {**{k: zone[k] for k in keep}, **changes}
+
+
+def put(c: TestClient, bid: str, zones: list[dict[str, Any]]) -> Any:
+    return c.put(f"/bids/{bid}/surfaces", json={"zones": zones})
+
+
+@pytest.fixture
+def ready(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: SurfaceModel
+) -> tuple[TestClient, str]:
+    """A dossier with its price file and its surfaces read, both cadences typed."""
+    c = signed_in_client(make_client, outbox)
+    c.put("/profile/rates", json={"hourly_rate_cents": 2500, "night_pct": 25})
+    c.put("/profile/cadences", json={"cadences": CADENCES})
+    bid = bid_with_surfaces(c, queue)
+    read_surfaces(c, queue, bid)
+    return c, bid
+
+
+def test_nothing_yet(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: SurfaceModel
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    bid = bid_with_surfaces(c, queue)
+    body = prices(c, bid)
+    assert body["cadences"] == []
+    assert body["surfaces"] == {
+        "status": "none",
+        "error": None,
+        "warnings": [],
+        "outdated": False,
+        "zones": [],
+        "lines": [
+            {"ref": "prestation quotidienne|gymnase a", "section": "prestation quotidienne",
+             "label": "Gymnase A", "unit": "jour"},
+            {"ref": "prestation quotidienne|gymnase b", "section": "prestation quotidienne",
+             "label": "Gymnase B", "unit": "jour"},
+            {"ref": "prestation annuelle|gymnase a", "section": "prestation annuelle",
+             "label": "Gymnase A", "unit": "jour"},
+        ],
+        "area": "0",
+        "year_hours": "0",
+        "incomplete": 0,
+        "missing_cadences": [],
+        "to_fill": 0,
+    }  # fmt: skip
+    assert all(ln["estimate"] is None for ln in lines_of(c, bid).values())
+
+
+def test_each_line_shows_its_proposal(ready: tuple[TestClient, str]) -> None:
+    c, bid = ready
+    lines = lines_of(c, bid)
+    a = lines["prestation quo|Gymnase A"]
+    assert a["estimate"] == {
+        "hours": "2.5",
+        "basis": "par jour",
+        "detail": [
+            "Salle de sport : 900 m² ÷ 600 m²/h = 1,5 h",
+            "Vestiaires et sanitaires : 80 m² ÷ 80 m²/h = 1 h",
+        ],
+        "missing": [],
+    }
+    assert a["hours"] is None and a["price_cents"] is None  # only proposed
+    assert lines["prestation ann|Gymnase A"]["estimate"] is None
+    seen = surfaces(c, bid)
+    assert (seen["status"], seen["area"], seen["year_hours"]) == ("ready", "1430", "845")
+    assert (seen["incomplete"], seen["to_fill"], seen["outdated"]) == (0, 2, False)
+
+
+def test_a_missing_cadence_is_asked_then_gives_the_proposal(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: SurfaceModel
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    c.put("/profile/cadences", json={"cadences": CADENCES[:1]})
+    bid = bid_with_surfaces(c, queue)
+    read_surfaces(c, queue, bid)
+    seen = surfaces(c, bid)
+    assert (seen["missing_cadences"], seen["incomplete"], seen["to_fill"]) == (["Sanitaires"], 1, 1)
+    a = lines_of(c, bid)["prestation quo|Gymnase A"]["estimate"]
+    assert a["hours"] is None and a["missing"] == ["cadence « Sanitaires » à saisir"]
+    c.post("/profile/cadences", json={"cadences": CADENCES[1:]})
+    assert lines_of(c, bid)["prestation quo|Gymnase A"]["estimate"]["hours"] == "2.5"
+    assert surfaces(c, bid)["missing_cadences"] == []
+
+
+def test_corrections_keep_the_source(ready: tuple[TestClient, str]) -> None:
+    c, bid = ready
+    hall, wc, b = surfaces(c, bid)["zones"]
+    changed = edited(hall, area="1200", passes="208", room="Grande salle")
+    new = {"id": "nouvelle-1", "site": "Gymnase A", "room": "Hall", "kind": "Salles de sport",
+           "area": 60, "frequency": "", "passes": 208,
+           "line": "prestation quotidienne|gymnase a", "file": "faux.pdf", "page": 99}  # fmt: skip
+    res = put(c, bid, [changed, edited(wc, line=None), new])
+    assert res.status_code == 200, res.text
+    zones = res.json()["surfaces"]["zones"]
+    assert [(z["room"], z["area"], z["file"], z["page"]) for z in zones] == [
+        ("Grande salle", "1200", "DCE/CCTP.pdf", 2),
+        ("Vestiaires et sanitaires", "80", "DCE/CCTP.pdf", 2),
+        ("Hall", "60", None, None),  # added by hand: no source, whatever is sent
+    ]
+    assert b["id"] not in {z["id"] for z in zones}
+    lines = lines_of(c, bid)
+    assert lines["prestation quo|Gymnase A"]["estimate"]["hours"] == "2.1"  # 1200/600 + 60/600
+    assert lines["prestation quo|Gymnase B"]["estimate"] is None
+
+
+def test_bad_corrections_change_nothing(
+    ready: tuple[TestClient, str], make_client: Factory, outbox: Outbox, queue: FakeQueue
+) -> None:
+    c, bid = ready
+    zones = surfaces(c, bid)["zones"]
+    hall = zones[0]
+    for bad in (
+        {"area": "0"}, {"area": "-3"}, {"area": "douze"}, {"area": "10000001"}, {"passes": "0"},
+        {"passes": "3661"}, {"room": "  "}, {"kind": "x" * 81}, {"line": "autre|ligne"},
+        {"id": ""},
+    ):  # fmt: skip
+        assert put(c, bid, [edited(hall, **bad)]).status_code == 422, bad
+    assert put(c, bid, [edited(hall), edited(hall)]).status_code == 422
+    assert put(c, bid, [edited(hall, id=f"z{i}") for i in range(401)]).status_code == 422
+    assert surfaces(c, bid)["zones"] == zones
+    other = signed_in_client(make_client, outbox, 2)
+    assert put(other, bid, []).status_code == 404
+    assert other.post(f"/bids/{bid}/surfaces/apply").status_code == 404
+    c.post(f"/bids/{bid}/surfaces/read")
+    res = put(c, bid, [edited(hall)])
+    assert (res.status_code, res.json()["error"]["code"]) == (409, "surfaces_reading")
+
+
+def test_zones_by_hand_without_any_reading(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: SurfaceModel
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    c.put("/profile/cadences", json={"cadences": CADENCES})
+    bid = bid_with_surfaces(c, queue)
+    before = credits_left(c)
+    zone = {"id": "m1", "site": "", "room": "Salle", "kind": "Salles de sport", "area": "300",
+            "frequency": "", "passes": None, "line": "prestation annuelle|gymnase a"}  # fmt: skip
+    res = put(c, bid, [zone])
+    assert res.status_code == 200, res.text
+    assert res.json()["surfaces"]["status"] == "ready"
+    assert credits_left(c) == before
+    # one zone alone: a line per day needs no number of passes
+    assert lines_of(c, bid)["prestation ann|Gymnase A"]["estimate"]["hours"] == "0.5"
+
+
+def test_take_all_the_hours_fills_the_empty_lines_only(
+    ready: tuple[TestClient, str], db: Session
+) -> None:
+    from app.db.models import Bid
+    from app.services.pricing import bid_hours
+
+    c, bid = ready
+    sheet = prices(c, bid)["files"][0]["sheet"]
+    zones = surfaces(c, bid)["zones"]
+    yearly = edited(zones[0], id="y", passes="2", line="prestation annuelle|gymnase a")
+    put(c, bid, [*(edited(z) for z in zones), yearly])
+    c.put(f"/price-sheets/{sheet['id']}", json={"entries": {"DQE!B6": {"hours": "4"}}})
+    c.put(f"/price-sheets/{sheet['id']}", json={"entries": {"DQE!B32": {"price_cents": 0}}})
+    assert surfaces(c, bid)["to_fill"] == 1
+    res = c.post(f"/bids/{bid}/surfaces/apply")
+    assert res.status_code == 200, res.text
+    lines = lines_of(c, bid)
+    a, b = lines["prestation quo|Gymnase A"], lines["prestation quo|Gymnase B"]
+    assert (a["hours"], a["price_cents"]) == ("2.5", 6250)  # 2,5 h × 25 €
+    assert (b["hours"], b["estimate"]["hours"]) == ("4", "0.75")  # typed: kept, both shown
+    assert lines["prestation ann|Gymnase A"]["price_cents"] == 0  # a typed price, even zero
+    again = c.post(f"/bids/{bid}/surfaces/apply")
+    assert (again.status_code, again.json()["error"]["code"]) == (409, "nothing_to_fill")
+    # a new cadence changes the proposal, never the hours taken
+    c.post("/profile/cadences", json={"cadences": [{"name": "Sanitaires", "m2_per_hour": 40}]})
+    a = lines_of(c, bid)["prestation quo|Gymnase A"]
+    assert (a["hours"], a["estimate"]["hours"]) == ("2.5", "3.5")
+    # the memoir gets the hours taken, never a price
+    db.expire_all()
+    given = bid_hours(db, db.get_one(Bid, uuid.UUID(bid)))
+    assert given is not None
+    assert [r["heures_par_unite"] for r in given["lignes"]] == ["2.5", "4"]
+    assert "prix" not in json.dumps(given) and "6250" not in json.dumps(given)
+
+
+def test_a_rubrique_set_aside_has_no_proposal(ready: tuple[TestClient, str]) -> None:
+    c, bid = ready
+    sheet = prices(c, bid)["files"][0]["sheet"]
+    aside = {"excluded_sections": ["prestation quotidienne"]}
+    c.put(f"/price-sheets/{sheet['id']}", json=aside)
+    assert lines_of(c, bid)["prestation quo|Gymnase A"]["estimate"] is None
+    seen = surfaces(c, bid)
+    assert seen["to_fill"] == 0 and len(seen["lines"]) == 1
+    assert c.post(f"/bids/{bid}/surfaces/apply").status_code == 409
+    # the zones keep their line: editing one of them is still accepted, and it comes back
+    assert put(c, bid, [edited(z) for z in seen["zones"]]).status_code == 200
+    c.put(f"/price-sheets/{sheet['id']}", json={"excluded_sections": []})
+    assert lines_of(c, bid)["prestation quo|Gymnase A"]["estimate"]["hours"] == "2.5"
+
+
+def test_the_dce_changed_since(ready: tuple[TestClient, str], queue: FakeQueue) -> None:
+    c, bid = ready
+    more = make_pdf([["Annexe : local velos 25 m2"]])
+    assert send(c, bid, ("Annexe.pdf", more), mode="add").status_code == 202
+    queue.drain_dce()
+    assert surfaces(c, bid)["outdated"] is True
+    read_surfaces(c, queue, bid)
+    assert surfaces(c, bid)["outdated"] is False
+
+
+def test_repeated_lines_of_twin_files_stay_apart(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: SurfaceModel
+) -> None:
+    """Two lines with the same rubrique and label, in the DQE and its BPU: each its hours."""
+    c = signed_in_client(make_client, outbox)
+    c.put("/profile/cadences", json={"cadences": CADENCES})
+    model.lines = [LINES[0], {**LINES[1], "label": "Gymnase A"}]
+    bid = new_bid(c)
+    twin = {"DCE/CCTP.pdf": CCTP, "DCE/BPU.xlsx": rillieux_like(), "DCE/DQE.xlsx": rillieux_like()}
+    assert deposit(c, bid, ("DCE.zip", zipped(twin))).status_code == 202
+    queue.drain_dce()
+    for f in prices(c, bid)["files"]:
+        c.post(f"/bids/{bid}/prices/{f['dce_file_id']}/read")
+    queue.drain_price_reads()
+    key = "prestation quotidienne|gymnase a"
+    assert [ln["ref"] for ln in surfaces(c, bid)["lines"]] == [key, f"{key}#2"]
+    zone = {"id": "1", "site": "", "room": "Salle", "kind": "Salles de sport", "area": "600",
+            "frequency": "", "passes": None, "line": key}  # fmt: skip
+    put(c, bid, [zone, {**zone, "id": "2", "area": "1200", "line": f"{key}#2"}])
+    assert surfaces(c, bid)["to_fill"] == 2
+    c.post(f"/bids/{bid}/surfaces/apply")
+
+    def hours() -> list[list[str | None]]:
+        return [[ln["hours"] for ln in f["sheet"]["lines"]] for f in prices(c, bid)["files"]]
+
+    assert hours() == [["1", "2"], ["1", "2"]]
+    first = prices(c, bid)["files"][0]["sheet"]
+    entry = {first["lines"][1]["id"]: {"hours": "7"}}
+    c.put(f"/price-sheets/{first['id']}", json={"entries": entry})
+    assert hours() == [["1", "7"], ["1", "7"]]  # its own twin follows, not the first line

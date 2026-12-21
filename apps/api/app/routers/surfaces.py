@@ -9,7 +9,7 @@ from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.core.errors import ApiError
 from app.db.models import Bid
 from app.schemas.pricing import PricesOut
-from app.schemas.surfaces import CadenceOut, CadencesIn
+from app.schemas.surfaces import CadenceOut, CadencesIn, ZonesIn
 from app.services import pricing
 from app.services import surface_estimates as estimates
 from app.services import surfaces as svc
@@ -47,4 +47,20 @@ def read_surfaces(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, queue: Queu
     """« Lire les surfaces » (paid): the zones to clean, read in the DCE in the background."""
     bid = _bid(db, bid_id)
     svc.start_read(db, ctx.user, bid, queue)
+    return pricing.prices_for_bid(db, bid)
+
+
+@router.put("/bids/{bid_id}/surfaces")
+def put_surfaces(bid_id: uuid.UUID, data: ZonesIn, ctx: CurrentAuth, db: ScopedDb) -> PricesOut:
+    """The table of the zones, corrected by the company (free)."""
+    bid = _bid(db, bid_id)
+    svc.update_zones(db, ctx.user, bid, data)
+    return pricing.prices_for_bid(db, bid)
+
+
+@router.post("/bids/{bid_id}/surfaces/apply")
+def take_hours(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> PricesOut:
+    """« Reprendre toutes les heures »: the proposals into the empty lines."""
+    bid = _bid(db, bid_id)
+    svc.take_all_hours(db, ctx.user, bid)
     return pricing.prices_for_bid(db, bid)

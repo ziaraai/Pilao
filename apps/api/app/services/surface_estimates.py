@@ -23,8 +23,23 @@ from app.db.models import (
     User,
 )
 from app.domain.pricing import PriceLine
-from app.domain.surface_hours import line_refs, plain, same
-from app.schemas.surfaces import CadenceOut, CadencesIn
+from app.domain.surface_hours import (
+    Estimate,
+    Zone,
+    estimate,
+    line_refs,
+    plain,
+    same,
+    year_hours,
+)
+from app.schemas.surfaces import (
+    CadenceOut,
+    CadencesIn,
+    EstimateOut,
+    LineRefOut,
+    SurfacesOut,
+    ZoneOut,
+)
 from app.services import credits
 
 MAX_CADENCES = 60
@@ -183,3 +198,79 @@ def lines_to_estimate(db: Session, bid: Bid) -> list[LineRef]:
             if not ln.hourly and ln.section not in (sheet.excluded_sections or []):
                 found.setdefault(refs[ln.id], LineRef(refs[ln.id], ln.section, ln.label, ln.unit))
     return list(found.values())
+
+
+def zones_of(read: SurfaceRead | None) -> list[Zone]:
+    return [Zone.from_dict(row) for row in read.rows] if read is not None else []
+
+
+def sheet_estimates(
+    sheet: PriceSheet, zones: list[Zone], cadences: dict[str, Decimal]
+) -> dict[str, Estimate]:
+    """Line id → what its zones say, for the lines the company prices."""
+    if not zones:
+        return {}
+    by_ref: dict[str, list[Zone]] = {}
+    for zone in zones:
+        if zone.line is not None:
+            by_ref.setdefault(zone.line, []).append(zone)
+    lines = [PriceLine.from_dict(d) for d in sheet.lines]
+    refs = line_refs(lines)
+    found: dict[str, Estimate] = {}
+    for ln in lines:
+        if ln.section in (sheet.excluded_sections or []):
+            continue
+        said = estimate(ln, by_ref.get(refs[ln.id], []), cadences)
+        if said is not None:
+            found[ln.id] = said
+    return found
+
+
+def estimates_for(db: Session, sheet: PriceSheet) -> dict[str, EstimateOut]:
+    zones = zones_of(read_of(db, sheet.bid_id))
+    found = sheet_estimates(sheet, zones, cadence_map(db, sheet.org_id))
+    return {
+        line_id: EstimateOut(hours=e.hours, basis=e.basis, detail=e.detail, missing=e.missing)
+        for line_id, e in found.items()
+    }
+
+
+def empty_lines(sheet: PriceSheet, found: dict[str, Estimate]) -> dict[str, str]:
+    """Line id → the hours « Reprendre toutes les heures » puts there: only where the company
+    typed nothing, neither hours nor a price (its price list's included)."""
+    return {
+        line_id: e.hours
+        for line_id, e in found.items()
+        if e.hours is not None and not sheet.entries.get(line_id)
+    }
+
+
+def surfaces_out(db: Session, bid: Bid) -> SurfacesOut:
+    read = read_of(db, bid.id)
+    zones = zones_of(read)
+    cadences = cadence_map(db, bid.org_id)
+    hours, incomplete = year_hours(zones, cadences)
+    to_fill: set[str] = set()  # the twin files' lines counted once
+    for sheet in ready_sheets(db, bid):
+        refs = line_refs([PriceLine.from_dict(d) for d in sheet.lines])
+        found = empty_lines(sheet, sheet_estimates(sheet, zones, cadences))
+        to_fill.update(refs[line_id] for line_id in found)
+    known = set(read.read_files) if read is not None else set()
+    kinds = {same(z.kind): z.kind for z in reversed(zones) if z.kind}
+    missing = [name for key, name in reversed(kinds.items()) if key not in cadences]
+    return SurfacesOut(
+        status=read.status if read is not None else "none",
+        error=read.error if read is not None else None,
+        warnings=read.warnings if read is not None else [],
+        outdated=bool(known) and any(str(f.id) not in known for f in surface_files(db, bid)),
+        zones=[ZoneOut(**z.to_dict()) for z in zones],
+        lines=[
+            LineRefOut(ref=ln.ref, section=ln.section, label=ln.label, unit=ln.unit)
+            for ln in lines_to_estimate(db, bid)
+        ],
+        area=plain(sum((z.area for z in zones if z.area is not None), Decimal(0))),
+        year_hours=plain(hours),
+        incomplete=incomplete,
+        missing_cadences=missing,
+        to_fill=len(to_fill),
+    )

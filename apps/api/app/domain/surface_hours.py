@@ -217,7 +217,7 @@ def _surface(text: str | None) -> Decimal | None:
     if match is None:
         return None
     value = Decimal(bare.replace(",", "."))
-    return value if 0 < value <= MAX_AREA else None
+    return value if Decimal("0.01") <= value <= MAX_AREA else None
 
 
 def _on_page(room: str, page_words: set[str]) -> bool:
@@ -270,7 +270,7 @@ def check_zones(
                 site=site,
                 room=room,
                 kind=kind,
-                area=area,
+                area=None if area is None else area.quantize(Decimal("0.01"), ROUND_HALF_UP),
                 frequency=frequency,
                 passes=passes,
                 line=refs.get((item.line or "").strip()),

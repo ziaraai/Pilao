@@ -26,7 +26,8 @@ from app.db.models import (
     SurfaceRead,
     User,
 )
-from app.domain.surface_hours import SurfaceReadOut, check_zones, useful_pages
+from app.domain.surface_hours import SurfaceReadOut, Zone, check_zones, clean, useful_pages
+from app.schemas.surfaces import ZonesIn
 from app.services import credits
 from app.services import surface_estimates as estimates
 from app.services.jobs import set_job_status
@@ -48,6 +49,8 @@ FAILED = "La lecture des surfaces n'a pas abouti : relancez-la ou ajoutez les zo
 INTERRUPTED = "La lecture des surfaces a été interrompue : relancez-la."
 NO_ZONE = "Pilao n'a trouvé aucune zone à nettoyer avec sa surface : ajoutez-les à la main."
 NO_SURFACE = "Pilao n'a trouvé aucune surface écrite dans ce DCE : ajoutez les zones à la main."
+READING = "Lecture des surfaces en cours : attendez sa fin pour corriger le tableau."
+NOTHING_TO_FILL = "Aucune ligne vide n'a de proposition : rien n'a été rempli."
 PRICES_FIRST = "Lisez d'abord le fichier de prix : chaque zone est rattachée à une de ses lignes."
 TOO_LONG = (
     "DCE très long : une partie n'a pas été lue. Vérifiez qu'aucune zone ne manque dans le "
@@ -91,7 +94,7 @@ def start_read(db: Session, user: User, bid: Bid, queue: JobQueue) -> SurfaceRea
     if not useful_pages(_pages(db, estimates.surface_files(db, bid)), MAX_CHARS)[0]:
         raise ApiError(422, "no_surface", NO_SURFACE)
     if read is None:
-        read = SurfaceRead(org_id=bid.org_id, bid_id=bid.id, warnings=[], rows=[])
+        read = SurfaceRead(org_id=bid.org_id, bid_id=bid.id)
         db.add(read)
     read.status, read.error, read.created_by = "reading", None, user.id
     read.updated_at = datetime.now(UTC)
@@ -129,13 +132,12 @@ def run_read_surfaces(db: Session, read_id: uuid.UUID) -> None:
         return
     scope_session(db, read.org_id)
     set_job_status(db, JOB_READ, read.id, "running")
-    started = datetime.now(UTC)
-    read.updated_at = started
+    read.updated_at = datetime.now(UTC)
     db.commit()
     bid = db.get_one(Bid, read.bid_id)
     try:
-        pages = _pages(db, estimates.surface_files(db, bid))
-        sent, cut = useful_pages(pages, MAX_CHARS)
+        files = estimates.surface_files(db, bid)
+        sent, cut = useful_pages(_pages(db, files), MAX_CHARS)
         lines = estimates.lines_to_estimate(db, bid)
         if not sent:  # the DCE changed since the click
             _fail(db, read, NO_SURFACE)
@@ -174,7 +176,8 @@ def run_read_surfaces(db: Session, read_id: uuid.UUID) -> None:
         by_hand = [row for row in read.rows if not row.get("file")]
         read.rows = [*(z.to_dict() for z in zones), *by_hand]
         read.warnings = [*warnings, *([TOO_LONG] if cut else [])]
-        read.status, read.error, read.read_at = "ready", None, started
+        read.read_files = [str(f.id) for f in files]
+        read.status, read.error = "ready", None
         set_job_status(db, JOB_READ, read.id, "done")
         logger.info("surfaces of %s read: %d zones", bid.id, len(zones))
         db.commit()
@@ -188,3 +191,81 @@ def run_read_surfaces(db: Session, read_id: uuid.UUID) -> None:
         logger.exception("surface reading %s failed", read_id)
         db.rollback()
         _fail(db, read, FAILED)
+
+
+# ---------- the company's corrections --------------------------------------------------------
+
+
+def update_zones(db: Session, user: User, bid: Bid, data: ZonesIn) -> None:
+    """The whole table is replaced: what the screen shows is what is saved. Works without any
+    reading: every zone is then added by hand."""
+    credits.lock_org(db, bid.org_id)  # two screens at once, or a reading that starts
+    read = estimates.read_of(db, bid.id)
+    if read is not None:
+        db.refresh(read)
+        if read.status == "reading":
+            raise ApiError(409, "surfaces_reading", READING)
+    stored = {row["id"]: row for row in read.rows} if read is not None else {}
+    offered = {line.ref for line in estimates.lines_to_estimate(db, bid)}
+    if len({z.id for z in data.zones}) != len(data.zones):
+        raise ApiError(422, "duplicate_zone", "Deux zones ont le même identifiant : rechargez.")
+    rows = []
+    for z in data.zones:
+        known = stored.get(z.id, {})
+        # a line set aside or gone since keeps its zones: only a new tie must be offered
+        if z.line is not None and z.line not in offered and z.line != known.get("line"):
+            raise ApiError(422, "unknown_line", "Cette ligne n'existe plus : rechargez la page.")
+        rows.append(
+            Zone(
+                id=z.id,
+                site=clean(z.site, 200),
+                room=clean(z.room, 200),
+                kind=clean(z.kind, 80),
+                area=z.area,
+                frequency=clean(z.frequency, 200),
+                passes=z.passes,
+                line=z.line,
+                file=known.get("file"),
+                page=known.get("page"),
+            ).to_dict()
+        )
+    if read is None:
+        read = SurfaceRead(org_id=bid.org_id, bid_id=bid.id, status="ready", created_by=user.id)
+        db.add(read)
+    read.rows = rows
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="update_surfaces",
+            entity="bid",
+            entity_id=bid.id,
+            meta={"zones": len(rows)},
+        )
+    )
+    db.commit()
+
+
+def take_all_hours(db: Session, user: User, bid: Bid) -> None:
+    """« Reprendre toutes les heures »: the proposals go to the empty lines, nowhere else."""
+    zones = estimates.zones_of(estimates.read_of(db, bid.id))
+    cadences = estimates.cadence_map(db, bid.org_id)
+    filled = 0
+    for sheet in estimates.ready_sheets(db, bid, lock=True):
+        found = estimates.sheet_estimates(sheet, zones, cadences)
+        taken = estimates.empty_lines(sheet, found)
+        if taken:
+            hours = {line_id: {"hours": value} for line_id, value in taken.items()}
+            sheet.entries = {**sheet.entries, **hours}
+            filled += len(taken)
+    if not filled:
+        raise ApiError(409, "nothing_to_fill", NOTHING_TO_FILL)
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="take_estimated_hours",
+            entity="bid",
+            entity_id=bid.id,
+            meta={"lines": filled},
+        )
+    )
+    db.commit()

@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.surfaces import CadenceOut, EstimateOut, SurfacesOut
+
 
 class RatesIn(BaseModel):
     """Empty fields are allowed: a missing rate leaves the prices that need it to fill."""
@@ -36,6 +38,7 @@ class PriceLineOut(BaseModel):
     source: Literal["hours", "price", "hourly", "none", "excluded"]
     excluded: bool = False  # its rubrique is set aside (ADR-052)
     service_name: str | None = None  # the price came from « Ma liste de prix »
+    estimate: EstimateOut | None = None  # surfaces ÷ cadences (ADR-062)
 
 
 class PriceSheetOut(BaseModel):
@@ -65,6 +68,8 @@ class PriceFileOut(BaseModel):
 class PricesOut(BaseModel):
     rates: RatesOut
     files: list[PriceFileOut]
+    cadences: list[CadenceOut]  # « Mes cadences » (ADR-062)
+    surfaces: SurfacesOut
 
 
 class EntryIn(BaseModel):

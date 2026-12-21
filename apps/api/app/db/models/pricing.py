@@ -1,14 +1,12 @@
 """Chiffrage (ADR-049): the company's rates and each price file of a dossier."""
 
 import uuid
-from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
-    DateTime,
     ForeignKey,
     Integer,
     Numeric,
@@ -139,8 +137,8 @@ class SurfaceRead(IdMixin, TimestampMixin, OrgScoped, Base):
     warnings: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     # the zones (``domain.surface_hours.Zone``); a zone added by hand has no file
     rows: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
-    # when the documents were last read (None: zones added by hand only)
-    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # the documents read (DceFile ids; empty: zones added by hand only): the DCE changed since?
+    read_files: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

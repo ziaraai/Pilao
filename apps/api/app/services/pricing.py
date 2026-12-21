@@ -51,12 +51,12 @@ from app.domain.pricing import (
     default_excluded,
     fill_writes,
     hours_summary,
-    line_key,
     parse_hours,
     validate_document_lines,
     validate_lines,
     validate_matches,
 )
+from app.domain.surface_hours import line_refs
 from app.exports.dpgf_xlsx import DpgfHeader, build_dpgf
 from app.exports.xlsx_fill import XlsxFillError, fill_xlsx
 from app.schemas.files import DownloadUrlOut
@@ -75,6 +75,7 @@ from app.services import credits
 from app.services.dce_analysis import PRICE_KINDS
 from app.services.files import delete_file, discard_object, store_generated
 from app.services.jobs import set_job_status
+from app.services.surface_estimates import cadences_out, estimates_for, surfaces_out
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
 
@@ -219,6 +220,7 @@ def sheet_out(db: Session, sheet: PriceSheet) -> PriceSheetOut:
     lines, priced = priced_sheet(db, sheet)
     by_id = {p.id: p for p in priced.lines}
     names = {str(s.id): s.name for s in services_of(db, sheet.org_id)}
+    estimates = estimates_for(db, sheet)
 
     def service_name(line_id: str) -> str | None:
         entry = sheet.entries.get(line_id) or {}
@@ -250,6 +252,7 @@ def sheet_out(db: Session, sheet: PriceSheet) -> PriceSheetOut:
                 source=by_id[ln.id].source,
                 excluded=by_id[ln.id].source == "excluded",
                 service_name=service_name(ln.id),
+                estimate=estimates.get(ln.id),
             )
             for ln in lines
         ],
@@ -309,7 +312,12 @@ def prices_for_bid(db: Session, bid: Bid) -> PricesOut:
                 sheet=sheet_out(db, sheet) if sheet is not None else None,
             )
         )
-    return PricesOut(rates=rates_out(db, bid.org_id), files=out)
+    return PricesOut(
+        rates=rates_out(db, bid.org_id),
+        files=out,
+        cadences=cadences_out(db, bid.org_id),
+        surfaces=surfaces_out(db, bid),
+    )
 
 
 # ---------- reading (paid, in the background) -----------------------------------------------
@@ -423,10 +431,6 @@ def _source_bytes(
     )
     sheet.source_file_id = record.id
     return converted, True
-
-
-def _line_key(line: dict[str, Any]) -> str:
-    return line_key(line.get("section") or "", line.get("label") or "")
 
 
 def _siblings(db: Session, sheet: PriceSheet, lock: bool = False) -> list[PriceSheet]:
@@ -570,12 +574,12 @@ def run_read_prices(db: Session, sheet_id: uuid.UUID, storage: ObjectStorage) ->
         sheet.mirrors = mirrors
         sheet.notes = [re.sub(r"\s+", " ", n).strip()[:300] for n in notes[:5]]
         entries = {k: v for k, v in sheet.entries.items() if k in labels}
-        by_key = {_line_key(d): d["id"] for d in sheet.lines}
+        by_ref = {ref: line_id for line_id, ref in line_refs(lines).items()}
         for other in _siblings(db, sheet):
             copied = 0
-            for line in other.lines:
-                target = by_key.get(_line_key(line))
-                entry = other.entries.get(line["id"])
+            for other_id, ref in line_refs(_lines(other)).items():
+                target = by_ref.get(ref)
+                entry = other.entries.get(other_id)
                 if target and entry and target not in entries:
                     entries[target] = dict(entry)
                     copied += 1
@@ -660,17 +664,16 @@ def update_sheet(db: Session, user: User, sheet: PriceSheet, data: SheetUpdateIn
         else:
             entries.pop(line_id, None)
     locked.entries = entries
-    keys = {d["id"]: _line_key(d) for d in locked.lines}
-    changed = {keys[i]: entries.get(i) for i in data.entries}
+    refs = line_refs(_lines(locked))
+    changed = {refs[i]: entries.get(i) for i in data.entries}
     for other in _siblings(db, locked, lock=True):
         synced = dict(other.entries)
-        for line in other.lines:
-            key = _line_key(line)
-            if key in changed:
-                if changed[key]:
-                    synced[line["id"]] = dict(changed[key])  # type: ignore[arg-type]
+        for other_id, ref in line_refs(_lines(other)).items():
+            if ref in changed:
+                if changed[ref]:
+                    synced[other_id] = dict(changed[ref])  # type: ignore[arg-type]
                 else:
-                    synced.pop(line["id"], None)
+                    synced.pop(other_id, None)
         other.entries = synced
     if data.set_rate:
         locked.rate_cents = data.rate_cents
