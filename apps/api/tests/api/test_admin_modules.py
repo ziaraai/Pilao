@@ -117,6 +117,9 @@ def test_catalogue_and_counts(make_client: Factory, outbox: Outbox, db: Session)
         "Devis",
         "Contrats",
         "Chantiers",
+        "À emporter",  # ADR-061
+        "Stock",
+        "Commandes",
         "Factures",  # ADR-060
         "Statistiques",
         "Équipe",

@@ -21,6 +21,15 @@ from app.db.models.crm_execution import (
     CrmVisit,
     CrmVisitAgent,
 )
+from app.db.models.crm_logistics import (
+    CrmOrder,
+    CrmOrderLine,
+    CrmPickExtra,
+    CrmPickItem,
+    CrmPickLoad,
+    CrmStockMove,
+    CrmSupplier,
+)
 from app.db.models.data_request import DataRequest, PurgeLog
 from app.db.models.dce_fetch import DceFetch
 from app.db.models.document import DOCUMENT_KINDS, GeneratedDocument
@@ -83,10 +92,17 @@ __all__ = [
     "CrmInvoicePayment",
     "CrmInvoiceReminder",
     "CrmNote",
+    "CrmOrder",
+    "CrmOrderLine",
+    "CrmPickExtra",
+    "CrmPickItem",
+    "CrmPickLoad",
     "CrmProduct",
     "CrmProject",
     "CrmSite",
     "CrmSlot",
+    "CrmStockMove",
+    "CrmSupplier",
     "CrmUsage",
     "CrmVisit",
     "CrmVisitAgent",

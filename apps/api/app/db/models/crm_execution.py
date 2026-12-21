@@ -54,6 +54,9 @@ class CrmProduct(IdMixin, TimestampMixin, OrgScoped, Base):
     __table_args__ = (
         CheckConstraint("cost_cents >= 0", name="cost"),
         CheckConstraint("price_cents is null or price_cents >= 0", name="price"),
+        CheckConstraint("kind in ('product','equipment')", name="kind"),
+        CheckConstraint("alert_qty is null or alert_qty >= 0", name="alert_qty"),
+        CheckConstraint("reorder_qty is null or reorder_qty > 0", name="reorder_qty"),
     )
 
     name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -61,6 +64,20 @@ class CrmProduct(IdMixin, TimestampMixin, OrgScoped, Base):
     cost_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     price_cents: Mapped[int | None] = mapped_column(Integer)  # lot 3: its sale price, when set
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # lot 4 (ADR-061): a product is used up, equipment comes back (never counted out)
+    kind: Mapped[str] = mapped_column(
+        Text, nullable=False, default="product", server_default="product"
+    )
+    supplier_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("crm_suppliers.id", ondelete="SET NULL"), index=True
+    )
+    supplier_ref: Mapped[str | None] = mapped_column(Text)
+    storage: Mapped[str | None] = mapped_column(Text)  # « A2 », « Camionnette 1 »
+    stock_qty: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2), nullable=False, default=Decimal(0), server_default="0"
+    )
+    alert_qty: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    reorder_qty: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
 
 
 class CrmSlot(IdMixin, TimestampMixin, OrgScoped, Base):

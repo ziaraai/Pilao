@@ -60,7 +60,7 @@ def test_the_crm_is_a_module_without_paid_action() -> None:
     assert DEFAULT_MODULES == ("veille", "reponse")  # never given by default
 
 
-def test_the_crm_menu_has_the_figures() -> None:
+def test_the_crm_menu_has_the_logistics() -> None:
     assert BY_KEY["crm"].nav == (
         "Tableau de bord",
         "Planning",
@@ -68,6 +68,9 @@ def test_the_crm_menu_has_the_figures() -> None:
         "Devis",
         "Contrats",
         "Chantiers",
+        "À emporter",
+        "Stock",
+        "Commandes",
         "Factures",
         "Statistiques",
         "Équipe",
