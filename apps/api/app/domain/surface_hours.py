@@ -141,6 +141,48 @@ def passes_per_year(times: float | None, per: str | None, weeks: float | None) -
     return passes.normalize() + 0 if 0 < passes <= MAX_PASSES else None
 
 
+# ---------- the pages sent to the model -----------------------------------------------------
+
+_HAS_SURFACE = re.compile(r"(?<![a-z])m\s?2(?![0-9])|\bsurfaces?\b|\bsuperficies?\b")
+_HAS_FREQUENCY = re.compile(
+    r"\bfois\b|\bpassages?\b|quotidien|journalier|hebdomadaire|mensuel|trimestriel|semestriel"
+    r"|annuel|\btous les\b|\bpar (jour|semaine|mois|trimestre|semestre|an)\b"
+)
+
+
+def useful_pages(
+    pages: list[tuple[str, int, str]], budget: int
+) -> tuple[dict[tuple[str, int], str], bool]:
+    """(file, page, text) in the reading order → the pages to send, in the same order: those
+    with a surface, the page after each (a table goes on), those with a frequency, up to
+    ``budget`` characters in this priority. The flag says some were left out. Nothing at all
+    when no surface is written."""
+    ranks: dict[int, int] = {}
+    for i, (path, _, text) in enumerate(pages):
+        words = fold(text)
+        if _HAS_SURFACE.search(words):
+            ranks[i] = 0
+            if i + 1 < len(pages) and pages[i + 1][0] == path:
+                ranks.setdefault(i + 1, 1)
+        elif _HAS_FREQUENCY.search(words):
+            ranks.setdefault(i, 2)
+    if 0 not in ranks.values():
+        return {}, False
+    kept: set[int] = set()
+    size, cut = 0, False
+    for i in sorted(ranks, key=lambda i: (ranks[i], i)):
+        path, _, text = pages[i]
+        if not text.strip():
+            continue
+        block = len(text) + len(path) + 12
+        if size + block > budget:
+            cut = True
+            continue  # a shorter page further on may still fit
+        size += block
+        kept.add(i)
+    return {(pages[i][0], pages[i][1]): pages[i][2] for i in sorted(kept)}, cut
+
+
 # ---------- what the model read, checked ----------------------------------------------------
 
 _GROUPED = re.compile(r"\d{1,3}(?:[ \u00a0\u202f|.]{1,4}\d{3}){1,3}(?:,\d+)?")

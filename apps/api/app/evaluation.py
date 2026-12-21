@@ -183,6 +183,9 @@ class InlineQueue:
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None:
         pass  # nor consultations
 
+    def enqueue_read_surfaces(self, read_id: uuid.UUID) -> None:
+        pass  # nor surfaces
+
     def enqueue_draft_quote(self, quote_id: uuid.UUID, summarize: bool) -> None:
         pass  # nor quotes
 

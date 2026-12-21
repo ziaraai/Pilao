@@ -37,6 +37,7 @@ class JobQueue(Protocol):
     def enqueue_fill_marker(self, fill_id: uuid.UUID) -> None: ...
     def enqueue_read_prices(self, sheet_id: uuid.UUID) -> None: ...
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None: ...
+    def enqueue_read_surfaces(self, read_id: uuid.UUID) -> None: ...
     def enqueue_draft_quote(self, quote_id: uuid.UUID, summarize: bool) -> None: ...
     def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None: ...
     def enqueue_order_file(self, order_id: uuid.UUID) -> None: ...
@@ -183,6 +184,16 @@ class RqJobQueue:
         # reading of its price file.
         self._q.enqueue(
             "app.workers.jobs.read_consultation_job",
+            str(read_id),
+            job_timeout=600,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_read_surfaces(self, read_id: uuid.UUID) -> None:
+        # Estimated hours (ADR-062): one model call reading the surfaces of the DCE.
+        self._q.enqueue(
+            "app.workers.jobs.read_surfaces_job",
             str(read_id),
             job_timeout=600,
             result_ttl=3600,

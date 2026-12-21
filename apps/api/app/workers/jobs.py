@@ -32,6 +32,7 @@ from app.services.pricing import run_read_prices
 from app.services.profile_prefill import run_profile_prefill
 from app.services.quotes import run_draft_quote
 from app.services.stale_works import sweep_stale_works
+from app.services.surfaces import run_read_surfaces
 from app.services.tender_import import ALL_READERS, Source, run_import
 from app.services.tender_import import run_all as import_tenders
 from app.services.tenders import match_tenders, rematch_org, score_org
@@ -147,6 +148,11 @@ def read_prices_job(sheet_id: str) -> None:
 def read_consultation_job(read_id: str) -> None:
     with get_sessionmaker()() as db:
         run_read_consultation(db, uuid.UUID(read_id), get_job_queue())
+
+
+def read_surfaces_job(read_id: str) -> None:
+    with get_sessionmaker()() as db:
+        run_read_surfaces(db, uuid.UUID(read_id))
 
 
 def draft_quote_job(quote_id: str, summarize: bool) -> None:

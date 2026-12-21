@@ -19,6 +19,7 @@ from app.db.models import (
     MemoirSection,
     PriceSheet,
     Quote,
+    SurfaceRead,
 )
 from app.services import consultation_read as consultation_svc
 from app.services import dce_analysis as analysis_svc
@@ -28,6 +29,7 @@ from app.services import memoir_drafting as drafting
 from app.services import pricing as pricing_svc
 from app.services import profile_prefill as prefill
 from app.services import quotes as quotes_svc
+from app.services import surfaces as surfaces_svc
 from app.workers.queue import JobQueue
 
 
@@ -97,6 +99,14 @@ def sweep_stale_works(db: Session, queue: JobQueue, now: datetime | None = None)
     ).all()
     for read in consultation_reads:
         consultation_svc.close_stale(db, read)
+    surface_reads = db.scalars(  # estimated hours: surfaces left « en lecture » (ADR-062)
+        select(SurfaceRead).where(
+            SurfaceRead.status == "reading",
+            SurfaceRead.updated_at < now - surfaces_svc.STALE_AFTER,
+        )
+    ).all()
+    for surfaces in surface_reads:
+        surfaces_svc.close_stale(db, surfaces)
     db.commit()
     for memoir_id in {s.memoir_id for s in sections}:
         drafting.maybe_finish(db, memoir_id, queue)  # the memoir may have nothing left to draft
@@ -109,4 +119,5 @@ def sweep_stale_works(db: Session, queue: JobQueue, now: datetime | None = None)
         + len(price_reads)
         + len(quotes)
         + len(consultation_reads)
+        + len(surface_reads)
     )

@@ -1,0 +1,190 @@
+"""The surfaces of a dossier (ADR-062): read in its DCE (paid, in the background).
+
+One model call reads the pages with a surface or a frequency and lists the zones to clean, each
+tied to a line of the price file; the server keeps what the cited page has
+(``domain.surface_hours.check_zones``). The hours come from the company's own cadences.
+"""
+
+import logging
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.ai import llm
+from app.ai.prompts import load_prompt
+from app.core.errors import ApiError
+from app.core.tenancy import scope_session
+from app.db.models import (
+    AuditLog,
+    Bid,
+    DceFile,
+    DcePage,
+    Job,
+    Organization,
+    SurfaceRead,
+    User,
+)
+from app.domain.surface_hours import SurfaceReadOut, check_zones, useful_pages
+from app.services import credits
+from app.services import surface_estimates as estimates
+from app.services.jobs import set_job_status
+from app.workers.queue import JobQueue
+
+logger = logging.getLogger("pilao.surfaces")
+
+JOB_READ = "read_surfaces"
+TASK = "surface_read"
+ACTION = "surface_read"
+PROMPT = "lecture_surfaces"
+STALE_AFTER = timedelta(minutes=15)  # past the queue's timeout (600 s): the reading is dead
+MAX_CHARS = 120_000  # one call: the model sees the annex's surfaces with the CCTP's frequencies
+MAX_OUTPUT_TOKENS = 32_000
+
+QUEUE_DOWN = "File d'attente indisponible : relancez la lecture."
+PROVIDER_DOWN = "Service d'IA indisponible : relancez la lecture."
+FAILED = "La lecture des surfaces n'a pas abouti : relancez-la ou ajoutez les zones à la main."
+INTERRUPTED = "La lecture des surfaces a été interrompue : relancez-la."
+NO_ZONE = "Pilao n'a trouvé aucune zone à nettoyer avec sa surface : ajoutez-les à la main."
+NO_SURFACE = "Pilao n'a trouvé aucune surface écrite dans ce DCE : ajoutez les zones à la main."
+PRICES_FIRST = "Lisez d'abord le fichier de prix : chaque zone est rattachée à une de ses lignes."
+TOO_LONG = (
+    "DCE très long : une partie n'a pas été lue. Vérifiez qu'aucune zone ne manque dans le "
+    "tableau."
+)
+
+
+def _pages(db: Session, files: list[DceFile]) -> list[tuple[str, int, str]]:
+    """Every page with text of the documents that may hold surfaces, the CCTP first."""
+    by_file: dict[uuid.UUID, list[DcePage]] = {f.id: [] for f in files}
+    for page in db.scalars(
+        select(DcePage)
+        .where(DcePage.dce_file_id.in_(list(by_file)))
+        .order_by(DcePage.dce_file_id, DcePage.page)
+    ):
+        by_file[page.dce_file_id].append(page)
+    return [(f.path.replace("<", "‹"), p.page, p.text or "") for f in files for p in by_file[f.id]]
+
+
+def close_stale(db: Session, read: SurfaceRead) -> None:
+    """A reading left for dead: failed, its credit given back (caller commits)."""
+    read.status, read.error = "error", INTERRUPTED
+    set_job_status(db, JOB_READ, read.id, "error", INTERRUPTED)
+
+
+def _fail(db: Session, read: SurfaceRead, message: str) -> None:
+    read.status, read.error = "error", message
+    set_job_status(db, JOB_READ, read.id, "error", message)  # gives the credit back
+    db.commit()
+
+
+def start_read(db: Session, user: User, bid: Bid, queue: JobQueue) -> SurfaceRead:
+    credits.lock_org(db, bid.org_id)  # a second click waits here, then finds the first one
+    read = estimates.read_of(db, bid.id)
+    if read is not None and read.status == "reading":
+        if read.updated_at >= datetime.now(UTC) - STALE_AFTER:
+            return read  # already on its way: never charged twice
+        close_stale(db, read)
+    if not estimates.lines_to_estimate(db, bid):
+        raise ApiError(409, "prices_first", PRICES_FIRST)
+    if not useful_pages(_pages(db, estimates.surface_files(db, bid)), MAX_CHARS)[0]:
+        raise ApiError(422, "no_surface", NO_SURFACE)
+    if read is None:
+        read = SurfaceRead(org_id=bid.org_id, bid_id=bid.id, warnings=[], rows=[])
+        db.add(read)
+    read.status, read.error, read.created_by = "reading", None, user.id
+    read.updated_at = datetime.now(UTC)
+    db.flush()
+    db.add(Job(kind=JOB_READ, ref_id=read.id, org_id=bid.org_id, status="pending"))
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="read_surfaces",
+            entity="bid",
+            entity_id=bid.id,
+            meta={},
+        )
+    )
+    credits.charge(
+        db,
+        db.get_one(Organization, bid.org_id),
+        ACTION,
+        user_id=user.id,
+        bid_id=bid.id,
+        ref_id=read.id,
+    )
+    db.commit()
+    try:
+        queue.enqueue_read_surfaces(read.id)
+    except Exception:
+        logger.exception("could not enqueue surface reading %s", read.id)
+        _fail(db, read, QUEUE_DOWN)
+    return read
+
+
+def run_read_surfaces(db: Session, read_id: uuid.UUID) -> None:
+    read = db.get(SurfaceRead, read_id)
+    if read is None or read.status != "reading":
+        return
+    scope_session(db, read.org_id)
+    set_job_status(db, JOB_READ, read.id, "running")
+    started = datetime.now(UTC)
+    read.updated_at = started
+    db.commit()
+    bid = db.get_one(Bid, read.bid_id)
+    try:
+        pages = _pages(db, estimates.surface_files(db, bid))
+        sent, cut = useful_pages(pages, MAX_CHARS)
+        lines = estimates.lines_to_estimate(db, bid)
+        if not sent:  # the DCE changed since the click
+            _fail(db, read, NO_SURFACE)
+            return
+        refs = {f"L{i}": line.ref for i, line in enumerate(lines, start=1)}
+        prompt = load_prompt(PROMPT)
+        names = [c.name for c in estimates.cadences_of(db, read.org_id)]
+        listed = "\n".join(f"- {name}" for name in names) or "(aucun pour l'instant)"
+        rows = "\n".join(
+            f"{short} · {line.section} · {line.label} · {line.unit}"
+            for short, line in zip(refs, lines, strict=True)
+        )
+        text = "\n".join(f"[{path} p.{page}]\n{body}" for (path, page), body in sent.items())
+        system, user_msg = prompt.render(
+            cadences=listed.replace("</cadences", "‹/cadences"),
+            lines=rows.replace("</lignes", "‹/lignes"),
+            pages=text.replace("</pages", "‹/pages"),
+        )
+        result = llm.complete(
+            db,
+            org_id=read.org_id,
+            task=TASK,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user_msg},
+            ],
+            response_model=SurfaceReadOut,
+            prompt_version=prompt.version,
+            bid_id=bid.id,
+            max_tokens=MAX_OUTPUT_TOKENS,
+        )
+        zones, warnings = check_zones(result.data.zones, sent, refs)
+        if not zones:
+            _fail(db, read, NO_ZONE)
+            return
+        by_hand = [row for row in read.rows if not row.get("file")]
+        read.rows = [*(z.to_dict() for z in zones), *by_hand]
+        read.warnings = [*warnings, *([TOO_LONG] if cut else [])]
+        read.status, read.error, read.read_at = "ready", None, started
+        set_job_status(db, JOB_READ, read.id, "done")
+        logger.info("surfaces of %s read: %d zones", bid.id, len(zones))
+        db.commit()
+    except llm.LlmProviderError:
+        db.rollback()
+        _fail(db, read, PROVIDER_DOWN)
+    except llm.LlmError:
+        db.rollback()
+        _fail(db, read, FAILED)
+    except Exception:
+        logger.exception("surface reading %s failed", read_id)
+        db.rollback()
+        _fail(db, read, FAILED)

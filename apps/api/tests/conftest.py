@@ -215,6 +215,7 @@ class FakeQueue:
         self.pending_fills: list[uuid.UUID] = []
         self.pending_price_reads: list[uuid.UUID] = []
         self.pending_consultation_reads: list[uuid.UUID] = []
+        self.pending_surface_reads: list[uuid.UUID] = []
         self.pending_quotes: list[tuple[uuid.UUID, bool]] = []
         self.pending_invoice_files: list[uuid.UUID] = []
         self.pending_order_files: list[uuid.UUID] = []
@@ -452,6 +453,19 @@ class FakeQueue:
             sheet_id = self.pending_price_reads.pop(0)
             with _new_session(self._conn) as session:
                 run_read_prices(session, sheet_id, self._storage)
+
+    def enqueue_read_surfaces(self, read_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_surface_reads.append(read_id)
+
+    def drain_surface_reads(self) -> None:
+        from app.services.surfaces import run_read_surfaces
+
+        while self.pending_surface_reads:
+            read_id = self.pending_surface_reads.pop(0)
+            with _new_session(self._conn) as session:
+                run_read_surfaces(session, read_id)
 
     def drain_fills(self) -> None:
         from app.services.marker_fill import run_fill_marker

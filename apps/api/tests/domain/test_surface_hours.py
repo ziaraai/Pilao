@@ -274,3 +274,23 @@ def test_year_hours() -> None:
     hallway = zone("Couloir", "Circulations", "50", "260")
     assert year_hours([HALL, WC, hallway], CAD) == (D(650), 1)
     assert year_hours([replace(HALL, passes=None)], CAD) == (D(0), 1)
+
+
+def test_the_pages_sent() -> None:
+    from app.domain.surface_hours import useful_pages
+
+    pages = [
+        ("CCTP.pdf", 1, "Objet du marché"),
+        ("CCTP.pdf", 2, "Bureaux 120 m²"),
+        ("CCTP.pdf", 3, "la suite du tableau"),
+        ("CCTP.pdf", 4, "Les sols : tous les jours"),
+        ("CCTP.pdf", 5, "Pénalités"),
+        ("Annexe.pdf", 1, "Surface totale"),
+        ("Annexe.pdf", 2, "   "),
+    ]
+    sent, cut = useful_pages(pages, 10_000)
+    assert list(sent) == [("CCTP.pdf", 2), ("CCTP.pdf", 3), ("CCTP.pdf", 4), ("Annexe.pdf", 1)]
+    assert not cut
+    sent, cut = useful_pages(pages, 90)  # the surfaces before the frequencies
+    assert cut and ("CCTP.pdf", 4) not in sent and ("CCTP.pdf", 2) in sent
+    assert useful_pages(pages[3:5], 10_000) == ({}, False)  # no surface at all
