@@ -140,11 +140,17 @@ def _number(value: Any) -> Decimal | None:
 
 def is_option(section: str, label: str) -> bool:
     """« OPTION : Shampouinage moquette », a « PSE n°1 » or « Variante » rubric."""
-    return any(_OPTION.match(_fold(text)) for text in (label, section))
+    return any(_OPTION.match(fold(text)) for text in (label, section))
 
 
-def _fold(text: str) -> str:
+def fold(text: str) -> str:
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+
+
+def line_key(section: str, label: str) -> str:
+    """Two price files of a dossier describe the same line with the same section and label
+    (Rillieux: the BPM and the DQE); the key ignores case, accents and spacing."""
+    return re.sub(r"\s+", " ", fold(f"{section}|{label}")).strip()
 
 
 def _writable(cell: Cell | None) -> bool:
@@ -229,10 +235,10 @@ _WORD = re.compile(r"[a-z0-9]{3,}")
 
 def _found(label: str, page: str) -> bool:
     """Most of the label's words are on the page (OCR may misread one of them)."""
-    words = set(_WORD.findall(_fold(label)))
+    words = set(_WORD.findall(fold(label)))
     if not words:
         return False
-    on_page = set(_WORD.findall(_fold(page)))
+    on_page = set(_WORD.findall(fold(page)))
     return len(words & on_page) >= max(1, round(0.7 * len(words)))
 
 
@@ -256,7 +262,7 @@ def validate_document_lines(
         if text is None or not label or not _found(label, text):
             lost += 1
             continue
-        key = (_fold(item.section).strip(), _fold(label), item.page)
+        key = (fold(item.section).strip(), fold(label), item.page)
         if key in seen:
             continue
         seen.add(key)

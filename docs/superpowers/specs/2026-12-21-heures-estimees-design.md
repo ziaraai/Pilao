@@ -117,7 +117,7 @@ L'unité comprise est toujours écrite avec la proposition (« 3,2 h par jour »
   les vitres pour 12/260 par jour.
 - Sur une ligne au passage, si toutes ses zones ont la même fréquence écrite, le nombre de passages n'est pas
   nécessaire.
-- Arrondi : 2 décimales, 4 sous 0,05 h (lignes au m²). Au-delà de 10 000 h, ou à 0 : pas de proposition.
+- Arrondi : 2 décimales, 4 sur une ligne au m² ou sous 0,05 h. Au-delà de 10 000 h, ou à 0 : pas de proposition.
 - Lignes à l'heure, rubriques mises de côté : ni zone ni proposition. Une option se propose comme une ligne.
 
 ## 8. Sur les lignes du fichier de prix

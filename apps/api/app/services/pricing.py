@@ -51,6 +51,7 @@ from app.domain.pricing import (
     default_excluded,
     fill_writes,
     hours_summary,
+    line_key,
     parse_hours,
     validate_document_lines,
     validate_lines,
@@ -425,11 +426,7 @@ def _source_bytes(
 
 
 def _line_key(line: dict[str, Any]) -> str:
-    """Two price files of a dossier describe the same line with the same section and label
-    (Rillieux: the BPM and the DQE); the key ignores case, accents and spacing."""
-    text = f"{line.get('section') or ''}|{line.get('label') or ''}"
-    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
-    return re.sub(r"\s+", " ", plain).strip()
+    return line_key(line.get("section") or "", line.get("label") or "")
 
 
 def _siblings(db: Session, sheet: PriceSheet, lock: bool = False) -> list[PriceSheet]:
