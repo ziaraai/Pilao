@@ -13,12 +13,12 @@ from app.core.errors import ApiError
 from app.core.security import hash_token, new_token
 from app.db.models import AuditLog, CrmAgent, CrmProduct, CrmSlot, CrmVisit, CrmVisitAgent, User
 from app.schemas.crm_execution import AgentIn, AgentLinkOut, AgentOut, ProductIn, ProductOut
+from app.services import crm_stock
 from app.services.documents import PARIS
 
 MAX_AGENTS = 500
 MAX_PRODUCTS = 500
 AGENT_NOT_FOUND = "Agent introuvable."
-PRODUCT_NOT_FOUND = "Produit introuvable."
 
 
 def _now() -> datetime:
@@ -153,22 +153,8 @@ def cut_link(db: Session, user: User, agent_id: uuid.UUID) -> None:
 # ---------- products -----------------------------------------------------------------------
 
 
-def product_out(product: CrmProduct) -> ProductOut:
-    return ProductOut(
-        id=product.id,
-        name=product.name,
-        unit=product.unit,
-        cost_cents=product.cost_cents,
-        price_cents=product.price_cents,
-        archived=product.archived_at is not None,
-    )
-
-
 def get_product(db: Session, product_id: uuid.UUID) -> CrmProduct:
-    product = db.get(CrmProduct, product_id)  # the session is scoped
-    if product is None:
-        raise ApiError(404, "not_found", PRODUCT_NOT_FOUND)
-    return product
+    return crm_stock.get_product(db, product_id)
 
 
 def list_products(db: Session, archived: bool = False) -> list[ProductOut]:
@@ -177,7 +163,12 @@ def list_products(db: Session, archived: bool = False) -> list[ProductOut]:
         query = query.where(CrmProduct.archived_at.is_not(None))
     else:
         query = query.where(CrmProduct.archived_at.is_(None))
-    return [product_out(p) for p in db.scalars(query)]
+    products = list(db.scalars(query))
+    names = crm_stock.supplier_names(db, products)
+    return [
+        crm_stock.product_out(p, names.get(p.supplier_id) if p.supplier_id else None)
+        for p in products
+    ]
 
 
 def create_product(db: Session, user: User, data: ProductIn) -> ProductOut:
@@ -186,21 +177,27 @@ def create_product(db: Session, user: User, data: ProductIn) -> ProductOut:
     )
     if count >= MAX_PRODUCTS:
         raise ApiError(422, "products_full", f"{MAX_PRODUCTS} produits au plus.")
-    product = CrmProduct(org_id=user.org_id, **data.model_dump())
+    crm_stock.check_supplier(db, data.supplier_id)
+    product = CrmProduct(org_id=user.org_id, **data.model_dump(exclude={"stock_qty"}))
     db.add(product)
     db.flush()
+    if data.stock_qty:  # the first count (lot 4): a move, like every change of the stock
+        crm_stock.move(db, product, "count", data.stock_qty, user_id=user.id)
     _audit(db, user, "create", "crm_product", product)
     db.commit()
-    return product_out(product)
+    return crm_stock.one_product_out(db, product)
 
 
 def update_product(db: Session, user: User, product_id: uuid.UUID, data: ProductIn) -> ProductOut:
+    """Never the stock: it changes by a count, a correction or a move."""
     product = get_product(db, product_id)
-    for key, value in data.model_dump().items():
+    if data.supplier_id != product.supplier_id:
+        crm_stock.check_supplier(db, data.supplier_id)
+    for key, value in data.model_dump(exclude={"stock_qty"}).items():
         setattr(product, key, value)
     _audit(db, user, "update", "crm_product", product)
     db.commit()
-    return product_out(product)
+    return crm_stock.one_product_out(db, product)
 
 
 def remove_product(db: Session, user: User, product_id: uuid.UUID) -> None:

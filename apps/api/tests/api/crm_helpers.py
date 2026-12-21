@@ -359,3 +359,23 @@ def clocked(
     )
     assert res.status_code == 200, res.text
     return visit
+
+
+# ---------- lot 4 « Logistique » (ADR-061) -------------------------------------------------
+
+
+def new_product(
+    c: TestClient, name: str = "Sac poubelle 90 l", unit: str = "rouleau", **fields: object
+) -> str:
+    """An article of the stock (a product, 4,50 € by default): its id."""
+    body: dict[str, object] = {"name": name, "unit": unit, "cost_cents": 450, **fields}
+    res = c.post("/crm/products", json=body)
+    assert res.status_code == 201, res.text
+    return str(res.json()["id"])
+
+
+def product(c: TestClient, product_id: str) -> dict[str, object]:
+    """The article as ``GET /crm/products`` gives it."""
+    found = [p for p in c.get("/crm/products").json() if p["id"] == product_id]
+    assert found, product_id
+    return dict(found[0])

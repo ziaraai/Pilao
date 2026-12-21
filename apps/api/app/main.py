@@ -28,6 +28,7 @@ from app.routers import (
     crm_projects,
     crm_quotes,
     crm_stats,
+    crm_stock,
     crm_team,
     dashboard,
     dce_mail,
@@ -96,6 +97,7 @@ app.include_router(crm_planning.router)
 app.include_router(crm_projects.router)
 app.include_router(crm_invoices.router)
 app.include_router(crm_stats.router)
+app.include_router(crm_stock.router)
 app.include_router(agent_link.router)
 app.include_router(organization.router)
 app.include_router(members.router)

@@ -57,11 +57,39 @@ class AgentLinkOut(BaseModel):
     url: str
 
 
+Quantity = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=2)]
+# lot 4 (ADR-061): a quantity at the depot (a count may be 0), a signed correction
+StockQty = Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2)]
+SignedQty = Annotated[Decimal, Field(max_digits=10, decimal_places=2)]
+ProductKind = Literal["product", "equipment"]
+
+
 class ProductIn(BaseModel):
     name: AgentName
     unit: Unit
     cost_cents: Annotated[int, Field(ge=0, le=100_000_000)] = 0
     price_cents: Annotated[int, Field(ge=0, le=100_000_000)] | None = None  # lot 3: sale price
+    # lot 4 (ADR-061): the stock
+    kind: ProductKind = "product"
+    supplier_id: uuid.UUID | None = None
+    supplier_ref: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None
+    ) = None
+    storage: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] | None = None
+    alert_qty: StockQty | None = None
+    reorder_qty: Quantity | None = None
+    stock_qty: StockQty | None = None  # at creation only (a count); ignored on an update
+
+    @field_validator("supplier_ref", "storage", mode="before")
+    @classmethod
+    def _empty(cls, value: object) -> object:
+        return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def _equipment(self) -> "ProductIn":
+        if self.kind == "equipment":  # equipment comes back: no alert, nothing to reorder
+            self.alert_qty = self.reorder_qty = None
+        return self
 
 
 class ProductOut(BaseModel):
@@ -71,6 +99,14 @@ class ProductOut(BaseModel):
     cost_cents: int
     price_cents: int | None
     archived: bool
+    kind: ProductKind
+    supplier_id: uuid.UUID | None
+    supplier_name: str | None
+    supplier_ref: str | None
+    storage: str | None
+    stock_qty: str
+    alert_qty: str | None
+    reorder_qty: str | None
 
 
 # ---------- rhythm and visits --------------------------------------------------------------
@@ -205,8 +241,6 @@ class ProjectsOut(BaseModel):
 
 
 # ---------- the planning -------------------------------------------------------------------
-
-Quantity = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=2)]
 
 
 class ClockIn(BaseModel):

@@ -1,0 +1,35 @@
+"""CRM stock (ADR-061): count, inventory, corrections and moves of the depot's articles."""
+
+import uuid
+from datetime import datetime
+
+from fastapi import APIRouter, Depends
+
+from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.schemas.crm_execution import ProductOut
+from app.schemas.crm_logistics import AdjustIn, CountIn, InventoryIn, InventoryOut, MovesOut
+from app.services import crm_stock as svc
+
+router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
+
+
+@router.post("/products/{product_id}/count")
+def count(product_id: uuid.UUID, data: CountIn, ctx: CurrentAuth, db: ScopedDb) -> ProductOut:
+    return svc.count(db, ctx.user, product_id, data)
+
+
+@router.post("/products/{product_id}/adjust")
+def adjust(product_id: uuid.UUID, data: AdjustIn, ctx: CurrentAuth, db: ScopedDb) -> ProductOut:
+    return svc.adjust(db, ctx.user, product_id, data)
+
+
+@router.get("/products/{product_id}/moves")
+def moves(
+    product_id: uuid.UUID, _: CurrentAuth, db: ScopedDb, before: datetime | None = None
+) -> MovesOut:
+    return svc.moves(db, product_id, before)
+
+
+@router.post("/stock/inventory")
+def inventory(data: InventoryIn, ctx: CurrentAuth, db: ScopedDb) -> InventoryOut:
+    return svc.inventory(db, ctx.user, data)
