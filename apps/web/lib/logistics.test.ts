@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   byStorage,
+  consumables,
   expectedText,
   groupPicks,
   MOVE_LABELS,
@@ -9,6 +10,7 @@ import {
   orderStateLabel,
   partsText,
   pickDayLabel,
+  pickLoadPath,
   qtyInput,
   quantityText,
   receiveAll,
@@ -172,5 +174,22 @@ describe("logistics", () => {
     expect(equipment.map((l) => l.name)).toEqual(["Aspirateur", "Escabeau"]);
     expect(products.map((l) => l.name)).toEqual(["Savon", "Gants"]);
     expect(groupPicks([])).toEqual({ equipment: [], products: [] });
+  });
+});
+
+describe("consumables", () => {
+  it("leaves the equipment out: a machine is never noted as used", () => {
+    const items = [
+      { id: "1", name: "Aspirateur", kind: "equipment" as const },
+      { id: "2", name: "Savon 5 l", kind: "product" as const },
+    ];
+    expect(consumables(items).map((p) => p.name)).toEqual(["Savon 5 l"]);
+  });
+});
+
+describe("pickLoadPath", () => {
+  it("sends the agent the page shows, so the answer stays on that agent", () => {
+    expect(pickLoadPath("")).toBe("/crm/picks/load");
+    expect(pickLoadPath("a-1")).toBe("/crm/picks/load?agent_id=a-1");
   });
 });

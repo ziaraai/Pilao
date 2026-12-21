@@ -91,7 +91,7 @@ def test_the_agent_sees_their_week_without_prices(
     assert (first["can_arrive"], first["can_leave"], first["can_note"]) == (True, False, False)
     assert visit_of(page, later)["can_arrive"] is False
     assert page["products"] == [
-        {"id": page["products"][0]["id"], "name": "Détergent", "unit": "litre"}
+        {"id": page["products"][0]["id"], "name": "Détergent", "unit": "litre", "kind": "product"}
     ]
     text = json.dumps(page)
     for word in ("price", "cost", "margin", "phone", "email", "cents", "06 11", "04 78", "syndic@"):

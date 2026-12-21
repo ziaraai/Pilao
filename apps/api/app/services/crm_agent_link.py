@@ -219,7 +219,9 @@ def page(db: Session, agent: CrmAgent) -> AgentPageOut:
     return AgentPageOut(
         agent_name=agent.name,
         days=[AgentDayOut(day=d, visits=v) for d, v in days.items()],
-        products=[AgentProductOut(id=p.id, name=p.name, unit=p.unit) for p in products],
+        products=[
+            AgentProductOut(id=p.id, name=p.name, unit=p.unit, kind=p.kind) for p in products
+        ],
         picks=_picks(db, agent, today),
     )
 

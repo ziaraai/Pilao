@@ -97,10 +97,10 @@ def test_a_missing_reported_on_site_goes_to_the_next_visit(
         "Réserve vide",
     )
     assert reported["loaded"] is False
-    # today's visit is the first planned one from today: the soap waits there…
-    lines = c.get(f"/crm/visits/{now}/picks").json()
+    # never on the visit it was reported from (the agent is still there): on the next one
+    assert c.get(f"/crm/visits/{now}/picks").json() == []
+    lines = c.get(f"/crm/visits/{later}/picks").json()
     assert [(ln["product_name"], ln["sources"]) for ln in lines] == [("Savon 5 l", ["missing"])]
-    # …until it is done: then it goes to the next one
     phone.post(f"/agent/{token}/visits/{now}/leave")
     lines = c.get(f"/crm/visits/{later}/picks").json()
     assert [(ln["product_name"], ln["quantity"]) for ln in lines] == [("Savon 5 l", "4.00")]
@@ -153,3 +153,28 @@ def test_an_agent_cannot_report_on_someone_elses_visit(
     phone.post(f"/agent/{token}/visits/{mine}/arrive")
     res = phone.post(f"/agent/{token}/visits/{mine}/missing", json={"product_id": theirs})
     assert res.status_code == 422 and res.json()["error"]["code"] == "unknown_product"
+
+
+def test_a_machine_is_never_noted_as_used_on_a_visit(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    """Equipment comes back: noted as used, its cost would land in the margin."""
+    c = crm_company(make_client, outbox, db)
+    karim = new_agent(c, "Karim")
+    token = agent_link(c, karim)
+    vacuum = new_product(c, "Aspirateur", unit="pièce", kind="equipment", cost_cents=30_000)
+    new_product(c, "Savon 5 l", unit="bidon")
+    visit = visit_on(c, f"/crm/contracts/{contract_for(c)}/visits", paris_today(), [karim])
+    res = c.post(f"/crm/visits/{visit}/usages", json={"product_id": vacuum, "quantity": "1"})
+    assert res.status_code == 422 and res.json()["error"]["code"] == "equipment"
+    phone = public_client(make_client)
+    phone.post(f"/agent/{token}/visits/{visit}/arrive")
+    body = {"product_id": vacuum, "quantity": "1"}
+    res = phone.post(f"/agent/{token}/visits/{visit}/usages", json=body)
+    assert res.status_code == 422 and res.json()["error"]["code"] == "equipment"
+    assert c.get(f"/crm/visits/{visit}").json()["usages"] == []
+    kinds = {p["name"]: p["kind"] for p in phone.get(f"/agent/{token}").json()["products"]}
+    assert kinds == {"Aspirateur": "equipment", "Savon 5 l": "product"}
+    # « Il manque… » still takes a machine
+    res = phone.post(f"/agent/{token}/visits/{visit}/missing", json={"product_id": vacuum})
+    assert res.status_code == 200, res.text

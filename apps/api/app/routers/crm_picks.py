@@ -92,5 +92,8 @@ def day_picks(
 
 
 @router.post("/picks/load")
-def day_load(data: DayLoadIn, ctx: CurrentAuth, db: ScopedDb) -> PickDayOut:
-    return svc.day_load(db, ctx.user, data)
+def day_load(
+    data: DayLoadIn, ctx: CurrentAuth, db: ScopedDb, agent_id: uuid.UUID | None = None
+) -> PickDayOut:
+    """``agent_id``: the agent the page shows (none: the whole team), as ``GET /picks``."""
+    return svc.day_load(db, ctx.user, data, agent_id)

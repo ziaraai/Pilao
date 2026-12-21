@@ -27,6 +27,7 @@ import {
 } from "@/lib/crm-execution";
 import { VisitPicks } from "@/components/crm/visit-picks";
 import { useAction, useApi } from "@/lib/hooks";
+import { consumables } from "@/lib/logistics";
 import type {
   CrmAgent,
   CrmProduct,
@@ -331,6 +332,7 @@ function Usages({
   onChanged: () => void;
 }) {
   const products = useApi<CrmProduct[]>("/crm/products");
+  const usable = products.data ? consumables(products.data) : null; // never a machine
   const [product, setProduct] = useState("");
   const [quantity, setQuantity] = useState("");
   const add = useAction();
@@ -392,7 +394,7 @@ function Usages({
           ))}
         </ul>
       )}
-      {products.data && products.data.length > 0 ? (
+      {usable && usable.length > 0 ? (
         <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
           {add.error && (
             <div className="w-full">
@@ -407,7 +409,7 @@ function Usages({
               className="w-56"
             >
               <option value="">Choisir…</option>
-              {products.data.map((p) => (
+              {usable.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} ({p.unit})
                 </option>

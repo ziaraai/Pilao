@@ -235,3 +235,17 @@ export function groupPicks<T extends { kind: ProductKind }>(
     products: lines.filter((l) => l.kind !== "equipment"),
   };
 }
+
+/** The articles that can be noted as used on a visit: never a machine, which comes back (its
+ * cost would land in the margin). */
+export function consumables<T extends { kind: ProductKind }>(items: T[]): T[] {
+  return items.filter((p) => p.kind !== "equipment");
+}
+
+/** Ticking a line of « À emporter »: the agent the page shows goes along, so the answer keeps
+ * the page on that agent (none: the whole team). */
+export function pickLoadPath(agent: string): string {
+  return agent
+    ? `/crm/picks/load?${new URLSearchParams({ agent_id: agent })}`
+    : "/crm/picks/load";
+}

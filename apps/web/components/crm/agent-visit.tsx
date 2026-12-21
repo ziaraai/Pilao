@@ -6,7 +6,7 @@ import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { agentApi } from "@/lib/agent-api";
 import { errorMessage } from "@/lib/api";
 import { clockText, hourText, mapsHref } from "@/lib/crm-execution";
-import { qtyInput, qtyText } from "@/lib/logistics";
+import { consumables, qtyInput, qtyText } from "@/lib/logistics";
 import type { AgentPage, AgentVisit } from "@/lib/types";
 
 const BIG =
@@ -424,7 +424,8 @@ function ProductsBox({
       setQuantity("1");
   }
 
-  if (products.length === 0) return null;
+  const usable = consumables(products); // a machine comes back: never noted as used
+  if (usable.length === 0) return null;
   return (
     <section className="space-y-2 border-t border-slate-200 pt-3">
       <h3 className="text-sm font-bold text-slate-900">Produits utilisés</h3>
@@ -463,7 +464,7 @@ function ProductsBox({
             onChange={(e) => setProduct(e.target.value)}
           >
             <option value="">Choisir…</option>
-            {products.map((p) => (
+            {usable.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} ({p.unit})
               </option>

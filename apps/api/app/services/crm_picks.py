@@ -302,11 +302,9 @@ def visit_lines(
             got.added_ids.append(extra.id)
     # the missing: settled ones stay where loaded; open ones go to the next planned visit
     open_owners = {_row_owner(e.contract_id, e.project_id) for e in extras if not e.loaded_visit_id}
-    next_visit = _next_planned(db, open_owners, today)
+    planned = _planned(db, open_owners, today)
     for extra in extras:
-        target = extra.loaded_visit_id or next_visit.get(
-            _row_owner(extra.contract_id, extra.project_id)
-        )
+        target = extra.loaded_visit_id or _carrier(planned, extra)
         if target is not None and target in out:
             got = line(target, extra.product_id)
             got.add(extra.quantity, "missing", extra.note)
@@ -338,8 +336,8 @@ def visit_lines(
     }
 
 
-def _next_planned(db: Session, owners: set[Owner], today: date) -> dict[Owner, uuid.UUID]:
-    """The first planned visit from today of each contract or work."""
+def _planned(db: Session, owners: set[Owner], today: date) -> dict[Owner, list[uuid.UUID]]:
+    """The planned visits from today of each contract or work, in order."""
     if not owners:
         return {}
     rows = db.scalars(
@@ -351,17 +349,25 @@ def _next_planned(db: Session, owners: set[Owner], today: date) -> dict[Owner, u
         )
         .order_by(CrmVisit.day, CrmVisit.start_time, CrmVisit.created_at, CrmVisit.id)
     )
-    found: dict[Owner, uuid.UUID] = {}
+    found: dict[Owner, list[uuid.UUID]] = {}
     for visit in rows:
-        owner = owner_of(visit)
-        if owner is not None and owner not in found:
-            found[owner] = visit.id
+        if (owner := owner_of(visit)) is not None:
+            found.setdefault(owner, []).append(visit.id)
     return found
 
 
+def _carrier(planned: dict[Owner, list[uuid.UUID]], extra: CrmPickExtra) -> uuid.UUID | None:
+    """The visit that brings an open missing: the first planned one after the visit it was
+    reported from (never that one: the agent is still there)."""
+    ids = planned.get(_row_owner(extra.contract_id, extra.project_id), [])
+    if extra.reported_visit_id in ids:
+        ids = ids[ids.index(extra.reported_visit_id) + 1 :]
+    return ids[0] if ids else None
+
+
 def missing_without_visit(db: Session, today: date) -> list[CrmPickExtra]:
-    """The open missing whose contract or work has no planned visit from today (the oldest
-    first): « À traiter » names them."""
+    """The open missing with no planned visit to bring them (the oldest first): « À traiter »
+    names them."""
     extras = list(
         db.scalars(
             select(CrmPickExtra)
@@ -369,9 +375,8 @@ def missing_without_visit(db: Session, today: date) -> list[CrmPickExtra]:
             .order_by(CrmPickExtra.created_at, CrmPickExtra.id)
         )
     )
-    owners = {_row_owner(e.contract_id, e.project_id) for e in extras}
-    planned = _next_planned(db, owners, today)
-    return [e for e in extras if _row_owner(e.contract_id, e.project_id) not in planned]
+    planned = _planned(db, {_row_owner(e.contract_id, e.project_id) for e in extras}, today)
+    return [e for e in extras if _carrier(planned, e) is None]
 
 
 def lines_of(db: Session, visit: CrmVisit, today: date) -> list[Line]:
@@ -809,16 +814,18 @@ def day_out(db: Session, day: date, agent_id: uuid.UUID | None = None) -> PickDa
     )
 
 
-def day_load(db: Session, user: User, data: DayLoadIn) -> PickDayOut:
+def day_load(
+    db: Session, user: User, data: DayLoadIn, shown: uuid.UUID | None = None
+) -> PickDayOut:
     """Ticks (or unticks) the article on every visit of the day of that agent (None: the visits
-    without an agent)."""
+    without an agent); answers the day as the page shows it (``shown``: one agent)."""
     today = _today()
     if data.day < today:
         raise ApiError(409, "past", "Ce jour est passé.")
     visits = visits_of_agent(db, data.day, data.agent_id)
     tick(db, visits, data.product_id, data.loaded, today, user_id=user.id)
     db.commit()
-    return day_out(db, data.day)
+    return day_out(db, data.day, shown)
 
 
 def visits_of_agent(db: Session, day: date, agent_id: uuid.UUID | None) -> list[CrmVisit]:

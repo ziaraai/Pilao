@@ -319,7 +319,10 @@ def test_dashboard_lists_stock_orders_and_missing(
     assert res.status_code == 200, res.text
     todo = c.get("/crm/dashboard").json()["todo"]
     kinds = {"stock_to_order", "stock_to_count", "order_late", "missing_without_visit"}
-    assert not [t for t in todo if t["kind"] == "missing_without_visit"]  # today's visit takes it
+    # the visit it was reported from never carries it, and no other visit is planned
+    assert [t["kind"] for t in todo if t["kind"] == "missing_without_visit"] == [
+        "missing_without_visit"
+    ]
     phone.post(f"/agent/{token}/visits/{visit}/leave")
     todo = c.get("/crm/dashboard").json()["todo"]
     rows = {t["kind"]: t for t in todo if t["kind"] in kinds}

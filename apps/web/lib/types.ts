@@ -1625,7 +1625,8 @@ export type AgentVisit = {
 export type AgentPage = {
   agent_name: string;
   days: { day: string; visits: AgentVisit[] }[];
-  products: { id: string; name: string; unit: string }[];
+  /** `kind` (lot 4): a machine is offered for « Il manque… », never as a product used. */
+  products: { id: string; name: string; unit: string; kind: ProductKind }[];
   /** Today's and tomorrow's lists « à emporter » (lot 4). */
   picks?: AgentPickDay[];
 };

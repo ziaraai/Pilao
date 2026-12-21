@@ -637,8 +637,10 @@ def check_product(db: Session, org_id: uuid.UUID, product_id: uuid.UUID) -> CrmP
 def add_usage(
     db: Session, visit: CrmVisit, data: UsageIn, agent_id: uuid.UUID | None = None
 ) -> CrmUsage:
-    """A product line on a visit (by the office, or by an agent from the phone)."""
-    check_product(db, visit.org_id, data.product_id)
+    """A product line on a visit (by the office, or by an agent from the phone). Never a machine:
+    it comes back, and its cost would land in the margin."""
+    if check_product(db, visit.org_id, data.product_id).kind == "equipment":
+        raise ApiError(422, "equipment", "Un matériel ne se consomme pas : il part et revient.")
     count = db.scalar(select(func.count(CrmUsage.id)).where(CrmUsage.visit_id == visit.id)) or 0
     if count >= MAX_USAGES:
         raise ApiError(422, "usages_full", f"{MAX_USAGES} lignes au plus.")

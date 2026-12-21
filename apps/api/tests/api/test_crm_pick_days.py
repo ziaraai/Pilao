@@ -129,3 +129,27 @@ def test_day_lists_need_the_crm(make_client: Factory, outbox: Outbox, db: Sessio
     c = crm_company(make_client, outbox, db, modules=("reponse",))
     res = c.get("/crm/picks", params={"day": str(paris_today())})
     assert res.json()["error"]["code"] == "module_disabled"
+
+
+def test_loading_keeps_the_page_on_the_agent_shown(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    """The page filtered on one agent sends its filter: the answer stays on that agent."""
+    c = crm_company(make_client, outbox, db)
+    karim, lina = new_agent(c, "Karim"), new_agent(c, "Lina")
+    bags = new_product(c)
+    for name, agent in (("Résidence Les Pins", karim), ("Mairie", lina)):
+        contract = contract_for(c, name)
+        c.put(
+            f"/crm/contracts/{contract}/picks",
+            json={"items": [{"product_id": bags, "quantity": "2"}]},
+        )
+        visit_on(c, f"/crm/contracts/{contract}/visits", paris_today(), [agent])
+    body = {"day": str(paris_today()), "agent_id": karim, "product_id": bags, "loaded": True}
+    res = c.post("/crm/picks/load", params={"agent_id": karim}, json=body)
+    assert res.status_code == 200, res.text
+    assert [lst["agent_name"] for lst in res.json()["lists"]] == ["Karim"]
+    assert res.json()["week"][0]["to_load"] == 0  # Karim's: Lina's line is not counted
+    whole = c.post("/crm/picks/load", json=body).json()
+    assert [lst["agent_name"] for lst in whole["lists"]] == ["Karim", "Lina"]
+    assert whole["week"][0]["to_load"] == 1

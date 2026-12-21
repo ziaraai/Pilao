@@ -434,7 +434,7 @@ En tant que responsable, j'enregistre mes agents et les produits qu'ils utilisen
 En tant qu'agent, j'ouvre le lien reçu par SMS et je vois mes passages, je pointe mon arrivée et mon départ, sans application ni mot de passe.
 - CA1 « Bonjour {prénom} » ; un bloc par jour (« Aujourd'hui · jeudi 17 décembre », « Demain · … »), aujourd'hui et les 6 jours suivants ; une carte par passage : heures, client, objet, adresse avec « Itinéraire », collègues, consigne du bureau.
 - CA2 « J'arrive » le jour du passage, puis « Je pars » ; « Arrivé à 07:02 · Parti à 09:01 » ; un double appui garde la première heure ; tous les agents partis, le passage est fait.
-- CA3 Après l'arrivée (le jour même ou le lendemain) : « Ajouter une note » et « Produits utilisés » (produit, quantité, « Retirer » pour ses propres lignes).
+- CA3 Après l'arrivée (le jour même ou le lendemain) : « Ajouter une note » et « Produits utilisés » (produit, quantité, « Retirer » pour ses propres lignes) ; jamais un matériel, qui part et revient (lot 4).
 - CA4 Sans réseau, l'appui est gardé sur le téléphone avec son heure (« en attente d'envoi ») et envoyé au retour du réseau ; l'heure de l'appui est gardée si elle tombe le jour du passage, n'est pas dans le futur et date de moins de 24 h.
 - CA5 Jamais un prix, un coût, une marge, ni les coordonnées du client ; page jamais indexée ; aucun cookie. Un lien coupé, d'un agent archivé ou d'une entreprise suspendue ou sans CRM : « Ce lien ne fonctionne plus. Demandez un nouveau lien à votre responsable. », rien d'autre.
 
@@ -498,7 +498,7 @@ En tant que responsable, je n'ai aucune liste à préparer : chaque agent sait c
 **US-7.18 Il manque…**
 En tant qu'agent, je signale ce qui manque chez le client pour que ce soit apporté au passage suivant.
 - CA1 Après « J'arrive » (le jour même ou le lendemain) : « Il manque… » (article, quantité 1 par défaut, note) ; « Signalé : Savon 5 l × 2 » sous le passage, « Retirer » tant que ce n'est pas chargé ; 20 au plus par passage.
-- CA2 Le manque va au premier passage prévu à partir d'aujourd'hui de ce contrat ou chantier ; chargé, il est soldé ; un passage annulé le passe au suivant.
+- CA2 Le manque va au premier passage prévu après celui où il est signalé (jamais ce passage-là : l'agent y est encore) de ce contrat ou chantier ; chargé, il est soldé ; un passage annulé le passe au suivant.
 - CA3 Sans passage prévu : « Manque » dans « À traiter » du tableau de bord, avec « N articles à commander », « N articles à compter » et chaque commande en retard.
 
 ---

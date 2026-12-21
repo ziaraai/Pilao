@@ -355,6 +355,7 @@ class AgentProductOut(BaseModel):
     id: uuid.UUID
     name: str
     unit: str
+    kind: ProductKind  # lot 4: a machine is never noted as used
 
 
 class AgentPickLineOut(BaseModel):

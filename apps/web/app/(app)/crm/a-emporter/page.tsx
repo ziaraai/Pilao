@@ -21,6 +21,7 @@ import {
   byStorage,
   partsText,
   pickDayLabel,
+  pickLoadPath,
   quantityText,
 } from "@/lib/logistics";
 import type { CrmAgent, PickDay, PickLine, PickList } from "@/lib/types";
@@ -138,6 +139,7 @@ function Picks() {
           key={list.agent_id ?? "none"}
           list={list}
           day={day}
+          shown={agent}
           onChange={picks.setData}
         />
       ))}
@@ -148,10 +150,13 @@ function Picks() {
 function ListCard({
   list,
   day,
+  shown,
   onChange,
 }: {
   list: PickList;
   day: string;
+  /** The agent the page shows ("" : the whole team). */
+  shown: string;
   onChange: (d: PickDay) => void;
 }) {
   const [open, setOpen] = useState(true);
@@ -203,6 +208,7 @@ function ListCard({
                 lines={equipment}
                 list={list}
                 day={day}
+                shown={shown}
                 onChange={onChange}
               />
             )}
@@ -212,6 +218,7 @@ function ListCard({
                 lines={products}
                 list={list}
                 day={day}
+                shown={shown}
                 onChange={onChange}
               />
             )}
@@ -227,12 +234,15 @@ function Section({
   lines,
   list,
   day,
+  shown,
   onChange,
 }: {
   title: string;
   lines: PickLine[];
   list: PickList;
   day: string;
+  /** The agent the page shows ("" : the whole team). */
+  shown: string;
   onChange: (d: PickDay) => void;
 }) {
   return (
@@ -247,6 +257,7 @@ function Section({
             line={line}
             list={list}
             day={day}
+            shown={shown}
             onChange={onChange}
           />
         ))}
@@ -259,21 +270,25 @@ function LineRow({
   line,
   list,
   day,
+  shown,
   onChange,
 }: {
   line: PickLine;
   list: PickList;
   day: string;
+  /** The agent the page shows ("" : the whole team). */
+  shown: string;
   onChange: (d: PickDay) => void;
 }) {
   const action = useAction();
   const id = `load-${list.agent_id ?? "none"}-${line.product_id}`;
   const toggle = (loaded: boolean) =>
     action.run(async () => {
-      const next = await api<PickDay>("/crm/picks/load", {
+      const next = await api<PickDay>(pickLoadPath(shown), {
         method: "POST",
         json: {
           day,
+          shown,
           agent_id: list.agent_id,
           product_id: line.product_id,
           loaded,
