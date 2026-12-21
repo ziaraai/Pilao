@@ -212,3 +212,28 @@ class ReceiveIn(BaseModel):
 
 class ReceivedIn(BaseModel):
     received_qty: StockQty
+
+
+# ---------- lists « à emporter » ------------------------------------------------------------
+
+Rhythm = Literal["each", "week", "month"]
+
+
+class PickItemIn(BaseModel):
+    product_id: uuid.UUID
+    quantity: Quantity
+    rhythm: Rhythm = "each"
+
+
+class PickItemsIn(BaseModel):
+    items: Annotated[list[PickItemIn], Field(max_length=50)]
+
+
+class PickItemOut(BaseModel):
+    id: uuid.UUID
+    product_id: uuid.UUID
+    product_name: str
+    unit: str
+    kind: str
+    quantity: str
+    rhythm: str

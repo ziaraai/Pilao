@@ -445,3 +445,10 @@ def placed_order(
     res = c.post(f"/crm/orders/{order_id}/place")
     assert res.status_code == 200, res.text
     return order_id
+
+
+def contract_for(c: TestClient, name: str = "Résidence Les Pins") -> str:
+    """A contract of a new client (lot 4): its id."""
+    from tests.api.test_crm_contracts import new_contract
+
+    return str(new_contract(c, new_client(c, name))["id"])
