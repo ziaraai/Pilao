@@ -60,11 +60,13 @@ Carte **« Heures estimées »**, entre « Vos taux » et les fichiers de prix, 
 par défaut, réglable dans l'admin comme les autres) et « Ajouter une zone à la main ».
 
 **Ce qui est lu** : les pages du dernier DCE prêt, sauf RC, CCAP et acte d'engagement (CCTP, annexes, autres, et
-les fichiers de prix, qui portent parfois les surfaces). Les pages où une surface est écrite (« m² », « m2 »,
-« surface », « superficie ») et la page qui suit chacune (un tableau continue) passent d'abord, puis les autres
-dans l'ordre, jusqu'à **180 000** caractères, en **3** appels au plus de 60 000. Au-delà : « DCE très long : une
-partie n'a pas été lue. Vérifiez qu'aucune zone ne manque. » Aucune surface écrite nulle part : refus **avant**
-de prendre le crédit (« Pilao n'a trouvé aucune surface écrite dans ce DCE : ajoutez les zones à la main. »).
+les fichiers de prix, qui portent parfois les surfaces). Seules partent les pages où une surface est écrite
+(« m² », « m2 », « surface », « superficie »), la page qui suit chacune (un tableau continue), et celles où une
+fréquence est écrite (« fois par », « quotidien », « hebdomadaire », « mensuel », « passage »…). **Un seul appel**, pour
+que l'IA voie ensemble les surfaces d'une annexe et les fréquences du CCTP : **120 000** caractères au plus, les
+pages de surfaces d'abord. Au-delà : « DCE très long : une partie n'a pas été lue. Vérifiez qu'aucune zone ne
+manque. » Aucune surface écrite nulle part : refus **avant** de prendre le crédit (« Pilao n'a trouvé aucune surface
+écrite dans ce DCE : ajoutez les zones à la main. »).
 
 **Ce que l'IA rend**, par zone (un local, ou un groupe de locaux, pour **un** travail à **une** fréquence) : site,
 local, type, surface telle qu'écrite, fréquence telle qu'écrite, la même en nombres (`times` fois par
@@ -80,7 +82,8 @@ bureaux de 12 m² du même fichier restent deux) ; la ligne de prix existe. Une 
 
 Échec, interruption, file d'attente : crédit rendu, message, « Relancer la lecture » (comme les autres lectures).
 **Relire** remplace les zones lues, corrections comprises, après confirmation ; les zones ajoutées à la main
-restent. Pas de lecture nouvelle tant qu'une lecture est en cours (un double clic ne paie qu'une fois).
+restent. Pas de lecture nouvelle tant qu'une lecture est en cours (un double clic ne paie qu'une fois). Un DCE
+complété ou remplacé après la lecture : « Le DCE a changé depuis cette lecture : relisez les surfaces. »
 
 ## 6. Le tableau des zones
 
@@ -101,16 +104,20 @@ Pour une zone : `h = surface ÷ cadence` (un passage). Pour une ligne et ses zon
 
 | Unité de la ligne | Heures par unité |
 |---|---|
-| jour, passage, intervention, visite, u, autre | Σ h × (passages de la zone ÷ passages de la zone la plus fréquente) |
+| jour, nuit, passage, intervention, visite | Σ h × (passages de la zone ÷ passages de la zone la plus fréquente) |
 | semaine, mois, trimestre, semestre | Σ h × passages par an ÷ 52, 12, 4, 2 |
-| an, forfait, ensemble, global | Σ h × passages par an ; un forfait en quantité 12 est un mois (÷ 12) |
+| an | Σ h × passages par an |
+| forfait, ensemble, global | en quantité 1 ou absente : l'année ; en quantité 12 : le mois ; sinon non reconnu |
 | m² (et « m²/mois », « m²/an ») | le résultat de la période (un passage si rien n'est dit) ÷ total des m² de ses zones |
+| « u », vide, toute autre | pas de proposition : la ligne montre les heures par passage et par an, à saisir soi-même |
+
+L'unité comprise est toujours écrite avec la proposition (« 3,2 h par jour », « 27 h par mois »).
 
 - Exemple : une ligne « par jour » qui couvre les sols chaque jour (5/semaine) et les vitres chaque mois compte
   les vitres pour 12/260 par jour.
 - Sur une ligne au passage, si toutes ses zones ont la même fréquence écrite, le nombre de passages n'est pas
   nécessaire.
-- Arrondi : 2 décimales (4 sur une ligne au m²), jamais 0. Hors de 0 à 10 000 h : pas de proposition.
+- Arrondi : 2 décimales, 4 sous 0,05 h (lignes au m²). Au-delà de 10 000 h, ou à 0 : pas de proposition.
 - Lignes à l'heure, rubriques mises de côté : ni zone ni proposition. Une option se propose comme une ligne.
 
 ## 8. Sur les lignes du fichier de prix
@@ -131,12 +138,13 @@ manque quelque chose : « Estimation : cadence « Sanitaires » à saisir ». Un
 - **Données** (migration 0042) : `productivity_rates` (org, nom, m² par heure, position) ; `surface_reads` (une par
   dossier : statut `reading`/`ready`/`error`, erreur, avertissements, `rows` JSONB, auteur). Une zone garde la
   **référence** de sa ligne : la clé rubrique + désignation déjà partagée entre fichiers jumeaux, suivie de
-  l'identifiant de la ligne quand deux lignes du même fichier ont la même clé.
+  « #2 », « #3 » quand plusieurs lignes d'un même fichier ont la même clé.
 - **Règles pures** : `domain/surface_hours.py` (vérification, passages, calcul, références).
 - **IA** : tâche `surface_read` (modèle d'extraction par défaut, réglable dans l'admin), prompt
   `prompts/lecture_surfaces.md`, réponse validée par Pydantic, journalisée, remboursée en cas d'échec, balayée
   si elle reste bloquée.
-- **API** (module « Réponse ») : `GET`/`PUT /profile/cadences` ; `POST /bids/{id}/surfaces/read` ;
+- **API** (module « Réponse ») : `GET`/`PUT /profile/cadences` (toute la liste), `POST /profile/cadences`
+  (ajoute ou corrige quelques cadences, depuis le dossier) ; `POST /bids/{id}/surfaces/read` ;
   `PUT /bids/{id}/surfaces` (toutes les zones) ; `POST /bids/{id}/surfaces/apply`. Les trois dernières rendent la
   réponse de `GET /bids/{id}/prices`, qui gagne `cadences`, `surfaces` et, par ligne, `estimate`.
 - **Écran** : `components/dossier/surfaces.tsx`, `components/profile/cadences.tsx`, `lib/surfaces.ts`. Les heures
