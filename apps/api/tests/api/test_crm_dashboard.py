@@ -5,23 +5,30 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import text, update
 from sqlalchemy.orm import Session
 
 from app.db.models import CrmInvoice, Quote
 from app.services.documents import PARIS
 from tests.api.crm_helpers import (
     Factory,
+    agent_link,
     bare_project,
     billing_ready,
     clocked_visit,
+    contract_for,
     crm_company,
     invoice_client,
     issued,
+    new_agent,
     new_client,
     new_invoice,
+    new_product,
     paris_today,
+    placed_order,
     project_from_quote,
+    public_client,
+    visit_on,
 )
 from tests.api.test_bids import new_bid
 from tests.api.test_exports import FakeConverter
@@ -282,3 +289,61 @@ def test_the_projects_under_way_and_their_budget(
         "Résidence Les Tilleuls",
     )
     assert (p["cost_cents"], p["planned_cost_cents"], p["budget_bp"]) == (10_000, 20_000, 5000)
+
+
+def test_dashboard_lists_stock_orders_and_missing(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    """Lot 4: articles to order or to count, late orders, a missing with no visit to carry it."""
+    c = crm_company(make_client, outbox, db)
+    new_product(c, "Savon 5 l", unit="bidon", stock_qty="1", alert_qty="5")
+    new_product(c, "Gants", unit="boîte", stock_qty="0", alert_qty="2")
+    below = new_product(c, "Aspirateur", unit="pièce", kind="equipment", stock_qty="1")
+    db.execute(text("update crm_products set stock_qty = -1 where id = :id"), {"id": below})
+    db.commit()
+    order = placed_order(c, [(None, "3", 1_200)])
+    day = paris_today() - timedelta(days=3)
+    db.execute(
+        text("update crm_orders set expected_on = :d where id = :id"), {"d": day, "id": order}
+    )
+    db.commit()
+    number = c.get(f"/crm/orders/{order}").json()["number"]
+    karim = new_agent(c, "Karim")
+    token = agent_link(c, karim)
+    contract = contract_for(c)
+    visit = visit_on(c, f"/crm/contracts/{contract}/visits", paris_today(), [karim])
+    phone = public_client(make_client)
+    phone.post(f"/agent/{token}/visits/{visit}/arrive")
+    soap = next(p["id"] for p in c.get("/crm/products").json() if p["name"] == "Savon 5 l")
+    res = phone.post(f"/agent/{token}/visits/{visit}/missing", json={"product_id": soap})
+    assert res.status_code == 200, res.text
+    todo = c.get("/crm/dashboard").json()["todo"]
+    kinds = {"stock_to_order", "stock_to_count", "order_late", "missing_without_visit"}
+    assert not [t for t in todo if t["kind"] == "missing_without_visit"]  # today's visit takes it
+    phone.post(f"/agent/{token}/visits/{visit}/leave")
+    todo = c.get("/crm/dashboard").json()["todo"]
+    rows = {t["kind"]: t for t in todo if t["kind"] in kinds}
+    assert set(rows) == kinds
+    assert (rows["stock_to_order"]["title"], rows["stock_to_order"]["detail"]) == (
+        "2 articles à commander",
+        "Préparez les commandes en un clic.",
+    )
+    assert rows["stock_to_order"]["href"] == "/crm/stock?filtre=commander"
+    assert (rows["stock_to_count"]["title"], rows["stock_to_count"]["detail"]) == (
+        "1 article à compter",
+        "Leur quantité au dépôt est sous zéro.",
+    )
+    assert rows["stock_to_count"]["href"] == "/crm/stock?filtre=compter"
+    assert (rows["order_late"]["title"], rows["order_late"]["detail"]) == (
+        f"Commande {number} en retard",
+        f"Hygiène Pro · attendue le {day:%d/%m/%Y}",
+    )
+    assert rows["order_late"]["href"] == f"/crm/commandes/{order}"
+    assert (rows["missing_without_visit"]["title"], rows["missing_without_visit"]["detail"]) == (
+        "Il manque Savon 5 l chez Résidence Les Pins",
+        "Aucun passage prévu.",
+    )
+    assert rows["missing_without_visit"]["href"] == f"/crm/contrats/{contract}"
+    # another company sees none of them
+    c2 = crm_company(make_client, outbox, db, n=2)
+    assert not [t for t in c2.get("/crm/dashboard").json()["todo"] if t["kind"] in kinds]

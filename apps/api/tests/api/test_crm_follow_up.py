@@ -14,7 +14,9 @@ from tests.api.crm_helpers import (
     crm_company,
     new_agent,
     new_client,
+    new_product,
     paris_today,
+    placed_order,
     project_from_quote,
 )
 from tests.api.test_crm_contracts import new_contract
@@ -247,3 +249,44 @@ def test_no_budget_without_every_cost(
     project = c.post(f"/crm/quotes/{quote['id']}/project").json()
     f = c.get(f"/crm/projects/{project['id']}/figures").json()
     assert (f["planned_cost_cents"], f["budget_bp"]) == (None, None)
+
+
+def received(c: TestClient, order_id: str) -> None:
+    """Every line of the order received in full."""
+    lines = c.get(f"/crm/orders/{order_id}").json()["lines"]
+    body = {"lines": [{"line_id": ln["id"], "quantity": ln["quantity"]} for ln in lines]}
+    res = c.post(f"/crm/orders/{order_id}/receive", json=body)
+    assert res.status_code == 200, res.text
+
+
+def test_project_margin_counts_its_purchases(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    """Lot 4: what was delivered on the work counts in its cost, once its hours are costed."""
+    c = crm_company(make_client, outbox, db)
+    karim = new_agent(c, "Karim Benali", hourly_cost_cents=2000)
+    client = new_client(c, "Syndic Les Tilleuls")
+    project = c.post("/crm/projects", json={"client_id": client, "title": "Vitrerie"}).json()
+    order = placed_order(c, [(None, "1", 10_000)], destination="project", project_id=project["id"])
+    f = c.get(f"/crm/projects/{project['id']}/figures").json()
+    assert (f["cost_cents"], f["purchases_cents"]) == (0, 0)  # placed, nothing received yet
+    received(c, order)
+    worked(c, f"/crm/projects/{project['id']}/visits", karim, -1, (8, 9))
+    f = c.get(f"/crm/projects/{project['id']}/figures").json()
+    assert (f["cost_cents"], f["purchases_cents"]) == (12_000, 10_000)
+    # a depot order is not the work's
+    received(c, placed_order(c, [(new_product(c), "4", 500)]))
+    assert c.get(f"/crm/projects/{project['id']}/figures").json()["cost_cents"] == 12_000
+
+
+def test_project_orders_are_listed(make_client: Factory, outbox: Outbox, db: Session) -> None:
+    c = crm_company(make_client, outbox, db)
+    client = new_client(c, "Syndic Les Tilleuls")
+    project = c.post("/crm/projects", json={"client_id": client, "title": "Vitrerie"}).json()
+    mine = placed_order(c, [(None, "2", 1_500)], destination="project", project_id=project["id"])
+    placed_order(c, [(None, "1", 900)])  # to the depot
+    res = c.get(f"/crm/projects/{project['id']}/orders")
+    assert res.status_code == 200, res.text
+    assert [o["id"] for o in res.json()] == [mine]
+    c2 = crm_company(make_client, outbox, db, n=2)
+    assert c2.get(f"/crm/projects/{project['id']}/orders").status_code == 404

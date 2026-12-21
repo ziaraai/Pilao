@@ -184,6 +184,23 @@ def list_orders(db: Session, status: str | None, today: date) -> list[OrderOut]:
     return _outs(db, list(db.scalars(query)), today)
 
 
+def project_orders(db: Session, project_id: uuid.UUID, today: date) -> list[OrderOut]:
+    """The orders delivered on a work (its page), drafts first then the newest."""
+    if db.get(CrmProject, project_id) is None:
+        raise ApiError(404, "not_found", "Chantier introuvable.")
+    query = (
+        select(CrmOrder)
+        .where(CrmOrder.destination == "project", CrmOrder.project_id == project_id)
+        .order_by(
+            case((CrmOrder.status == "draft", 0), else_=1),
+            CrmOrder.year.desc().nulls_last(),
+            CrmOrder.seq.desc().nulls_last(),
+            CrmOrder.created_at.desc(),
+        )
+    )
+    return _outs(db, list(db.scalars(query)), today)
+
+
 def on_order(db: Session) -> dict[uuid.UUID, Decimal]:
     """What is still to come to the depot, per article (orders placed, not fully received)."""
     rows = db.execute(

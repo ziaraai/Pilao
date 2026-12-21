@@ -10,13 +10,16 @@ from app.domain.crm_schedule import margin_bp
 from tests.api.crm_helpers import (
     LINES,
     Factory,
+    bare_project,
     billing_ready,
+    clocked_visit,
     contract_with_clocked_hours,
     crm_company,
     invoice_client,
     issued,
     new_invoice,
     paris_today,
+    placed_order,
 )
 from tests.conftest import Outbox
 
@@ -91,3 +94,20 @@ def test_stats_export_and_isolation(make_client: Factory, outbox: Outbox, db: Se
     assert c2.get("/crm/stats").json()["top_clients"] == []
     other = crm_company(make_client, outbox, db, modules=("veille",), n=3)
     assert other.get("/crm/stats").status_code == 403
+
+
+def test_stats_profitability_counts_project_purchases(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    """Lot 4: a work's received purchases add to its cost, as on its own page."""
+    c = crm_company(make_client, outbox, db)
+    project = bare_project(c)
+    clocked_visit(c, db, project, 60, hourly_cost_cents=2_000, day=str(paris_today()))
+    order = placed_order(c, [(None, "1", 10_000)], destination="project", project_id=project)
+    lines = c.get(f"/crm/orders/{order}").json()["lines"]
+    body = {"lines": [{"line_id": lines[0]["id"], "quantity": "1"}]}
+    assert c.post(f"/crm/orders/{order}/receive", json=body).status_code == 200
+    s = c.get("/crm/stats", params={"year": paris_today().year}).json()
+    row = next(r for r in s["profitability"] if r["id"] == project)
+    assert row["cost_cents"] == 12_000
+    assert row["cost_cents"] == c.get(f"/crm/projects/{project}/figures").json()["cost_cents"]

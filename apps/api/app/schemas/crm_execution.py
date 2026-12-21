@@ -426,3 +426,4 @@ class ProjectFiguresOut(BaseModel):
     costs_missing: bool
     planned_cost_cents: int | None = None  # Σ quantity × cost of its quote's lines, no options
     budget_bp: int | None = None  # real cost ÷ planned cost (10 000 = 100 %)
+    purchases_cents: int = 0  # lot 4: its orders' received lines × price, in cost_cents

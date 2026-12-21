@@ -13,7 +13,10 @@ from app.db.models import (
     CrmContract,
     CrmInvoice,
     CrmInvoiceReminder,
+    CrmOrder,
+    CrmProduct,
     CrmProject,
+    CrmSupplier,
     CrmVisit,
     CrmVisitAgent,
     Organization,
@@ -34,9 +37,12 @@ from app.services import (
     crm_follow_up,
     crm_invoice_sources,
     crm_invoices,
+    crm_picks,
     crm_quotes,
+    crm_stock,
     crm_visits,
 )
+from app.services.crm_orders import OPEN
 from app.services.documents import PARIS
 
 
@@ -193,6 +199,74 @@ def _projects_to_invoice(db: Session) -> list[TodoOut]:
     return rows
 
 
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'s' if n > 1 else ''}"
+
+
+def _logistics_to_handle(db: Session, org: Organization, today: date) -> list[TodoOut]:
+    """Lot 4: the articles to order and to count (one line each), the late orders, the missing
+    with no planned visit to carry them."""
+    rows: list[TodoOut] = []
+    stock = crm_stock.stock_list(db, "all", today)
+    if stock.to_order:
+        rows.append(
+            TodoOut(
+                kind="stock_to_order",
+                id=org.id,
+                title=f"{_plural(stock.to_order, 'article')} à commander",
+                detail="Préparez les commandes en un clic.",
+                href="/crm/stock?filtre=commander",
+            )
+        )
+    if stock.to_count:
+        rows.append(
+            TodoOut(
+                kind="stock_to_count",
+                id=org.id,
+                title=f"{_plural(stock.to_count, 'article')} à compter",
+                detail="Leur quantité au dépôt est sous zéro.",
+                href="/crm/stock?filtre=compter",
+            )
+        )
+    late = db.execute(
+        select(CrmOrder, CrmSupplier.name)
+        .join(CrmSupplier, CrmSupplier.id == CrmOrder.supplier_id)
+        .where(CrmOrder.status.in_(OPEN), CrmOrder.expected_on < today)
+        .order_by(CrmOrder.expected_on, CrmOrder.year, CrmOrder.seq)
+    ).all()
+    for order, supplier in late:
+        expected = order.expected_on or today
+        rows.append(
+            TodoOut(
+                kind="order_late",
+                id=order.id,
+                title=f"Commande {order.number} en retard",
+                detail=f"{supplier} · attendue le {expected:%d/%m/%Y}",
+                href=f"/crm/commandes/{order.id}",
+            )
+        )
+    for extra in crm_picks.missing_without_visit(db, today):
+        product = db.get(CrmProduct, extra.product_id)
+        if extra.contract_id is not None:
+            owner: CrmContract | CrmProject | None = db.get(CrmContract, extra.contract_id)
+            href = f"/crm/contrats/{extra.contract_id}"
+        else:
+            owner = db.get(CrmProject, extra.project_id)
+            href = f"/crm/chantiers/{extra.project_id}"
+        client = db.get(CrmClient, owner.client_id) if owner is not None else None
+        rows.append(
+            TodoOut(
+                kind="missing_without_visit",
+                id=extra.id,
+                title=f"Il manque {product.name if product else ''} chez "
+                f"{client.name if client else ''}".strip(),
+                detail="Aucun passage prévu.",
+                href=href,
+            )
+        )
+    return rows
+
+
 def _projects_under_way(db: Session) -> list[ProjectProgressOut]:
     out = []
     for project in db.scalars(
@@ -290,6 +364,7 @@ def build(db: Session, org: Organization, now: datetime) -> CrmDashboardOut:
     todo += _invoices_to_handle(db, today)
     todo += _projects_to_invoice(db)
     todo += _visits_to_handle(db, today, now)
+    todo += _logistics_to_handle(db, org, today)
     day = crm_visits.today_out(db, now)
     money = crm_invoices.list_invoices(db, "draft").stats
     year_ago = _same_day_last_year(today)

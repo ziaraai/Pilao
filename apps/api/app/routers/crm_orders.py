@@ -70,6 +70,11 @@ def list_orders(
     return orders.list_orders(db, status, paris_today())
 
 
+@router.get("/projects/{project_id}/orders")
+def project_orders(project_id: uuid.UUID, _: CurrentAuth, db: ScopedDb) -> list[OrderOut]:
+    return orders.project_orders(db, project_id, paris_today())
+
+
 @router.post("/orders", status_code=status.HTTP_201_CREATED)
 def new_order(data: OrderNewIn, ctx: CurrentAuth, db: ScopedDb) -> OrderOut:
     return orders.new_draft(db, ctx.user, data)

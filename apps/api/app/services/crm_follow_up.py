@@ -20,6 +20,7 @@ from app.domain.crm_schedule import (
 )
 from app.schemas.crm_execution import ContractFollowUpOut, ProjectFiguresOut
 from app.services import crm_projects, crm_quotes, crm_visits, quotes
+from app.services.crm_orders import project_purchases
 from app.services.documents import PARIS
 
 YEAR = 365
@@ -64,6 +65,12 @@ class Costs:
             ):
                 cost += quantity * unit_cost
         self.cost = None if self.missing else _cents(cost)
+
+
+def with_purchases(costs: Costs, purchases_cents: int) -> int | None:
+    """Lot 4: a work's cost is its visits' cost plus what was delivered on it, only when the
+    visits' cost is known."""
+    return None if costs.cost is None else costs.cost + purchases_cents
 
 
 def _labour(db: Session, org_id: uuid.UUID) -> int | None:
@@ -148,17 +155,20 @@ def project_figures(db: Session, project_id: uuid.UUID) -> ProjectFiguresOut:
         bid = db.get(Bid, quote.bid_id) if quote.bid_id else None
         if bid is None or quotes._sheet(db, bid) is None:
             planned = planned_cost_cents(quote.added_lines, labour)
+    purchases = project_purchases(db, [project.id]).get(project.id, 0)
+    cost = with_purchases(costs, purchases)
     margin = budget = None
-    if costs.cost is not None and costs.minutes > 0:
-        margin = margin_bp(amount, costs.cost) if amount else None
-        budget = budget_bp(costs.cost, planned)
+    if cost is not None and costs.minutes > 0:
+        margin = margin_bp(amount, cost) if amount else None
+        budget = budget_bp(cost, planned)
     return ProjectFiguresOut(
         sold_minutes=sold,
         worked_minutes=costs.minutes,
-        cost_cents=costs.cost,
+        cost_cents=cost,
         amount_ht_cents=amount,
         margin_bp=margin,
         costs_missing=costs.missing,
         planned_cost_cents=planned,
         budget_bp=budget,
+        purchases_cents=purchases,
     )

@@ -391,6 +391,10 @@ class TodoOut(BaseModel):
         "invoice_ready",  # lot 3: a draft prepared by the night
         "invoice_late",  # lot 3: a reminder is due
         "project_to_invoice",  # lot 3: a finished work with something left to invoice
+        "stock_to_order",  # lot 4: articles under their alert (one line)
+        "stock_to_count",  # lot 4: articles below zero (one line)
+        "order_late",  # lot 4: an order past its expected day
+        "missing_without_visit",  # lot 4: a missing with no planned visit to carry it
     ]
     id: uuid.UUID
     title: str

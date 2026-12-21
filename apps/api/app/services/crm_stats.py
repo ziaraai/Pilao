@@ -45,7 +45,8 @@ from app.schemas.crm_stats import (
     StatsOut,
 )
 from app.services import crm_quotes
-from app.services.crm_follow_up import Costs
+from app.services.crm_follow_up import Costs, with_purchases
+from app.services.crm_orders import project_purchases
 from app.services.documents import PARIS
 
 TOP_CLIENTS = 10
@@ -84,10 +85,12 @@ def _source(invoice: CrmInvoice, kinds: dict[uuid.UUID, str]) -> str:
     return "free"
 
 
-def _margin(base: int, costs: Costs) -> int | None:
-    if costs.cost is None or costs.minutes <= 0:
+def _margin(base: int, costs: Costs, cost: int | None = None) -> int | None:
+    """On the visits' cost, or on ``cost`` when given (a work with its purchases)."""
+    total = costs.cost if cost is None else cost
+    if total is None or costs.minutes <= 0:
         return None
-    return margin_bp(base, costs.cost)
+    return margin_bp(base, total)
 
 
 def _contract_days(contract: CrmContract, first: date, last: date) -> int:
@@ -235,11 +238,13 @@ def _profitability(
         )
 
     project_ids = set(by_project) | set(of_project)
+    purchases = project_purchases(db, list(project_ids))
     for p in db.scalars(select(CrmProject).where(CrmProject.id.in_(project_ids))):
         quote = db.get(Quote, p.quote_id) if p.quote_id else None
         sold_p = crm_quotes.quote_total(db, quote) if quote is not None else None
         invoiced = by_project.get(p.id, 0)
         costs = Costs(db, of_project.get(p.id, []), labour)
+        cost = with_purchases(costs, purchases.get(p.id, 0))
         client = clients.get(p.client_id)
         rows.append(
             ProfitRowOut(
@@ -249,8 +254,8 @@ def _profitability(
                 client_name=client.name if client else "",
                 sold_cents=sold_p,
                 invoiced_cents=invoiced,
-                cost_cents=costs.cost,
-                margin_bp=_margin(invoiced or sold_p or 0, costs),
+                cost_cents=cost,
+                margin_bp=_margin(invoiced or sold_p or 0, costs, cost),
                 href=f"/crm/chantiers/{p.id}",
             )
         )

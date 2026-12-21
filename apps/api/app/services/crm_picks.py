@@ -359,6 +359,21 @@ def _next_planned(db: Session, owners: set[Owner], today: date) -> dict[Owner, u
     return found
 
 
+def missing_without_visit(db: Session, today: date) -> list[CrmPickExtra]:
+    """The open missing whose contract or work has no planned visit from today (the oldest
+    first): « À traiter » names them."""
+    extras = list(
+        db.scalars(
+            select(CrmPickExtra)
+            .where(CrmPickExtra.kind == "missing", CrmPickExtra.loaded_visit_id.is_(None))
+            .order_by(CrmPickExtra.created_at, CrmPickExtra.id)
+        )
+    )
+    owners = {_row_owner(e.contract_id, e.project_id) for e in extras}
+    planned = _next_planned(db, owners, today)
+    return [e for e in extras if _row_owner(e.contract_id, e.project_id) not in planned]
+
+
 def lines_of(db: Session, visit: CrmVisit, today: date) -> list[Line]:
     return visit_lines(db, [visit], today).get(visit.id, [])
 
