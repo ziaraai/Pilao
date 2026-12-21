@@ -7,10 +7,12 @@ import type {
   CrmOrder,
   MoveKind,
   OrderStatus,
+  PickSource,
   Rhythm,
   StockFilter,
   StockState,
 } from "@/lib/types";
+import { weekdayOf } from "@/lib/crm-execution";
 import type { Tone } from "@/lib/labels";
 
 /** "2.50" → « 2,5 », "12.00" → « 12 », "-1.00" → « -1 ». */
@@ -193,3 +195,32 @@ export function receiveAll(order: {
     .map((line) => ({ line_id: line.id, quantity: leftToReceive(line) }))
     .filter((entry) => Number(entry.quantity) > 0);
 }
+
+/** « 2 pour Les Pins, 1 pour Mairie »: a line's quantities by client, in their order. */
+export function partsText(
+  parts: readonly { client_name: string; quantity: string }[],
+): string {
+  const sums = new Map<string, number>();
+  for (const p of parts)
+    sums.set(
+      p.client_name,
+      (sums.get(p.client_name) ?? 0) + Number(p.quantity),
+    );
+  return [...sums]
+    .map(([client, n]) => `${qtyText(n.toFixed(2))} pour ${client}`)
+    .join(", ");
+}
+
+const SHORT_DAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+
+/** « Aujourd'hui », else « mar. 22 ». */
+export function pickDayLabel(day: string, today: string): string {
+  if (day === today) return "Aujourd'hui";
+  return `${SHORT_DAYS[weekdayOf(day)]} ${Number(day.slice(8, 10))}`;
+}
+
+export const PICK_SOURCE_LABELS: Record<PickSource, string> = {
+  item: "liste type",
+  added: "ajoutée",
+  missing: "manque signalé",
+};

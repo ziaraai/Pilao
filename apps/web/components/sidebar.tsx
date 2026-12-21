@@ -138,7 +138,7 @@ export function Sidebar({
 
   return (
     <>
-      <div className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
+      <div className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden print:hidden">
         <Link href="/accueil" aria-label="Accueil Pilao">
           <Logo className="h-7 w-auto" />
         </Link>
@@ -162,7 +162,7 @@ export function Sidebar({
       )}
       <aside
         id="sidebar"
-        className={`${open ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-64 flex-col border-r border-sidebar-line bg-sidebar lg:sticky lg:top-0 lg:z-auto lg:flex lg:h-screen lg:w-60 lg:shrink-0`}
+        className={`${open ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-64 flex-col border-r border-sidebar-line bg-sidebar lg:sticky lg:top-0 lg:z-auto lg:flex lg:h-screen lg:w-60 lg:shrink-0 print:hidden!`}
       >
         <div className="px-5 pb-4 pt-6">
           <Link href="/accueil" aria-label="Accueil Pilao" onClick={close}>

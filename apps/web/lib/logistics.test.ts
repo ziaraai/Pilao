@@ -6,6 +6,8 @@ import {
   MOVE_LABELS,
   ORDER_STATUS_LABELS,
   orderStateLabel,
+  partsText,
+  pickDayLabel,
   qtyInput,
   quantityText,
   receiveAll,
@@ -130,5 +132,27 @@ describe("logistics", () => {
       { line_id: "a", quantity: "6.00" },
       { line_id: "c", quantity: "2.50" },
     ]);
+  });
+
+  it("says for whom the quantities are", () => {
+    const part = (client_name: string, quantity: string) => ({
+      visit_id: client_name,
+      client_name,
+      start_time: "08:00:00",
+      quantity,
+    });
+    expect(partsText([part("Les Pins", "2.00"), part("Mairie", "1.00")])).toBe(
+      "2 pour Les Pins, 1 pour Mairie",
+    );
+    expect(
+      partsText([part("Les Pins", "1.50"), part("Les Pins", "1.00")]),
+    ).toBe("2,5 pour Les Pins");
+    expect(partsText([])).toBe("");
+  });
+
+  it("names the days of the week to load", () => {
+    expect(pickDayLabel("2026-12-21", "2026-12-21")).toBe("Aujourd'hui");
+    expect(pickDayLabel("2026-12-22", "2026-12-21")).toBe("mar. 22");
+    expect(pickDayLabel("2026-12-27", "2026-12-21")).toBe("dim. 27");
   });
 });

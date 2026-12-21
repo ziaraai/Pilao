@@ -22,8 +22,10 @@ import {
   durationText,
   hourText,
   parisInstant,
+  parisToday,
   visitTone,
 } from "@/lib/crm-execution";
+import { VisitPicks } from "@/components/crm/visit-picks";
 import { useAction, useApi } from "@/lib/hooks";
 import type {
   CrmAgent,
@@ -205,6 +207,10 @@ export function VisitPanel({
                 </p>
               </section>
             )}
+            <VisitPicks
+              visitId={v.id}
+              editable={v.status !== "cancelled" && v.day >= parisToday()}
+            />
             <Usages
               visit={v}
               onChanged={() => {

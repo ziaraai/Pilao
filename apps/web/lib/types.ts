@@ -1586,6 +1586,8 @@ export type ProjectFigures = {
   /** Lot 3: the cost planned in its quote and the share used (10 000 = 100 %). */
   planned_cost_cents: number | null;
   budget_bp: number | null;
+  /** Lot 4: what was delivered on the work (received × price), inside cost_cents. */
+  purchases_cents: number;
 };
 
 /** The agent's page (`/a/[token]`): never a price, a cost, a phone or an e-mail. */

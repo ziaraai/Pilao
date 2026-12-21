@@ -5,12 +5,14 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 
 import { ProjectFiguresCard } from "@/components/crm/follow-up";
+import { PickItemsCard } from "@/components/crm/pick-items";
 import {
   InvoicesCard,
   ProjectTimeWindow,
 } from "@/components/crm/invoice-cards";
 import { ProjectStatusBadge } from "@/components/crm/project-badge";
 import { ProjectForm } from "@/components/crm/project-form";
+import { ProjectOrdersCard } from "@/components/crm/project-orders";
 import { QuoteBillingWindow } from "@/components/crm/quote-billing";
 import { VisitForm } from "@/components/crm/visit-form";
 import { VisitList } from "@/components/crm/visit-list";
@@ -215,7 +217,9 @@ export default function ProjectPage() {
           />
         </div>
       </Card>
+      <PickItemsCard projectId={p.id} />
       <ProjectFiguresCard key={figures} projectId={p.id} />
+      <ProjectOrdersCard projectId={p.id} />
       <ProjectInvoices project={p} />
     </div>
   );

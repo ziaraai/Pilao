@@ -11,6 +11,7 @@ import {
 import { ContractForm } from "@/components/crm/contract-form";
 import { ScheduleCard } from "@/components/crm/contract-schedule";
 import { ContractFollowUpCard } from "@/components/crm/follow-up";
+import { PickItemsCard } from "@/components/crm/pick-items";
 import {
   ContractInvoiceForm,
   InvoicesCard,
@@ -144,6 +145,7 @@ export default function ContractPage() {
         status={c.status}
         onChanged={() => setRound((r) => r + 1)}
       />
+      <PickItemsCard contractId={c.id} />
       <ContractFollowUpCard key={round} contractId={c.id} />
       <InvoicesCard
         query={`contract_id=${c.id}`}

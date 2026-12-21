@@ -150,6 +150,11 @@ export function ProjectFiguresCard({ projectId }: { projectId: string }) {
                   ? "À compléter"
                   : formatCents(d.cost_cents)
               }
+              sub={
+                d.purchases_cents > 0
+                  ? `dont achats : ${formatCents(d.purchases_cents)}`
+                  : undefined
+              }
             />
             <StatTile
               label="Marge réelle (pour vous seulement)"

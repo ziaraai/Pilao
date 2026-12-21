@@ -83,7 +83,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider value={{ me: current, refresh: me.reload }}>
-      <div className="min-h-screen bg-slate-100 lg:flex">
+      <div className="min-h-screen bg-slate-100 lg:flex print:bg-white">
         <Sidebar
           orgName={current.org.name}
           modules={current.modules}
@@ -93,7 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <DeletionBanner />
           <CreditsBanner me={current} />
           {hasModule(current.modules, "reponse") && <VaultBanner />}
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 lg:px-8">
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 lg:px-8 print:p-0">
             {target ? (
               <Loading /> // on its way to a page of the company's own workspace
             ) : current.terms_current !== false ? ( // an older API omits it: never block
@@ -102,7 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <TermsUpdate onAccepted={me.reload} />
             )}
           </main>
-          <footer className="mx-auto w-full max-w-6xl px-4 pb-8 lg:px-8">
+          <footer className="mx-auto w-full max-w-6xl px-4 pb-8 lg:px-8 print:hidden">
             <LegalLinks />
           </footer>
         </div>
