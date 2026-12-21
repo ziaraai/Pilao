@@ -60,7 +60,7 @@ export function InvoiceStateBadge({
 }
 
 /** A native modal window: the focus stays inside, Échap closes it. */
-function Modal({
+export function Modal({
   id,
   title,
   onClose,

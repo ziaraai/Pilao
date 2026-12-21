@@ -8,6 +8,7 @@ import {
   orderStateLabel,
   qtyInput,
   quantityText,
+  receiveAll,
   RHYTHM_LABELS,
   STOCK_FILTERS,
   stockFilterOf,
@@ -116,6 +117,18 @@ describe("logistics", () => {
       "Gants",
       "Savon",
       "Seau",
+    ]);
+  });
+
+  it("receives what is left on each line, and only there", () => {
+    const lines = [
+      { id: "a", quantity: "10.00", received_qty: "4.00" },
+      { id: "b", quantity: "3.00", received_qty: "3.00" },
+      { id: "c", quantity: "2.50", received_qty: "0.00" },
+    ];
+    expect(receiveAll({ lines })).toEqual([
+      { line_id: "a", quantity: "6.00" },
+      { line_id: "c", quantity: "2.50" },
     ]);
   });
 });

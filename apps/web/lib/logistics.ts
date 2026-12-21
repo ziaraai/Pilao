@@ -184,3 +184,12 @@ export function byStorage<T extends { storage: string | null; name: string }>(
     );
   });
 }
+
+/** « Tout reçu »: one entry per line with something left, the remainder as its quantity. */
+export function receiveAll(order: {
+  lines: { id: string; quantity: string; received_qty: string }[];
+}): { line_id: string; quantity: string }[] {
+  return order.lines
+    .map((line) => ({ line_id: line.id, quantity: leftToReceive(line) }))
+    .filter((entry) => Number(entry.quantity) > 0);
+}
