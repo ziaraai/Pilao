@@ -314,6 +314,17 @@ class AgentUsageOut(BaseModel):
     quantity: str
 
 
+class AgentMissingOut(BaseModel):
+    """« Il manque… » reported from this visit (lot 4): never a price."""
+
+    id: uuid.UUID
+    product_name: str
+    unit: str
+    quantity: str
+    note: str | None
+    loaded: bool
+
+
 class AgentVisitOut(BaseModel):
     id: uuid.UUID
     day: date
@@ -331,6 +342,8 @@ class AgentVisitOut(BaseModel):
     can_arrive: bool
     can_leave: bool
     can_note: bool
+    missing: list[AgentMissingOut] = []
+    can_report: bool = False
 
 
 class AgentDayOut(BaseModel):
@@ -344,10 +357,47 @@ class AgentProductOut(BaseModel):
     unit: str
 
 
+class AgentPickLineOut(BaseModel):
+    """A line « à emporter » of the agent's day (lot 4): what, how much, for whom; no price."""
+
+    product_id: uuid.UUID
+    name: str
+    unit: str
+    kind: str
+    storage: str | None
+    quantity: str
+    loaded: bool
+    clients: list[str]
+    missing: bool
+
+
+class AgentPickDayOut(BaseModel):
+    day: date
+    lines: list[AgentPickLineOut]
+
+
+class AgentLoadIn(BaseModel):
+    day: date
+    product_id: uuid.UUID
+    loaded: bool
+
+
+class MissingIn(BaseModel):
+    product_id: uuid.UUID
+    quantity: Quantity = Decimal(1)
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _empty(cls, value: object) -> object:
+        return _blank_to_none(value)
+
+
 class AgentPageOut(BaseModel):
     agent_name: str
     days: list[AgentDayOut]
     products: list[AgentProductOut]
+    picks: list[AgentPickDayOut] = []  # today and tomorrow (lot 4)
 
 
 # ---------- follow-up (hours and real margin; never on the agent's page) -------------------

@@ -9,23 +9,37 @@ less than 24 hours old. Otherwise the time of reception counts."""
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.core.security import hash_token
 from app.core.tenancy import scope_session
-from app.db.models import CrmAgent, CrmProduct, CrmUsage, CrmVisit, CrmVisitAgent, Organization
+from app.db.models import (
+    CrmAgent,
+    CrmPickExtra,
+    CrmProduct,
+    CrmUsage,
+    CrmVisit,
+    CrmVisitAgent,
+    Organization,
+)
 from app.modules import has_module
 from app.schemas.crm_execution import (
     AgentDayOut,
+    AgentLoadIn,
+    AgentMissingOut,
     AgentPageOut,
+    AgentPickDayOut,
+    AgentPickLineOut,
     AgentProductOut,
     AgentUsageOut,
     AgentVisitOut,
+    MissingIn,
     UsageIn,
 )
-from app.services import crm_visits
+from app.services import crm_picks, crm_visits
+from app.services.crm_stock import qty
 from app.services.documents import PARIS
 
 CLOSED = "Ce lien ne fonctionne plus. Demandez un nouveau lien à votre responsable."
@@ -34,6 +48,7 @@ NOT_TODAY = "Ce passage n'est pas aujourd'hui."
 NOT_ARRIVED = "Appuyez d'abord sur « J'arrive »."
 NOT_PLANNED = "Ce passage n'est plus prévu : voyez avec votre responsable."
 AHEAD_DAYS = 6
+MAX_MISSING = 20  # « Il manque… » reported from one visit
 MAX_WAIT = timedelta(hours=24)
 
 
@@ -104,6 +119,36 @@ def _usages(
     return out
 
 
+def _missing(
+    db: Session, agent: CrmAgent, visit_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[AgentMissingOut]]:
+    """What this agent reported missing from these visits; loaded once a visit took it."""
+    rows = db.execute(
+        select(CrmPickExtra, CrmProduct)
+        .join(CrmProduct, CrmProduct.id == CrmPickExtra.product_id)
+        .where(
+            CrmPickExtra.kind == "missing",
+            CrmPickExtra.reported_visit_id.in_(visit_ids),
+            CrmPickExtra.agent_id == agent.id,
+        )
+        .order_by(CrmPickExtra.created_at, CrmPickExtra.id)
+    ).all()
+    out: dict[uuid.UUID, list[AgentMissingOut]] = {}
+    for extra, product in rows:
+        assert extra.reported_visit_id is not None
+        out.setdefault(extra.reported_visit_id, []).append(
+            AgentMissingOut(
+                id=extra.id,
+                product_name=product.name,
+                unit=product.unit,
+                quantity=qty(extra.quantity),
+                note=extra.note,
+                loaded=extra.loaded_visit_id is not None,
+            )
+        )
+    return out
+
+
 def _visits_out(
     db: Session, agent: CrmAgent, rows: list[tuple[CrmVisit, CrmVisitAgent]], now: datetime
 ) -> list[AgentVisitOut]:
@@ -112,6 +157,7 @@ def _visits_out(
     today = _day(now)
     shown = {v.id: v for v in crm_visits.visits_out(db, [visit for visit, _ in rows], now)}
     usages = _usages(db, agent, [visit.id for visit, _ in rows])
+    missing = _missing(db, agent, [visit.id for visit, _ in rows])
     out = []
     for visit, link in rows:
         seen = shown[visit.id]
@@ -136,6 +182,8 @@ def _visits_out(
                 can_arrive=visit.day == today and visit.status == "planned" and arrived is None,
                 can_leave=recent and arrived is not None and left is None,
                 can_note=recent and arrived is not None,
+                missing=missing.get(visit.id, []),
+                can_report=recent and arrived is not None,
             )
         )
     return out
@@ -172,7 +220,43 @@ def page(db: Session, agent: CrmAgent) -> AgentPageOut:
         agent_name=agent.name,
         days=[AgentDayOut(day=d, visits=v) for d, v in days.items()],
         products=[AgentProductOut(id=p.id, name=p.name, unit=p.unit) for p in products],
+        picks=_picks(db, agent, today),
     )
+
+
+def _picks(db: Session, agent: CrmAgent, today: date) -> list[AgentPickDayOut]:
+    """Today's and tomorrow's lists « à emporter » of this agent, in depot order; no price."""
+    out = []
+    for day in (today, today + timedelta(days=1)):
+        lines = [
+            AgentPickLineOut(
+                product_id=line.product_id,
+                name=line.name,
+                unit=line.unit,
+                kind=line.kind,
+                storage=line.storage,
+                quantity=line.quantity,
+                loaded=line.loaded,
+                clients=list(dict.fromkeys(part.client_name for part in line.parts)),
+                missing=line.missing,
+            )
+            for found in crm_picks.day_lists(db, day, today, agent.id)
+            for line in found.lines
+        ]
+        out.append(AgentPickDayOut(day=day, lines=lines))
+    return out
+
+
+def load(db: Session, agent: CrmAgent, data: AgentLoadIn) -> list[AgentPickDayOut]:
+    """« Chargé » ticked (or unticked) by the agent, for today or tomorrow only: the article on
+    each of their visits of that day that has it."""
+    today = _day(_now())
+    if data.day not in (today, today + timedelta(days=1)):
+        raise ApiError(409, "not_today", "Seuls aujourd'hui et demain se chargent.")
+    visits = crm_picks.visits_of_agent(db, data.day, agent.id)
+    crm_picks.tick(db, visits, data.product_id, data.loaded, today, agent_id=agent.id)
+    db.commit()
+    return _picks(db, agent, today)
 
 
 def _one(db: Session, agent: CrmAgent, visit_id: uuid.UUID) -> AgentVisitOut:
@@ -244,5 +328,57 @@ def remove_usage(
     if usage is None or usage.visit_id != visit.id or usage.agent_id != agent.id:
         raise ApiError(404, "not_found", "Ligne introuvable.")
     db.delete(usage)
+    db.commit()
+    return _one(db, agent, visit_id)
+
+
+def report_missing(
+    db: Session, agent: CrmAgent, visit_id: uuid.UUID, data: MissingIn
+) -> AgentVisitOut:
+    """« Il manque… »: goes to the next planned visit of the contract or the work."""
+    visit = _writable(db, agent, visit_id)
+    product = db.get(CrmProduct, data.product_id)
+    if product is None or product.archived_at is not None:
+        raise ApiError(422, "unknown_product", "Produit inconnu.")
+    count = db.scalar(
+        select(func.count(CrmPickExtra.id)).where(
+            CrmPickExtra.kind == "missing", CrmPickExtra.reported_visit_id == visit.id
+        )
+    )
+    if (count or 0) >= MAX_MISSING:
+        raise ApiError(422, "missing_full", f"{MAX_MISSING} manques au plus par passage.")
+    db.add(
+        CrmPickExtra(
+            org_id=visit.org_id,
+            contract_id=visit.contract_id,
+            project_id=visit.project_id,
+            product_id=product.id,
+            quantity=data.quantity,
+            kind="missing",
+            note=data.note,
+            reported_visit_id=visit.id,
+            agent_id=agent.id,
+        )
+    )
+    db.commit()
+    return _one(db, agent, visit_id)
+
+
+def remove_missing(
+    db: Session, agent: CrmAgent, visit_id: uuid.UUID, extra_id: uuid.UUID
+) -> AgentVisitOut:
+    """Only a missing this agent reported from this visit, and not yet loaded."""
+    visit = _writable(db, agent, visit_id)
+    extra = db.get(CrmPickExtra, extra_id)
+    if (
+        extra is None
+        or extra.kind != "missing"
+        or extra.reported_visit_id != visit.id
+        or extra.agent_id != agent.id
+    ):
+        raise ApiError(404, "not_found", "Ligne introuvable.")
+    if extra.loaded_visit_id is not None:
+        raise ApiError(409, "loaded", "Déjà chargé : il ne se retire plus.")
+    db.delete(extra)
     db.commit()
     return _one(db, agent, visit_id)

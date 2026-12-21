@@ -800,19 +800,37 @@ def day_load(db: Session, user: User, data: DayLoadIn) -> PickDayOut:
     today = _today()
     if data.day < today:
         raise ApiError(409, "past", "Ce jour est passé.")
-    visits = _day_visits(db, data.day)
-    agents = _agents_of(db, visits)
-    if data.agent_id is None:
-        mine = [v for v in visits if not agents[v.id]]
-    else:
-        mine = [v for v in visits if data.agent_id in agents[v.id]]
-    lines = visit_lines(db, mine, today)
-    for visit in mine:
-        if not any(ln.product.id == data.product_id for ln in lines.get(visit.id, [])):
-            continue
-        if data.loaded:
-            load(db, visit, data.product_id, today, user_id=user.id)
-        else:
-            unload(db, visit, data.product_id)
+    visits = visits_of_agent(db, data.day, data.agent_id)
+    tick(db, visits, data.product_id, data.loaded, today, user_id=user.id)
     db.commit()
     return day_out(db, data.day)
+
+
+def visits_of_agent(db: Session, day: date, agent_id: uuid.UUID | None) -> list[CrmVisit]:
+    """The day's visits of an agent (None: the visits without an agent), not cancelled."""
+    visits = _day_visits(db, day)
+    agents = _agents_of(db, visits)
+    if agent_id is None:
+        return [v for v in visits if not agents[v.id]]
+    return [v for v in visits if agent_id in agents[v.id]]
+
+
+def tick(
+    db: Session,
+    visits: Sequence[CrmVisit],
+    product_id: uuid.UUID,
+    loaded: bool,
+    today: date,
+    *,
+    user_id: uuid.UUID | None = None,
+    agent_id: uuid.UUID | None = None,
+) -> None:
+    """Loads (or unloads) the article on each of these visits that has it; no commit."""
+    lines = visit_lines(db, visits, today)
+    for visit in visits:
+        if not any(ln.product.id == product_id for ln in lines.get(visit.id, [])):
+            continue
+        if loaded:
+            load(db, visit, product_id, today, user_id=user_id, agent_id=agent_id)
+        else:
+            unload(db, visit, product_id)

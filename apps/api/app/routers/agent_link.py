@@ -7,7 +7,16 @@ from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.schemas.crm_execution import AgentNoteIn, AgentPageOut, AgentVisitOut, PressIn, UsageIn
+from app.schemas.crm_execution import (
+    AgentLoadIn,
+    AgentNoteIn,
+    AgentPageOut,
+    AgentPickDayOut,
+    AgentVisitOut,
+    MissingIn,
+    PressIn,
+    UsageIn,
+)
 from app.services import crm_agent_link as svc
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -63,3 +72,26 @@ def remove_usage(
 ) -> AgentVisitOut:
     _private(response)
     return svc.remove_usage(db, svc.agent_by_token(db, token), visit_id, usage_id)
+
+
+@router.post("/{token}/picks")
+def load(token: str, data: AgentLoadIn, response: Response, db: Db) -> list[AgentPickDayOut]:
+    """« Chargé » on today's or tomorrow's list « à emporter »."""
+    _private(response)
+    return svc.load(db, svc.agent_by_token(db, token), data)
+
+
+@router.post("/{token}/visits/{visit_id}/missing")
+def report_missing(
+    token: str, visit_id: uuid.UUID, data: MissingIn, response: Response, db: Db
+) -> AgentVisitOut:
+    _private(response)
+    return svc.report_missing(db, svc.agent_by_token(db, token), visit_id, data)
+
+
+@router.delete("/{token}/visits/{visit_id}/missing/{extra_id}")
+def remove_missing(
+    token: str, visit_id: uuid.UUID, extra_id: uuid.UUID, response: Response, db: Db
+) -> AgentVisitOut:
+    _private(response)
+    return svc.remove_missing(db, svc.agent_by_token(db, token), visit_id, extra_id)
