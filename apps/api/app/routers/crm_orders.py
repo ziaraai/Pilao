@@ -13,6 +13,7 @@ from app.schemas.crm_logistics import (
     OrderNewIn,
     OrderOut,
     OrderTermsIn,
+    PreparedOut,
     ReceivedIn,
     ReceiveIn,
     SupplierIn,
@@ -72,6 +73,11 @@ def list_orders(
 @router.post("/orders", status_code=status.HTTP_201_CREATED)
 def new_order(data: OrderNewIn, ctx: CurrentAuth, db: ScopedDb) -> OrderOut:
     return orders.new_draft(db, ctx.user, data)
+
+
+@router.post("/orders/prepare")
+def prepare_orders(ctx: CurrentAuth, db: ScopedDb) -> PreparedOut:
+    return orders.prepare(db, ctx.user)
 
 
 @router.get("/orders/{order_id}")

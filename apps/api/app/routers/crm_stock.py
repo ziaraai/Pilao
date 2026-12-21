@@ -7,8 +7,17 @@ from fastapi import APIRouter, Depends
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.schemas.crm_execution import ProductOut
-from app.schemas.crm_logistics import AdjustIn, CountIn, InventoryIn, InventoryOut, MovesOut
+from app.schemas.crm_logistics import (
+    AdjustIn,
+    CountIn,
+    InventoryIn,
+    InventoryOut,
+    MovesOut,
+    StockFilter,
+    StockOut,
+)
 from app.services import crm_stock as svc
+from app.services.crm_billing_settings import paris_today
 
 router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
 
@@ -28,6 +37,11 @@ def moves(
     product_id: uuid.UUID, _: CurrentAuth, db: ScopedDb, before: datetime | None = None
 ) -> MovesOut:
     return svc.moves(db, product_id, before)
+
+
+@router.get("/stock")
+def stock(_: CurrentAuth, db: ScopedDb, filter: StockFilter = "all") -> StockOut:
+    return svc.stock_list(db, filter, paris_today())
 
 
 @router.post("/stock/inventory")

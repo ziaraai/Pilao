@@ -1,11 +1,20 @@
 """CRM lists « à emporter » (ADR-061)."""
 
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
-from app.schemas.crm_logistics import ExtraIn, GiveBackIn, PickItemOut, PickItemsIn, VisitPickOut
+from app.schemas.crm_logistics import (
+    DayLoadIn,
+    ExtraIn,
+    GiveBackIn,
+    PickDayOut,
+    PickItemOut,
+    PickItemsIn,
+    VisitPickOut,
+)
 from app.services import crm_picks as svc
 
 router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
@@ -73,3 +82,15 @@ def give_back(
     visit_id: uuid.UUID, product_id: uuid.UUID, data: GiveBackIn, ctx: CurrentAuth, db: ScopedDb
 ) -> list[VisitPickOut]:
     return svc.office_give_back(db, ctx.user, visit_id, product_id, data.quantity)
+
+
+@router.get("/picks")
+def day_picks(
+    _: CurrentAuth, db: ScopedDb, day: date, agent_id: uuid.UUID | None = None
+) -> PickDayOut:
+    return svc.day_out(db, day, agent_id)
+
+
+@router.post("/picks/load")
+def day_load(data: DayLoadIn, ctx: CurrentAuth, db: ScopedDb) -> PickDayOut:
+    return svc.day_load(db, ctx.user, data)

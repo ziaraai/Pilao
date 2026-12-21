@@ -2,13 +2,20 @@
 « à emporter »."""
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 
-from app.schemas.crm_execution import AgentName, Quantity, SignedQty, StockQty, Unit
+from app.schemas.crm_execution import (
+    AgentName,
+    ProductOut,
+    Quantity,
+    SignedQty,
+    StockQty,
+    Unit,
+)
 
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
@@ -267,3 +274,81 @@ class VisitPickOut(BaseModel):
     loaded_qty: str | None
     loaded_by: str | None
     returned_qty: str
+
+
+class PickPartOut(BaseModel):
+    visit_id: uuid.UUID
+    client_name: str
+    start_time: time
+    quantity: str
+
+
+class PickLineOut(BaseModel):
+    product_id: uuid.UUID
+    name: str
+    unit: str
+    kind: str
+    storage: str | None
+    quantity: str
+    loaded: bool
+    parts: list[PickPartOut]
+    missing: bool
+
+
+class PickVisitOut(BaseModel):
+    id: uuid.UUID
+    start_time: time
+    client_name: str
+    title: str
+
+
+class PickListOut(BaseModel):
+    agent_id: uuid.UUID | None
+    agent_name: str
+    visits: list[PickVisitOut]
+    lines: list[PickLineOut]
+    loaded: int
+    total: int
+
+
+class PickDayCountOut(BaseModel):
+    day: date
+    to_load: int
+
+
+class PickDayOut(BaseModel):
+    day: date
+    week: list[PickDayCountOut]
+    lists: list[PickListOut]
+
+
+class DayLoadIn(BaseModel):
+    day: date
+    agent_id: uuid.UUID | None = None
+    product_id: uuid.UUID
+    loaded: bool
+
+
+# ---------- the stock page, orders prepared -------------------------------------------------
+
+StockFilter = Literal["all", "order", "count", "equipment", "archived"]
+
+
+class StockRowOut(BaseModel):
+    product: ProductOut
+    need: str
+    on_order: str
+    state: Literal["ok", "to_order", "to_count"]
+    suggested: str | None
+
+
+class StockOut(BaseModel):
+    rows: list[StockRowOut]
+    articles: int
+    to_order: int
+    to_count: int
+
+
+class PreparedOut(BaseModel):
+    orders: list[OrderOut]
+    without_supplier: list[str]

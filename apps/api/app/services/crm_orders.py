@@ -24,7 +24,7 @@ from app.db.models import (
     User,
 )
 from app.domain.crm_billing import format_number, line_total_cents
-from app.domain.crm_logistics import ORDER_PREFIX, order_status
+from app.domain.crm_logistics import ORDER_PREFIX, order_status, stock_state, suggested_qty
 from app.schemas.crm_logistics import (
     OrderIn,
     OrderLineOut,
@@ -33,6 +33,7 @@ from app.schemas.crm_logistics import (
     OrderProjectOut,
     OrderSupplierOut,
     OrderTermsIn,
+    PreparedOut,
     ReceivedIn,
     ReceiveIn,
 )
@@ -242,14 +243,18 @@ def _depot_address(db: Session, org_id: uuid.UUID) -> str | None:
     return address_of(org.address_line, org.postal_code, org.city)
 
 
-def new_draft(db: Session, user: User, data: OrderNewIn) -> OrderOut:
-    supplier = usable_supplier(db, data.supplier_id)
-    project = _check_project(db, data.destination, data.project_id)
-    today = paris_today()
+def _draft_row(
+    db: Session,
+    user: User,
+    supplier: CrmSupplier,
+    project: CrmProject | None,
+    today: date,
+) -> CrmOrder:
+    """A new draft with its proposed address and date; flushed, not committed."""
     order = CrmOrder(
         org_id=user.org_id,
         supplier_id=supplier.id,
-        destination=data.destination,
+        destination="project" if project else "depot",
         project_id=project.id if project else None,
         delivery_address=(
             _project_address(db, project) if project else _depot_address(db, user.org_id)
@@ -262,6 +267,14 @@ def new_draft(db: Session, user: User, data: OrderNewIn) -> OrderOut:
     db.add(order)
     db.flush()
     audit(db, user, "order_create", order)
+    return order
+
+
+def new_draft(db: Session, user: User, data: OrderNewIn) -> OrderOut:
+    supplier = usable_supplier(db, data.supplier_id)
+    project = _check_project(db, data.destination, data.project_id)
+    today = paris_today()
+    order = _draft_row(db, user, supplier, project, today)
     db.commit()
     return order_out(db, order, today)
 
@@ -523,3 +536,81 @@ def project_purchases(db: Session, project_ids: Sequence[uuid.UUID]) -> dict[uui
         if project_id is not None:
             found[project_id] = found.get(project_id, 0) + line_total_cents(received, cost)
     return found
+
+
+# ---------- « Préparer les commandes » -----------------------------------------------------
+
+MAX_LINES = 100
+
+
+def prepare(db: Session, user: User) -> PreparedOut:
+    """One draft per supplier with articles « à commander »: its latest draft to the depot is
+    completed (a line already there keeps its quantity), or a new one is made. The articles to
+    order without a supplier (or with an archived one) are named apart."""
+    from app.services.crm_picks import needs
+
+    today = paris_today()
+    need, coming = needs(db, today), on_order(db)
+    products = list(
+        db.scalars(
+            select(CrmProduct)
+            .where(CrmProduct.archived_at.is_(None), CrmProduct.kind == "product")
+            .order_by(func.lower(CrmProduct.name))
+        )
+    )
+    suppliers = {
+        s.id: s for s in db.scalars(select(CrmSupplier).where(CrmSupplier.archived_at.is_(None)))
+    }
+    wanted: dict[uuid.UUID, list[tuple[CrmProduct, Decimal]]] = {}
+    without: list[str] = []
+    for p in products:
+        n, o = need.get(p.id, ZERO), coming.get(p.id, ZERO)
+        if stock_state(p.kind, p.stock_qty, n, o, p.alert_qty) != "to_order":
+            continue
+        if p.supplier_id is None or p.supplier_id not in suppliers:
+            without.append(p.name)
+            continue
+        quantity = suggested_qty(p.stock_qty, n, o, p.alert_qty, p.reorder_qty)
+        if quantity > 0:
+            wanted.setdefault(p.supplier_id, []).append((p, quantity))
+    touched: list[CrmOrder] = []
+    for supplier_id in sorted(wanted, key=lambda sid: suppliers[sid].name.lower()):
+        order = db.scalar(
+            select(CrmOrder)
+            .where(
+                CrmOrder.supplier_id == supplier_id,
+                CrmOrder.status == "draft",
+                CrmOrder.destination == "depot",
+            )
+            .order_by(CrmOrder.created_at.desc())
+            .limit(1)
+        )
+        if order is None:
+            order = _draft_row(db, user, suppliers[supplier_id], None, today)
+        lines = _lines(db, [order.id])[order.id]
+        present = {line.product_id for line in lines if line.product_id}
+        position = max((line.position for line in lines), default=-1) + 1
+        for p, quantity in wanted[supplier_id]:
+            if p.id in present or len(lines) >= MAX_LINES:
+                continue
+            line = CrmOrderLine(
+                org_id=order.org_id,
+                order_id=order.id,
+                position=position,
+                product_id=p.id,
+                label=p.name,
+                supplier_ref=p.supplier_ref,
+                unit=p.unit,
+                quantity=quantity,
+                unit_cost_cents=p.cost_cents or 0,
+            )
+            db.add(line)
+            lines.append(line)
+            position += 1
+        order.total_ht_cents = sum(
+            line_total_cents(line.quantity, line.unit_cost_cents) for line in lines
+        )
+        audit(db, user, "order_prepare", order)
+        touched.append(order)
+    db.commit()
+    return PreparedOut(orders=_outs(db, touched, today), without_supplier=without)

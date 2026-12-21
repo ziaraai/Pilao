@@ -4,10 +4,10 @@ an agent loaded existed): it is then « à compter »."""
 
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -22,6 +22,7 @@ from app.db.models import (
     CrmVisit,
     User,
 )
+from app.domain.crm_logistics import stock_state, suggested_qty
 from app.schemas.crm_execution import ProductOut
 from app.schemas.crm_logistics import (
     AdjustIn,
@@ -30,6 +31,8 @@ from app.schemas.crm_logistics import (
     InventoryOut,
     MoveOut,
     MovesOut,
+    StockOut,
+    StockRowOut,
 )
 
 PRODUCT_NOT_FOUND = "Produit introuvable."
@@ -37,6 +40,7 @@ UNKNOWN_SUPPLIER = "Fournisseur inconnu."
 EQUIPMENT = "Le matériel ne se corrige qu'en le comptant."
 MOVES_PAGE = 50
 CENT = Decimal("0.01")
+ZERO = Decimal(0)
 # the moves equipment never has: it is only counted
 PRODUCT_ONLY = ("received", "loaded", "returned", "adjust")
 
@@ -252,3 +256,52 @@ def moves(db: Session, product_id: uuid.UUID, before: datetime | None) -> MovesO
         ],
         more=more,
     )
+
+
+# ---------- the stock page -------------------------------------------------------------------
+
+
+def stock_list(db: Session, filter: str, today: date) -> StockOut:
+    """Every article with the week's need, what is on order, its state and, to order, the
+    quantity proposed; the three counts over the articles in use."""
+    from app.services.crm_orders import on_order
+    from app.services.crm_picks import needs
+
+    products = list(db.scalars(select(CrmProduct).order_by(func.lower(CrmProduct.name))))
+    need = needs(db, today)
+    coming = on_order(db)
+    names = supplier_names(db, products)
+    rows: list[StockRowOut] = []
+    counts = {"articles": 0, "to_order": 0, "to_count": 0}
+    for p in products:
+        wanted, ordered = need.get(p.id, ZERO), coming.get(p.id, ZERO)
+        state = stock_state(p.kind, p.stock_qty, wanted, ordered, p.alert_qty)
+        archived = p.archived_at is not None
+        if not archived:
+            counts["articles"] += 1
+            if state != "ok":
+                counts[state] += 1
+        keep = {
+            "all": not archived,
+            "order": not archived and state == "to_order",
+            "count": not archived and state == "to_count",
+            "equipment": not archived and p.kind == "equipment",
+            "archived": archived,
+        }[filter]
+        if not keep:
+            continue
+        suggested = (
+            suggested_qty(p.stock_qty, wanted, ordered, p.alert_qty, p.reorder_qty)
+            if state == "to_order"
+            else None
+        )
+        rows.append(
+            StockRowOut(
+                product=product_out(p, names.get(p.supplier_id) if p.supplier_id else None),
+                need=qty(wanted),
+                on_order=qty(ordered),
+                state=state,
+                suggested=qty(suggested) if suggested is not None else None,
+            )
+        )
+    return StockOut(rows=rows, **counts)

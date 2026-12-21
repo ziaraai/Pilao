@@ -5,7 +5,7 @@ import calendar
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import ColumnElement, delete, func, or_, select
@@ -22,10 +22,24 @@ from app.db.models import (
     CrmProduct,
     CrmStockMove,
     CrmVisit,
+    CrmVisitAgent,
     User,
 )
 from app.domain.crm_logistics import carrying_visits, storage_key
-from app.schemas.crm_logistics import ExtraIn, PickItemOut, PickItemsIn, VisitPickOut
+from app.schemas.crm_execution import VisitOut
+from app.schemas.crm_logistics import (
+    DayLoadIn,
+    ExtraIn,
+    PickDayCountOut,
+    PickDayOut,
+    PickItemOut,
+    PickItemsIn,
+    PickLineOut,
+    PickListOut,
+    PickPartOut,
+    PickVisitOut,
+    VisitPickOut,
+)
 from app.services.crm_contracts import get_contract
 from app.services.crm_projects import get_project
 from app.services.crm_stock import move, qty
@@ -613,3 +627,192 @@ def office_give_back(
     give_back(db, visit, product_id, quantity, user_id=user.id)
     db.commit()
     return picks_out(db, lines_of(db, visit, today))
+
+
+# ---------- the day's lists, the week's need -------------------------------------------------
+
+WEEK = 7  # the need and the day selector: today and the six days after
+NO_AGENT = "Sans agent"
+
+
+def _day_visits(db: Session, day: date) -> list[CrmVisit]:
+    return list(
+        db.scalars(
+            select(CrmVisit)
+            .where(CrmVisit.day == day, CrmVisit.status != "cancelled")
+            .order_by(CrmVisit.start_time, CrmVisit.created_at, CrmVisit.id)
+        )
+    )
+
+
+def _agents_of(db: Session, visits: Sequence[CrmVisit]) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """The agents of each visit (none: an empty list)."""
+    found: dict[uuid.UUID, list[uuid.UUID]] = {v.id: [] for v in visits}
+    if visits:
+        rows = db.execute(
+            select(CrmVisitAgent.visit_id, CrmVisitAgent.agent_id).where(
+                CrmVisitAgent.visit_id.in_(list(found))
+            )
+        )
+        for visit_id, agent_id in rows:
+            found[visit_id].append(agent_id)
+    return found
+
+
+def _list_out(
+    agent_id: uuid.UUID | None,
+    name: str,
+    visits: Sequence[VisitOut],
+    lines: dict[uuid.UUID, list[Line]],
+) -> PickListOut:
+    merged: dict[uuid.UUID, PickLineOut] = {}
+    order: dict[uuid.UUID, tuple[bool, object, str]] = {}
+    total: dict[uuid.UUID, Decimal] = {}
+    for visit in visits:
+        for ln in lines.get(visit.id, []):
+            pid = ln.product.id
+            if pid not in merged:
+                merged[pid] = PickLineOut(
+                    product_id=pid,
+                    name=ln.product.name,
+                    unit=ln.product.unit,
+                    kind=ln.product.kind,
+                    storage=ln.product.storage,
+                    quantity="0",
+                    loaded=True,
+                    parts=[],
+                    missing=False,
+                )
+                order[pid] = (
+                    ln.product.kind != "equipment",
+                    storage_key(ln.product.storage),
+                    ln.product.name.lower(),
+                )
+                total[pid] = ZERO
+            got = merged[pid]
+            total[pid] += ln.quantity
+            got.loaded = got.loaded and ln.load is not None
+            got.missing = got.missing or "missing" in ln.sources
+            got.parts.append(
+                PickPartOut(
+                    visit_id=visit.id,
+                    client_name=visit.client_name,
+                    start_time=visit.start_time,
+                    quantity=qty(ln.quantity),
+                )
+            )
+    for pid, got in merged.items():
+        got.quantity = qty(total[pid])
+    rows = sorted(merged.values(), key=lambda r: order[r.product_id])
+    return PickListOut(
+        agent_id=agent_id,
+        agent_name=name,
+        visits=[
+            PickVisitOut(id=v.id, start_time=v.start_time, client_name=v.client_name, title=v.title)
+            for v in visits
+        ],
+        lines=rows,
+        loaded=sum(1 for r in rows if r.loaded),
+        total=len(rows),
+    )
+
+
+def day_lists(
+    db: Session, day: date, today: date, agent_id: uuid.UUID | None = None
+) -> list[PickListOut]:
+    """One list per agent of the day (by name), then « Sans agent »; lists without a line are
+    left out. With ``agent_id``, that agent's list only."""
+    from app.services.crm_visits import visits_out
+
+    visits = _day_visits(db, day)
+    if not visits:
+        return []
+    lines = visit_lines(db, visits, today)
+    shown = {v.id: v for v in visits_out(db, visits, datetime.now(UTC))}
+    agents = _agents_of(db, visits)
+    names = {
+        a.id: a.name
+        for a in db.scalars(
+            select(CrmAgent).where(CrmAgent.id.in_({a for ids in agents.values() for a in ids}))
+        )
+    }
+    groups: list[tuple[uuid.UUID | None, str, list[VisitOut]]] = []
+    for aid in sorted(names, key=lambda a: (names[a].lower(), str(a))):
+        groups.append((aid, names[aid], [shown[v.id] for v in visits if aid in agents[v.id]]))
+    groups.append((None, NO_AGENT, [shown[v.id] for v in visits if not agents[v.id]]))
+    if agent_id is not None:
+        groups = [g for g in groups if g[0] == agent_id]
+    out = [_list_out(aid, name, owned, lines) for aid, name, owned in groups if owned]
+    return [lst for lst in out if lst.lines]
+
+
+def week_counts(
+    db: Session, today: date, agent_id: uuid.UUID | None = None
+) -> list[PickDayCountOut]:
+    """For the seven days from today: how many lines are still to load."""
+    end = today + timedelta(days=WEEK - 1)
+    visits = list(
+        db.scalars(
+            select(CrmVisit).where(CrmVisit.status != "cancelled", CrmVisit.day.between(today, end))
+        )
+    )
+    if agent_id is not None:
+        mine = {vid for vid, ids in _agents_of(db, visits).items() if agent_id in ids}
+        visits = [v for v in visits if v.id in mine]
+    lines = visit_lines(db, visits, today)
+    counts = {today + timedelta(days=i): 0 for i in range(WEEK)}
+    for v in visits:
+        counts[v.day] += sum(1 for ln in lines.get(v.id, []) if ln.load is None)
+    return [PickDayCountOut(day=d, to_load=n) for d, n in counts.items()]
+
+
+def needs(db: Session, today: date) -> dict[uuid.UUID, Decimal]:
+    """The week's need of each article: the lines not loaded of the planned visits from today
+    to six days after."""
+    visits = list(
+        db.scalars(
+            select(CrmVisit).where(
+                CrmVisit.status == "planned",
+                CrmVisit.day.between(today, today + timedelta(days=WEEK - 1)),
+            )
+        )
+    )
+    found: dict[uuid.UUID, Decimal] = {}
+    for lines in visit_lines(db, visits, today).values():
+        for ln in lines:
+            if ln.load is None:
+                found[ln.product.id] = found.get(ln.product.id, ZERO) + ln.quantity
+    return found
+
+
+def day_out(db: Session, day: date, agent_id: uuid.UUID | None = None) -> PickDayOut:
+    today = _today()
+    return PickDayOut(
+        day=day,
+        week=week_counts(db, today, agent_id),
+        lists=day_lists(db, day, today, agent_id),
+    )
+
+
+def day_load(db: Session, user: User, data: DayLoadIn) -> PickDayOut:
+    """Ticks (or unticks) the article on every visit of the day of that agent (None: the visits
+    without an agent)."""
+    today = _today()
+    if data.day < today:
+        raise ApiError(409, "past", "Ce jour est passé.")
+    visits = _day_visits(db, data.day)
+    agents = _agents_of(db, visits)
+    if data.agent_id is None:
+        mine = [v for v in visits if not agents[v.id]]
+    else:
+        mine = [v for v in visits if data.agent_id in agents[v.id]]
+    lines = visit_lines(db, mine, today)
+    for visit in mine:
+        if not any(ln.product.id == data.product_id for ln in lines.get(visit.id, [])):
+            continue
+        if data.loaded:
+            load(db, visit, data.product_id, today, user_id=user.id)
+        else:
+            unload(db, visit, data.product_id)
+    db.commit()
+    return day_out(db, data.day)
