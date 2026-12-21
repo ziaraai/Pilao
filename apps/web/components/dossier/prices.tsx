@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from "react";
 
 import { PaidButton } from "@/components/paid-button";
+import { SurfacesCard } from "@/components/dossier/surfaces";
 import { RatesForm } from "@/components/profile/rates";
 import {
   Alert,
@@ -37,9 +38,11 @@ import {
   ratesSummary,
   sourceText,
 } from "@/lib/prices";
+import { estimateText, missingEstimate, sameHours } from "@/lib/surfaces";
 import type {
   DceFile,
   DceVersion,
+  Estimate,
   PriceFile,
   PriceLine,
   PriceSheet,
@@ -50,7 +53,12 @@ import type {
 type DownloadUrl = { url: string; expires_in: number };
 
 const reading = (p: Prices) =>
+  p.surfaces.status === "reading" ||
   p.files.some((f) => f.sheet?.status === "reading");
+
+/** « Heures estimées » ties each zone to a line of a price file read (ADR-062). */
+const canEstimate = (p: Prices) =>
+  p.surfaces.lines.length > 0 || p.surfaces.zones.length > 0;
 
 /**
  * Chiffrage (ADR-049): the buyer's price files (BPU, DPGF, DQE). Pilao reads the lines to
@@ -95,6 +103,14 @@ export function PricesTab({
           <p className="text-sm text-slate-700">{ratesSummary(data.rates)}</p>
         )}
       </Card>
+      {canEstimate(data) && (
+        <SurfacesCard
+          bidId={bidId}
+          prices={data}
+          onChanged={prices.setData}
+          reload={prices.reload}
+        />
+      )}
       {data.files.length === 0 ? (
         <Empty>
           {consultation
@@ -569,6 +585,16 @@ function LineRow({
             onBlur={saveHours}
           />
         )}
+        {line.estimate && (
+          <Proposal
+            label={line.label}
+            estimate={line.estimate}
+            hours={line.hours}
+            onTake={(proposed) =>
+              onEntry(line.id, { hours: proposed, price_cents: null })
+            }
+          />
+        )}
       </td>
       <td className="px-2 py-2 text-right align-top">
         <Input
@@ -594,6 +620,67 @@ function LineRow({
         {formatCents(line.total_cents)}
       </td>
     </tr>
+  );
+}
+
+/**
+ * What the surfaces and the company's cadences say for a line (ADR-062), under its hours:
+ * « Reprendre » puts it in the line, in place of what was typed there.
+ */
+function Proposal({
+  label,
+  estimate,
+  hours,
+  onTake,
+}: {
+  label: string;
+  estimate: Estimate;
+  hours: string | null;
+  onTake: (hours: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const proposed = estimate.hours;
+  const taken = sameHours(hours, proposed);
+  return (
+    <div className="ml-auto mt-1 max-w-56 text-xs text-slate-700">
+      {proposed === null ? (
+        <span className="text-amber-800">{missingEstimate(estimate)}</span>
+      ) : taken ? (
+        <span className="text-emerald-800">Égal à l&apos;estimation</span>
+      ) : (
+        <span className="block">
+          {estimateText(estimate)}{" "}
+          <button
+            type="button"
+            aria-label={`Reprendre les heures proposées : ${label}`}
+            className="font-semibold text-brand-navy underline"
+            onClick={() => onTake(proposed)}
+          >
+            Reprendre
+          </button>
+        </span>
+      )}
+      {estimate.detail.length > 0 && (
+        <>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${open ? "Masquer" : "Voir"} le calcul : ${label}`}
+            className="block w-full text-right text-slate-600 underline"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Masquer le calcul" : "Voir le calcul"}
+          </button>
+          {open && (
+            <ul className="mt-1 space-y-0.5 text-right">
+              {estimate.detail.map((d, i) => (
+                <li key={i}>{d}</li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 

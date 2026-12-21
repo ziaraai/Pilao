@@ -47,6 +47,8 @@ describe("prices", () => {
     expect(hoursInput("2,5")).toBe("2.5");
     expect(hoursInput(" 3 ")).toBe("3");
     expect(hoursInput("")).toBeNull();
+    expect(hoursInput("0,0021")).toBe("0.0021"); // hours for one m²
+    expect(hoursInput("0,00211")).toBe("invalid");
     expect(hoursInput("abc")).toBe("invalid");
     expect(hoursInput("0")).toBe("invalid");
     expect(decimalText("2.5")).toBe("2,5");

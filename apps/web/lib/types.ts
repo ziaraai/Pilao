@@ -1098,6 +1098,8 @@ export type PriceLine = {
   excluded: boolean;
   /** « Ma liste de prix »: the service whose price was put on the line. */
   service_name: string | null;
+  /** Surfaces ÷ cadences (ADR-062): proposed, never written without a click. */
+  estimate?: Estimate | null;
 };
 
 export type PriceSheet = {
@@ -1127,7 +1129,55 @@ export type PriceFile = {
   sheet: PriceSheet | null;
 };
 
-export type Prices = { rates: Rates; files: PriceFile[] };
+export type Prices = {
+  rates: Rates;
+  files: PriceFile[];
+  cadences: Cadence[];
+  surfaces: Surfaces;
+};
+
+/** « Mes cadences » (ADR-062): the m² one person cleans in an hour, by type of room. */
+export type Cadence = { name: string; m2_per_hour: string };
+
+/** One room (or group of rooms) to clean, for one work at one frequency. */
+export type Zone = {
+  id: string;
+  site: string;
+  room: string;
+  kind: string;
+  area: string | null;
+  frequency: string; // as written in the DCE
+  passes: string | null; // a year
+  line: string | null; // the reference of its price line
+  file: string | null; // null: added by hand
+  page: number | null;
+};
+export type SurfaceLine = {
+  ref: string;
+  section: string;
+  label: string;
+  unit: string;
+};
+export type Surfaces = {
+  status: "none" | "reading" | "ready" | "error";
+  error: string | null;
+  warnings: string[];
+  /** The DCE has other documents since the reading. */
+  outdated: boolean;
+  zones: Zone[];
+  lines: SurfaceLine[];
+  area: string;
+  year_hours: string;
+  incomplete: number;
+  missing_cadences: string[];
+  to_fill: number;
+};
+export type Estimate = {
+  hours: string | null; // for one unit of the line
+  basis: string; // « par jour »
+  detail: string[];
+  missing: string[];
+};
 
 /** « Ma liste de prix » (ADR-052). */
 export type PriceUnit =

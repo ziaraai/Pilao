@@ -17,11 +17,12 @@ export function decimalText(value: string | null): string {
   return value == null ? "" : value.replace(".", ",");
 }
 
-/** Hours typed by a French user: « 2,5 », « 2.5 », « 3 » → « 2.5 »; null when unreadable. */
+/** Hours typed by a French user: « 2,5 », « 2.5 », « 3 » → « 2.5 »; null when empty. Four
+ * decimals: a line per m² takes 0,0021 h. */
 export function hoursInput(text: string): string | null | "invalid" {
   const t = text.trim().replace(/\s+/g, "").replace(",", ".");
   if (t === "") return null;
-  if (!/^\d{1,5}(\.\d{1,2})?$/.test(t) || Number(t) <= 0) return "invalid";
+  if (!/^\d{1,5}(\.\d{1,4})?$/.test(t) || Number(t) <= 0) return "invalid";
   return t;
 }
 

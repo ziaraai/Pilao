@@ -5,6 +5,7 @@ import { Suspense, useRef, useState } from "react";
 
 import { BillingSettingsCard } from "@/components/profile/billing-settings";
 import { CompanyIdentity } from "@/components/profile/company-identity";
+import { CadencesCard } from "@/components/profile/cadences";
 import { DceMailCard } from "@/components/dce-mail";
 import { DceRetrievalSettings } from "@/components/profile/dce-retrieval";
 import { DataRights } from "@/components/profile/data-rights";
@@ -216,6 +217,7 @@ function ProfileTabs() {
         {current === "chiffre-affaires" && prices && (
           <RatesCard withLabour={crm} />
         )}
+        {current === "chiffre-affaires" && answers && <CadencesCard />}
         {current === "chiffre-affaires" && prices && (
           <PriceListCard withCost={crm} />
         )}
