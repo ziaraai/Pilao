@@ -60,7 +60,8 @@ Carte **« Heures estimées »**, entre « Vos taux » et les fichiers de prix, 
 par défaut, réglable dans l'admin comme les autres) et « Ajouter une zone à la main ».
 
 **Ce qui est lu** : les pages du dernier DCE prêt, sauf RC, CCAP et acte d'engagement (CCTP, annexes, autres, et
-les fichiers de prix, qui portent parfois les surfaces). Seules partent les pages où une surface est écrite
+les fichiers de prix, qui portent parfois les surfaces) ; tous les documents si ceux-là n'ont aucune surface (petit
+marché en un seul document, « RC valant CCTP »). Seules partent les pages où une surface est écrite
 (« m² », « m2 », « surface », « superficie »), la page qui suit chacune (un tableau continue), et celles où une
 fréquence est écrite (« fois par », « quotidien », « hebdomadaire », « mensuel », « passage »…). **Un seul appel**, pour
 que l'IA voie ensemble les surfaces d'une annexe et les fréquences du CCTP : **120 000** caractères au plus, les

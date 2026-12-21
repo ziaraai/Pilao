@@ -629,6 +629,77 @@ let current; // the page, for a screenshot when a step fails
   await page.getByText("62,50 € · 2,5 h × 25,00 €").waitFor();
   await page.getByText("31,25 € · taux + majoration nuit").waitFor(); // 25 € + 25 %
   await page.getByRole("cell", { name: "13 062,50 €" }).waitFor(); // 62,50 × 208 + 31,25 × 2
+  // Heures estimées (ADR-062): the surfaces of the CCTP, divided by the company's cadences
+  const estimates = page.locator("#heures-estimees");
+  await estimates.getByRole("button", { name: /^Lire les surfaces/ }).click();
+  await estimates
+    .getByText("2 zones · 540 m² à traiter · 2 zones à compléter")
+    .waitFor({ timeout: 60000 });
+  await estimates.getByText("1 zone proposée", { exact: false }).waitFor(); // not on its page
+  await estimates.getByText("CCTP.pdf, p. 3").first().waitFor();
+  await page
+    .getByText(
+      "Estimation : cadence « Bureaux » à saisir, cadence « Sanitaires » à saisir",
+    )
+    .waitFor();
+  await estimates.getByLabel("Bureaux", { exact: true }).fill("250");
+  await estimates.getByLabel("Sanitaires", { exact: true }).fill("80");
+  await estimates
+    .getByRole("button", { name: "Enregistrer ces cadences" })
+    .click();
+  await page.getByText("Égal à l'estimation").waitFor(); // 500 ÷ 250 + 40 ÷ 80 = the 2,5 h typed
+  await estimates.getByText(/environ 650 h par an$/).waitFor();
+  const sanitary = estimates.getByLabel("Surface : Sanitaires");
+  await sanitary.fill("80");
+  await sanitary.press("Tab");
+  await page.getByText("Proposé : 3 h par jour").waitFor(); // beside the 2,5 h, never over it
+  if ((await hoursBox.inputValue()) !== "2,5")
+    throw new Error("a correction of the surfaces changed the hours typed");
+  await page
+    .getByRole("button", { name: "Voir le calcul : Hôtel de ville" })
+    .click();
+  await page.getByText("Sanitaires : 80 m² ÷ 80 m²/h = 1 h").waitFor();
+  await estimates
+    .getByRole("button", { name: "Ajouter une zone à la main" })
+    .click();
+  await estimates.getByLabel("Local ou zone").fill("Hall");
+  await estimates
+    .getByLabel("Type de local", { exact: true })
+    .selectOption("Bureaux");
+  await estimates.getByLabel("Surface (m²)").fill("125");
+  await estimates.getByLabel("Passages par an", { exact: true }).fill("260");
+  await estimates
+    .getByLabel("Ligne de prix", { exact: true })
+    .selectOption({ label: "Hôtel de ville (jour) · prestation quotidienne" });
+  await estimates.getByRole("button", { name: "Ajouter la zone" }).click();
+  await page.getByText("Proposé : 3,5 h par jour").waitFor();
+  await page
+    .getByRole("button", {
+      name: "Reprendre les heures proposées : Hôtel de ville",
+    })
+    .click();
+  await page.getByText("87,50 € · 3,5 h × 25,00 €").waitFor();
+  await estimates.screenshot({ path: `${S}/heures-estimees.png` });
+  await estimates.getByRole("button", { name: "Retirer la zone Hall" }).click();
+  await sanitary.fill("40");
+  await sanitary.press("Tab"); // two corrections in a row: both are kept
+  await page.getByText("Proposé : 2,5 h par jour").waitFor();
+  await hoursBox.fill("");
+  await hoursBox.press("Tab");
+  await estimates
+    .getByRole("button", { name: "Reprendre toutes les heures (1 ligne)" })
+    .click();
+  await page.getByText("62,50 € · 2,5 h × 25,00 €").waitFor();
+  await page.getByRole("cell", { name: "13 062,50 €" }).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  if (sideways > 0) throw new Error(`« Prix » scrolls sideways: ${sideways}px`);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  step(
+    "heures estimées: surfaces read with their page, cadences typed, a zone corrected and one added, the hours taken",
+  );
   // an option: priced and written, its total apart from the offer's
   const optionBox = page.getByLabel(
     "Prix unitaire HT : OPTION : Vitrerie haute",

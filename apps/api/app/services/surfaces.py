@@ -70,6 +70,18 @@ def _pages(db: Session, files: list[DceFile]) -> list[tuple[str, int, str]]:
     return [(f.path.replace("<", "‹"), p.page, p.text or "") for f in files for p in by_file[f.id]]
 
 
+def _to_read(db: Session, bid: Bid) -> tuple[list[DceFile], dict[tuple[str, int], str], bool]:
+    """The documents, their pages to send, and whether some were left out. A small DCE may be
+    one document (« RC valant CCAP et CCTP »): every document counts when the usual ones have
+    no surface."""
+    for every in (False, True):
+        files = estimates.surface_files(db, bid, every)
+        sent, cut = useful_pages(_pages(db, files), MAX_CHARS)
+        if sent:
+            return files, sent, cut
+    return [], {}, False
+
+
 def close_stale(db: Session, read: SurfaceRead) -> None:
     """A reading left for dead: failed, its credit given back (caller commits)."""
     read.status, read.error = "error", INTERRUPTED
@@ -91,7 +103,7 @@ def start_read(db: Session, user: User, bid: Bid, queue: JobQueue) -> SurfaceRea
         close_stale(db, read)
     if not estimates.lines_to_estimate(db, bid):
         raise ApiError(409, "prices_first", PRICES_FIRST)
-    if not useful_pages(_pages(db, estimates.surface_files(db, bid)), MAX_CHARS)[0]:
+    if not _to_read(db, bid)[1]:
         raise ApiError(422, "no_surface", NO_SURFACE)
     if read is None:
         read = SurfaceRead(org_id=bid.org_id, bid_id=bid.id)
@@ -136,8 +148,7 @@ def run_read_surfaces(db: Session, read_id: uuid.UUID) -> None:
     db.commit()
     bid = db.get_one(Bid, read.bid_id)
     try:
-        files = estimates.surface_files(db, bid)
-        sent, cut = useful_pages(_pages(db, files), MAX_CHARS)
+        files, sent, cut = _to_read(db, bid)
         lines = estimates.lines_to_estimate(db, bid)
         if not sent:  # the DCE changed since the click
             _fail(db, read, NO_SURFACE)
@@ -233,6 +244,7 @@ def update_zones(db: Session, user: User, bid: Bid, data: ZonesIn) -> None:
         read = SurfaceRead(org_id=bid.org_id, bid_id=bid.id, status="ready", created_by=user.id)
         db.add(read)
     read.rows = rows
+    read.status, read.error = "ready", None  # going on by hand after a failed reading
     db.add(
         AuditLog(
             user_id=user.id,

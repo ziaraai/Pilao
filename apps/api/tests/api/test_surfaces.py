@@ -165,6 +165,24 @@ def test_a_long_dce_says_what_was_left_out(
     assert any("DCE très long" in w for w in row_of(db, bid).warnings)
 
 
+def test_a_small_dce_in_one_document(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: SurfaceModel, db: Session
+) -> None:
+    """« RC valant CCAP et CCTP »: no other document has a surface, so this one is read."""
+    c = signed_in_client(make_client, outbox)
+    bid = new_bid(c)
+    files = {"RC valant CCTP.pdf": CCTP, "DQE.xlsx": rillieux_like()}
+    assert deposit(c, bid, ("DCE.zip", zipped(files))).status_code == 202
+    queue.drain_dce()
+    read(c, queue, bid)
+    model.zones = [{**z, "file": "RC valant CCTP.pdf"} for z in ZONES[:2]]
+    read_surfaces(c, queue, bid)
+    assert "[RC valant CCTP.pdf p.2]" in model.surface_prompts[0]
+    row = row_of(db, bid)
+    assert row.status == "ready" and len(row.rows) == 2
+    assert prices(c, bid)["surfaces"]["outdated"] is False
+
+
 def test_refusals_cost_nothing(
     make_client: Factory, outbox: Outbox, queue: FakeQueue, model: SurfaceModel
 ) -> None:
@@ -449,6 +467,21 @@ def test_zones_by_hand_without_any_reading(
     assert credits_left(c) == before
     # one zone alone: a line per day needs no number of passes
     assert lines_of(c, bid)["prestation ann|Gymnase A"]["estimate"]["hours"] == "0.5"
+
+
+def test_zones_by_hand_after_a_failed_reading(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: SurfaceModel
+) -> None:
+    """The company went on by hand: the failure is no longer shown."""
+    c = signed_in_client(make_client, outbox)
+    bid = bid_with_surfaces(c, queue)
+    model.surface_error = RuntimeError("down")
+    read_surfaces(c, queue, bid)
+    assert surfaces(c, bid)["status"] == "error"
+    zone = {"id": "m1", "room": "Salle", "kind": "Bureaux", "area": "300"}
+    assert put(c, bid, [zone]).status_code == 200
+    seen = surfaces(c, bid)
+    assert (seen["status"], seen["error"], len(seen["zones"])) == ("ready", None, 1)
 
 
 def test_take_all_the_hours_fills_the_empty_lines_only(

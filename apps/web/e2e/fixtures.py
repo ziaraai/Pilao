@@ -8,7 +8,10 @@ out = sys.argv[1]
 rc = make_pdf([["REGLEMENT DE LA CONSULTATION", "Acheteur : Ville de Lyon", "Date limite de remise des offres"],
                ["Criteres : valeur technique 60 %, prix 40 %", "Plan impose du memoire : 1. Moyens 2. Methodologie"]])
 cctp = make_pdf([["CAHIER DES CLAUSES TECHNIQUES PARTICULIERES", "Article 1 : nettoyage quotidien des bureaux avant 8h"],
-                 ["Article 2 : vitrerie interieure une fois par trimestre", "Article 3 : produits ecolabellises"]])
+                 ["Article 2 : vitrerie interieure une fois par trimestre", "Article 3 : produits ecolabellises"],
+                 # Heures estimées (ADR-062): 500 / 250 + 40 / 80 = 2,5 h a day
+                 ["Article 4 : surfaces a nettoyer", "Bureaux 500 m2", "Sanitaires 40 m2",
+                  "5 fois par semaine, du lundi au vendredi"]])
 # Chiffrage (ADR-049): the buyer's price file, a price per day with hours × rate beside it
 dqe = Workbook(); ws = dqe.active; ws.title = "DQE"
 ws["A3"] = "prestation quotidienne"

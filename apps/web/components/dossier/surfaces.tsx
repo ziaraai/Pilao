@@ -21,6 +21,7 @@ import {
   areaInput,
   confirmReread,
   kindOptions,
+  kindValue,
   lineOptions,
   MAX_ZONES,
   PASSES_ERROR,
@@ -368,7 +369,7 @@ function ZonesTable({
               </button>
             )}
             {shown && (
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full min-w-[52rem] text-sm">
                   <thead>
                     <tr className={tableHead}>
@@ -398,7 +399,7 @@ function ZonesTable({
                         <td className="px-2 py-2 align-top">
                           <Select
                             aria-label={`Type de local : ${z.room}`}
-                            value={z.kind}
+                            value={kindValue(kinds, z.kind)}
                             onChange={(e) =>
                               set(z.id, { kind: e.target.value })
                             }

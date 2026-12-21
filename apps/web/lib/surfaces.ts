@@ -147,6 +147,17 @@ export function kindOptions(
   return { mine, others };
 }
 
+/** The option that stands for a zone's type: « sanitaires » is « Sanitaires ». */
+export function kindValue(
+  kinds: { mine: string[]; others: string[] },
+  kind: string,
+): string {
+  return (
+    [...kinds.mine, ...kinds.others].find((k) => folded(k) === folded(kind)) ??
+    ""
+  );
+}
+
 /** [reference, text] of the price lines; the one a zone is tied to stays in the list. */
 export function lineOptions(
   lines: SurfaceLine[],
@@ -154,7 +165,7 @@ export function lineOptions(
 ): [string, string][] {
   const options: [string, string][] = lines.map((l) => [
     l.ref,
-    `${[l.section, l.label].filter(Boolean).join(" · ")}${l.unit ? ` (${l.unit})` : ""}`,
+    `${l.label}${l.unit ? ` (${l.unit})` : ""}${l.section ? ` · ${l.section}` : ""}`,
   ]);
   if (current && !lines.some((l) => l.ref === current))
     options.push([current, "ligne qui n'est plus chiffrée"]);

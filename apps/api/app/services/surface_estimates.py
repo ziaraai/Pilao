@@ -151,7 +151,8 @@ def read_of(db: Session, bid_id: uuid.UUID) -> SurfaceRead | None:
     return db.scalar(select(SurfaceRead).where(SurfaceRead.bid_id == bid_id))
 
 
-def surface_files(db: Session, bid: Bid) -> list[DceFile]:
+def surface_files(db: Session, bid: Bid, every: bool = False) -> list[DceFile]:
+    """``every``: the RC, the CCAP and the acte d'engagement too, after the others."""
     version = db.scalars(
         select(DceVersion)
         .where(DceVersion.bid_id == bid.id, DceVersion.status == "ready")
@@ -159,12 +160,13 @@ def surface_files(db: Session, bid: Bid) -> list[DceFile]:
     ).first()
     if version is None:
         return []
-    files = db.scalars(
-        select(DceFile).where(
-            DceFile.dce_version_id == version.id, DceFile.detected_kind.in_(SURFACE_KINDS)
-        )
-    )
-    return sorted(files, key=lambda f: (SURFACE_KINDS.index(f.detected_kind), f.path))
+    ranks = {kind: rank for rank, kind in enumerate(SURFACE_KINDS)}
+    files = [
+        f
+        for f in db.scalars(select(DceFile).where(DceFile.dce_version_id == version.id))
+        if every or f.detected_kind in ranks
+    ]
+    return sorted(files, key=lambda f: (ranks.get(f.detected_kind, len(ranks)), f.path))
 
 
 @dataclass(frozen=True)

@@ -101,7 +101,7 @@ Reste à faire :
 - [x] P4-17 Consultation lue dans ses documents (US-4.10 CA9-CA12, ADR-056) : création par le dépôt, fiche du client sourcée (cases jaunes), fichier de prix trouvé par son contenu, PDF/Word lu (OCR des lignes en image) et rendu en DPGF Excel, numéro de devis de l'entreprise, ligne de signature sans répétition
 - [x] P4-18 Lignes ajoutées au devis et devis forfaitaire (US-4.10 CA13-CA15, ADR-057) : lignes saisies ou reprises de « Ma liste de prix » (et gardées dedans), devis sans fichier de prix, prix global seul, numéro qui suit celui de l'entreprise
 - [ ] P4-16 Consultations, suite : import Excel de la liste de prix (le suivi des devis envoyés est fait par CRM-1)
-- [ ] P4-14 Estimer les heures depuis les surfaces du CCTP et les cadences de l'entreprise (proposition à valider, jamais imposée)
+- [x] P4-14 Heures estimées (US-4.11, ADR-062) : « Mes cadences » dans le Profil, surfaces et fréquences lues dans le DCE avec leur page, zones corrigées ou ajoutées à la main, heures proposées sur chaque ligne de prix et reprises en un clic, jamais imposées
 
 ## Module CRM (ADR-058)
 

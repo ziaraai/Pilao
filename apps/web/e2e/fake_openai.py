@@ -117,6 +117,16 @@ PRICES = {
 }
 
 
+# Heures estimées (ADR-062): two zones of the CCTP's page 3, and one it does not have
+SURFACES = {
+    "zones": [
+        {"room": room, "kind": room, "surface": surface, "frequency": "5 fois par semaine",
+         "times": 5, "per": "week", "line": "L1", "file": "DCE/CCTP.pdf", "page": 3}
+        for room, surface in (("Bureaux", "500 m2"), ("Sanitaires", "40"), ("Archives", "999"))
+    ],
+}
+
+
 # Consultations (ADR-052): the general contractor's DPGF, the price list matched, the quote
 LOT = {
     "lines": [
@@ -185,6 +195,7 @@ class H(BaseHTTPRequestHandler):
         prompt = request["messages"][1]["content"] if len(request.get("messages", [])) > 1 else ""
         system = request["messages"][0]["content"] if request.get("messages") else ""
         answer = ({"ok": True} if '{"ok": true}' in system  # lot 5: a model's trial
+                  else SURFACES if "<lignes>" in prompt
                   else CONSULTATION if "<files>" in prompt
                   else profile(prompt) if "<profile_document" in prompt
                   else chapter(prompt) if "Chapitre à rédiger" in prompt

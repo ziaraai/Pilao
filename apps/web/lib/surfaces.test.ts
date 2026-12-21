@@ -7,6 +7,7 @@ import {
   decimalInput,
   estimateText,
   kindOptions,
+  kindValue,
   lineOptions,
   missingEstimate,
   sameHours,
@@ -166,9 +167,19 @@ describe("the table", () => {
     expect(options.others).toContain("Bureaux");
     expect(options.others).not.toContain("Sanitaires"); // the same, already there
   });
+  it("shows the type chosen whatever its spelling", () => {
+    const options = kindOptions(
+      [{ name: "Salles de sport", m2_per_hour: "600" }],
+      [zone({ kind: "sanitaires" })],
+    );
+    expect(kindValue(options, "SALLES  de sport")).toBe("Salles de sport");
+    expect(kindValue(options, "Sanitaires")).toBe("sanitaires");
+    expect(kindValue(options, "")).toBe("");
+  });
   it("keeps the tie to a line set aside since", () => {
+    // the place first: a long list cuts the end
     expect(lineOptions(surfaces().lines, "quotidien|gymnase a")).toEqual([
-      ["quotidien|gymnase a", "quotidien · Gymnase A (jour)"],
+      ["quotidien|gymnase a", "Gymnase A (jour) · quotidien"],
     ]);
     expect(lineOptions([], "x|y")).toEqual([
       ["x|y", "ligne qui n'est plus chiffrée"],

@@ -240,6 +240,17 @@ En tant qu'entreprise consultée par une entreprise générale (CCTP et DPGF de 
 - CA14 : « Afficher seulement le prix global » : le devis liste les prestations sans prix unitaires, avec un « Prix global et forfaitaire HT ».
 - CA15 : le numéro proposé suit le dernier numéro saisi par l'entreprise (EG-2026-118 → EG-2026-119) ; nouvelle année : l'année du numéro change et le compteur repart à 1 ; toujours modifiable.
 
+**US-4.11 Les heures estimées depuis les surfaces** (ADR-062)
+En tant qu'entreprise de nettoyage, je veux que Pilao relève les surfaces et les fréquences du DCE et me propose des heures avec mes cadences, au lieu de les relever à la main pièce par pièce.
+- CA1 : Profil > Chiffre d'affaires, « Mes cadences » : type de local et m² par heure (60 lignes, 0,1 à 100 000 m²/h, deux décimales, jamais deux fois le même type). Pilao propose des **noms** de locaux, **jamais** une cadence.
+- CA2 : dans l'étape Prix, dès qu'un fichier de prix est lu, la carte « Heures estimées » propose « Lire les surfaces » (1 crédit, rendu si la lecture échoue) et « Ajouter une zone à la main » (gratuit). Même chose dans une consultation. Un DCE sans aucune surface écrite est refusé avant de prendre le crédit.
+- CA3 : chaque zone lue garde son fichier et sa page ; une surface qui n'est pas écrite sur la page citée est écartée et signalée ; les totaux et sous-totaux ne sont pas comptés ; 400 zones au plus.
+- CA4 : le tableau, par site, se corrige (type, surface, passages par an, ligne de prix), une zone se retire ou s'ajoute ; chaque correction est enregistrée aussitôt. « Relire les surfaces » demande confirmation : les zones lues sont remplacées, celles ajoutées à la main restent. Si le DCE a changé depuis, la carte le dit.
+- CA5 : les types de locaux sans cadence sont demandés au-dessus du tableau ; ce qui est saisi est gardé dans le Profil.
+- CA6 : sous la case des heures de chaque ligne : « Proposé : 2,5 h par jour », « Reprendre » et « Voir le calcul » ; l'unité comprise est toujours écrite ; s'il manque quelque chose, c'est dit (« cadence « Sanitaires » à saisir ») et rien n'est proposé ; une unité non reconnue donne les deux chiffres (par passage, par an) sans proposition.
+- CA7 : « Reprendre toutes les heures (n lignes) » remplit seulement les lignes vides, jamais une heure ou un prix saisi. Une cadence ou une surface changée ensuite ne change pas une heure déjà reprise. La même ligne d'un autre fichier du dossier (BPU et DQE) suit.
+- CA8 : le mémoire reçoit les heures reprises, comme celles tapées ; jamais un prix.
+
 ---
 
 ## Module 5 — Coffre-fort et tableau de bord
@@ -505,4 +516,4 @@ En tant qu'agent, je signale ce qui manque chez le client pour que ce soit appor
 
 ## Hors périmètre V1
 
-Téléchargement automatique des DCE hors PLACE et plateformes Atexo (sites à captcha : récupération guidée), estimation automatique des heures (surfaces × cadences), dépôt de l'offre, marchés privés, application mobile, analyse DECP, facturation Stripe (prévoir l'emplacement, ne pas coder).
+Téléchargement automatique des DCE hors PLACE et plateformes Atexo (sites à captcha : récupération guidée), heures d'un marché décidées sans l'entreprise (Pilao les propose depuis les surfaces et ses cadences, US-4.11), cadences proposées par Pilao, surfaces relevées sur les plans, dépôt de l'offre, marchés privés, application mobile, analyse DECP, facturation Stripe (prévoir l'emplacement, ne pas coder).

@@ -274,6 +274,18 @@ price_sheets (             -- un fichier de prix (BPU, DPGF, DQE) d'un dossier
   included bool default false,  -- lu sans crédit : compris dans la lecture des documents d'une consultation (ADR-056)
   created_by null
 )
+
+productivity_rates (       -- « Mes cadences » (ADR-062, migration 0042)
+  id, org_id, name, m2_per_hour numeric(9,2) check (> 0), position int
+)
+
+surface_reads (            -- « Heures estimées » : les zones à nettoyer d'un dossier (ADR-062), une par dossier
+  id, org_id, bid_id unique,
+  status text default 'ready' check (status in ('reading','ready','error')), error null, warnings jsonb,
+  rows jsonb,              -- [{id, site, room, kind, area, frequency, passes, line, file, page}] ; file null : ajoutée à la main ; line : la ligne de prix, par rubrique et désignation (la même dans le BPU et le DQE)
+  read_files jsonb,        -- les documents lus : la carte dit quand le DCE a changé depuis
+  created_by null
+)                          -- les heures proposées ne sont pas enregistrées : elles se calculent à la lecture
 ```
 
 ## Consultations (ADR-052)
