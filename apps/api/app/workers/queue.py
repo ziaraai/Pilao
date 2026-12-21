@@ -39,6 +39,7 @@ class JobQueue(Protocol):
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None: ...
     def enqueue_draft_quote(self, quote_id: uuid.UUID, summarize: bool) -> None: ...
     def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None: ...
+    def enqueue_order_file(self, order_id: uuid.UUID) -> None: ...
 
 
 class RqJobQueue:
@@ -193,6 +194,16 @@ class RqJobQueue:
         self._q.enqueue(
             "app.workers.jobs.invoice_file_job",
             str(invoice_id),
+            job_timeout=300,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_order_file(self, order_id: uuid.UUID) -> None:
+        # CRM orders (ADR-061): the bon de commande in Word and PDF, no AI.
+        self._q.enqueue(
+            "app.workers.jobs.order_file_job",
+            str(order_id),
             job_timeout=300,
             result_ttl=3600,
             failure_ttl=7 * 24 * 3600,

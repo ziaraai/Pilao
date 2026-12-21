@@ -379,3 +379,11 @@ def product(c: TestClient, product_id: str) -> dict[str, object]:
     found = [p for p in c.get("/crm/products").json() if p["id"] == product_id]
     assert found, product_id
     return dict(found[0])
+
+
+def new_supplier(c: TestClient, name: str = "Hygiène Pro", **fields: object) -> str:
+    """A supplier of the company (lot 4): its id."""
+    body = {"name": name, "email": "commandes@hygiene-pro.fr", "delay_days": 3, **fields}
+    res = c.post("/crm/suppliers", json=body)
+    assert res.status_code == 201, res.text
+    return str(res.json()["id"])

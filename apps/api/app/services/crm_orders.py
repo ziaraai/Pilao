@@ -1,0 +1,398 @@
+"""Orders to the suppliers (ADR-061): a draft without a number, then « Passer la commande »
+gives it its number BC-AAAA-NNNN under the company's lock, and the worker makes the bon de
+commande. A placed order keeps its lines; only the date wished and the note still change."""
+
+import uuid
+from collections.abc import Sequence
+from datetime import date, timedelta
+from decimal import Decimal
+
+from sqlalchemy import case, func, select
+from sqlalchemy.orm import Session
+
+from app.core.errors import ApiError
+from app.db.models import (
+    AuditLog,
+    CrmClient,
+    CrmOrder,
+    CrmOrderLine,
+    CrmProduct,
+    CrmProject,
+    CrmSite,
+    CrmSupplier,
+    Organization,
+    User,
+)
+from app.domain.crm_billing import format_number, line_total_cents
+from app.domain.crm_logistics import ORDER_PREFIX
+from app.schemas.crm_logistics import (
+    OrderIn,
+    OrderLineOut,
+    OrderNewIn,
+    OrderOut,
+    OrderProjectOut,
+    OrderSupplierOut,
+    OrderTermsIn,
+)
+from app.services import credits
+from app.services.crm_billing_settings import paris_today
+from app.services.crm_stock import qty
+from app.services.crm_suppliers import usable_supplier
+from app.workers.queue import JobQueue
+
+ORDER_NOT_FOUND = "Commande introuvable."
+ORDER_PLACED = (
+    "Une commande passée ne change plus : seules la date souhaitée et la note se modifient."
+)
+ORDER_RECEIVED = "Une partie est reçue : clôturez la commande au lieu de l'annuler."
+QUEUE_DOWN = "File d'attente indisponible : refaites le bon de commande."
+OPEN = ("ordered", "partial")
+ZERO = Decimal(0)
+
+
+def get_order(db: Session, order_id: uuid.UUID) -> CrmOrder:
+    order = db.get(CrmOrder, order_id)  # the session is scoped
+    if order is None:
+        raise ApiError(404, "not_found", ORDER_NOT_FOUND)
+    return order
+
+
+def _audit(db: Session, user: User | None, action: str, order: CrmOrder) -> None:
+    db.add(
+        AuditLog(
+            org_id=order.org_id,
+            user_id=user.id if user else None,
+            action=action,
+            entity="crm_order",
+            entity_id=order.id,
+            meta={"number": order.number or "brouillon"},
+        )
+    )
+
+
+def address_of(line: str | None, postal_code: str | None, city: str | None) -> str | None:
+    """« 12 rue des Lilas, 69003 Lyon »; nothing when nothing is known."""
+    town = " ".join(p for p in (postal_code, city) if p)
+    text = ", ".join(p for p in (line, town) if p)
+    return text or None
+
+
+def is_late(order: CrmOrder, today: date) -> bool:
+    return order.status in OPEN and order.expected_on is not None and order.expected_on < today
+
+
+def _lines(db: Session, order_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list[CrmOrderLine]]:
+    found: dict[uuid.UUID, list[CrmOrderLine]] = {oid: [] for oid in order_ids}
+    if order_ids:
+        query = (
+            select(CrmOrderLine)
+            .where(CrmOrderLine.order_id.in_(order_ids))
+            .order_by(CrmOrderLine.position)
+        )
+        for line in db.scalars(query):
+            found[line.order_id].append(line)
+    return found
+
+
+def _outs(db: Session, orders: Sequence[CrmOrder], today: date) -> list[OrderOut]:
+    lines = _lines(db, [o.id for o in orders])
+    supplier_ids = {o.supplier_id for o in orders}
+    suppliers = (
+        {s.id: s for s in db.scalars(select(CrmSupplier).where(CrmSupplier.id.in_(supplier_ids)))}
+        if supplier_ids
+        else {}
+    )
+    project_ids = {o.project_id for o in orders if o.project_id}
+    projects = (
+        {p.id: p for p in db.scalars(select(CrmProject).where(CrmProject.id.in_(project_ids)))}
+        if project_ids
+        else {}
+    )
+    product_ids = {line.product_id for ls in lines.values() for line in ls if line.product_id}
+    costs: dict[uuid.UUID, int | None] = {}
+    if product_ids:
+        query = select(CrmProduct.id, CrmProduct.cost_cents).where(CrmProduct.id.in_(product_ids))
+        costs = {pid: cost for pid, cost in db.execute(query)}
+    out = []
+    for order in orders:
+        supplier = suppliers[order.supplier_id]
+        project = projects.get(order.project_id) if order.project_id else None
+        mine = lines[order.id]
+        out.append(
+            OrderOut(
+                id=order.id,
+                number=order.number,
+                status=order.status,
+                late=is_late(order, today),
+                supplier=OrderSupplierOut(id=supplier.id, name=supplier.name, email=supplier.email),
+                destination=order.destination,
+                project=OrderProjectOut(id=project.id, title=project.title) if project else None,
+                ordered_on=order.ordered_on,
+                expected_on=order.expected_on,
+                delivery_address=order.delivery_address,
+                note=order.note,
+                closed_short=order.closed_short,
+                sent_at=order.sent_at,
+                sent_to=order.sent_to,
+                sent_how=order.sent_how,
+                file_status=order.file_status,
+                file_error=order.file_error,
+                total_ht_cents=order.total_ht_cents,
+                lines=[
+                    OrderLineOut(
+                        id=line.id,
+                        product_id=line.product_id,
+                        label=line.label,
+                        supplier_ref=line.supplier_ref,
+                        unit=line.unit,
+                        quantity=qty(line.quantity),
+                        unit_cost_cents=line.unit_cost_cents,
+                        received_qty=qty(line.received_qty),
+                        total_cents=line_total_cents(line.quantity, line.unit_cost_cents),
+                        product_cost_cents=costs.get(line.product_id) if line.product_id else None,
+                    )
+                    for line in mine
+                ],
+                lines_received=sum(1 for line in mine if line.received_qty >= line.quantity),
+                created_at=order.created_at,
+            )
+        )
+    return out
+
+
+def order_out(db: Session, order: CrmOrder, today: date) -> OrderOut:
+    return _outs(db, [order], today)[0]
+
+
+def one_order(db: Session, order_id: uuid.UUID) -> OrderOut:
+    return order_out(db, get_order(db, order_id), paris_today())
+
+
+def list_orders(db: Session, status: str | None, today: date) -> list[OrderOut]:
+    """Drafts first, then the newest number first."""
+    query = select(CrmOrder).order_by(
+        case((CrmOrder.status == "draft", 0), else_=1),
+        CrmOrder.year.desc().nulls_last(),
+        CrmOrder.seq.desc().nulls_last(),
+        CrmOrder.created_at.desc(),
+    )
+    if status:
+        query = query.where(CrmOrder.status == status)
+    return _outs(db, list(db.scalars(query)), today)
+
+
+def on_order(db: Session) -> dict[uuid.UUID, Decimal]:
+    """What is still to come to the depot, per article (orders placed, not fully received)."""
+    rows = db.execute(
+        select(
+            CrmOrderLine.product_id,
+            func.sum(CrmOrderLine.quantity - CrmOrderLine.received_qty),
+        )
+        .join(CrmOrder, CrmOrder.id == CrmOrderLine.order_id)
+        .where(
+            CrmOrder.destination == "depot",
+            CrmOrder.status.in_(OPEN),
+            CrmOrderLine.product_id.is_not(None),
+        )
+        .group_by(CrmOrderLine.product_id)
+    )
+    return {pid: Decimal(total) for pid, total in rows if pid is not None and total > 0}
+
+
+# ---------- drafts ---------------------------------------------------------------------------
+
+
+def _check_project(
+    db: Session, destination: str, project_id: uuid.UUID | None
+) -> CrmProject | None:
+    if destination != "project":
+        return None
+    project = db.get(CrmProject, project_id) if project_id else None
+    if project is None:
+        raise ApiError(422, "unknown_project", "Chantier inconnu.")
+    return project
+
+
+def _project_address(db: Session, project: CrmProject) -> str | None:
+    site = db.get(CrmSite, project.site_id) if project.site_id else None
+    if site is not None:
+        found = address_of(site.address_line, site.postal_code, site.city)
+        if found:
+            return found
+    client = db.get(CrmClient, project.client_id)
+    return address_of(client.address_line, client.postal_code, client.city) if client else None
+
+
+def _depot_address(db: Session, org_id: uuid.UUID) -> str | None:
+    last = db.scalar(
+        select(CrmOrder.delivery_address)
+        .where(
+            CrmOrder.destination == "depot",
+            CrmOrder.seq.is_not(None),
+            CrmOrder.delivery_address.is_not(None),
+        )
+        .order_by(CrmOrder.year.desc(), CrmOrder.seq.desc())
+        .limit(1)
+    )
+    if last:
+        return last
+    org = db.get_one(Organization, org_id)
+    return address_of(org.address_line, org.postal_code, org.city)
+
+
+def new_draft(db: Session, user: User, data: OrderNewIn) -> OrderOut:
+    supplier = usable_supplier(db, data.supplier_id)
+    project = _check_project(db, data.destination, data.project_id)
+    today = paris_today()
+    order = CrmOrder(
+        org_id=user.org_id,
+        supplier_id=supplier.id,
+        destination=data.destination,
+        project_id=project.id if project else None,
+        delivery_address=(
+            _project_address(db, project) if project else _depot_address(db, user.org_id)
+        ),
+        expected_on=(
+            today + timedelta(days=supplier.delay_days) if supplier.delay_days is not None else None
+        ),
+        created_by=user.id,
+    )
+    db.add(order)
+    db.flush()
+    _audit(db, user, "order_create", order)
+    db.commit()
+    return order_out(db, order, today)
+
+
+def _draft_only(order: CrmOrder) -> None:
+    if order.status != "draft":
+        raise ApiError(409, "order_placed", ORDER_PLACED)
+
+
+def update_draft(db: Session, user: User, order_id: uuid.UUID, data: OrderIn) -> OrderOut:
+    order = get_order(db, order_id)
+    _draft_only(order)
+    if data.supplier_id != order.supplier_id:
+        usable_supplier(db, data.supplier_id)
+    project = _check_project(db, data.destination, data.project_id)
+    product_ids = {line.product_id for line in data.lines if line.product_id}
+    if product_ids:
+        known = set(
+            db.scalars(
+                select(CrmProduct.id).where(
+                    CrmProduct.id.in_(product_ids), CrmProduct.archived_at.is_(None)
+                )
+            )
+        )
+        if known != product_ids:
+            raise ApiError(422, "unknown_product", "Produit inconnu.")
+    order.supplier_id = data.supplier_id
+    order.destination = data.destination
+    order.project_id = project.id if project else None
+    order.delivery_address = data.delivery_address
+    order.expected_on = data.expected_on
+    order.note = data.note
+    for old in _lines(db, [order.id])[order.id]:
+        db.delete(old)
+    db.flush()
+    for position, line in enumerate(data.lines):
+        db.add(
+            CrmOrderLine(
+                org_id=order.org_id,
+                order_id=order.id,
+                position=position,
+                product_id=line.product_id,
+                label=line.label,
+                supplier_ref=line.supplier_ref,
+                unit=line.unit,
+                quantity=line.quantity,
+                unit_cost_cents=line.unit_cost_cents,
+            )
+        )
+    order.total_ht_cents = sum(
+        line_total_cents(line.quantity, line.unit_cost_cents) for line in data.lines
+    )
+    db.commit()
+    return order_out(db, order, paris_today())
+
+
+def delete_draft(db: Session, user: User, order_id: uuid.UUID) -> None:
+    order = get_order(db, order_id)
+    if order.status != "draft":
+        raise ApiError(409, "order_placed", "Une commande passée ne se supprime pas : annulez-la.")
+    _audit(db, user, "order_delete", order)
+    db.delete(order)
+    db.commit()
+
+
+# ---------- placing, terms, cancel ----------------------------------------------------------
+
+
+def last_seq(db: Session, org_id: uuid.UUID, year: int) -> int | None:
+    return db.scalar(
+        select(func.max(CrmOrder.seq)).where(CrmOrder.org_id == org_id, CrmOrder.year == year)
+    )
+
+
+def queue_file(db: Session, order: CrmOrder, queue: JobQueue) -> None:
+    """Ask the worker for the bon de commande; a queue down leaves the order placed."""
+    order.file_status = "making"
+    order.file_error = None
+    db.commit()
+    try:
+        queue.enqueue_order_file(order.id)
+    except Exception:  # noqa: BLE001 — Redis down: the order stays placed, file to redo
+        order.file_status = "error"
+        order.file_error = QUEUE_DOWN
+        db.commit()
+
+
+def place(db: Session, user: User, order_id: uuid.UUID, queue: JobQueue) -> OrderOut:
+    credits.lock_org(db, user.org_id)  # one number at a time per company
+    order = get_order(db, order_id)
+    if order.status != "draft":
+        raise ApiError(409, "order_placed", "Cette commande est déjà passée.")
+    lines = _lines(db, [order.id])[order.id]
+    if not lines:
+        raise ApiError(422, "empty_order", "Ajoutez au moins une ligne.")
+    usable_supplier(db, order.supplier_id)
+    _check_project(db, order.destination, order.project_id)
+    today = paris_today()
+    order.year = today.year
+    order.seq = (last_seq(db, order.org_id, today.year) or 0) + 1
+    order.number = format_number(ORDER_PREFIX, today.year, order.seq)
+    order.ordered_on = today
+    order.status = "ordered"
+    order.total_ht_cents = sum(line_total_cents(ln.quantity, ln.unit_cost_cents) for ln in lines)
+    _audit(db, user, "order_place", order)
+    queue_file(db, order, queue)
+    return order_out(db, order, today)
+
+
+def set_terms(
+    db: Session, user: User, order_id: uuid.UUID, data: OrderTermsIn, queue: JobQueue
+) -> OrderOut:
+    """The date wished and the note; a bon de commande not sent yet is made again with them."""
+    order = get_order(db, order_id)
+    changed = (order.expected_on, order.note) != (data.expected_on, data.note)
+    order.expected_on = data.expected_on
+    order.note = data.note
+    db.commit()
+    if changed and order.status in OPEN and order.sent_at is None:
+        queue_file(db, order, queue)
+    return order_out(db, order, paris_today())
+
+
+def cancel(db: Session, user: User, order_id: uuid.UUID) -> OrderOut:
+    order = get_order(db, order_id)
+    if order.status == "draft":
+        raise ApiError(409, "order_draft", "Un brouillon se supprime.")
+    if order.status in ("partial", "received") or any(
+        line.received_qty > ZERO for line in _lines(db, [order.id])[order.id]
+    ):
+        raise ApiError(409, "order_received", ORDER_RECEIVED)
+    if order.status != "cancelled":
+        order.status = "cancelled"
+        _audit(db, user, "order_cancel", order)
+        db.commit()
+    return order_out(db, order, paris_today())

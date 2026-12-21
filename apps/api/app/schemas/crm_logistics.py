@@ -2,13 +2,13 @@
 « à emporter »."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 
-from app.schemas.crm_execution import SignedQty, StockQty
+from app.schemas.crm_execution import AgentName, Quantity, SignedQty, StockQty, Unit
 
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
@@ -59,3 +59,139 @@ class MoveOut(BaseModel):
 class MovesOut(BaseModel):
     items: list[MoveOut]
     more: bool
+
+
+# ---------- suppliers -----------------------------------------------------------------------
+
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
+Phone = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
+LongNote = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+
+
+class SupplierIn(BaseModel):
+    name: AgentName
+    contact_name: ShortText | None = None
+    email: EmailStr | None = None
+    phone: Phone | None = None
+    delay_days: Annotated[int, Field(ge=0, le=365)] | None = None
+    note: LongNote | None = None
+
+    @field_validator("contact_name", "email", "phone", "note", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+
+class SupplierOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    contact_name: str | None
+    email: str | None
+    phone: str | None
+    delay_days: int | None
+    note: str | None
+    archived: bool
+    orders: int
+
+
+# ---------- orders --------------------------------------------------------------------------
+
+Destination = Literal["depot", "project"]
+Cents = Annotated[int, Field(ge=0, le=100_000_000)]
+
+
+class OrderNewIn(BaseModel):
+    supplier_id: uuid.UUID
+    destination: Destination = "depot"
+    project_id: uuid.UUID | None = None
+
+
+class OrderLineIn(BaseModel):
+    product_id: uuid.UUID | None = None
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    supplier_ref: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None
+    ) = None
+    unit: Unit
+    quantity: Quantity
+    unit_cost_cents: Cents
+
+    @field_validator("supplier_ref", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+
+class OrderIn(BaseModel):
+    supplier_id: uuid.UUID
+    destination: Destination = "depot"
+    project_id: uuid.UUID | None = None
+    delivery_address: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None
+    ) = None
+    expected_on: date | None = None
+    note: LongNote | None = None
+    lines: Annotated[list[OrderLineIn], Field(max_length=100)] = []
+
+    @field_validator("delivery_address", "note", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+
+class OrderTermsIn(BaseModel):
+    expected_on: date | None = None
+    note: LongNote | None = None
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+
+class OrderSupplierOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    email: str | None
+
+
+class OrderProjectOut(BaseModel):
+    id: uuid.UUID
+    title: str
+
+
+class OrderLineOut(BaseModel):
+    id: uuid.UUID
+    product_id: uuid.UUID | None
+    label: str
+    supplier_ref: str | None
+    unit: str
+    quantity: str
+    unit_cost_cents: int
+    received_qty: str
+    total_cents: int
+    product_cost_cents: int | None  # the article's cost now (a new price proposes an update)
+
+
+class OrderOut(BaseModel):
+    id: uuid.UUID
+    number: str | None
+    status: str
+    late: bool
+    supplier: OrderSupplierOut
+    destination: str
+    project: OrderProjectOut | None
+    ordered_on: date | None
+    expected_on: date | None
+    delivery_address: str | None
+    note: str | None
+    closed_short: bool
+    sent_at: datetime | None
+    sent_to: str | None
+    sent_how: str | None
+    file_status: str
+    file_error: str | None
+    total_ht_cents: int
+    lines: list[OrderLineOut]
+    lines_received: int
+    created_at: datetime
