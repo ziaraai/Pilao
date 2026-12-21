@@ -452,3 +452,24 @@ def contract_for(c: TestClient, name: str = "Résidence Les Pins") -> str:
     from tests.api.test_crm_contracts import new_contract
 
     return str(new_contract(c, new_client(c, name))["id"])
+
+
+def visit_on(
+    c: TestClient, url: str, day: date, agent_ids: Sequence[str] = (), start: str = "08:00"
+) -> str:
+    """A visit added by hand with ``url`` (a contract's or a work's visits), 60 minutes: its id."""
+    body = {
+        "day": day.isoformat(),
+        "start_time": start,
+        "duration_minutes": 60,
+        "agent_ids": list(agent_ids),
+    }
+    res = c.post(url, json=body)
+    assert res.status_code == 201, res.text
+    return str(res.json()["id"])
+
+
+def next_monday() -> date:
+    """The coming Monday (never today): a week of visits all in the future."""
+    today = paris_today()
+    return today + timedelta(days=7 - today.weekday())

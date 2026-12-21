@@ -237,3 +237,33 @@ class PickItemOut(BaseModel):
     kind: str
     quantity: str
     rhythm: str
+
+
+class ExtraIn(BaseModel):
+    product_id: uuid.UUID
+    quantity: Quantity = Decimal(1)
+    note: Note | None = None
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+
+class GiveBackIn(BaseModel):
+    quantity: Quantity
+
+
+class VisitPickOut(BaseModel):
+    product_id: uuid.UUID
+    product_name: str
+    unit: str
+    kind: str
+    storage: str | None
+    quantity: str
+    sources: list[str]  # « item » (the list), « added » (the office), « missing » (an agent)
+    added_ids: list[uuid.UUID]
+    notes: list[str]
+    loaded_qty: str | None
+    loaded_by: str | None
+    returned_qty: str
