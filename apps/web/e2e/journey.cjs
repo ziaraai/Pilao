@@ -2992,7 +2992,7 @@ let current; // the page, for a screenshot when a step fails
   const going = admin.getByRole("region", {
     name: "Fichiers en cours d'envoi",
   });
-  await admin.locator("#dce-file").setInputFiles([
+  await admin.locator("#dce-file:visible").setInputFiles([
     pdf("Plan du port.pdf"),
     {
       name: "DCE.zip",
@@ -3013,7 +3013,7 @@ let current; // the page, for a screenshot when a step fails
     cut = true;
     return route.abort();
   });
-  await admin.locator("#dce-file").setInputFiles(`${S}/DCE_mairie.zip`);
+  await admin.locator("#dce-file:visible").setInputFiles(`${S}/DCE_mairie.zip`);
   await going.getByText(/^Connexion coupée/).waitFor();
   await admin.screenshot({ path: `${S}/admin-dce-envoi.png` });
   await hand.getByText("CCTP (1)").waitFor({ timeout: 60000 });
@@ -3049,7 +3049,12 @@ let current; // the page, for a screenshot when a step fails
     .getByRole("link", { name: `Voir les fichiers de « ${port} »` })
     .click();
   await admin.getByText(/^Disponible pour vos clients \(/).waitFor();
-  await admin.locator("#dce-file").setInputFiles(pdf("Plan des quais.pdf"));
+  // by the button: the list left behind is still in the page, hidden, with its own drop zone
+  const [picker] = await Promise.all([
+    admin.waitForEvent("filechooser"),
+    admin.locator("label:visible", { hasText: "Choisir sur mon" }).click(),
+  ]);
+  await picker.setFiles(pdf("Plan des quais.pdf"));
   await admin.getByText("Plans (1)").waitFor({ timeout: 60000 });
   await admin.screenshot({
     path: `${S}/admin-dce-annonce.png`,
@@ -3174,7 +3179,7 @@ let current; // the page, for a screenshot when a step fails
   await hand.getByText("Dans 1 dossier client", { exact: true }).waitFor();
   await hand.getByRole("button", { name: "Urgent (1)" }).waitFor();
   await admin.screenshot({ path: `${S}/admin-dce-urgent.png`, fullPage: true });
-  await admin.locator("#dce-file").setInputFiles(`${S}/DCE_mairie.zip`);
+  await admin.locator("#dce-file:visible").setInputFiles(`${S}/DCE_mairie.zip`);
   await complete.click({ timeout: 60000 });
   await admin.getByRole("button", { name: "Notifications : aucune" }).waitFor();
   // the next to work: opened by a company, then the ones proposed
@@ -3184,7 +3189,7 @@ let current; // the page, for a screenshot when a step fails
     .getByText("Proposée à 1 entreprise", { exact: true })
     .first()
     .waitFor();
-  await admin.locator("#dce-file").setInputFiles(`${S}/DCE_mairie.zip`);
+  await admin.locator("#dce-file:visible").setInputFiles(`${S}/DCE_mairie.zip`);
   await complete.click({ timeout: 60000 });
   await keptDce.getByText(gym).waitFor();
   // the same bell on a phone
