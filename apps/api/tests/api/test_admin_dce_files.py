@@ -523,6 +523,11 @@ def test_an_upload_cut_goes_on_where_it_stopped(
     [cut] = contents(admin, tender)["uploads"]
     assert (cut["status"], cut["filename"]) == ("receiving", "RC.pdf")
     assert (cut["sent_bytes"], cut["size_bytes"]) == (2000, len(data))
+    # the whole page says it too, once nothing has moved for a while (it may be another tab's)
+    assert page(admin)["uploads"] == []
+    db.execute(update(DceUpload).values(updated_at=datetime.now(UTC) - timedelta(minutes=3)))
+    db.commit()
+    assert [u["status"] for u in page(admin)["uploads"]] == ["receiving"]
     # the same file dropped again: only the rest is asked
     again = admin.post(base, json={"files": [file]}).json()
     assert (again["id"], again["received"]) == (up["id"], [0, 1])

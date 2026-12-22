@@ -41,6 +41,7 @@ describe("sendInParts", () => {
   const calls: string[] = [];
   const bodies: unknown[] = [];
   let started: () => Response;
+  let ends: (() => Response)[] = []; // to « complete »: taken, or the next one here
   let answers: (() => void)[] = []; // to the parts: nothing (taken), or what it throws
   const ok = (status: number, body?: unknown) =>
     new Response(body === undefined ? null : JSON.stringify(body), { status });
@@ -54,12 +55,15 @@ describe("sendInParts", () => {
   beforeEach(() => {
     calls.length = bodies.length = 0;
     answers = [];
+    ends = [];
     started = () => ok(201, { id: "u1", part_bytes: 4, received: [] });
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       const path = url.replace("http://localhost:8000", "");
       calls.push(`${init.method} ${path}`);
       if (init.body) bodies.push(JSON.parse(String(init.body)));
-      return path.endsWith("/uploads") ? started() : ok(202, null);
+      if (path.endsWith("/uploads")) return started();
+      const end = path.endsWith("/complete") ? ends.shift() : undefined;
+      return end ? end() : ok(202, null);
     });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -136,6 +140,22 @@ describe("sendInParts", () => {
       "PUT /uploads/u1/parts/2 xyz",
     ]);
     expect(seen[1].sent).toBe(4);
+  });
+
+  it("has arrived when only the last answer was lost", async () => {
+    const lost = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const gone = () => ok(404, { error: { code: "not_found", message: "?" } });
+    ends = [lost, gone]; // already checked and put in the DCE
+    expect(await send()).toBe("u1");
+    // not taken by the server: said at once, and it can be sent again
+    ends = [
+      () => ok(503, { error: { code: "queue_unavailable", message: "File…" } }),
+      gone,
+    ];
+    await expect(send()).rejects.toThrow("File…");
+    expect(calls.some((c) => c.startsWith("DELETE"))).toBe(false);
   });
 
   it("says why the deposit is refused, before anything is sent", async () => {

@@ -209,6 +209,20 @@ describe("elsewhere", () => {
         status: "error",
         error: "abîmé",
       } as AdminDceUpload,
+      {
+        id: "u10",
+        tender_id: "n3",
+        title: "Musée",
+        filename: "Plans.zip",
+        status: "receiving",
+      } as AdminDceUpload,
+      {
+        id: "u11", // the one this page is sending
+        tender_id: "n1",
+        title: "Crèches",
+        filename: "RC.pdf",
+        status: "receiving",
+      } as AdminDceUpload,
     ];
     expect(elsewhere(queue.read().transfers, left, "n2")).toEqual([
       {
@@ -229,7 +243,7 @@ describe("elsewhere", () => {
         sent: 0,
         total: 0,
         cut: false,
-        refused: ["DCE.zip : abîmé"],
+        refused: ["DCE.zip : abîmé", "Plans.zip : envoi interrompu"],
       },
     ]);
   });

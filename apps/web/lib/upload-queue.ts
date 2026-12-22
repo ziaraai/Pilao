@@ -256,11 +256,15 @@ export function elsewhere(
     }
   }
   const mine = new Set(transfers.map((t) => t.uploadId));
+  const sending = new Set(transfers.map((t) => `${t.notice} ${t.name}`));
   for (const u of server) {
     if (u.tender_id === open || mine.has(u.id)) continue;
+    if (u.status === "receiving" && sending.has(`${u.tender_id} ${u.filename}`))
+      continue; // on its way from here
     const line = of(u.tender_id, u.title);
     if (u.status === "error") line.refused.push(`${u.filename} : ${u.error}`);
     else if (u.status === "checking") line.checking++;
+    else line.refused.push(`${u.filename} : envoi interrompu`);
   }
   return [...out.values()];
 }

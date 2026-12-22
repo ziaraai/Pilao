@@ -74,6 +74,7 @@ from app.workers.queue import JobQueue
 logger = logging.getLogger("pilao.dce_library")
 
 MAX_ROWS = 200  # per list on the page; the counts and the ZIP have them all
+STILL = timedelta(minutes=2)  # a file that no part has reached for so long: left halfway
 TRADE_LABELS: dict[Trade, str] = {
     "cleaning": "Nettoyage",
     "works": "BTP",
@@ -359,13 +360,19 @@ def library(
 
 
 def _uploads(db: Session, tender_id: uuid.UUID | None = None) -> list[DceLibraryUploadOut]:
-    """What is being checked, or was refused; for one notice, what was left halfway too."""
+    """What is being checked, was refused, or was left halfway (for one notice, what is on its way
+    too: its page knows which ones it sends)."""
+    still = datetime.now(UTC) - STILL
     found = db.execute(
         select(DceUpload, Tender.title)
         .join(Tender, Tender.id == DceUpload.tender_id)
         .where(
             DceUpload.org_id.is_(None),
-            DceUpload.status != "receiving" if tender_id is None else Tender.id == tender_id,
+            (
+                or_(DceUpload.status != "receiving", DceUpload.updated_at < still)
+                if tender_id is None
+                else Tender.id == tender_id
+            ),
         )
         .order_by(DceUpload.created_at)
     )

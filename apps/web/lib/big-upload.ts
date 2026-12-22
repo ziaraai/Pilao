@@ -184,7 +184,10 @@ export async function sendInParts({
         return await call();
       } catch (err) {
         if (signal?.aborted || !(err instanceof ApiError)) throw err;
-        const down = err.status >= 500 && ++errors < SERVER_TRIES;
+        const down =
+          err.status >= 500 &&
+          err.code !== "queue_unavailable" && // not kept by the server: from the start
+          ++errors < SERVER_TRIES;
         if (err.status > 0 && !down) throw err;
         say(true);
         await wait(WAITS_MS[Math.min(n, WAITS_MS.length - 1)], signal);
@@ -227,7 +230,17 @@ export async function sendInParts({
       gone[part.file] += part.end - part.start;
       say(false);
     }
-    await insist(() => api(`${root}/${id}/complete`, { method: "POST" }));
+    let lost = false;
+    await insist(async () => {
+      try {
+        await api(`${root}/${id}/complete`, { method: "POST" });
+      } catch (err) {
+        const status = err instanceof ApiError ? err.status : null;
+        if (status === 404 && lost) return; // taken the first time, and already checked
+        lost ||= status !== null && (status === 0 || status >= 500);
+        throw err;
+      }
+    });
   } catch (err) {
     // given up or refused: its parts go. The connection, the server or the session over: they
     // stay, the same files chosen again go on from there.
