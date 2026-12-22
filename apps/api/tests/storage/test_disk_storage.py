@@ -1,6 +1,7 @@
 """Files on the server's own disk, downloaded through links signed by the API (ADR-033)."""
 
 import io
+import shutil
 import time
 import uuid
 from collections.abc import Callable, Iterator
@@ -11,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
+from app.services.admin.dce_library import PREFIX
 from app.storage.objects import DiskStorage, InvalidLink, get_storage
 
 SECRET = "s" * 40
@@ -41,6 +43,26 @@ def test_files_are_written_whole_and_only_where_keys_say(disk: DiskStorage, tmp_
     disk.delete(k)
     disk.delete(k)  # already gone: nothing to do, as on S3
     assert not (tmp_path / "files" / k).exists()
+
+
+def test_the_dce_library_has_its_own_folder(disk: DiskStorage, tmp_path: Path) -> None:
+    """« Tous les DCE » (ADR-063): files of no company, left out of the nightly backup by name."""
+    k = f"{PREFIX}{uuid.uuid4()}"
+    disk.put(k, io.BytesIO(b"PK"), "application/zip")
+    assert (tmp_path / "files" / "library" / "dce").is_dir()
+    q = parse_qs(urlsplit(disk.signed_download_url(k, "DCE.zip", 300)).query)
+    path = disk.open_signed(q["k"][0], int(q["e"][0]), q["n"][0], q["s"][0])
+    assert path.read_bytes() == b"PK"
+    disk.delete(k)
+    assert not path.exists()
+    for bad in (f"library/{uuid.uuid4()}", f"library/dce/../{uuid.uuid4()}", "library/dce/x"):
+        with pytest.raises(ValueError):
+            disk.put(bad, io.BytesIO(b"x"), "text/plain")
+
+
+def test_the_disk_says_what_is_left(disk: DiskStorage, tmp_path: Path) -> None:
+    free = disk.free_bytes()  # before the folder exists too
+    assert free is not None and 0 < free <= shutil.disk_usage(tmp_path).total
 
 
 def test_a_link_works_once_signed_and_not_once_altered(disk: DiskStorage) -> None:

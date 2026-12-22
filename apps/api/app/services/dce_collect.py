@@ -24,6 +24,7 @@ from app.services.admin.dce_library import (
     Notice,
     Stored,
     discard,
+    full,
     keep,
     locked_line,
     open_notices,
@@ -144,11 +145,12 @@ def run_step(
     gate: HostGate,
 ) -> None:
     """One DCE at most, then the chain queues itself again; it ends when nothing is left, at
-    ``until``, or when the robot is switched off."""
+    ``until``, when the robot is switched off, or when there is no room left."""
     job, now = _job(db, chain), datetime.now(UTC)
     if job is None:
         return
-    todo = _candidates(db, now) if robot_enabled() and now < datetime.fromisoformat(until) else []
+    going = robot_enabled() and now < datetime.fromisoformat(until) and not full(db, storage)
+    todo = _candidates(db, now) if going else []
     if not todo:
         finish(db, chain)
         return

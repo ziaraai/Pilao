@@ -341,6 +341,9 @@ function NoticeName({ n }: { n: AdminDceNotice }) {
       <span className="block text-xs text-slate-500">
         {n.buyer_name ?? "Acheteur inconnu"}
       </span>
+      {n.message && (
+        <span className="block text-xs text-amber-900">{n.message}</span>
+      )}
     </>
   );
 }
@@ -480,14 +483,43 @@ export function RobotCard({
   busy,
   onSwitch,
   onStart,
+  onMakeRoom,
 }: {
   d: AdminDceLibrary;
   busy: boolean;
   onSwitch: (trade: AdminDceTrade, enabled: boolean) => void;
   onStart: () => void;
+  onMakeRoom: () => void;
 }) {
   return (
     <Card title="Le robot" color="sky">
+      {d.full && (
+        <div className="mb-4 space-y-2 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-inset ring-amber-200">
+          <p>
+            Plus assez de place pour les DCE sur le serveur : le robot attend.{" "}
+            {d.removable > 0
+              ? "Vous pouvez effacer du serveur ceux que vous avez déjà téléchargés."
+              : "Téléchargez les DCE : vous pourrez ensuite les effacer du serveur."}
+          </p>
+          {d.removable > 0 && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Effacer du serveur ${d.removable} DCE déjà téléchargé${d.removable > 1 ? "s" : ""}, tous métiers ? Gardez bien vos ZIP.`,
+                  )
+                )
+                  onMakeRoom();
+              }}
+            >
+              Libérer la place ({d.removable})
+            </Button>
+          )}
+        </div>
+      )}
       {!d.robot_enabled ? (
         <p className="text-sm text-slate-700">
           Le robot est arrêté pour toute la plateforme (Réglages, « Robot de
@@ -534,7 +566,7 @@ export function RobotCard({
             <Button
               type="button"
               variant="secondary"
-              disabled={busy}
+              disabled={busy || d.full}
               onClick={onStart}
             >
               Lancer le robot maintenant

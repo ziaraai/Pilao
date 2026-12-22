@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import PurePosixPath
 from typing import BinaryIO
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.orm import Session, load_only
 
 from app.core import runtime
@@ -47,6 +47,8 @@ TRADE_LABELS: dict[Trade, str] = {
     "others": "Autres métiers",
 }
 NOT_FOUND = "Annonce introuvable."
+FULL = "Plus assez de place pour les DCE sur le serveur : le robot attend."
+REMOVED = "Déjà téléchargé, puis effacé du serveur."
 
 
 @dataclass(frozen=True)
@@ -165,7 +167,29 @@ def _row(n: Notice) -> DceLibraryRowOut:
     )
 
 
-def library(db: Session, trade: Trade, days: int, now: datetime, collecting: bool) -> DceLibraryOut:
+def full(db: Session, storage: ObjectStorage) -> bool:
+    """No room for another DCE: the library's own limit, or the server's disk (shared with the
+    database) almost full. Deposits by hand go on: they are few."""
+    s = get_settings()
+    used = db.scalar(select(func.sum(TenderDce.size_bytes)).where(TenderDce.status == "done")) or 0
+    free = storage.free_bytes()
+    return used >= s.dce_library_max_bytes or (
+        free is not None and free < s.dce_library_min_free_bytes
+    )
+
+
+def _downloaded() -> ColumnElement[bool]:
+    return and_(TenderDce.status == "done", TenderDce.exported_at.is_not(None))
+
+
+def library(
+    db: Session,
+    trade: Trade,
+    days: int,
+    now: datetime,
+    collecting: bool,
+    storage: ObjectStorage,
+) -> DceLibraryOut:
     lists: dict[State, list[Notice]] = {"manual": [], "robot": [], "done": [], "skipped": []}
     for notice in open_notices(db, {trade}, now, days):
         lists[notice.state].append(notice)
@@ -180,6 +204,8 @@ def library(db: Session, trade: Trade, days: int, now: datetime, collecting: boo
         ],
         robot_enabled=robot_enabled(),
         collecting=collecting,
+        full=full(db, storage),
+        removable=db.scalar(select(func.count(TenderDce.id)).where(_downloaded())) or 0,
         counts={state: len(found) for state, found in lists.items()},
         done_bytes=sum(line.size_bytes or 0 for line in kept),
         new=sum(1 for line in kept if line.exported_at is None),
@@ -356,6 +382,21 @@ def reset(
     audit.record(db, "dce_library_reset", admin=admin, ip=ip, meta={"notice": title})
     db.commit()
     discard(storage, key)
+
+
+def make_room(db: Session, admin: PlatformAdmin, storage: ObjectStorage, ip: str | None) -> None:
+    """« Libérer la place »: the files already in a « Tout télécharger » leave the server, and
+    their notices are set aside (otherwise the robot would take them again)."""
+    keys = []
+    for line in db.scalars(select(TenderDce).where(_downloaded()).with_for_update()):
+        keys.append(line.storage_key)
+        line.status, line.message, line.storage_key = "skipped", REMOVED, None
+        line.size_bytes = None
+    if keys:
+        audit.record(db, "dce_library_cleared", admin=admin, ip=ip, meta={"files": len(keys)})
+    db.commit()
+    for key in keys:
+        discard(storage, key)
 
 
 def download_url(db: Session, tender_id: uuid.UUID, storage: ObjectStorage) -> DownloadUrlOut:

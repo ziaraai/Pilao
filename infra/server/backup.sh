@@ -11,8 +11,16 @@ day=$(date +%F)
 install -d -m 700 "$dest"
 ./pilao.sh exec -T postgres pg_dump -U pilao -d pilao --format=custom > "$dest/base-$day.dump.part"
 mv "$dest/base-$day.dump.part" "$dest/base-$day.dump"
-docker run --rm -v pilao_files:/data:ro -v "$dest":/backup alpine:3.20 \
-  tar czf "/backup/fichiers-$day.tgz" -C /data .
+# « Tous les DCE » (library/, ADR-063) is left out: public documents, large, taken again if lost.
+docker run --rm -v pilao_files:/data:ro -v "$dest":/backup alpine:3.20 sh -c '
+  cd /data
+  set --
+  for entry in ./*; do
+    if [ -e "$entry" ] && [ "$entry" != ./library ]; then set -- "$@" "$entry"; fi
+  done
+  if [ $# -eq 0 ]; then set -- .; fi
+  tar czf "/backup/fichiers-'"$day"'.tgz" "$@"
+'
 cp secrets.env "$dest/secrets-$day.env"  # without it the dump's password is lost
 chmod 600 "$dest"/*
 find "$dest" -type f -mtime +"$keep" -delete

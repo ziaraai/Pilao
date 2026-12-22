@@ -33,10 +33,12 @@ def _window(days: int) -> int:
 
 
 @router.get("")
-def library(db: AdminReadDb, trade: Trade = "cleaning", days: Days = 30) -> DceLibraryOut:
+def library(
+    db: AdminReadDb, storage: Storage, trade: Trade = "cleaning", days: Days = 30
+) -> DceLibraryOut:
     now = datetime.now(UTC)
     collecting = dce_collect.running(db, now) is not None
-    return svc.library(db, trade, _window(days), now, collecting)
+    return svc.library(db, trade, _window(days), now, collecting, storage)
 
 
 @router.put("/trades/{trade}", status_code=204)
@@ -52,13 +54,22 @@ def collect(
     request: Request,
     ctx: CurrentAdmin,
     db: AdminDb,
+    storage: Storage,
     queue: Annotated[JobQueue, Depends(get_job_queue)],
 ) -> Response:
     """« Lancer le robot maintenant »: two hours at most."""
+    if svc.full(db, storage):
+        raise ApiError(409, "library_full", svc.FULL)
     now = datetime.now(UTC)
     audit.record(db, "dce_library_collected", admin=ctx.admin, ip=client_ip(request))
     dce_collect.start(db, now + dce_collect.BY_HAND, queue, now)
     return Response(status_code=202)
+
+
+@router.post("/make-room", status_code=204)
+def make_room(request: Request, ctx: CurrentAdmin, db: AdminDb, storage: Storage) -> Response:
+    svc.make_room(db, ctx.admin, storage, client_ip(request))
+    return Response(status_code=204)
 
 
 @router.get("/archive")

@@ -94,14 +94,16 @@ def test_the_general_switch_stops_it(db: Session, queue: FakeQueue) -> None:
     assert robot.calls == [] and job(db, chain).status == "done"
 
 
-def test_what_the_robot_cannot_take_is_left_to_the_hand(db: Session, queue: FakeQueue) -> None:
+def test_what_the_robot_cannot_take_is_left_to_the_hand(
+    db: Session, queue: FakeQueue, storage: MemoryStorage
+) -> None:
     tender = notice(db, 3, PLACE)
     db.commit()
     begin(db, queue)
     drain(queue, FakeRobot(result=RobotError("captcha")))
     failed = line(db, tender)
     assert failed is not None and (failed.status, failed.outcome) == ("error", "captcha")
-    page = dce_library.library(db, "cleaning", 30, datetime.now(UTC), False)
+    page = dce_library.library(db, "cleaning", 30, datetime.now(UTC), False, storage)
     assert [r.message for r in page.manual] == [
         "Cette plateforme demande une vérification humaine."
     ]
@@ -111,7 +113,9 @@ def test_what_the_robot_cannot_take_is_left_to_the_hand(db: Session, queue: Fake
     assert robot.calls == []  # it does not insist
 
 
-def test_a_site_that_does_not_answer_gets_three_evenings(db: Session, queue: FakeQueue) -> None:
+def test_a_site_that_does_not_answer_gets_three_evenings(
+    db: Session, queue: FakeQueue, storage: MemoryStorage
+) -> None:
     tender = notice(db, 3, PLACE)
     db.commit()
     for evening in (1, 2, 3):
@@ -126,7 +130,7 @@ def test_a_site_that_does_not_answer_gets_three_evenings(db: Session, queue: Fak
     robot = FakeRobot()
     drain(queue, robot)
     assert robot.calls == []
-    page = dce_library.library(db, "cleaning", 30, datetime.now(UTC), False)
+    page = dce_library.library(db, "cleaning", 30, datetime.now(UTC), False, storage)
     assert page.counts["manual"] == 1
     assert page.manual[0].message == "La plateforme ne répond pas. Réessayez plus tard."
 
@@ -252,6 +256,20 @@ def test_the_evening_runs_until_five(db: Session, queue: FakeQueue) -> None:
     [(_, until, _)] = queue.pending_collects
     end = datetime.fromisoformat(until)
     assert (end.hour, end.minute) == (5, 0) and end > datetime.now(UTC)
+
+
+def test_the_chain_stops_when_there_is_no_room_left(
+    db: Session, queue: FakeQueue, storage: MemoryStorage
+) -> None:
+    notice(db, 3, PLACE)
+    notice(db, 4, PLACE)
+    db.commit()
+    chain = begin(db, queue)
+    robot = FakeRobot()
+    queue.run_collect(robot)
+    storage.free = 1024**3  # the server's disk is shared with the database
+    drain(queue, robot)
+    assert len(robot.calls) == 1 and job(db, chain).status == "done"
 
 
 def test_a_fetch_left_by_a_killed_worker_is_taken_again(db: Session, queue: FakeQueue) -> None:

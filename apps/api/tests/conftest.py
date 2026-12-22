@@ -105,10 +105,14 @@ class MemoryStorage:
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
         self.fail_put = False
+        self.free: int | None = None
 
     def put(self, key: str, fileobj, content_type: str) -> None:  # type: ignore[no-untyped-def]
         if self.fail_put:
             raise RuntimeError("storage down")
+        from app.storage.objects import _KEY
+
+        assert _KEY.fullmatch(key), f"the server's disk would refuse {key!r}"
         fileobj.seek(0)
         self.objects[key] = fileobj.read()
         fileobj.seek(0)
@@ -123,6 +127,9 @@ class MemoryStorage:
 
     def signed_download_url(self, key: str, filename: str, ttl_seconds: int) -> str:
         return f"https://storage.test/{key}?name={filename}&expires={ttl_seconds}&sig=abc"
+
+    def free_bytes(self) -> int | None:
+        return self.free
 
 
 class FakeScanner:

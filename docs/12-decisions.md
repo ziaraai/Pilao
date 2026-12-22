@@ -717,4 +717,20 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **Rien sans un clic** : « Reprendre » sur une ligne, « Reprendre toutes les heures » sur les seules lignes vides. Une heure reprise devient une heure tapée : une cadence changée ensuite ne la touche pas. Le mémoire reçoit les heures reprises, jamais un prix.
   - Les heures proposées ne sont pas enregistrées, elles se calculent à la lecture. Tables `productivity_rates` et `surface_reads` sous `org_id` (migration `0042`).
 - **Alternatives écartées** : laisser l'IA estimer les heures (elle inventerait) ; des cadences « du métier » proposées par défaut (un prix faux qui a l'air juste) ; la saisie à la main seule (le relevé des surfaces, le plus long, resterait) ; les cadences sur les seules lignes au m² (la plupart des DQE se chiffrent au jour, au mois ou au forfait).
-- **Statut** : construit ; à mettre en ligne. Suite possible (`docs/13`) : cadences lues dans un fichier de l'entreprise, temps de trajet et d'installation, heures reprises dans le planning du contrat gagné.
+- **Statut** : en ligne le 22/12. Suite possible (`docs/13`) : cadences lues dans un fichier de l'entreprise, temps de trajet et d'installation, heures reprises dans le planning du contrat gagné.
+
+## ADR-063 — « Tous les DCE » : la bibliothèque des DCE dans l'administration
+
+- **Date** : 2026-12-22
+- **Contexte** : le DCE n'arrivait que dans le dossier d'une entreprise cliente (ADR-045). L'exploitant veut le DCE de toutes les annonces, pour les télécharger et les analyser à la main. Mesuré ce jour-là sur 31 jours de BOAMP, avis encore ouverts : 136 en nettoyage (52 sur AWS, 44 sur PLACE et Atexo), 1 343 en BTP. Conception : `docs/superpowers/specs/2026-12-22-tous-les-dce-design.md`.
+- **Décision** :
+  - **Une page de l'administration**, `/admin/dce` : par métier (Nettoyage, BTP, Autres métiers) et par période, ce que le robot a pris, ce qu'il va prendre, et ce qui se prend à la main ; tout se télécharge en un ZIP (un dossier par annonce, une liste Excel).
+  - **Le robot prend chaque soir**, à 20 h 10 UTC et jusqu'à 5 h au plus, les avis ouverts des métiers activés, sur PLACE et les sites Atexo connus, **anonymement** et avec les règles de l'ADR-045 (robots.txt, 10 s entre deux pages, jamais de captcha). Nettoyage activé au départ, le reste d'un clic.
+  - **Un DCE par tâche** : la tâche se remet dans la file après chacun, parce que le serveur n'a qu'un travailleur ; l'analyse d'un client attend au plus un téléchargement. Une seule chaîne à la fois, un avis réservé avant d'être visité. Trois échecs sur un site : il se repose une heure. Trois soirs au plus pour un avis, puis il passe à la main avec sa raison.
+  - **À la main, une file** : la première annonce est ouverte avec sa page, sa référence et l'aide-mémoire du site ; le fichier déposé part aussitôt et la suivante s'ouvre. Le captcha est tapé par une personne.
+  - **Des pièces publiques, d'aucune entreprise** : `tender_dces` (migration `0043`) est une table globale sans `org_id`, comme `tenders` ; aucune route d'entreprise ne la lit. Fichiers sous `library/dce/`, passés à l'antivirus, jamais dépliés ; effacés 30 jours après la date limite, ou 90 jours après la récupération sans date limite.
+  - **La place est comptée** : la base et les fichiers sont sur le même disque. Le robot s'arrête à **20 Go** de DCE, ou quand il reste moins de **5 Go** sur le disque ; « Libérer la place » efface du serveur, sur un clic, ceux déjà téléchargés. La bibliothèque ne va pas dans la sauvegarde de nuit (14 copies) : elle se reprend.
+  - **« Seulement les nouveaux »** : un DCE n'est marqué téléchargé qu'une fois le dernier octet du ZIP envoyé.
+  - Dépôts, annonces passées ou remises, lancements et réglages sont au journal de l'administration.
+- **Alternatives écartées** : un programme sur l'ordinateur de l'exploitant (à installer, ordinateur allumé) ; un service qui résout les captchas (contraire à la règle 5) ; donner ces DCE aux clients (Q17, avis d'un juriste d'abord) ; acheter les DCE à un agrégateur (à revoir si la part à la main gêne).
+- **Statut** : construit ; à mettre en ligne. Limite connue : un DCE modifié par l'acheteur après sa récupération n'est pas repris (« Retirer » le remet dans la liste).

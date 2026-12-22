@@ -91,7 +91,7 @@ Reste à faire :
   - [x] Lot 4 — formules et crédits (ADR-043) : formules réglées dans l'admin (« Découverte » par défaut, « Pilote » pour les entreprises existantes), prix en crédits de 4 actions payantes avec leur coût réel, crédits du mois et supplémentaires, recharges à la main, remboursement automatique des échecs ; le client ne voit que des crédits (US-6.11 à US-6.14) ; Stripe plus tard
   - [x] Lot 5 — réglages de la plateforme : modèle d'IA par tâche (catalogue OpenRouter, essai), clé OpenRouter chiffrée en base, imports TED/BOAMP (actif, « Importer maintenant »), budget d'IA et adresses (ADR-044)
 - [x] P4-07 Récupération des DCE (US-3.4, US-3.5, US-6.19, ADR-045) : robot sur PLACE et les plateformes Atexo (au nom de l'entreprise ou anonymement), récupération guidée ailleurs, surveillance quotidienne, interrupteur dans l'admin — reste le premier vrai usage avec Abdraouf (Q18)
-- [ ] P4-08 DCE des sites à captcha récupéré par l'équipe Pilao (lot suivant, Q17)
+- [ ] P4-08 DCE des sites à captcha donné aux clients par l'équipe Pilao (Q17) — la page de l'équipe existe (P4-19), reste l'avis du juriste
 - [x] P4-09 Page du dossier en onglets (Aperçu, DCE, Analyse, Mémoire, Documents, Export), résumé et « À faire avant de répondre », blocs à déplier et tableaux (ADR-047)
 - [ ] P4-10 Les mêmes briques (onglets, blocs à déplier, cases, tableaux) sur les autres pages : annonces, profil, coffre-fort, administration
 - [x] P4-11 « Ce qu'il manque » (US-4.7, ADR-048) : la liste des informations à compléter du dossier, chaque manque relié à son tiroir du profil (ajout depuis le dossier puis phrase complétée par l'IA), réponse sur place, phrase retirée, profil vide signalé avant la rédaction
@@ -102,6 +102,7 @@ Reste à faire :
 - [x] P4-18 Lignes ajoutées au devis et devis forfaitaire (US-4.10 CA13-CA15, ADR-057) : lignes saisies ou reprises de « Ma liste de prix » (et gardées dedans), devis sans fichier de prix, prix global seul, numéro qui suit celui de l'entreprise
 - [ ] P4-16 Consultations, suite : import Excel de la liste de prix (le suivi des devis envoyés est fait par CRM-1)
 - [x] P4-14 Heures estimées (US-4.11, ADR-062) : « Mes cadences » dans le Profil, surfaces et fréquences lues dans le DCE avec leur page, zones corrigées ou ajoutées à la main, heures proposées sur chaque ligne de prix et reprises en un clic, jamais imposées
+- [x] P4-19 « Tous les DCE » (US-6.21, ADR-063) : page de l'administration, robot du soir sur PLACE et Atexo par métier, file à la main pour les autres sites, tout télécharger en un ZIP avec la liste Excel
 
 ## Module CRM (ADR-058)
 

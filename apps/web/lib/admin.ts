@@ -85,6 +85,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   dce_library_skipped: "Annonce passée (Tous les DCE)",
   dce_library_reset: "Annonce remise dans la liste (Tous les DCE)",
   dce_library_collected: "Robot des DCE lancé à la main",
+  dce_library_cleared: "DCE déjà téléchargés effacés du serveur",
 };
 
 export function auditLabel(action: string): string {
@@ -155,6 +156,8 @@ export function auditDetail(meta: Record<string, unknown>): string {
   if (text("last4")) parts.push(`clé •••• ${text("last4")}`); // never the key itself
   if (text("notice")) parts.push(text("notice") as string); // « Tous les DCE »
   if (text("filename")) parts.push(text("filename") as string);
+  if (typeof meta.files === "number")
+    parts.push(`${meta.files} fichier${meta.files > 1 ? "s" : ""}`);
   if (text("source")) parts.push((text("source") as string).toUpperCase()); // an import
   return parts.join(" · ") || "—";
 }

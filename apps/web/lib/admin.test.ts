@@ -104,6 +104,10 @@ describe("administration", () => {
       "Propreté · effacement dans 30 jours",
     );
     expect(auditDetail({ left: 3 })).toBe("3 codes de secours restants");
+    expect(
+      auditDetail({ notice: "Nettoyage des écoles", filename: "DCE.zip" }),
+    ).toBe("Nettoyage des écoles · DCE.zip");
+    expect(auditDetail({ files: 2 })).toBe("2 fichiers");
     expect(auditDetail({ amount: 20, reason: "Geste" })).toBe(
       "20 crédits · Raison : Geste",
     );

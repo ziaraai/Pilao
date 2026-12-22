@@ -689,6 +689,8 @@ class DceLibraryOut(BaseModel):
     trades: list[DceTradeOut]
     robot_enabled: bool  # the robot's general switch (Réglages)
     collecting: bool
+    full: bool  # no room left: the robot waits
+    removable: int  # already downloaded, all trades: what « Libérer la place » removes
     counts: dict[State, int]
     done_bytes: int
     new: int  # kept, not yet in a « Tout télécharger »

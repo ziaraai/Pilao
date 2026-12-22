@@ -1300,6 +1300,8 @@ export type AdminDceLibrary = {
   trades: { trade: AdminDceTrade; label: string; enabled: boolean }[];
   robot_enabled: boolean;
   collecting: boolean;
+  full: boolean; // no room left on the server: the robot waits
+  removable: number; // already downloaded, what « Libérer la place » removes
   counts: Record<AdminDceList, number>;
   done_bytes: number;
   new: number;

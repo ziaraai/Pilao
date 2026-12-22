@@ -416,3 +416,40 @@ def test_the_robot_can_be_started_from_the_page(admin: TestClient, db: Session, 
     admin.put("/admin/settings/dce-robot", json={"enabled": False})
     off = admin.post(f"{PAGE}/collect")
     assert (off.status_code, off.json()["error"]["code"]) == (409, "robot_disabled")
+
+
+def test_room_is_made_by_removing_what_was_downloaded(
+    admin: TestClient, db: Session, storage: MemoryStorage, queue: Any, monkeypatch: Any
+) -> None:
+    taken, fresh = notice(db, 3), notice(db, 4)
+    notice(db, 5, PLACE)
+    db.commit()
+    assert deposit(admin, taken, ("DCE.zip", dce_zip())).status_code == 204
+    archive(admin)
+    assert deposit(admin, fresh, ("DCE.zip", dce_zip())).status_code == 204
+    body = page(admin)
+    assert (body["full"], body["removable"]) == (False, 1)
+
+    monkeypatch.setattr(get_settings(), "dce_library_max_bytes", body["done_bytes"])
+    assert page(admin)["full"] is True
+    refused = admin.post(f"{PAGE}/collect")
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "library_full"
+    assert queue.pending_collects == []
+
+    assert admin.post(f"{PAGE}/make-room").status_code == 204
+    entry = last_audit(db)
+    assert (entry.action, entry.meta) == ("dce_library_cleared", {"files": 1})
+    kept, gone = line(db, fresh), line(db, taken)
+    assert kept is not None and list(storage.objects) == [kept.storage_key]
+    assert gone is not None and (gone.status, gone.storage_key) == ("skipped", None)
+    body = page(admin)
+    assert (body["full"], body["removable"], body["counts"]["done"]) == (False, 0, 1)
+    assert body["skipped"][0]["message"] == "Déjà téléchargé, puis effacé du serveur."
+    assert admin.post(f"{PAGE}/collect").status_code == 202
+
+
+def test_a_disk_almost_full_is_said(admin: TestClient, db: Session, storage: MemoryStorage) -> None:
+    storage.free = 3 * 1024**3
+    assert page(admin)["full"] is True
+    storage.free = 50 * 1024**3
+    assert page(admin)["full"] is False

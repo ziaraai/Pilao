@@ -13,6 +13,7 @@ import hmac
 import io
 import os
 import re
+import shutil
 import tempfile
 import time
 import uuid
@@ -35,6 +36,7 @@ class ObjectStorage(Protocol):
     def get(self, key: str) -> BinaryIO: ...
     def delete(self, key: str) -> None: ...
     def signed_download_url(self, key: str, filename: str, ttl_seconds: int) -> str: ...
+    def free_bytes(self) -> int | None: ...  # None: no limit of its own (S3)
 
 
 def _ascii_fallback(filename: str) -> str:
@@ -118,9 +120,14 @@ class S3Storage:
             ExpiresIn=ttl_seconds,
         )
 
+    def free_bytes(self) -> int | None:
+        return None
+
 
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-_KEY = re.compile(rf"^{_UUID}/{_UUID}$")  # "<organization>/<file>", as files.py builds them
+# "<organization>/<file>", as files.py builds them; "library/dce/<file>": the public DCE of
+# « Tous les DCE » (ADR-063), of no company, left out of the nightly backup by that folder
+_KEY = re.compile(rf"^(?:{_UUID}|library/dce)/{_UUID}$")
 
 
 class InvalidLink(Exception):
@@ -158,6 +165,10 @@ class DiskStorage:
 
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
+
+    def free_bytes(self) -> int | None:
+        self._root.mkdir(parents=True, exist_ok=True)
+        return shutil.disk_usage(self._root).free
 
     def _signature(self, key: str, expires: int, filename: str) -> str:
         mac = hmac.new(self._secret, f"{key}\n{expires}\n{filename}".encode(), hashlib.sha256)

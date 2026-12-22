@@ -67,6 +67,10 @@ Page `/admin/dce`, « Tous les DCE », dans le menu après « Plateformes des DC
 - **Fichiers** : antivirus, stockage de Pilao sous `library/dce/`, jamais ouverts ni dépliés ; supprimés 30 jours après
   la date limite (ou 90 jours après la récupération sans date limite).
 
+- **Place** (ajouté pendant la construction) : la base et les fichiers partagent le disque du serveur. Le robot s'arrête à
+  20 Go de DCE ou quand il reste moins de 5 Go libres ; « Libérer la place » efface ceux déjà téléchargés. La
+  bibliothèque n'est pas dans la sauvegarde de nuit.
+
 ## 6. Trouver la consultation sans lien direct
 
 Sur un site Atexo connu, quand l'avis ne donne que l'accueil : recherche publique par la référence. La consultation est

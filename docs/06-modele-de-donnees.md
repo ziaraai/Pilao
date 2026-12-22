@@ -127,10 +127,21 @@ tenders (
   cpv_codes text[], departments text[], nuts_codes text[],
   estimated_amount_cents bigint null, published_at timestamptz,
   deadline_at timestamptz null, notice_url text, documents_url text null,
+  buyer_reference text null,            -- la référence du marché chez l'acheteur (ADR-063)
   lots jsonb, raw jsonb not null,
   duplicate_of uuid null references tenders(id),  -- même marché reçu de l'autre source
   corrections jsonb                       -- rectificatifs reçus : [{source_id, received_at, changes}]
 )                                         -- index GIN sur cpv_codes et departments
+
+tender_dces (                             -- « Tous les DCE » (admin, ADR-063, migration 0043) : pièces publiques, sans org_id
+  id, tender_id unique references tenders(id),
+  status text check (status in ('running','done','error','skipped')),
+  origin text check (origin in ('robot','manual')) null, outcome text null, message text null,
+  site text, source_url text null, attempts smallint, tried_at timestamptz null,
+  storage_key text null, filename text null, size_bytes bigint null, sha256 text null, fetched_at timestamptz null,
+  exported_at timestamptz null,           -- parti dans un ZIP « Tout télécharger »
+  deposited_by uuid null                  -- l'administrateur qui l'a déposé
+)
 
 tender_matches (                          -- seules les annonces qui passent le pré-filtre
   id, org_id, tender_id, unique (org_id, tender_id),

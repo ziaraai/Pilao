@@ -211,6 +211,11 @@ export default function AdminDcePage() {
                     }),
                   )
                 }
+                onMakeRoom={() =>
+                  run(() =>
+                    apiDone("/admin/dce-library/make-room", { method: "POST" }),
+                  )
+                }
                 onStart={() =>
                   run(() =>
                     api("/admin/dce-library/collect", { method: "POST" }),

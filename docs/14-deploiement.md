@@ -136,9 +136,18 @@ Les fichiers déposés sont stockés sur le disque du serveur, dans le volume `p
 ```bash
 cd /opt/pilao && ./pilao.sh stop api worker scheduler web
 ./pilao.sh exec -T postgres pg_restore -U pilao -d pilao --clean --if-exists < /var/backups/pilao/base-AAAA-MM-JJ.dump
-docker run --rm -v pilao_files:/data -v /var/backups/pilao:/backup alpine:3.20 sh -c "cd /data && tar xzf /backup/fichiers-AAAA-MM-JJ.tgz"
+docker run --rm -v pilao_files:/data -v /var/backups/pilao:/backup alpine:3.20 \
+  sh -c 'cd /data && tar xzf /backup/fichiers-AAAA-MM-JJ.tgz && chown "$(stat -c %u:%g "$(ls -d ./* | head -n 1)")" .'
 ./pilao.sh start api worker scheduler web
 ```
+
+Les fichiers de « Tous les DCE » (dossier `library/`, ADR-063) ne sont **pas** dans la sauvegarde : des pièces publiques, volumineuses, que l'on reprend au besoin (14 copies rempliraient le disque). Après une restauration sur un autre serveur, remettre ces annonces dans la liste :
+`./pilao.sh exec -T postgres psql -U pilao -d pilao -c "delete from tender_dces where status = 'done'"`.
+
+### Tous les DCE (ADR-063)
+
+- Le robot s'arrête quand la bibliothèque atteint 20 Go (`DCE_LIBRARY_MAX_BYTES`) ou quand il reste moins de 5 Go sur le disque du serveur (`DCE_LIBRARY_MIN_FREE_BYTES`) ; la page le dit et propose « Libérer la place ». Compter environ 12 Mo par DCE de nettoyage, bien plus en BTP (plans).
+- La collecte part chaque soir à 20 h 10 UTC par le service `scheduler`, le nettoyage à 2 h 27 UTC.
 
 ### Robot de récupération des DCE (ADR-045)
 

@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     # DCE archives often carry plans: a larger limit, for that endpoint only.
     max_dce_upload_bytes: int = 250 * 1024 * 1024
     org_storage_quota_bytes: int = 5 * 1024**3
+    # « Tous les DCE » (ADR-063): the robot stops at this size, or when the server's disk has
+    # less than this left (the database is on the same disk).
+    dce_library_max_bytes: int = 20 * 1024**3
+    dce_library_min_free_bytes: int = 5 * 1024**3
     signed_url_ttl_seconds: int = 300
     clamav_host: str | None = None  # unset = no antivirus (refused in production)
     clamav_port: int = 3310
