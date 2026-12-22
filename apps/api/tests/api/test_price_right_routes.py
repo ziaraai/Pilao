@@ -232,12 +232,13 @@ def company(
 
 def routes() -> list[tuple[str, str]]:
     """Every route of a company's API: the administration has its own accounts, the sign-in and
-    the agent's page have no company account."""
+    the agent's page have no company account. ``/_test`` is what other tests add to the app when
+    they run in the same process."""
     return [
         (method.upper(), path)
         for path, item in app.openapi()["paths"].items()
         for method in item
-        if not path.startswith(("/admin", "/auth", "/agent"))
+        if not path.startswith(("/admin", "/auth", "/agent", "/_test"))
     ]
 
 
