@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { useSeesPrices } from "@/components/prices-only";
 import { Alert, Button, Card, Field, Input, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { centsToInput, parseEuros } from "@/lib/format";
@@ -26,6 +27,7 @@ export function ResultSection({
   const [saved, setSaved] = useState(false);
   const [invalid, setInvalid] = useState<string | null>(null);
   const save = useAction();
+  const seesPrices = useSeesPrices();
   if (!["submitted", "won", "lost"].includes(bid.status)) return null;
   return (
     <Card id="resultat" title="Résultat" color="violet" icon="results">
@@ -45,7 +47,7 @@ export function ResultSection({
             api<Bid>(`/bids/${bid.id}`, {
               method: "PATCH",
               json: {
-                submitted_amount_cents: cents,
+                ...(seesPrices ? { submitted_amount_cents: cents } : {}),
                 result_rank: rank ? Number(rank) : null,
                 result_notes: notes.trim() || null,
               },
@@ -57,21 +59,23 @@ export function ResultSection({
           }
         }}
       >
-        <Field
-          label="Montant proposé (€ HT)"
-          htmlFor="result-amount"
-          error={invalid ?? undefined}
-        >
-          <Input
-            id="result-amount"
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => {
-              setSaved(false);
-              setAmount(e.target.value);
-            }}
-          />
-        </Field>
+        {seesPrices && (
+          <Field
+            label="Montant proposé (€ HT)"
+            htmlFor="result-amount"
+            error={invalid ?? undefined}
+          >
+            <Input
+              id="result-amount"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => {
+                setSaved(false);
+                setAmount(e.target.value);
+              }}
+            />
+          </Field>
+        )}
         <Field label="Classement" htmlFor="result-rank" hint="1 = retenu">
           <Input
             id="result-rank"

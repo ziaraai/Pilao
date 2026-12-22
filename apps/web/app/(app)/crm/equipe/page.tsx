@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { AgentLinkPanel } from "@/components/crm/agent-link";
 import { PayrollPanel } from "@/components/crm/payroll";
 import { AgentForm } from "@/components/crm/team-forms";
+import { useSeesPrices } from "@/components/prices-only";
 import {
   Alert,
   Badge,
@@ -24,6 +25,8 @@ import type { CrmAgent } from "@/lib/types";
 
 const AGENT_GRID =
   "md:grid-cols-[minmax(0,1fr)_10rem_9rem_8rem_5rem_minmax(0,16rem)]";
+const AGENT_GRID_WITHOUT_PRICES =
+  "md:grid-cols-[minmax(0,1fr)_10rem_9rem_5rem_minmax(0,16rem)]";
 
 type Tab = "agents" | "heures";
 
@@ -86,6 +89,8 @@ function Team() {
 }
 
 function Agents() {
+  const seesPrices = useSeesPrices();
+  const grid = seesPrices ? AGENT_GRID : AGENT_GRID_WITHOUT_PRICES;
   const agents = useApi<CrmAgent[]>("/crm/agents");
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<{
@@ -151,12 +156,12 @@ function Agents() {
         >
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${AGENT_GRID} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 md:grid ${grid} ${tableHead}`}
           >
             <span>Agent</span>
             <span>Qualification</span>
             <span>Téléphone</span>
-            <span className="text-right">Coût horaire</span>
+            {seesPrices && <span className="text-right">Coût horaire</span>}
             <span>Lien</span>
             <span />
           </div>
@@ -164,7 +169,7 @@ function Agents() {
             {agents.data.map((a) => (
               <li key={a.id} className={tableRow}>
                 <div
-                  className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${AGENT_GRID}`}
+                  className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${grid}`}
                 >
                   <p className="font-semibold text-slate-900">{a.name}</p>
                   <p className="text-sm text-slate-800">
@@ -179,14 +184,16 @@ function Agents() {
                       "—"
                     )}
                   </p>
-                  <p className="text-sm text-slate-800 md:text-right">
-                    <span className="md:hidden">Coût horaire : </span>
-                    {a.hourly_cost_cents !== null ? (
-                      formatCents(a.hourly_cost_cents)
-                    ) : (
-                      <span className="text-slate-500">coût chargé</span>
-                    )}
-                  </p>
+                  {seesPrices && (
+                    <p className="text-sm text-slate-800 md:text-right">
+                      <span className="md:hidden">Coût horaire : </span>
+                      {a.hourly_cost_cents !== null ? (
+                        formatCents(a.hourly_cost_cents)
+                      ) : (
+                        <span className="text-slate-500">coût chargé</span>
+                      )}
+                    </p>
+                  )}
                   <p className="text-sm">
                     <span className="md:hidden">Lien : </span>
                     {a.has_link ? (

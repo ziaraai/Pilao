@@ -56,18 +56,20 @@ function Entries({
  * only the open one shows its entries (ADR-058), then the common entries after a line. */
 function MenuEntries({
   modules,
+  seesPrices,
   pathname,
   onNavigate,
 }: {
   modules: string[];
+  seesPrices: boolean;
   pathname: string;
   onNavigate: () => void;
 }) {
   const router = useRouter();
   const remembered = rememberedWorkspace(); // kept by AppShell for each page shown
-  const groups = menuGroups(modules);
+  const groups = menuGroups(modules, seesPrices);
   if (groups.length < 2) {
-    const items = visibleNav(modules);
+    const items = visibleNav(modules, seesPrices);
     return (
       <Entries
         items={items}
@@ -126,10 +128,12 @@ function MenuEntries({
 export function Sidebar({
   orgName,
   modules,
+  seesPrices,
   onLogout,
 }: {
   orgName: string;
   modules: string[];
+  seesPrices: boolean;
   onLogout: () => void;
 }) {
   const pathname = usePathname();
@@ -175,6 +179,7 @@ export function Sidebar({
         >
           <MenuEntries
             modules={modules}
+            seesPrices={seesPrices}
             pathname={pathname}
             onNavigate={close}
           />

@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { StatTile } from "@/components/blocks";
 import { CrmSearch } from "@/components/crm/crm-search";
 import { BudgetBar } from "@/components/crm/follow-up";
+import { PricesOnly, useSeesPrices } from "@/components/prices-only";
 import { Alert, Badge, Card, Loading, PageTitle } from "@/components/ui";
 import { percent } from "@/lib/crm";
 import { formatCents } from "@/lib/format";
@@ -40,7 +41,7 @@ function FirstSteps() {
   return (
     <Card title="Pour commencer" color="green">
       <p className="mb-4 text-sm text-slate-700">
-        Votre CRM est vide. Trois façons de démarrer :
+        Votre CRM est vide. Pour démarrer :
       </p>
       <div className="grid gap-3 md:grid-cols-3">
         <Link href="/crm/clients?nouveau=1" className={STEP_LINK}>
@@ -59,12 +60,16 @@ function FirstSteps() {
             Votre liste en Excel ou en CSV, d&apos;un coup.
           </span>
         </Link>
-        <Link href="/crm/devis/nouveau" className={STEP_LINK}>
-          <span className="font-semibold text-brand-navy">Faire un devis</span>
-          <span className="text-sm text-slate-600">
-            Un devis forfaitaire en Word et en PDF, prêt à envoyer.
-          </span>
-        </Link>
+        <PricesOnly>
+          <Link href="/crm/devis/nouveau" className={STEP_LINK}>
+            <span className="font-semibold text-brand-navy">
+              Faire un devis
+            </span>
+            <span className="text-sm text-slate-600">
+              Un devis forfaitaire en Word et en PDF, prêt à envoyer.
+            </span>
+          </Link>
+        </PricesOnly>
       </div>
     </Card>
   );
@@ -78,23 +83,10 @@ export default function CrmDashboardPage() {
   );
 }
 
-function Dashboard() {
-  const dashboard = useApi<CrmDashboard>("/crm/dashboard");
-  if (dashboard.error && !dashboard.data)
-    return <Alert tone="danger">{dashboard.error}</Alert>;
-  const d = dashboard.data;
-  if (!d) return <Loading />;
-  const { cards } = d;
-
+/** Eight amounts, for an account that sees the prices (ADR-066). */
+function MoneyTiles({ cards }: { cards: CrmDashboard["cards"] }) {
   return (
-    <div className="space-y-6">
-      <PageTitle
-        title="CRM"
-        subtitle="Vos clients, vos devis, vos contrats et vos factures, et ce qu'il faut faire aujourd'hui."
-        icon="clients"
-        color="green"
-      />
-      <CrmSearch />
+    <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
           label="Devis en attente"
@@ -150,6 +142,33 @@ function Dashboard() {
           )}
         />
       </div>
+    </>
+  );
+}
+
+function Dashboard() {
+  const seesPrices = useSeesPrices();
+  const dashboard = useApi<CrmDashboard>("/crm/dashboard");
+  if (dashboard.error && !dashboard.data)
+    return <Alert tone="danger">{dashboard.error}</Alert>;
+  const d = dashboard.data;
+  if (!d) return <Loading />;
+  const { cards } = d;
+
+  return (
+    <div className="space-y-6">
+      <PageTitle
+        title="CRM"
+        subtitle={
+          seesPrices
+            ? "Vos clients, vos devis, vos contrats et vos factures, et ce qu'il faut faire aujourd'hui."
+            : "Vos clients, vos contrats, vos chantiers, et ce qu'il faut faire aujourd'hui."
+        }
+        icon="clients"
+        color="green"
+      />
+      <CrmSearch />
+      {seesPrices && <MoneyTiles cards={cards} />}
 
       {d.empty && <FirstSteps />}
 
@@ -187,9 +206,9 @@ function Dashboard() {
                   {p.title}
                 </Link>{" "}
                 <span className="text-sm text-slate-600">{p.client_name}</span>
-                {p.budget_bp != null &&
-                p.cost_cents != null &&
-                p.planned_cost_cents != null ? (
+                {!seesPrices ? null : p.budget_bp != null &&
+                  p.cost_cents != null &&
+                  p.planned_cost_cents != null ? (
                   <BudgetBar
                     bp={p.budget_bp}
                     cost={p.cost_cents}
@@ -211,9 +230,9 @@ function Dashboard() {
       <Card title="À traiter" color="amber">
         {d.todo.length === 0 ? (
           <p className="text-sm text-slate-700">
-            Rien à traiter aujourd&apos;hui : pas de devis à relancer, pas de
-            préavis proche, tous les passages sont pointés et ont un agent,
-            aucune facture en attente.
+            {seesPrices
+              ? "Rien à traiter aujourd'hui : pas de devis à relancer, pas de préavis proche, tous les passages sont pointés et ont un agent, aucune facture en attente."
+              : "Rien à traiter aujourd'hui : pas de préavis proche, tous les passages sont pointés et ont un agent."}
           </p>
         ) : (
           <ul className="divide-y divide-slate-100">

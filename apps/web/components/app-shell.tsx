@@ -87,6 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Sidebar
           orgName={current.org.name}
           modules={current.modules}
+          seesPrices={current.sees_prices}
           onLogout={logout}
         />
         <div className="flex min-w-0 flex-1 flex-col">

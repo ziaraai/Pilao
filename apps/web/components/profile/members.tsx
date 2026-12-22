@@ -27,6 +27,7 @@ export function Members() {
     email: "",
     full_name: "",
     role: "org_member",
+    sees_prices: true,
   });
   const [notice, setNotice] = useState<string | null>(null);
   const inviting = useAction();
@@ -40,7 +41,12 @@ export function Members() {
     );
     if (ok) {
       setNotice(`Invitation envoyée à ${form.email}.`);
-      setForm({ email: "", full_name: "", role: "org_member" });
+      setForm({
+        email: "",
+        full_name: "",
+        role: "org_member",
+        sees_prices: true,
+      });
       members.reload();
     }
   }
@@ -105,6 +111,32 @@ export function Members() {
                   </Select>
                 ) : (
                   <Badge>{ROLES[m.role]}</Badge>
+                )}
+                {admin && m.role === "org_member" && !m.is_me ? (
+                  <label className="flex items-center gap-2 text-sm text-slate-800">
+                    <input
+                      type="checkbox"
+                      aria-label={`${m.email} voit les prix`}
+                      checked={m.sees_prices}
+                      disabled={acting.busy}
+                      onChange={(e) => {
+                        const sees = e.target.checked;
+                        act(
+                          () =>
+                            api(`/organization/members/${m.id}`, {
+                              method: "PATCH",
+                              json: { sees_prices: sees },
+                            }),
+                          sees
+                            ? `${m.email} voit maintenant les prix.`
+                            : `${m.email} ne voit plus les prix.`,
+                        );
+                      }}
+                    />
+                    Voit les prix
+                  </label>
+                ) : (
+                  !m.sees_prices && <Badge>Sans les prix</Badge>
                 )}
                 {admin && m.status !== "active" && (
                   <Button
@@ -189,6 +221,17 @@ export function Members() {
             <Button type="submit" busy={inviting.busy} disabled={!form.email}>
               Inviter
             </Button>
+            <label className="flex items-center gap-2 text-sm text-slate-800 sm:col-span-4">
+              <input
+                type="checkbox"
+                checked={form.role === "org_admin" || form.sees_prices}
+                disabled={form.role === "org_admin"}
+                onChange={(e) =>
+                  setForm({ ...form, sees_prices: e.target.checked })
+                }
+              />
+              Voit les prix (un administrateur les voit toujours)
+            </label>
           </form>
         ) : (
           <p className="text-sm text-slate-600">
@@ -199,6 +242,13 @@ export function Members() {
           Un administrateur gère aussi les utilisateurs, l&apos;export et la
           suppression des données. Un collaborateur prépare les dossiers :
           annonces, analyses, mémoires, documents et exports.
+        </p>
+        <p className="text-xs text-slate-500">
+          Sans « Voit les prix », un collaborateur ne voit ni prix, ni coût, ni
+          marge : devis, factures, commandes et statistiques lui sont fermés, le
+          reste du travail lui reste ouvert. Il voit toujours les montants
+          publiés par un acheteur dans un DCE, et ceux que vous déclarez aux
+          acheteurs (références, chiffre d&apos;affaires du DC2).
         </p>
         {notice && <Alert tone="ok">{notice}</Alert>}
         {(inviting.error || acting.error || members.error) && (

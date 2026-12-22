@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 
+import { useSeesPrices } from "@/components/prices-only";
 import {
   Alert,
   Badge,
@@ -26,6 +27,8 @@ import { useApi } from "@/lib/hooks";
 import type { Payroll } from "@/lib/types";
 
 const GRID = "md:grid-cols-[minmax(0,1fr)_6rem_6rem_6rem_6rem_4rem_7rem_6rem]";
+const GRID_WITHOUT_PRICES =
+  "md:grid-cols-[minmax(0,1fr)_6rem_6rem_6rem_6rem_4rem_6rem]";
 
 function monthTitle(month: string): string {
   const text = new Intl.DateTimeFormat("fr-FR", {
@@ -39,6 +42,8 @@ function monthTitle(month: string): string {
 /** « Heures »: the hours of each agent in a month (night, Sunday, holidays), the days, the
  * cost; a click shows the visits; « Exporter pour la paie » gives the Excel file. */
 export function PayrollPanel() {
+  const seesPrices = useSeesPrices();
+  const grid = seesPrices ? GRID : GRID_WITHOUT_PRICES;
   const [month, setMonth] = useState(monthOf(parisToday()));
   const [open, setOpen] = useState<string | null>(null);
   const payroll = useApi<Payroll>(`/crm/payroll?month=${month}`);
@@ -84,7 +89,7 @@ export function PayrollPanel() {
         <Card title="Heures du mois" color="green" icon="team" flush>
           <div
             aria-hidden="true"
-            className={`hidden gap-x-3 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+            className={`hidden gap-x-3 px-5 py-2 md:grid ${grid} ${tableHead}`}
           >
             <span>Agent</span>
             <span className="text-right">Heures</span>
@@ -92,7 +97,7 @@ export function PayrollPanel() {
             <span className="text-right">dont dimanche</span>
             <span className="text-right">dont fériés</span>
             <span className="text-right">Jours</span>
-            <span className="text-right">Coût</span>
+            {seesPrices && <span className="text-right">Coût</span>}
             <span>À corriger</span>
           </div>
           <ul>
@@ -105,7 +110,7 @@ export function PayrollPanel() {
                     onClick={() =>
                       setOpen(open === a.agent_id ? null : a.agent_id)
                     }
-                    className={`grid w-full gap-x-3 gap-y-1 px-5 py-3 text-left text-sm hover:bg-slate-50 md:items-center ${GRID}`}
+                    className={`grid w-full gap-x-3 gap-y-1 px-5 py-3 text-left text-sm hover:bg-slate-50 md:items-center ${grid}`}
                   >
                     <span className="font-semibold text-brand-navy underline">
                       {a.name}
@@ -132,12 +137,14 @@ export function PayrollPanel() {
                       <span className="md:hidden">Jours : </span>
                       {a.days}
                     </span>
-                    <span className="tabular-nums md:text-right">
-                      <span className="md:hidden">Coût : </span>
-                      {a.cost_cents == null
-                        ? "Taux à compléter"
-                        : formatCents(a.cost_cents)}
-                    </span>
+                    {seesPrices && (
+                      <span className="tabular-nums md:text-right">
+                        <span className="md:hidden">Coût : </span>
+                        {a.cost_cents == null
+                          ? "Taux à compléter"
+                          : formatCents(a.cost_cents)}
+                      </span>
+                    )}
                     <span>
                       {a.to_fix > 0 ? (
                         <Badge tone="warning">{a.to_fix} à corriger</Badge>

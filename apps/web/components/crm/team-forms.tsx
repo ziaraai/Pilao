@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 
+import { useSeesPrices } from "@/components/prices-only";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { api } from "@/lib/api";
 import { centsToInput, parseEuros } from "@/lib/format";
@@ -25,6 +26,7 @@ export function AgentForm({
   const [phone, setPhone] = useState(agent?.phone ?? "");
   const [cost, setCost] = useState(centsToInput(agent?.hourly_cost_cents));
   const save = useAction();
+  const seesPrices = useSeesPrices(); // without them, the server keeps the cost as it was
   const id = agent ? `agent-${agent.id}` : "agent-new";
 
   async function submit(e: FormEvent) {
@@ -83,19 +85,21 @@ export function AgentForm({
             maxLength={40}
           />
         </Field>
-        <Field
-          label="Coût horaire chargé (€)"
-          htmlFor={`${id}-cost`}
-          hint="Vide : le coût chargé de Mes taux (Profil) sert au calcul de la marge."
-        >
-          <Input
-            id={`${id}-cost`}
-            inputMode="decimal"
-            value={cost}
-            onChange={(e) => setCost(e.target.value)}
-            placeholder="22,50"
-          />
-        </Field>
+        {seesPrices && (
+          <Field
+            label="Coût horaire chargé (€)"
+            htmlFor={`${id}-cost`}
+            hint="Vide : le coût chargé de Mes taux (Profil) sert au calcul de la marge."
+          >
+            <Input
+              id={`${id}-cost`}
+              inputMode="decimal"
+              value={cost}
+              onChange={(e) => setCost(e.target.value)}
+              placeholder="22,50"
+            />
+          </Field>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" busy={save.busy}>

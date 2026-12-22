@@ -67,10 +67,11 @@ function ProfileTabs() {
   const watch = hasModule(me.modules, "veille"); // without it, only the trades of that tab
   const answers = hasModule(me.modules, "reponse"); // the prefill reads its document base
   const crm = hasModule(me.modules, "crm"); // the costs, for the margin of its quotes
-  const prices = answers || crm; // rates and price list (ADR-058)
+  const prices = (answers || crm) && me.sees_prices; // rates and price list (ADR-058, 066)
   const shown = visibleProfileTabs(
     me.modules,
     TABS.map((t) => t.id),
+    me.sees_prices,
   );
   const tabsShown = TABS.filter((t) => shown.includes(t.id));
   const router = useRouter();

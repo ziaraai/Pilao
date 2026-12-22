@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { ProjectStatusBadge } from "@/components/crm/project-badge";
 import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
+import { useSeesPrices } from "@/components/prices-only";
 import {
   Alert,
   Card,
@@ -35,6 +36,7 @@ export default function ProjectsPage() {
 }
 
 function Projects() {
+  const seesPrices = useSeesPrices();
   const [filters, setFilters] = useListFilters(PROJECT_FILTERS, "tous");
   const projects = useApi<CrmProjects>(projectsPath(filters));
   const items = projects.data?.items;
@@ -43,7 +45,7 @@ function Projects() {
     <div className="space-y-6">
       <PageTitle
         title="Chantiers"
-        subtitle="Les travaux ponctuels : une ou plusieurs dates, les heures pointées, la marge réelle."
+        subtitle={`Les travaux ponctuels : une ou plusieurs dates, les heures pointées${seesPrices ? ", la marge réelle" : ""}.`}
         icon="projects"
         color="green"
         actions={
@@ -74,7 +76,7 @@ function Projects() {
           {isNarrowed(filters)
             ? "Aucun chantier ne correspond à cette recherche."
             : filters.filter === "tous"
-              ? "Aucun chantier. Créez-en un, ou « Planifier le chantier » depuis un devis accepté."
+              ? `Aucun chantier. Créez-en un${seesPrices ? ", ou « Planifier le chantier » depuis un devis accepté" : ""}.`
               : "Aucun chantier dans cette liste."}
         </Empty>
       ) : (

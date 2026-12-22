@@ -16,6 +16,7 @@ import { ProjectOrdersCard } from "@/components/crm/project-orders";
 import { QuoteBillingWindow } from "@/components/crm/quote-billing";
 import { VisitForm } from "@/components/crm/visit-form";
 import { VisitList } from "@/components/crm/visit-list";
+import { PricesOnly, useSeesPrices } from "@/components/prices-only";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
@@ -70,6 +71,7 @@ export default function ProjectPage() {
   const agents = useApi<CrmAgent[]>("/crm/agents");
   const [panel, setPanel] = useState<"none" | "edit" | "date">("none");
   const [figures, setFigures] = useState(0);
+  const seesPrices = useSeesPrices();
   const close = useAction();
 
   if (project.error && !project.data)
@@ -150,7 +152,7 @@ export default function ProjectPage() {
                 </>
               )}
             </dl>
-            {p.quote_id && (
+            {p.quote_id && seesPrices && (
               <p className="text-slate-700">
                 Vient{" "}
                 <Link
@@ -219,8 +221,10 @@ export default function ProjectPage() {
       </Card>
       <PickItemsCard projectId={p.id} />
       <ProjectFiguresCard key={figures} projectId={p.id} />
-      <ProjectOrdersCard projectId={p.id} />
-      <ProjectInvoices project={p} />
+      <PricesOnly>
+        <ProjectOrdersCard projectId={p.id} />
+        <ProjectInvoices project={p} />
+      </PricesOnly>
     </div>
   );
 }

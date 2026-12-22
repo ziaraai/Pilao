@@ -32,6 +32,8 @@ export type NextStep = {
   anchor?: string;
   /** The button records the deposit (tender) or opens the quote to send (consultation). */
   deposit?: boolean;
+  /** The rest is for an account that sees the prices (ADR-066). */
+  elsewhere?: boolean;
   /** The answer is sent: the card asks « Marché gagné » or « Marché perdu ». */
   result?: boolean;
 };
@@ -59,7 +61,7 @@ function withState(
   });
 }
 
-function tenderSteps(bid: Bid): GuideStep[] {
+function tenderSteps(bid: Bid, seesPrices: boolean): GuideStep[] {
   const p = bid.progress;
   const missing = p?.missing_count ?? 0;
   const blocking = p?.blocking_points ?? 0;
@@ -98,7 +100,7 @@ function tenderSteps(bid: Bid): GuideStep[] {
       alert: false,
     },
   ];
-  if ((p?.price_files ?? 0) > 0)
+  if (seesPrices && (p?.price_files ?? 0) > 0)
     steps.push({
       id: "prix",
       label: "Prix",
@@ -189,10 +191,15 @@ function consultationSteps(
   );
 }
 
-export function guideSteps(bid: Bid, quote?: QuoteState | null): GuideStep[] {
-  return bid.kind === "consultation"
-    ? consultationSteps(bid, quote)
-    : tenderSteps(bid);
+/** The steps of a dossier. An account without the prices has neither « Prix » nor « Devis ». */
+export function guideSteps(
+  bid: Bid,
+  quote?: QuoteState | null,
+  seesPrices = true,
+): GuideStep[] {
+  if (bid.kind !== "consultation") return tenderSteps(bid, seesPrices);
+  const steps = consultationSteps(bid, quote);
+  return seesPrices ? steps : steps.filter((s) => s.id === "dce");
 }
 
 /** The step named in the address (``?onglet=analyse``): only one the dossier has, else none open. */
@@ -214,8 +221,9 @@ export function nextStep(
   platform?: string | null,
   /** The status of the DCE analysis: waiting for credits, failed, « none » (not launched)… */
   analysisStatus?: string | null,
+  seesPrices = true,
 ): NextStep {
-  const steps = guideSteps(bid, quote);
+  const steps = guideSteps(bid, quote, seesPrices);
   const total = steps.length;
   const at = (id: TabId) => steps.findIndex((s) => s.id === id) + 1;
   const done = (title: string, text: string): NextStep => ({
@@ -244,6 +252,14 @@ export function nextStep(
     );
 
   const current = steps.find((s) => s.state === "current");
+  if (!current && bid.kind === "consultation" && bid.status !== "submitted")
+    return {
+      ...done(
+        "Devis à préparer",
+        "Les documents sont là. Les prix et le devis se préparent avec un compte qui voit les prix.",
+      ),
+      elsewhere: true,
+    };
   if (!current || bid.status === "submitted") {
     const last = steps[steps.length - 1].id;
     return {
@@ -269,7 +285,7 @@ export function nextStep(
       return {
         ...base,
         title: "Déposer les documents reçus",
-        text: "Déposez les documents envoyés par l'entreprise qui consulte : CCTP, plans, bordereau de prix. Sans documents, écrivez directement les lignes d'un devis forfaitaire dans l'étape Devis.",
+        text: `Déposez les documents envoyés par l'entreprise qui consulte : CCTP, plans, bordereau de prix.${seesPrices ? " Sans documents, écrivez directement les lignes d'un devis forfaitaire dans l'étape Devis." : ""}`,
         action: "Déposer les documents",
       };
     if (current.id === "prix")
@@ -373,20 +389,26 @@ export function nextStep(
         text: "DC1, DC2, listes des moyens et des références : Pilao les pré-remplit depuis votre profil.",
         action: "Ouvrir les documents",
       };
-    default:
+    default: {
+      // the « Prix » step is not here to say it: the offer would leave without its prices
+      const unpriced =
+        !seesPrices && (p?.price_files ?? 0) > 0 && !p?.prices_ready
+          ? " Le bordereau de prix n'est pas rempli : demandez-le à un compte qui voit les prix."
+          : "";
       if (p?.exported)
         return {
           ...base,
           title: "Déposer votre offre",
-          text: `Votre dossier est prêt. Déposez-le vous-même${where}${before}, puis indiquez-le ici. Pilao ne dépose jamais à votre place.`,
+          text: `Votre dossier est prêt. Déposez-le vous-même${where}${before}, puis indiquez-le ici. Pilao ne dépose jamais à votre place.${unpriced}`,
           action: "J'ai déposé mon offre",
           deposit: true,
         };
       return {
         ...base,
         title: "Télécharger le dossier complet",
-        text: `Relisez, puis téléchargez le dossier (Word, PDF ou ZIP). Ensuite, déposez-le vous-même${where}${before}. Pilao ne dépose jamais à votre place.`,
+        text: `Relisez, puis téléchargez le dossier (Word, PDF ou ZIP). Ensuite, déposez-le vous-même${where}${before}. Pilao ne dépose jamais à votre place.${unpriced}`,
         action: "Préparer le dossier final",
       };
+    }
   }
 }

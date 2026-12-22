@@ -5,6 +5,7 @@ export type Me = {
   email: string;
   full_name: string | null;
   role: string;
+  sees_prices: boolean; // false: neither price, cost nor margin (ADR-066)
   org: { id: string; name: string; siret: string };
   terms_current: boolean;
   modules: string[]; // the active modules (lot 3)
@@ -650,6 +651,7 @@ export type Member = {
   email: string;
   full_name: string | null;
   role: "org_admin" | "org_member";
+  sees_prices: boolean; // an administrator always does
   status: "active" | "invited" | "invitation_expired";
   invited_at: string | null;
   last_login_at: string | null;

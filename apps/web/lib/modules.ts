@@ -15,6 +15,7 @@ export type NavItem = {
   icon: IconName;
   module: ModuleKey | null; // null: in every company that has its workspace
   workspace: WorkspaceKey | null; // null: common to every company (after a line)
+  prices?: true; // made of prices: only for an account that sees them (ADR-066)
 };
 
 export const NAV: NavItem[] = [
@@ -80,6 +81,7 @@ export const NAV: NavItem[] = [
     icon: "quotes",
     module: "crm",
     workspace: "crm",
+    prices: true,
   },
   {
     href: "/crm/contrats",
@@ -115,6 +117,7 @@ export const NAV: NavItem[] = [
     icon: "orders",
     module: "crm",
     workspace: "crm",
+    prices: true,
   },
   {
     href: "/crm/factures",
@@ -122,6 +125,7 @@ export const NAV: NavItem[] = [
     icon: "invoice",
     module: "crm",
     workspace: "crm",
+    prices: true,
   },
   {
     href: "/crm/statistiques",
@@ -129,6 +133,7 @@ export const NAV: NavItem[] = [
     icon: "chart",
     module: "crm",
     workspace: "crm",
+    prices: true,
   },
   {
     href: "/crm/equipe",
@@ -192,21 +197,30 @@ export function workspacesOf(modules: string[]): WorkspaceKey[] {
   return out;
 }
 
-function shown(item: NavItem, modules: string[], spaces: WorkspaceKey[]) {
+function shown(
+  item: NavItem,
+  modules: string[],
+  spaces: WorkspaceKey[],
+  seesPrices: boolean,
+) {
   return (
+    (seesPrices || !item.prices) &&
     (item.workspace === null || spaces.includes(item.workspace)) &&
     (item.module === null || hasModule(modules, item.module))
   );
 }
 
 /** The menu of a company, flat: its workspaces' entries, then the common ones. */
-export function visibleNav(modules: string[]): NavItem[] {
+export function visibleNav(modules: string[], seesPrices = true): NavItem[] {
   const spaces = workspacesOf(modules);
-  return NAV.filter((item) => shown(item, modules, spaces));
+  return NAV.filter((item) => shown(item, modules, spaces, seesPrices));
 }
 
 /** The menu by workspace: a header (name, home page) and the entries of each. */
-export function menuGroups(modules: string[]): {
+export function menuGroups(
+  modules: string[],
+  seesPrices = true,
+): {
   key: WorkspaceKey;
   label: string;
   home: string;
@@ -218,7 +232,8 @@ export function menuGroups(modules: string[]): {
     key,
     ...WORKSPACES[key],
     items: NAV.filter(
-      (item) => item.workspace === key && shown(item, modules, spaces),
+      (item) =>
+        item.workspace === key && shown(item, modules, spaces, seesPrices),
     ),
   }));
 }
@@ -311,9 +326,11 @@ const CRM_TABS = ["facturation"];
 export function visibleProfileTabs(
   modules: string[],
   ids: readonly string[],
+  seesPrices = true,
 ): string[] {
   const tenders = hasModule(modules, "veille") || hasModule(modules, "reponse");
-  const crm = hasModule(modules, "crm"); // « Facturation »: the CRM's invoices (ADR-060)
+  // « Facturation »: the CRM's invoices (ADR-060), for those who see the prices
+  const crm = hasModule(modules, "crm") && seesPrices;
   return ids.filter(
     (id) =>
       (tenders || !TENDER_TABS.includes(id)) && (crm || !CRM_TABS.includes(id)),

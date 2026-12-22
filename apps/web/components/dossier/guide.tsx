@@ -231,7 +231,11 @@ export function NextStepCard({
   onStatus: (status: "submitted" | "won" | "lost") => void;
 }) {
   const { me } = useMe();
-  const crm = status === "won" && !!bidId && hasModule(me.modules, "crm");
+  const crm =
+    status === "won" &&
+    !!bidId &&
+    me.sees_prices &&
+    hasModule(me.modules, "crm");
   const over = next.id === null;
   let buttons: React.ReactNode = null;
   if (next.result)
@@ -287,11 +291,13 @@ export function NextStepCard({
       className="space-y-3 rounded-xl border-2 border-brand-navy bg-white p-5 shadow-sm"
     >
       <p className="text-xs font-bold tracking-wide text-slate-600 uppercase">
-        {over
-          ? "Dossier terminé"
-          : next.result
-            ? "Offre déposée"
-            : `Prochaine étape · ${next.index} sur ${next.total}`}
+        {next.elsewhere
+          ? "À faire par un autre compte"
+          : over
+            ? "Dossier terminé"
+            : next.result
+              ? "Offre déposée"
+              : `Prochaine étape · ${next.index} sur ${next.total}`}
       </p>
       <h2 id="prochaine-etape" className="text-xl font-bold text-brand-navy">
         {next.title}
@@ -306,14 +312,17 @@ export function NextStepCard({
         <div className="flex flex-wrap items-center gap-2">
           {buttons}
           {crm && bidId && <CrmContractButton bidId={bidId} />}
-          {["won", "lost"].includes(status) && (
-            <Button
-              variant="ghost"
-              onClick={() => onOpen(lastStep, "resultat")}
-            >
-              Ajouter le montant et le rang
-            </Button>
-          )}
+          {["won", "lost"].includes(status) &&
+            (me.sees_prices || !consultation) && (
+              <Button
+                variant="ghost"
+                onClick={() => onOpen(lastStep, "resultat")}
+              >
+                {me.sees_prices
+                  ? "Ajouter le montant et le rang"
+                  : "Ajouter le rang"}
+              </Button>
+            )}
         </div>
       )}
       {error && <Alert tone="danger">{error}</Alert>}

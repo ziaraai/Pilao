@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { StatTile } from "@/components/blocks";
+import { useSeesPrices } from "@/components/prices-only";
 import { Alert, Card, Loading } from "@/components/ui";
 import { percent } from "@/lib/crm";
 import { durationText } from "@/lib/crm-execution";
@@ -44,6 +45,7 @@ function marginTone(
 /** « Suivi » of a contract: hours planned and clocked, real cost and margin (for the company
  * only, never on a document or the agent's page). */
 export function ContractFollowUpCard({ contractId }: { contractId: string }) {
+  const seesPrices = useSeesPrices();
   const f = useApi<ContractFollowUp>(`/crm/contracts/${contractId}/follow-up`);
   const d = f.data;
   return (
@@ -73,40 +75,42 @@ export function ContractFollowUpCard({ contractId }: { contractId: string }) {
               }
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <StatTile
-              label="Prix de la période HT"
-              value={formatCents(d.revenue_cents)}
-              sub="Prix par an au prorata des jours"
-            />
-            <StatTile
-              label="Coût réel"
-              value={
-                d.cost_cents === null
-                  ? "À compléter"
-                  : formatCents(d.cost_cents)
-              }
-              sub="Heures pointées et produits"
-            />
-            <StatTile
-              label="Marge réelle (pour vous seulement)"
-              value={percent(d.margin_bp)}
-              tone={marginTone(d.margin_bp)}
-              sub={
-                d.quote_margin_bp !== null
-                  ? `Prévue au devis : ${percent(d.quote_margin_bp)}`
-                  : d.worked_minutes_12m === 0
-                    ? "Rien de pointé sur la période"
-                    : undefined
-              }
-            />
-          </div>
+          {seesPrices && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <StatTile
+                label="Prix de la période HT"
+                value={formatCents(d.revenue_cents)}
+                sub="Prix par an au prorata des jours"
+              />
+              <StatTile
+                label="Coût réel"
+                value={
+                  d.cost_cents === null
+                    ? "À compléter"
+                    : formatCents(d.cost_cents)
+                }
+                sub="Heures pointées et produits"
+              />
+              <StatTile
+                label="Marge réelle (pour vous seulement)"
+                value={percent(d.margin_bp)}
+                tone={marginTone(d.margin_bp)}
+                sub={
+                  d.quote_margin_bp !== null
+                    ? `Prévue au devis : ${percent(d.quote_margin_bp)}`
+                    : d.worked_minutes_12m === 0
+                      ? "Rien de pointé sur la période"
+                      : undefined
+                }
+              />
+            </div>
+          )}
           {d.bid_hours && (
             <p className="text-sm text-slate-700">
               Heures du chiffrage du marché : <strong>{d.bid_hours}</strong>.
             </p>
           )}
-          {d.costs_missing && <CostsMissing />}
+          {seesPrices && d.costs_missing && <CostsMissing />}
         </div>
       )}
     </Card>
@@ -115,10 +119,15 @@ export function ContractFollowUpCard({ contractId }: { contractId: string }) {
 
 /** The figures of a one-off work: hours sold and clocked, real cost, margin. */
 export function ProjectFiguresCard({ projectId }: { projectId: string }) {
+  const seesPrices = useSeesPrices();
   const f = useApi<ProjectFigures>(`/crm/projects/${projectId}/figures`);
   const d = f.data;
   return (
-    <Card title="Chiffres" color="green" icon="results">
+    <Card
+      title={seesPrices ? "Chiffres" : "Heures"}
+      color="green"
+      icon="results"
+    >
       {f.error && <Alert tone="danger">{f.error}</Alert>}
       {!d ? (
         <Loading />
@@ -143,31 +152,35 @@ export function ProjectFiguresCard({ projectId }: { projectId: string }) {
                   : "neutral"
               }
             />
-            <StatTile
-              label="Coût réel"
-              value={
-                d.cost_cents === null
-                  ? "À compléter"
-                  : formatCents(d.cost_cents)
-              }
-              sub={
-                d.purchases_cents > 0
-                  ? `dont achats : ${formatCents(d.purchases_cents)}`
-                  : undefined
-              }
-            />
-            <StatTile
-              label="Marge réelle (pour vous seulement)"
-              value={percent(d.margin_bp)}
-              tone={marginTone(d.margin_bp)}
-              sub={
-                d.amount_ht_cents === null
-                  ? "Sans devis : pas de marge"
-                  : d.worked_minutes === 0
-                    ? "Rien de pointé pour l'instant"
-                    : `Sur ${formatCents(d.amount_ht_cents)} HT`
-              }
-            />
+            {seesPrices && (
+              <>
+                <StatTile
+                  label="Coût réel"
+                  value={
+                    d.cost_cents === null
+                      ? "À compléter"
+                      : formatCents(d.cost_cents)
+                  }
+                  sub={
+                    d.purchases_cents > 0
+                      ? `dont achats : ${formatCents(d.purchases_cents)}`
+                      : undefined
+                  }
+                />
+                <StatTile
+                  label="Marge réelle (pour vous seulement)"
+                  value={percent(d.margin_bp)}
+                  tone={marginTone(d.margin_bp)}
+                  sub={
+                    d.amount_ht_cents === null
+                      ? "Sans devis : pas de marge"
+                      : d.worked_minutes === 0
+                        ? "Rien de pointé pour l'instant"
+                        : `Sur ${formatCents(d.amount_ht_cents)} HT`
+                  }
+                />
+              </>
+            )}
           </div>
           {d.budget_bp != null &&
             d.cost_cents != null &&
@@ -178,7 +191,7 @@ export function ProjectFiguresCard({ projectId }: { projectId: string }) {
                 planned={d.planned_cost_cents}
               />
             )}
-          {d.costs_missing && <CostsMissing />}
+          {seesPrices && d.costs_missing && <CostsMissing />}
         </div>
       )}
     </Card>

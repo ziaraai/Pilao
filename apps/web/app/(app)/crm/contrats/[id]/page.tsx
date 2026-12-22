@@ -16,6 +16,7 @@ import {
   ContractInvoiceForm,
   InvoicesCard,
 } from "@/components/crm/invoice-cards";
+import { useSeesPrices } from "@/components/prices-only";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { BILLING_LABELS, frequencyText } from "@/lib/crm";
 import { formatCents, formatDate } from "@/lib/format";
@@ -52,6 +53,7 @@ export default function ContractPage() {
   const contract = useApi<CrmContract>(`/crm/contracts/${id}`);
   const [editing, setEditing] = useState(false);
   const [round, setRound] = useState(0);
+  const seesPrices = useSeesPrices();
 
   if (contract.error && !contract.data)
     return <Alert tone="danger">{contract.error}</Alert>;
@@ -100,12 +102,16 @@ export default function ContractPage() {
                 c.frequency_note,
               )}
             </dd>
-            <dt className="text-slate-600">Prix par an</dt>
-            <dd className="font-semibold">
-              {formatCents(c.annual_price_cents)} HT
-            </dd>
-            <dt className="text-slate-600">Facturation</dt>
-            <dd>{BILLING_LABELS[c.billing]}</dd>
+            {seesPrices && (
+              <>
+                <dt className="text-slate-600">Prix par an</dt>
+                <dd className="font-semibold">
+                  {formatCents(c.annual_price_cents)} HT
+                </dd>
+                <dt className="text-slate-600">Facturation</dt>
+                <dd>{BILLING_LABELS[c.billing]}</dd>
+              </>
+            )}
             <dt className="text-slate-600">Début</dt>
             <dd>{formatDate(c.starts_on)}</dd>
             <dt className="text-slate-600">Échéance</dt>
@@ -117,10 +123,10 @@ export default function ContractPage() {
               </>
             )}
           </dl>
-          {(c.quote_id || c.bid_id) && (
+          {((c.quote_id && seesPrices) || c.bid_id) && (
             <p className="text-sm text-slate-700">
               Vient{" "}
-              {c.quote_id ? (
+              {c.quote_id && seesPrices ? (
                 <Link
                   href={`/crm/devis/${c.quote_id}`}
                   className="text-brand-navy underline"
@@ -147,38 +153,43 @@ export default function ContractPage() {
       />
       <PickItemsCard contractId={c.id} />
       <ContractFollowUpCard key={round} contractId={c.id} />
-      <InvoicesCard
-        query={`contract_id=${c.id}`}
-        empty="Aucune facture : chaque nuit, Pilao prépare le brouillon d'une période due."
-      >
-        <ContractInvoiceForm contractId={c.id} />
-      </InvoicesCard>
-      <Card
-        title="Modifier le contrat"
-        color="green"
-        actions={
-          !editing && (
-            <Button variant="secondary" onClick={() => setEditing(true)}>
-              Modifier
-            </Button>
-          )
-        }
-      >
-        {editing ? (
-          <ContractForm
-            contract={c}
-            onSaved={(next) => {
-              contract.setData(next);
-              setEditing(false);
-            }}
-            onCancel={() => setEditing(false)}
-          />
-        ) : (
-          <p className="text-sm text-slate-700">
-            Prix, fréquence, dates, préavis, état (actif, en pause, arrêté).
-          </p>
-        )}
-      </Card>
+      {seesPrices && (
+        <>
+          {" "}
+          <InvoicesCard
+            query={`contract_id=${c.id}`}
+            empty="Aucune facture : chaque nuit, Pilao prépare le brouillon d'une période due."
+          >
+            <ContractInvoiceForm contractId={c.id} />
+          </InvoicesCard>
+          <Card
+            title="Modifier le contrat"
+            color="green"
+            actions={
+              !editing && (
+                <Button variant="secondary" onClick={() => setEditing(true)}>
+                  Modifier
+                </Button>
+              )
+            }
+          >
+            {editing ? (
+              <ContractForm
+                contract={c}
+                onSaved={(next) => {
+                  contract.setData(next);
+                  setEditing(false);
+                }}
+                onCancel={() => setEditing(false)}
+              />
+            ) : (
+              <p className="text-sm text-slate-700">
+                Prix, fréquence, dates, préavis, état (actif, en pause, arrêté).
+              </p>
+            )}
+          </Card>
+        </>
+      )}
     </div>
   );
 }

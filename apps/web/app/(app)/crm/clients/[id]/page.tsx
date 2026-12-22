@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 
 import { ClientForm } from "@/components/crm/client-form";
 import { InvoicesCard } from "@/components/crm/invoice-cards";
+import { PricesOnly, useSeesPrices } from "@/components/prices-only";
 import {
   Alert,
   Badge,
@@ -271,6 +272,7 @@ function HistoryCard({
   onChanged: () => void;
 }) {
   const remove = useAction();
+  const seesPrices = useSeesPrices();
 
   async function onDelete(id: string) {
     if (!window.confirm("Supprimer cette note ?")) return;
@@ -291,7 +293,10 @@ function HistoryCard({
       ) : (
         <ol className="space-y-3">
           {items.map((h) => {
-            const href = HISTORY_HREF[h.kind]?.(h.id);
+            const href =
+              h.kind === "quote" && !seesPrices
+                ? undefined
+                : HISTORY_HREF[h.kind]?.(h.id);
             return (
               <li
                 key={`${h.kind}-${h.id}`}
@@ -346,6 +351,7 @@ export default function ClientPage() {
   const client = useApi<CrmClient>(`/crm/clients/${id}`);
   const [editing, setEditing] = useState(false);
   const archive = useAction();
+  const seesPrices = useSeesPrices();
 
   async function onArchive() {
     if (
@@ -379,7 +385,8 @@ export default function ClientPage() {
         icon="clients"
         color="green"
         actions={
-          !c.archived_at && (
+          !c.archived_at &&
+          seesPrices && (
             <div className="flex flex-wrap gap-2">
               <Link
                 href={`/crm/devis/nouveau?client=${c.id}`}
@@ -519,18 +526,20 @@ export default function ClientPage() {
         />
       </div>
 
-      <InvoicesCard
-        query={`client_id=${c.id}`}
-        empty="Aucune facture pour ce client."
-        actions={
-          <Link
-            href={`/crm/factures/nouvelle?client=${c.id}`}
-            className="rounded-md bg-white px-3 py-1.5 text-sm font-semibold text-brand-navy ring-1 ring-inset ring-slate-400 hover:bg-slate-50"
-          >
-            Nouvelle facture
-          </Link>
-        }
-      />
+      <PricesOnly>
+        <InvoicesCard
+          query={`client_id=${c.id}`}
+          empty="Aucune facture pour ce client."
+          actions={
+            <Link
+              href={`/crm/factures/nouvelle?client=${c.id}`}
+              className="rounded-md bg-white px-3 py-1.5 text-sm font-semibold text-brand-navy ring-1 ring-inset ring-slate-400 hover:bg-slate-50"
+            >
+              Nouvelle facture
+            </Link>
+          }
+        />
+      </PricesOnly>
 
       <NotesCard clientId={c.id} onChanged={client.reload} />
       <HistoryCard items={c.history} onChanged={client.reload} />

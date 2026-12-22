@@ -320,3 +320,51 @@ describe("the step opened from the address (?onglet=…)", () => {
     expect(stepFromQuery("memoire", consult)).toBeNull();
   });
 });
+
+describe("a dossier for an account without the prices (ADR-066)", () => {
+  const ready = {
+    dce_ready: true,
+    analysis_ready: true,
+    memoir_ready: true,
+    documents_ready: true,
+    price_files: 1,
+  };
+
+  it("has no « Prix » step, and says at the end when the bordereau is not filled", () => {
+    const b = bid(ready);
+    expect(guideSteps(b, null, false).map((s) => s.id)).toEqual([
+      "dce",
+      "analyse",
+      "memoire",
+      "documents",
+      "export",
+    ]);
+    const next = nextStep(b, null, null, "ready", false);
+    expect(next).toMatchObject({ id: "export", index: 5, total: 5 });
+    expect(next.text).toContain("Le bordereau de prix n'est pas rempli");
+    const filled = bid({ ...ready, prices_ready: true });
+    expect(nextStep(filled, null, null, "ready", false).text).not.toContain(
+      "bordereau",
+    );
+  });
+
+  it("keeps the received documents of a consultation, the quote is for another account", () => {
+    const b = bid({}, { kind: "consultation" });
+    expect(guideSteps(b, null, false).map((s) => s.id)).toEqual(["dce"]);
+    expect(nextStep(b, null, null, null, false)).toMatchObject({
+      id: "dce",
+      index: 1,
+      total: 1,
+    });
+    const received = bid({ dce_ready: true }, { kind: "consultation" });
+    expect(nextStep(received, null, null, null, false)).toMatchObject({
+      id: null,
+      title: "Devis à préparer",
+      elsewhere: true,
+    });
+    const sent = bid({}, { kind: "consultation", status: "submitted" });
+    expect(nextStep(sent, null, null, null, false)).toMatchObject({
+      result: true,
+    });
+  });
+});

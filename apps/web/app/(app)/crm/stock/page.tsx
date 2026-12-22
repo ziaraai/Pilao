@@ -12,6 +12,7 @@ import {
   InventoryForm,
   MovesList,
 } from "@/components/crm/stock-forms";
+import { useSeesPrices } from "@/components/prices-only";
 import {
   Alert,
   Badge,
@@ -54,6 +55,7 @@ export default function StockPage() {
 }
 
 function Stock() {
+  const seesPrices = useSeesPrices();
   const [filters, setFilters] = useListFilters(STOCK_FILTERS, "tout");
   const filter = stockFilterOf(filters.filter);
   const stock = useApi<StockList>(`/crm/stock?filter=${filter}`);
@@ -149,11 +151,14 @@ function Stock() {
             {stock.data.to_order === 1
               ? "1 article est à commander."
               : `${stock.data.to_order} articles sont à commander.`}{" "}
-            Un brouillon par fournisseur, avec la quantité proposée.
+            {seesPrices &&
+              "Un brouillon par fournisseur, avec la quantité proposée."}
           </p>
-          <Button onClick={onPrepare} busy={prepare.busy}>
-            Préparer les commandes
-          </Button>
+          {seesPrices && (
+            <Button onClick={onPrepare} busy={prepare.busy}>
+              Préparer les commandes
+            </Button>
+          )}
         </div>
       )}
       {prepare.error && <Alert tone="danger">{prepare.error}</Alert>}

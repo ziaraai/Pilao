@@ -190,4 +190,26 @@ describe("modules", () => {
       "utilisateurs",
     ]);
   });
+
+  it("leaves out what is made of prices for an account that does not see them", () => {
+    const menu = visibleNav(["crm"], false).map((n) => n.label);
+    expect(menu).toEqual([
+      "Tableau de bord",
+      "Planning",
+      "Clients",
+      "Contrats",
+      "Chantiers",
+      "À emporter",
+      "Stock",
+      "Équipe",
+      "Profil",
+    ]);
+    const crm = menuGroups(ALL, false).find((g) => g.key === "crm");
+    expect(crm?.items.map((n) => n.label)).not.toContain("Devis");
+    const ids = ["identite", "chiffre-affaires", "facturation"];
+    expect(visibleProfileTabs(["crm"], ids, false)).toEqual([
+      "identite",
+      "chiffre-affaires",
+    ]);
+  });
 });

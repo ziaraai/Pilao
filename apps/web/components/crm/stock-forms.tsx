@@ -2,6 +2,7 @@
 
 import { type FormEvent, useMemo, useState } from "react";
 
+import { useSeesPrices } from "@/components/prices-only";
 import { Alert, Button, Field, Input, Select, tableRow } from "@/components/ui";
 import { api } from "@/lib/api";
 import { centsToInput, formatDateTimeShort, parseEuros } from "@/lib/format";
@@ -32,7 +33,9 @@ export function ArticleForm({
   onSaved: (product: CrmProduct) => void;
   onCancel: () => void;
 }) {
-  const suppliers = useApi<CrmSupplier[]>("/crm/suppliers");
+  // the suppliers go with the orders: an account without the prices keeps the article's own
+  const seesPrices = useSeesPrices();
+  const suppliers = useApi<CrmSupplier[]>(seesPrices ? "/crm/suppliers" : null);
   const [kind, setKind] = useState<ProductKind>(product?.kind ?? "product");
   const [name, setName] = useState(product?.name ?? "");
   const [unit, setUnit] = useState(product?.unit ?? "");
@@ -170,20 +173,32 @@ export function ArticleForm({
             />
           </Field>
         )}
-        <Field label="Fournisseur" htmlFor={`${id}-supplier`}>
-          <Select
-            id={`${id}-supplier`}
-            value={supplier}
-            onChange={(e) => setSupplier(e.target.value)}
-          >
-            <option value="">Aucun</option>
-            {choices.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {seesPrices ? (
+          <Field label="Fournisseur" htmlFor={`${id}-supplier`}>
+            <Select
+              id={`${id}-supplier`}
+              value={supplier}
+              onChange={(e) => setSupplier(e.target.value)}
+            >
+              <option value="">Aucun</option>
+              {choices.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : (
+          product?.supplier_name && (
+            <Field label="Fournisseur" htmlFor={`${id}-supplier`}>
+              <Input
+                id={`${id}-supplier`}
+                value={product.supplier_name}
+                readOnly
+              />
+            </Field>
+          )
+        )}
         <Field label="Référence chez le fournisseur" htmlFor={`${id}-ref`}>
           <Input
             id={`${id}-ref`}
@@ -192,28 +207,32 @@ export function ArticleForm({
             maxLength={100}
           />
         </Field>
-        <Field label="Coût unitaire HT (€)" htmlFor={`${id}-cost`}>
-          <Input
-            id={`${id}-cost`}
-            inputMode="decimal"
-            value={cost}
-            onChange={(e) => setCost(e.target.value)}
-            placeholder="3,20"
-          />
-        </Field>
-        <Field
-          label="Prix de vente HT (facultatif)"
-          htmlFor={`${id}-price`}
-          hint="Sinon, son coût majoré (Profil, Facturation)."
-        >
-          <Input
-            id={`${id}-price`}
-            inputMode="decimal"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            placeholder="4,50"
-          />
-        </Field>
+        {seesPrices && (
+          <>
+            <Field label="Coût unitaire HT (€)" htmlFor={`${id}-cost`}>
+              <Input
+                id={`${id}-cost`}
+                inputMode="decimal"
+                value={cost}
+                onChange={(e) => setCost(e.target.value)}
+                placeholder="3,20"
+              />
+            </Field>
+            <Field
+              label="Prix de vente HT (facultatif)"
+              htmlFor={`${id}-price`}
+              hint="Sinon, son coût majoré (Profil, Facturation)."
+            >
+              <Input
+                id={`${id}-price`}
+                inputMode="decimal"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                placeholder="4,50"
+              />
+            </Field>
+          </>
+        )}
         {!equipment && (
           <>
             <Field

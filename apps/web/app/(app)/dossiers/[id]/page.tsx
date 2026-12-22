@@ -16,6 +16,7 @@ import { MemoirSection } from "@/components/dossier/memoir";
 import { QuoteTab } from "@/components/dossier/quote";
 import { ResultSection } from "@/components/dossier/result";
 import { TimeSpent } from "@/components/dossier/time-spent";
+import { useSeesPrices } from "@/components/prices-only";
 import {
   Alert,
   Button,
@@ -56,8 +57,11 @@ function Dossier() {
   const params = useSearchParams();
   const bid = useApi<Bid>(`/bids/${id}`);
   const consultation = bid.data?.kind === "consultation";
+  const seesPrices = useSeesPrices();
   // a consultation's « Devis » step (ADR-052)
-  const quote = useApi<QuoteState>(consultation ? `/bids/${id}/quote` : null);
+  const quote = useApi<QuoteState>(
+    consultation && seesPrices ? `/bids/${id}/quote` : null,
+  );
   // the key facts and the reminders of a tender read its analysis
   const facts = useApi<Analysis>(
     !consultation && bid.data?.progress?.dce_ready
@@ -78,7 +82,7 @@ function Dossier() {
   const action = useAction();
   const status = useAction();
   const scrolled = useRef(0);
-  const steps = bid.data ? guideSteps(bid.data, quote.data) : [];
+  const steps = bid.data ? guideSteps(bid.data, quote.data, seesPrices) : [];
   // ADR-053: no step is open by default; ``?onglet=analyse`` opens one (links, e-mails)
   const step = stepFromQuery(params.get("onglet"), steps);
 
@@ -105,7 +109,7 @@ function Dossier() {
   const analysisStatus =
     analysis?.status ??
     (b.progress?.dce_ready && facts.error ? "none" : undefined);
-  const next = nextStep(b, quote.data, platform, analysisStatus);
+  const next = nextStep(b, quote.data, platform, analysisStatus, seesPrices);
   const todo = consultation ? null : todoItems(analysis, b, now);
   const reminders = todo?.items.slice(0, REMINDERS) ?? [];
   const more = todo ? todo.items.length - reminders.length + todo.more : 0;

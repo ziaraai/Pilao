@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { ClientForm } from "@/components/crm/client-form";
+import { useSeesPrices } from "@/components/prices-only";
 import { ExcelImport, TemplateLink } from "@/components/profile/excel-import";
 import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
 import {
@@ -24,6 +25,8 @@ import { isNarrowed } from "@/lib/list-filters";
 import type { CrmClientItem } from "@/lib/types";
 
 const GRID = "md:grid-cols-[minmax(0,1fr)_8rem_8rem_5rem_5rem_7rem_7rem_7rem]";
+const GRID_WITHOUT_PRICES =
+  "md:grid-cols-[minmax(0,1fr)_10rem_10rem_7rem_7rem]";
 
 /** The panel open on arrival: the CRM's first steps link to « nouveau » and « importer ». */
 function panelFrom(params: URLSearchParams): "none" | "new" | "import" {
@@ -41,6 +44,8 @@ export default function ClientsPage() {
 }
 
 function Clients() {
+  const seesPrices = useSeesPrices();
+  const grid = seesPrices ? GRID : GRID_WITHOUT_PRICES;
   const router = useRouter();
   const params = useSearchParams();
   const [filters, setFilters] = useListFilters(CLIENT_FILTERS, "tous");
@@ -129,22 +134,26 @@ function Clients() {
         >
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 md:grid ${grid} ${tableHead}`}
           >
             <span>Client</span>
             <span>Ville</span>
             <span>Téléphone</span>
             <span className="text-right">Devis en cours</span>
             <span className="text-right">Contrats actifs</span>
-            <span className="text-right">Signé HT</span>
-            <span className="text-right">Facturé sur 12 mois</span>
-            <span className="text-right">À encaisser</span>
+            {seesPrices && (
+              <>
+                <span className="text-right">Signé HT</span>
+                <span className="text-right">Facturé sur 12 mois</span>
+                <span className="text-right">À encaisser</span>
+              </>
+            )}
           </div>
           <ul>
             {clients.data.map((c) => (
               <li
                 key={c.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${GRID} ${tableRow}`}
+                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${grid} ${tableRow}`}
               >
                 <div className="min-w-0">
                   <Link
@@ -175,22 +184,28 @@ function Clients() {
                   <span className="md:hidden">Contrats actifs : </span>
                   {c.active_contracts}
                 </p>
-                <p className="text-sm font-semibold text-slate-900 md:text-right">
-                  <span className="font-normal md:hidden">Signé HT : </span>
-                  {formatCents(c.signed_ht_cents)}
-                </p>
-                <p className="text-sm text-slate-800 md:text-right">
-                  <span className="md:hidden">Facturé sur 12 mois : </span>
-                  {formatCents(c.invoiced_12m_ht_cents)}
-                </p>
-                <p
-                  className={`text-sm md:text-right ${c.to_collect_ttc_cents ? "font-semibold text-slate-900" : "text-slate-800"}`}
-                >
-                  <span className="font-normal md:hidden">À encaisser : </span>
-                  {c.to_collect_ttc_cents
-                    ? formatCents(c.to_collect_ttc_cents)
-                    : "—"}
-                </p>
+                {seesPrices && (
+                  <>
+                    <p className="text-sm font-semibold text-slate-900 md:text-right">
+                      <span className="font-normal md:hidden">Signé HT : </span>
+                      {formatCents(c.signed_ht_cents)}
+                    </p>
+                    <p className="text-sm text-slate-800 md:text-right">
+                      <span className="md:hidden">Facturé sur 12 mois : </span>
+                      {formatCents(c.invoiced_12m_ht_cents)}
+                    </p>
+                    <p
+                      className={`text-sm md:text-right ${c.to_collect_ttc_cents ? "font-semibold text-slate-900" : "text-slate-800"}`}
+                    >
+                      <span className="font-normal md:hidden">
+                        À encaisser :{" "}
+                      </span>
+                      {c.to_collect_ttc_cents
+                        ? formatCents(c.to_collect_ttc_cents)
+                        : "—"}
+                    </p>
+                  </>
+                )}
               </li>
             ))}
           </ul>

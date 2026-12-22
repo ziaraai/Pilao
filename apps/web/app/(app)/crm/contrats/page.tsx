@@ -9,6 +9,7 @@ import {
   ContractStatusBadge,
 } from "@/components/crm/contract-badges";
 import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
+import { useSeesPrices } from "@/components/prices-only";
 import {
   Alert,
   Card,
@@ -27,6 +28,8 @@ import type { CrmContracts } from "@/lib/types";
 
 const GRID =
   "md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_8rem_6rem_7rem_minmax(7rem,auto)]";
+const GRID_WITHOUT_PRICES =
+  "md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_7rem_minmax(7rem,auto)]";
 
 export default function ContractsPage() {
   return (
@@ -37,6 +40,8 @@ export default function ContractsPage() {
 }
 
 function Contracts() {
+  const seesPrices = useSeesPrices();
+  const grid = seesPrices ? GRID : GRID_WITHOUT_PRICES;
   const [filters, setFilters] = useListFilters(CONTRACT_FILTERS, "actifs");
   const contracts = useApi<CrmContracts>(contractsPath(filters));
   const stats = contracts.data?.stats;
@@ -45,30 +50,40 @@ function Contracts() {
     <div className="space-y-6">
       <PageTitle
         title="Contrats"
-        subtitle="Vos contrats d'entretien, leur chiffre d'affaires et leurs échéances."
+        subtitle={
+          seesPrices
+            ? "Vos contrats d'entretien, leur chiffre d'affaires et leurs échéances."
+            : "Vos contrats d'entretien, leur rythme et leurs échéances."
+        }
         icon="contracts"
         color="green"
         actions={
-          <Link
-            href="/crm/contrats/nouveau"
-            className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-          >
-            Nouveau contrat
-          </Link>
+          seesPrices && (
+            <Link
+              href="/crm/contrats/nouveau"
+              className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+            >
+              Nouveau contrat
+            </Link>
+          )
         }
       />
       {stats && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div
+          className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${seesPrices ? "lg:grid-cols-5" : "lg:grid-cols-3"}`}
+        >
           <StatTile
             label="Contrats actifs"
             value={String(stats.active_count)}
           />
-          <StatTile
-            label="Chiffre d'affaires récurrent"
-            value={formatCents(stats.active_yearly_cents)}
-            sub="HT par an"
-            tone="ok"
-          />
+          {seesPrices && (
+            <StatTile
+              label="Chiffre d'affaires récurrent"
+              value={formatCents(stats.active_yearly_cents)}
+              sub="HT par an"
+              tone="ok"
+            />
+          )}
           <StatTile
             label="À renouveler"
             value={String(stats.renewal_soon_count)}
@@ -80,14 +95,16 @@ function Contracts() {
             value={`${stats.visits_month_done} / ${stats.visits_month_planned}`}
             sub="faits / prévus"
           />
-          <Link href="/crm/factures?filtre=en-retard" className="contents">
-            <StatTile
-              label="Factures en retard"
-              value={String(stats.late_count)}
-              sub={stats.late_count ? "à relancer" : "aucune"}
-              tone={stats.late_count > 0 ? "danger" : "neutral"}
-            />
-          </Link>
+          {seesPrices && (
+            <Link href="/crm/factures?filtre=en-retard" className="contents">
+              <StatTile
+                label="Factures en retard"
+                value={String(stats.late_count)}
+                sub={stats.late_count ? "à relancer" : "aucune"}
+                tone={stats.late_count > 0 ? "danger" : "neutral"}
+              />
+            </Link>
+          )}
         </div>
       )}
 
@@ -110,7 +127,9 @@ function Contracts() {
           {isNarrowed(filters)
             ? "Aucun contrat ne correspond à cette recherche."
             : filters.filter === "actifs" || filters.filter === "tous"
-              ? "Aucun contrat : créez-le depuis « Nouveau contrat », un devis accepté ou un marché gagné."
+              ? seesPrices
+                ? "Aucun contrat : créez-le depuis « Nouveau contrat », un devis accepté ou un marché gagné."
+                : "Aucun contrat."
               : "Aucun contrat dans cet état."}
         </Empty>
       ) : (
@@ -122,12 +141,12 @@ function Contracts() {
         >
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 md:grid ${grid} ${tableHead}`}
           >
             <span>Numéro</span>
             <span>Client et prestation</span>
             <span>Adresse · fréquence</span>
-            <span className="text-right">Prix par an HT</span>
+            {seesPrices && <span className="text-right">Prix par an HT</span>}
             <span className="text-right">
               Passages {parisToday().slice(0, 4)}
             </span>
@@ -138,7 +157,7 @@ function Contracts() {
             {contracts.data.items.map((c) => (
               <li
                 key={c.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${GRID} ${tableRow}`}
+                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${grid} ${tableRow}`}
               >
                 <Link
                   href={`/crm/contrats/${c.id}`}
@@ -164,9 +183,11 @@ function Contracts() {
                     )}
                   </p>
                 </div>
-                <p className="text-sm font-semibold text-slate-900 md:text-right">
-                  {formatCents(c.annual_price_cents)}
-                </p>
+                {seesPrices && (
+                  <p className="text-sm font-semibold text-slate-900 md:text-right">
+                    {formatCents(c.annual_price_cents)}
+                  </p>
+                )}
                 <p
                   className="text-sm tabular-nums text-slate-800 md:text-right"
                   title="Passages faits / prévus cette année"
