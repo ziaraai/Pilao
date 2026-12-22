@@ -1493,11 +1493,11 @@ let current; // the page, for a screenshot when a step fails
   await page
     .getByText("E-mail reçu de la plateforme", { exact: false })
     .waitFor({ state: "detached" });
-  if (
-    (await page.getByRole("button", { name: /^Lancer l'analyse/ }).count()) ===
-    0
-  )
-    throw new Error("pieces received by e-mail wait for « Lancer l'analyse »");
+  // the pieces received by e-mail wait for the click (the page is read again every 3 s)
+  await page
+    .getByRole("button", { name: /^Lancer l'analyse/ })
+    .first()
+    .waitFor();
   step(
     "DCE e-mail: pieces read as version 1, the platform's notice shown then noted",
   );
