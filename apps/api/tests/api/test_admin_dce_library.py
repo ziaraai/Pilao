@@ -261,6 +261,26 @@ def test_other_archives_and_limits(
     assert still is not None and still.filename == "DCE.7z"  # the first one stays
 
 
+def test_a_heavy_dce_has_the_limit_of_a_dce(
+    admin: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A DCE with its plans is far above the limit of the other requests (50 MB)."""
+    tender = notice(db, 4)
+    db.commit()
+    monkeypatch.setattr(get_settings(), "max_upload_bytes", 100)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        zf.writestr("plans.pdf", b"%PDF-1.4" + b"0" * 3 * 2**20)
+    assert deposit(admin, tender, ("DCE.zip", buffer.getvalue())).status_code == 204
+    # the other requests of the administration keep the ordinary one
+    res = admin.put(f"{PAGE}/trades/cleaning", content=b"0" * 3 * 2**20)
+    assert res.status_code == 413
+    monkeypatch.setattr(get_settings(), "max_dce_upload_bytes", 2 * 2**20)
+    res = deposit(admin, tender, ("DCE.zip", buffer.getvalue() + b"0" * 2**20))
+    assert res.status_code == 413
+    assert res.json()["error"]["message"] == "Envoi trop volumineux (2 Mo maximum)."
+
+
 def test_set_aside_and_back(admin: TestClient, db: Session, storage: MemoryStorage) -> None:
     tender = notice(db, 4)
     db.commit()

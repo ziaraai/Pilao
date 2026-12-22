@@ -1,33 +1,34 @@
 """Reject oversized request bodies before they are spooled (multipart is spooled to disk)."""
 
+import json
 import re
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import get_settings
 
-_BODY = b'{"error":{"code":"payload_too_large","message":"Requ\\u00eate trop volumineuse."}}'
-
-
-_DCE_UPLOAD = re.compile(r"^/bids/[^/]+/dce/?$")
+# a DCE, deposited in a company's dossier or in « Tous les DCE » (administration)
+_DCE_UPLOAD = re.compile(r"^/(?:bids/[^/]+/dce|admin/dce-library/[^/]+/file)/?$")
 
 
 class _TooLarge(Exception):
     pass
 
 
-async def _send_413(send: Send) -> None:
+async def _send_413(send: Send, max_bytes: int) -> None:
+    message = f"Envoi trop volumineux ({max_bytes // 2**20} Mo maximum)."
+    body = json.dumps({"error": {"code": "payload_too_large", "message": message}}).encode()
     await send(
         {
             "type": "http.response.start",
             "status": 413,
             "headers": [
                 (b"content-type", b"application/json"),
-                (b"content-length", str(len(_BODY)).encode()),
+                (b"content-length", str(len(body)).encode()),
             ],
         }
     )
-    await send({"type": "http.response.body", "body": _BODY})
+    await send({"type": "http.response.body", "body": body})
 
 
 class BodySizeLimitMiddleware:
@@ -50,7 +51,7 @@ class BodySizeLimitMiddleware:
         limit = base + 1024 * 1024  # multipart overhead
         raw = dict(scope["headers"]).get(b"content-length")
         if raw and raw.isdigit() and int(raw) > limit:
-            await _send_413(send)
+            await _send_413(send, base)
             return
 
         received = 0
@@ -80,4 +81,4 @@ class BodySizeLimitMiddleware:
         except _TooLarge:
             pass
         if exceeded and not started:
-            await _send_413(send)
+            await _send_413(send, base)
