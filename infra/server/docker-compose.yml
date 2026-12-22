@@ -38,6 +38,7 @@ services:
       CLAMD_CONF_StreamMaxLength: 260M
       CLAMD_CONF_MaxFileSize: 260M
       CLAMD_CONF_MaxScanSize: 600M
+      CLAMD_CONF_MaxScanTime: 240000  # ms (120000 by default): after it, the rest is not read
     volumes: [clamdb:/var/lib/clamav]
   migrate:  # run by deploy.sh before the new version serves
     <<: *app

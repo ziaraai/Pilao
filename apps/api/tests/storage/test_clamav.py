@@ -2,14 +2,18 @@ import io
 import socket
 import struct
 import threading
+import time
 
 import pytest
 
 from app.storage.antivirus import ClamAvScanner, ScannerUnavailable, ScanTooLarge
 
 
-def serve(reply: bytes | None) -> tuple[ClamAvScanner, list[bytes]]:
-    """Minimal clamd INSTREAM server on a random port. ``reply=None`` closes without answering."""
+def serve(
+    reply: bytes | None, *, after: float = 0, timeout: float = 5, scan_timeout: float = 5
+) -> tuple[ClamAvScanner, list[bytes]]:
+    """Minimal clamd INSTREAM server on a random port. ``reply=None`` closes without answering;
+    ``after``: the seconds its scan takes."""
     received: list[bytes] = []
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
@@ -35,12 +39,14 @@ def serve(reply: bytes | None) -> tuple[ClamAvScanner, list[bytes]]:
                 payload += data[:size]
                 data = data[size:]
             received.append(payload)
+            time.sleep(after)
             if reply is not None:
                 conn.sendall(reply)
         srv.close()
 
     threading.Thread(target=run, daemon=True).start()
-    return ClamAvScanner("127.0.0.1", srv.getsockname()[1], timeout=5), received
+    port = srv.getsockname()[1]
+    return ClamAvScanner("127.0.0.1", port, timeout, scan_timeout), received
 
 
 def test_clean_file() -> None:
@@ -63,6 +69,18 @@ def test_scanner_errors_are_unavailable_not_clean() -> None:
     silent, _ = serve(None)
     with pytest.raises(ScannerUnavailable):
         silent.scan(io.BytesIO(b"data"))
+
+
+def test_a_big_file_gets_the_time_its_scan_takes() -> None:
+    """A DCE of 177 MB takes clamd more than 30 s: slow is not down."""
+    scanner, _ = serve(b"stream: OK\0", after=0.6, timeout=0.2, scan_timeout=5)
+    assert scanner.scan(io.BytesIO(b"plans")) is None
+
+
+def test_a_scan_that_never_ends_fails_closed() -> None:
+    scanner, _ = serve(b"stream: OK\0", after=2, timeout=5, scan_timeout=0.2)
+    with pytest.raises(ScannerUnavailable):
+        scanner.scan(io.BytesIO(b"data"))
 
 
 def test_unreachable_daemon_fails_closed() -> None:

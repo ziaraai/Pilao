@@ -29,7 +29,7 @@ Les services gérés restent hors des images : PostgreSQL 16 avec `pgvector`, Re
 | worker | `rq worker --with-scheduler -u "$REDIS_URL" default` (le planificateur remet en file les tâches différées et les nouvelles tentatives) | selon la charge (DCE, IA, exports) |
 | planificateur | `rq cron app/workers/cron.py -u "$REDIS_URL"` | 1 (un second ne gêne pas, ADR-024) |
 | web | (commande par défaut) `node server.js`, port 3000 | 2 ou plus |
-| antivirus | ClamAV (`StreamMaxLength 260M`) | 1 |
+| antivirus | ClamAV (`StreamMaxLength 260M`, `MaxScanTime 240000` : un DCE de 177 Mo demande plus de 30 s) | 1 |
 
 Le TLS se termine au répartiteur de charge de l'hébergeur ou à un proxy inverse. L'API lit `X-Forwarded-*` (`--proxy-headers`).
 

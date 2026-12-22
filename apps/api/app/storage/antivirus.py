@@ -8,6 +8,9 @@ from typing import BinaryIO, Protocol
 from app.core.config import get_settings
 
 CHUNK = 64 * 1024
+# clamd answers once the whole file is scanned: over 30 s for a DCE of 177 MB. It gives up by
+# itself before (MaxScanTime, infra/server), and nginx waits a little longer (300 s).
+SCAN_SECONDS = 270.0
 
 
 class ScannerUnavailable(Exception):
@@ -31,8 +34,11 @@ class NullScanner:
 
 
 class ClamAvScanner:
-    def __init__(self, host: str, port: int, timeout: float = 30.0) -> None:
-        self._addr, self._timeout = (host, port), timeout
+    def __init__(
+        self, host: str, port: int, timeout: float = 30.0, scan_timeout: float = SCAN_SECONDS
+    ) -> None:
+        """``timeout``: to connect and send; ``scan_timeout``: for the answer."""
+        self._addr, self._timeout, self._scan_timeout = (host, port), timeout, scan_timeout
 
     def scan(self, fileobj: BinaryIO) -> str | None:
         fileobj.seek(0)
@@ -42,6 +48,7 @@ class ClamAvScanner:
                 while chunk := fileobj.read(CHUNK):
                     sock.sendall(struct.pack(">I", len(chunk)) + chunk)
                 sock.sendall(struct.pack(">I", 0))
+                sock.settimeout(self._scan_timeout)
                 reply = b""
                 while not reply.endswith(b"\0") and (part := sock.recv(4096)):
                     reply += part
