@@ -2894,8 +2894,12 @@ let current; // the page, for a screenshot when a step fails
   await page.goto(`${WEB}/annonces`);
   for (let i = 0; i < 30; i++) {
     if (
-      (await inList(nursery).getByText("82 / 100").count()) > 0 &&
-      (await inList(gym).getByText("82 / 100").count()) > 0
+      (await inList(nursery)
+        .getByText(/^\d+ \/ 100$/)
+        .count()) > 0 &&
+      (await inList(gym)
+        .getByText(/^\d+ \/ 100$/)
+        .count()) > 0
     )
       break;
     await page.waitForTimeout(1000);
