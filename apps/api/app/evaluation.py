@@ -201,6 +201,9 @@ class InlineQueue:
     def enqueue_import_source(self, source: str) -> None:
         pass  # nor imports notices
 
+    def enqueue_collect_dce(self, chain_id: uuid.UUID, until: str, delay_seconds: int = 0) -> None:
+        pass  # nor collects the notices' DCE
+
     def enqueue_fetch_dce(self, fetch_id: uuid.UUID, delay_seconds: int = 0) -> None:
         pass  # nor retrieves DCEs: the evaluation's DCE are given
 

@@ -26,6 +26,9 @@ DOC = DetectedType("application/msword", "doc")
 XLS = DetectedType("application/vnd.ms-excel", "xls")
 
 ALLOWED = (PDF, DOCX, XLSX, ZIP, PNG, JPEG, ODT, ODS, DOC, XLS)
+# Kept as they are in « Tous les DCE » (ADR-063), never opened: Pilao does not read them
+SEVEN_ZIP = DetectedType("application/x-7z-compressed", "7z")
+RAR = DetectedType("application/vnd.rar", "rar")
 TEXT_TO_CONVERT = (ODT, DOC)  # word processing: to PDF (a DCE keeps its pages) or DOCX
 SHEETS_TO_CONVERT = (ODS, XLS)  # spreadsheets: to XLSX
 _OPENDOCUMENT = {ODT.mime: ODT, ODS.mime: ODS}
@@ -69,6 +72,16 @@ def detect(fileobj: BinaryIO) -> DetectedType | None:
     if head == _OLE_MAGIC:
         return _ole(fileobj)
     return None
+
+
+def detect_archive(fileobj: BinaryIO) -> DetectedType | None:
+    """A .7z or .rar, which some buyers still publish. Leaves the cursor at 0."""
+    fileobj.seek(0)
+    head = fileobj.read(8)
+    fileobj.seek(0)
+    if head.startswith(b"7z\xbc\xaf\x27\x1c"):
+        return SEVEN_ZIP
+    return RAR if head.startswith(b"Rar!\x1a\x07") else None
 
 
 def _ole(fileobj: BinaryIO) -> DetectedType | None:

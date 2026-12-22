@@ -10,16 +10,20 @@ robot are checked for changes (services/dce_retrieval.py, spec « Récupération
 Every 2 minutes, the DCE mailbox is read (services/inbound_mail.py, ADR-055): an advisory lock
 keeps two passes apart; every night, « À classer » left too long is removed. Every night too,
 the CRM contracts get their visits of the 8 weeks to come (services/crm_visits.py, ADR-059).
+Every evening, the robot starts collecting the DCE of the open notices for « Tous les DCE »
+(services/dce_collect.py, ADR-063), one per job; the old ones are removed at night.
 """
 
 from rq import cron
 
 from app.workers.jobs import (
+    collect_dces_job,
     daily_alerts_job,
     import_tenders_job,
     plan_visits_job,
     poll_dce_mail_job,
     prepare_invoices_job,
+    purge_dce_library_job,
     purge_dce_mail_job,
     sweep_stale_works_job,
     watch_dces_job,
@@ -37,3 +41,6 @@ cron.register(purge_dce_mail_job, queue_name="default", cron="17 2 * * *", job_t
 cron.register(plan_visits_job, queue_name="default", cron="35 0 * * *", job_timeout=1800)
 # 01:50 in Paris in winter: the drafts of the CRM contracts' periods fallen due (ADR-060)
 cron.register(prepare_invoices_job, queue_name="default", cron="50 0 * * *", job_timeout=1800)
+# 21:10 in Paris in winter, until 5:00 UTC at the latest: « Tous les DCE » (ADR-063)
+cron.register(collect_dces_job, queue_name="default", cron="10 20 * * *", job_timeout=300)
+cron.register(purge_dce_library_job, queue_name="default", cron="27 2 * * *", job_timeout=900)

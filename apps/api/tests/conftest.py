@@ -221,6 +221,7 @@ class FakeQueue:
         self.pending_order_files: list[uuid.UUID] = []
         self.pending_imports: list[str] = []
         self.pending_fetches: list[tuple[uuid.UUID, int]] = []  # (fetch, delay in seconds)
+        self.pending_collects: list[tuple[uuid.UUID, str, int]] = []  # (chain, until, delay)
         self.ocr = None  # set to an OCR engine to exercise scanned pages
         self.down = False
         self.outbox: Outbox | None = None  # mails of the DCE updates (set by the fixture)
@@ -269,6 +270,19 @@ class FakeQueue:
         if self.down:
             raise ConnectionError("redis down")
         self.pending_fetches.append((fetch_id, delay_seconds))
+
+    def enqueue_collect_dce(self, chain_id: uuid.UUID, until: str, delay_seconds: int = 0) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_collects.append((chain_id, until, delay_seconds))
+
+    def run_collect(self, robot) -> None:  # type: ignore[no-untyped-def]
+        """One step of the « Tous les DCE » chain: one DCE at most, then queued again."""
+        from app.services.dce_collect import run_step
+
+        chain_id, until, _ = self.pending_collects.pop(0)
+        with _new_session(self._conn) as session:
+            run_step(session, chain_id, until, robot, self._storage, self._scanner, self, self.gate)
 
     def run_fetch(self, fetch_id: uuid.UUID, robot) -> None:  # type: ignore[no-untyped-def]
         from app.services.dce_retrieval import run_fetch

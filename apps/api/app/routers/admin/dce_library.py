@@ -1,0 +1,114 @@
+"""« Tous les DCE » (ADR-063): the DCE of every open notice, for the administration only."""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, Query, Request, Response, UploadFile
+from fastapi.responses import StreamingResponse
+
+from app.core.admin_deps import AdminDb, AdminReadDb, CurrentAdmin
+from app.core.errors import ApiError
+from app.core.net import client_ip
+from app.domain.dce_library import Trade
+from app.routers.files import Storage, _scanner
+from app.schemas.admin import DceLibraryOut, DceTradeSwitchIn
+from app.schemas.files import DownloadUrlOut
+from app.services import dce_collect
+from app.services.admin import audit
+from app.services.admin import dce_library as svc
+from app.storage.antivirus import VirusScanner
+from app.workers.queue import JobQueue, get_job_queue
+
+router = APIRouter(prefix="/admin/dce-library", tags=["admin"])
+WINDOWS = (7, 30, 90)  # days
+Days = Annotated[int, Query()]
+
+
+def _window(days: int) -> int:
+    if days not in WINDOWS:
+        raise ApiError(422, "invalid_window", "Période : 7, 30 ou 90 jours.")
+    return days
+
+
+@router.get("")
+def library(db: AdminReadDb, trade: Trade = "cleaning", days: Days = 30) -> DceLibraryOut:
+    now = datetime.now(UTC)
+    collecting = dce_collect.running(db, now) is not None
+    return svc.library(db, trade, _window(days), now, collecting)
+
+
+@router.put("/trades/{trade}", status_code=204)
+def switch_trade(
+    trade: Trade, data: DceTradeSwitchIn, request: Request, ctx: CurrentAdmin, db: AdminDb
+) -> Response:
+    svc.set_trade(db, ctx.admin, trade, data.enabled, client_ip(request))
+    return Response(status_code=204)
+
+
+@router.post("/collect", status_code=202)
+def collect(
+    request: Request,
+    ctx: CurrentAdmin,
+    db: AdminDb,
+    queue: Annotated[JobQueue, Depends(get_job_queue)],
+) -> Response:
+    """« Lancer le robot maintenant »: two hours at most."""
+    now = datetime.now(UTC)
+    audit.record(db, "dce_library_collected", admin=ctx.admin, ip=client_ip(request))
+    dce_collect.start(db, now + dce_collect.BY_HAND, queue, now)
+    return Response(status_code=202)
+
+
+@router.get("/archive")
+def archive(
+    ctx: CurrentAdmin,
+    db: AdminDb,
+    storage: Storage,
+    trade: Trade = "cleaning",
+    days: Days = 30,
+    only_new: bool = False,
+) -> StreamingResponse:
+    """« Tout télécharger »: sent as it is written."""
+    name, chunks = svc.archive(db, storage, trade, _window(days), only_new, datetime.now(UTC))
+    return StreamingResponse(
+        chunks,
+        media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
+    )
+
+
+@router.get("/{tender_id}/download-url")
+def download_url(tender_id: uuid.UUID, db: AdminReadDb, storage: Storage) -> DownloadUrlOut:
+    return svc.download_url(db, tender_id, storage)
+
+
+@router.put("/{tender_id}/file", status_code=204)
+def deposit(
+    tender_id: uuid.UUID,
+    files: list[UploadFile],
+    request: Request,
+    ctx: CurrentAdmin,
+    db: AdminDb,
+    storage: Storage,
+    scanner: Annotated[VirusScanner, Depends(_scanner)],
+) -> Response:
+    """The DCE taken by hand; several files make one ZIP. A new deposit replaces the file."""
+    sent = [(f.file, f.filename) for f in files]
+    svc.deposit(db, ctx.admin, tender_id, sent, storage, scanner, client_ip(request))
+    return Response(status_code=204)
+
+
+@router.post("/{tender_id}/skip", status_code=204)
+def skip(tender_id: uuid.UUID, request: Request, ctx: CurrentAdmin, db: AdminDb) -> Response:
+    svc.skip(db, ctx.admin, tender_id, client_ip(request))
+    return Response(status_code=204)
+
+
+@router.delete("/{tender_id}", status_code=204)
+def reset(
+    tender_id: uuid.UUID, request: Request, ctx: CurrentAdmin, db: AdminDb, storage: Storage
+) -> Response:
+    svc.reset(db, ctx.admin, tender_id, storage, client_ip(request))
+    return Response(status_code=204)

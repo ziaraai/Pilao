@@ -11,6 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.domain.dce_library import State, Trade
 from app.schemas.auth import siret_ok
 from app.schemas.credits import HistoryOut
 
@@ -653,3 +654,49 @@ class DcePlatformsOut(BaseModel):
     org_id: uuid.UUID | None
     rows: list[DcePlatformRowOut]
     totals: dict[str, int]
+
+
+class DceTradeOut(BaseModel):
+    trade: Trade
+    label: str
+    enabled: bool  # the robot fetches its DCE at night
+
+
+class DceLibraryRowOut(BaseModel):
+    """One notice of « Tous les DCE » (ADR-063)."""
+
+    id: uuid.UUID
+    title: str
+    buyer_name: str | None
+    reference: str | None  # the buyer's own number, to search the platform
+    published_at: datetime | None
+    deadline_at: datetime | None
+    site: str
+    page_url: str | None
+    notice_url: str | None
+    guide: list[str]
+    message: str | None  # why the robot could not
+    origin: Literal["robot", "manual"] | None
+    filename: str | None
+    size_bytes: int | None
+    fetched_at: datetime | None
+    downloaded: bool  # already in a « Tout télécharger »
+
+
+class DceLibraryOut(BaseModel):
+    trade: Trade
+    days: int
+    trades: list[DceTradeOut]
+    robot_enabled: bool  # the robot's general switch (Réglages)
+    collecting: bool
+    counts: dict[State, int]
+    done_bytes: int
+    new: int  # kept, not yet in a « Tout télécharger »
+    manual: list[DceLibraryRowOut]  # 200 at most in each list
+    robot: list[DceLibraryRowOut]
+    done: list[DceLibraryRowOut]
+    skipped: list[DceLibraryRowOut]
+
+
+class DceTradeSwitchIn(BaseModel):
+    enabled: bool

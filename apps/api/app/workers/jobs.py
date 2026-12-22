@@ -89,6 +89,40 @@ def fetch_dce_job(fetch_id: str) -> None:
         )
 
 
+def collect_dce_job(chain_id: str, until: str) -> None:
+    """« Tous les DCE » (ADR-063): one DCE, then the chain queues itself again."""
+    from app.services.dce_collect import run_step
+
+    with get_sessionmaker()() as db:  # unscoped: notices are global
+        run_step(
+            db,
+            uuid.UUID(chain_id),
+            until,
+            get_robot(),
+            get_storage(),
+            get_scanner(),
+            get_job_queue(),
+            get_host_gate(),
+        )
+
+
+def collect_dces_job() -> None:
+    """Every evening: the DCE of the notices still open, by the robot, until 5:00 UTC."""
+    from app.services.dce_collect import start_evening
+
+    with get_sessionmaker()() as db:
+        start_evening(db, get_job_queue())
+
+
+def purge_dce_library_job() -> None:
+    from app.services.dce_collect import purge
+
+    with get_sessionmaker()() as db:
+        removed = purge(db, get_storage())
+    if removed:
+        logging.getLogger("pilao.dce_collect").info("DCE library: %d files removed", removed)
+
+
 def analyze_dce_job(analysis_id: str) -> None:
     with get_sessionmaker()() as db:
         run_analyze_dce(db, uuid.UUID(analysis_id))

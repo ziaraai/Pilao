@@ -34,6 +34,9 @@ class JobQueue(Protocol):
     def enqueue_profile_prefill(self, org_id: uuid.UUID) -> None: ...
     def enqueue_import_source(self, source: str) -> None: ...
     def enqueue_fetch_dce(self, fetch_id: uuid.UUID, delay_seconds: int = 0) -> None: ...
+    def enqueue_collect_dce(
+        self, chain_id: uuid.UUID, until: str, delay_seconds: int = 0
+    ) -> None: ...
     def enqueue_fill_marker(self, fill_id: uuid.UUID) -> None: ...
     def enqueue_read_prices(self, sheet_id: uuid.UUID) -> None: ...
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None: ...
@@ -251,6 +254,21 @@ class RqJobQueue:
             result_ttl=3600,
             failure_ttl=7 * 24 * 3600,
         )
+
+    def enqueue_collect_dce(self, chain_id: uuid.UUID, until: str, delay_seconds: int = 0) -> None:
+        # « Tous les DCE » (ADR-063): one DCE per job, then the chain queues itself again
+        options: dict[str, Any] = {
+            "job_timeout": FETCH_JOB_TIMEOUT_SECONDS,
+            "result_ttl": 3600,
+            "failure_ttl": 7 * 24 * 3600,
+        }
+        job = "app.workers.jobs.collect_dce_job"
+        if delay_seconds:
+            self._q.enqueue_in(
+                timedelta(seconds=delay_seconds), job, str(chain_id), until, **options
+            )
+        else:
+            self._q.enqueue(job, str(chain_id), until, **options)
 
     def enqueue_fetch_dce(self, fetch_id: uuid.UUID, delay_seconds: int = 0) -> None:
         # The DCE robot (spec « Récupération des DCE »): later when its site is busy

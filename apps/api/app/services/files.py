@@ -44,7 +44,7 @@ def _check_quota(db: Session, size: int, quota: int) -> None:
         raise ApiError(413, "quota_exceeded", "Espace de stockage de l'organisation dépassé.")
 
 
-def _measure(fileobj: BinaryIO, limit: int) -> tuple[int, str]:
+def measure(fileobj: BinaryIO, limit: int) -> tuple[int, str]:
     """Stream the file once: size (bounded) and SHA-256."""
     digest, size = hashlib.sha256(), 0
     fileobj.seek(0)
@@ -57,6 +57,27 @@ def _measure(fileobj: BinaryIO, limit: int) -> tuple[int, str]:
         digest.update(chunk)
     fileobj.seek(0)
     return size, digest.hexdigest()
+
+
+def infected() -> ApiError:
+    return ApiError(422, "infected_file", "Fichier refusé : un virus a été détecté.")
+
+
+def scan(fileobj: BinaryIO, scanner: VirusScanner) -> str | None:
+    """The virus found, if any; refused when the antivirus cannot answer (fail closed)."""
+    try:
+        signature = scanner.scan(fileobj)
+    except ScanTooLarge:
+        raise ApiError(
+            413,
+            "too_large_for_scan",
+            "Fichier trop volumineux pour l'analyse antivirus : découpez-le ou contactez-nous.",
+        ) from None
+    except ScannerUnavailable:
+        logger.exception("antivirus unavailable: upload refused (fail closed)")
+        raise scan_unavailable() from None
+    fileobj.seek(0)
+    return signature
 
 
 def upload_file(
@@ -74,7 +95,7 @@ def upload_file(
     behalf of a user who has since been deleted."""
     s = get_settings()
     user_id = user.id if user is not None else None
-    size, sha256 = _measure(fileobj, max_bytes or s.max_upload_bytes)
+    size, sha256 = measure(fileobj, max_bytes or s.max_upload_bytes)
     if size == 0:
         raise ApiError(422, "empty_file", "Le fichier est vide.")
     kind = detect(fileobj)
@@ -91,18 +112,7 @@ def upload_file(
 
     _check_quota(db, size, s.org_storage_quota_bytes)  # fast refusal before scan and upload
 
-    try:
-        signature = scanner.scan(fileobj)
-    except ScanTooLarge:
-        raise ApiError(
-            413,
-            "too_large_for_scan",
-            "Fichier trop volumineux pour l'analyse antivirus : découpez-le ou contactez-nous.",
-        ) from None
-    except ScannerUnavailable:
-        logger.exception("antivirus unavailable: upload refused (fail closed)")
-        raise scan_unavailable() from None
-    fileobj.seek(0)
+    signature = scan(fileobj, scanner)
     if signature is not None:
         db.add(
             AuditLog(
@@ -113,7 +123,7 @@ def upload_file(
             )
         )
         db.commit()
-        raise ApiError(422, "infected_file", "Fichier refusé : un virus a été détecté.")
+        raise infected()
 
     record = File(
         id=uuid.uuid4(),
