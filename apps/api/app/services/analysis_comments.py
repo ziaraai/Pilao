@@ -369,7 +369,7 @@ def _review(db: Session, comment: AnalysisComment) -> None:
         max_tokens=MAX_OUTPUT_TOKENS,
     )
     sent = {(doc.name, page) for doc, pages in picked for page, _ in pages} | cited
-    _settle(db, bid, comment, result.data, docs, sent)
+    _settle(db, bid, comment, result.data, current, docs, sent)
 
 
 def _settle(
@@ -377,6 +377,7 @@ def _settle(
     bid: Bid,
     comment: AnalysisComment,
     review: PointReview,
+    current: Any,
     docs: list[Doc],
     sent: set[tuple[str, int]],
 ) -> None:
@@ -391,6 +392,8 @@ def _settle(
         answer = NO_PAGE if verdict == "confirmed" else NO_OTHER_PAGE
         verdict = "silent"
     value = None if aside else _checked(comment, review.value, docs, sent, source, verdict)
+    if value is not None and verdict != "confirmed":
+        value = _on_word(value, current)
     if verdict != "answer_only" and not aside and value is None:
         verdict = "answer_only"  # nothing usable to put in the sheet: the answer stays
     comment.answer, comment.source = answer, source
@@ -458,19 +461,22 @@ def _checked(
         return None
     if comment.point == "requirements" and out is not None:
         out["ref"] = comment.item  # its number never changes
-    if verdict == "contradicted":
-        out = _on_word(out)  # « Garder ma version »: the page cited says the opposite
     return out or None
 
 
-def _on_word(value: Any) -> Any:
-    """The company's own version: no page of the DCE says it."""
-    if isinstance(value, dict):
-        return {
-            k: None if k == "source" else _on_word(v) if isinstance(v, dict) else v
-            for k, v in value.items()
-        }
-    return value
+def _on_word(value: Any, current: Any) -> Any:
+    """The company's own version: what changed cites no page of the DCE, none says it."""
+    if value == current:
+        return value
+    if isinstance(value, list):
+        rows = current if isinstance(current, list) else []
+        return [row if row in rows else _on_word(row, None) for row in value]
+    if not isinstance(value, dict):
+        return value
+    if "source" in value:
+        return {**value, "source": None}
+    parts = current if isinstance(current, dict) else {}
+    return {key: _on_word(part, parts.get(key)) for key, part in value.items()}
 
 
 # ---------- in the sheet, and out of it ----------------------------------------------------

@@ -530,3 +530,28 @@ def test_a_visit_set_aside_stays_aside_and_no_comment_moves_to_another_requireme
     assert (visit["undoable"], visit["set_aside"]) == (True, True)
     # numbers are given again at each analysis: CCTP-1 may be another requirement now
     assert (requirement["item"], requirement["shown_item"]) == ("CCTP-1", None)
+
+
+@pytest.mark.parametrize("verdict", ["contradicted", "silent"])
+def test_a_row_changed_on_the_company_s_word_cites_no_page(
+    analysed: tuple[TestClient, str], queue: FakeQueue, model: Reviewer, verdict: str
+) -> None:
+    """In a list, the rows it did not touch keep their page; the changed one has none."""
+    client, bid = analysed
+    technical, price = shown(client, bid)["data"]["award_criteria"]
+    assert (technical["weight_pct"], price["source"]["page"]) == (60, 2)
+    model.review = {
+        "verdict": verdict,
+        "source": P2,
+        "value": [
+            {"name": "Valeur technique", "weight_pct": 50, "source": P2},
+            {"name": "Prix", "weight_pct": 40, "source": P2},
+        ],
+    }
+    say(client, bid, "award_criteria", "la technique compte pour 50")
+    queue.drain_reviews()
+    [comment] = shown(client, bid)["comments"]
+    if verdict == "contradicted":
+        client.post(f"/bids/{bid}/analysis/comments/{comment['id']}/keep")
+    rows = shown(client, bid)["data"]["award_criteria"]
+    assert [(r["weight_pct"], r["source"]) for r in rows] == [(50, None), (40, price["source"])]
