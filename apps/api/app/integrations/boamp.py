@@ -255,6 +255,7 @@ def to_tender(record: dict[str, Any]) -> TenderIn | None:
         deadline_at=_when(record.get("datelimitereponse"), end_of_day=True),
         notice_url=url,
         documents_url=details.documents_url,
+        buyer_reference=details.reference,
         estimated_amount_eur=details.amount_eur,
         lots=[
             LotIn(number=lot.number, title=lot.title, estimated_amount_eur=lot.amount_eur)

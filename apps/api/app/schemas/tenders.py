@@ -48,6 +48,8 @@ class TenderIn(BaseModel):
     deadline_at: datetime | None = None
     notice_url: Short | None = None
     documents_url: Short | None = None
+    # The buyer's own number for the consultation: finds it on the platform (ADR-063)
+    buyer_reference: Annotated[str, StringConstraints(max_length=100)] | None = None
     lots: list[LotIn] = Field(default_factory=list, max_length=200)
     raw: dict[str, Any] = Field(default_factory=dict)
 

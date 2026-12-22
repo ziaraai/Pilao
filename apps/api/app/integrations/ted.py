@@ -63,6 +63,7 @@ FIELDS = [
     "deadline-receipt-tender-date-lot",
     "deadline-receipt-tender-time-lot",
     "document-url-lot",
+    "internal-identifier-proc",
 ]
 PROCEDURES = {
     "open": "Procédure ouverte",
@@ -324,6 +325,7 @@ def to_tender(n: dict[str, Any]) -> TenderIn | None:
         notice_url=_link(html_links.get("FRA"))
         or (f"https://ted.europa.eu/fr/notice/-/detail/{publication}" if publication else None),
         documents_url=_link(n.get("document-url-lot")),
+        buyer_reference=(_text(n.get("internal-identifier-proc")) or "")[:100].strip() or None,
         lots=lots,
         raw={
             "publication_number": publication,

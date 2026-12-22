@@ -55,6 +55,8 @@ class Tender(IdMixin, TimestampMixin, Base):
     deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     notice_url: Mapped[str | None] = mapped_column(Text)
     documents_url: Mapped[str | None] = mapped_column(Text)
+    # The buyer's own number for the consultation, to find it on its platform (ADR-063)
+    buyer_reference: Mapped[str | None] = mapped_column(Text)
     lots: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     # The same contract published on BOAMP and TED: the second one points to the first

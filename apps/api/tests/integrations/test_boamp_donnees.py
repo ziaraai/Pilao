@@ -15,6 +15,7 @@ EFORMS = {
                 "cbc:BuyerProfileURI": "https://www.marches-publics.info/acheteur/42"
             },
             "cac:ProcurementProject": {
+                "cbc:ID": {"@schemeName": "InternalID", "#text": "DAF_2026_000598"},
                 "cbc:Name": {"@languageID": "FRA", "#text": "Nettoyage des locaux"},
                 "cbc:Description": [
                     {"@languageID": "ENG", "#text": "Cleaning of the offices"},
@@ -124,3 +125,15 @@ def test_links_are_decoded() -> None:
     decoded = raw.replace("&amp;", "&")
     assert parse(json.dumps(notice)).documents_url == decoded
     assert parse(json.dumps({"FNSimple": {"urlDocConsul": raw}})).documents_url == decoded
+
+
+def test_the_buyers_reference() -> None:
+    """What finds the consultation on the buyer's platform (« Tous les DCE », ADR-063)."""
+    assert parse(json.dumps(EFORMS)).reference == "DAF_2026_000598"
+    simple = {"FNSimple": {"initial": {"communication": {"identifiantInterne": " 26-26 "}}}}
+    assert parse(simple).reference == "26-26"
+    concession = {"DSP": {"initial": {"descriptionMarche": {"numeroReference": "27CS01"}}}}
+    assert parse(concession).reference == "27CS01"
+    siret = {"FNSimple": {"organisme": {"codeIdentificationNational": "26870851800017"}}}
+    assert parse(siret).reference is None  # the buyer's SIRET is not a reference
+    assert parse({"FNSimple": {"identifiantInterne": "x" * 101}}).reference is None

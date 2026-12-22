@@ -129,6 +129,7 @@ def _values(item: TenderIn) -> dict[str, Any]:
         "deadline_at": item.deadline_at,
         "notice_url": item.notice_url,
         "documents_url": item.documents_url,
+        "buyer_reference": item.buyer_reference,
         "lots": [lot.model_dump() for lot in item.lots],
         "raw": item.raw,
     }

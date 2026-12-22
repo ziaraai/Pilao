@@ -18,6 +18,16 @@ PAGE: dict[str, Any] = json.loads(
 BY_NUMBER = {n["publication-number"]: n for n in PAGE["notices"]}
 
 
+def test_the_buyers_reference() -> None:
+    notice = {**BY_NUMBER["738785-2026"], "internal-identifier-proc": "2026-HM-014"}
+    found = to_tender(notice)
+    assert found is not None and found.buyer_reference == "2026-HM-014"
+    several = to_tender({**notice, "internal-identifier-proc": ["2026-HM-014", "autre"]})
+    assert several is not None and several.buyer_reference == "2026-HM-014"
+    without = to_tender(BY_NUMBER["738785-2026"])
+    assert without is not None and without.buyer_reference is None
+
+
 def test_a_cleaning_notice_in_saint_etienne() -> None:
     t = to_tender(BY_NUMBER["738785-2026"])
     assert t is not None

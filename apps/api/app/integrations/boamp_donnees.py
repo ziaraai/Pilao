@@ -36,6 +36,7 @@ class Details:
     amount_eur: float | None = None
     documents_url: str | None = None
     lots: list[Lot] = field(default_factory=list)
+    reference: str | None = None  # the buyer's, to find the consultation on its platform
 
 
 def parse(raw: Any) -> Details:
@@ -108,6 +109,12 @@ def _link(raw: str) -> str | None:
     return url if URL.match(url) else None
 
 
+def _reference(value: Any) -> str | None:
+    raw = _text(value)
+    text = " ".join(raw.split()) if raw else ""
+    return text if 0 < len(text) <= 100 else None
+
+
 def _eforms(root: dict[str, Any]) -> Details:
     project = root.get("cac:ProcurementProject")
     lots = []
@@ -146,6 +153,7 @@ def _eforms(root: dict[str, Any]) -> Details:
         amount_eur=amount,
         documents_url=documents or profile,
         lots=lots if len(lots) > 1 else [],
+        reference=_reference(_get(project, "cbc:ID")),
     )
 
 
@@ -164,7 +172,7 @@ def _leaves(node: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[tuple[str, 
 
 
 def _by_names(data: dict[str, Any]) -> Details:
-    description, amount, documents, profile = None, None, None, None
+    description, amount, documents, profile, reference = None, None, None, None, None
     for path, value in _leaves(data):
         if value is None:
             continue
@@ -177,7 +185,9 @@ def _by_names(data: dict[str, Any]) -> Details:
             elif profile is None and re.search(r"profil|acheteur|buyer", last):
                 profile = _link(text)
             continue
-        if re.search(r"description|objet", last) and len(text) > len(description or ""):
+        if last in ("identifiantinterne", "numeroreference"):
+            reference = reference or _reference(text)
+        elif re.search(r"description|objet", last) and len(text) > len(description or ""):
             description = text
         elif (
             amount is None
@@ -189,4 +199,5 @@ def _by_names(data: dict[str, Any]) -> Details:
         description=description[:20_000] if description else None,
         amount_eur=amount,
         documents_url=documents or profile,
+        reference=reference,
     )
