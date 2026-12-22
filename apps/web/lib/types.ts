@@ -2157,3 +2157,29 @@ export type AgentMissing = {
   note: string | null;
   loaded: boolean;
 };
+
+// ---------- the search of the CRM (ADR-066) ----------
+
+export type SearchKind =
+  | "client"
+  | "contract"
+  | "project"
+  | "quote"
+  | "invoice"
+  | "order"
+  | "bid"
+  | "agent"
+  | "product";
+
+export type CrmSearchItem = {
+  kind: SearchKind;
+  id: string;
+  title: string;
+  detail: string;
+  href: string;
+};
+
+export type CrmSearchResult = {
+  items: CrmSearchItem[];
+  more: SearchKind[]; // the kinds with other records than those listed
+};

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 
 import { StatTile } from "@/components/blocks";
 import {
@@ -432,8 +433,19 @@ function Profitability({ rows }: { rows: Stats["profitability"] }) {
 }
 
 export default function StatsPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Statistics />
+    </Suspense>
+  );
+}
+
+function Statistics() {
+  const router = useRouter();
   const thisYear = Number(parisToday().slice(0, 4));
-  const [year, setYear] = useState(thisYear);
+  const years = Array.from({ length: 5 }, (_, i) => thisYear - i);
+  const asked = Number(useSearchParams().get("annee"));
+  const year = years.includes(asked) ? asked : thisYear;
   const stats = useApi<Stats>(`/crm/stats?year=${year}`);
   const s = stats.data?.year === year ? stats.data : undefined;
 
@@ -452,9 +464,13 @@ export default function StatsPage() {
               </span>
               <Select
                 value={year}
-                onChange={(e) => setYear(Number(e.target.value))}
+                onChange={(e) =>
+                  router.replace(`/crm/statistiques?annee=${e.target.value}`, {
+                    scroll: false,
+                  })
+                }
               >
-                {Array.from({ length: 5 }, (_, i) => thisYear - i).map((y) => (
+                {years.map((y) => (
                   <option key={y} value={y}>
                     {y}
                   </option>

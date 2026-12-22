@@ -2,6 +2,7 @@
  * The CRM (ADR-058) as the screens see it: names, filters and small helpers. Amounts go
  * through `formatCents`, dates through `formatDate` (lib/format.ts).
  */
+import { apiAddress, type ListFilters } from "@/lib/list-filters";
 import type {
   Billing,
   ClientKind,
@@ -44,11 +45,8 @@ export function filterQuery(id: string): Record<string, string> {
 }
 
 /** The address of the list of clients, with its filter and its search. */
-export function clientsPath(filter: string, q: string): string {
-  const params = new URLSearchParams(filterQuery(filter));
-  if (q.trim()) params.set("q", q.trim());
-  const query = params.toString();
-  return query ? `/crm/clients?${query}` : "/crm/clients";
+export function clientsPath(f: Pick<ListFilters, "filter" | "q">): string {
+  return apiAddress("/crm/clients", filterQuery(f.filter), { q: f.q });
 }
 
 const HISTORY_LABELS: Record<string, string> = {
@@ -92,19 +90,22 @@ export const LOST_REASONS: { id: LostReason; label: string }[] = [
   { id: "other", label: "Autre" },
 ];
 
-export const QUOTE_FILTERS: { id: string; label: string }[] = [
-  { id: "tous", label: "Tous" },
-  { id: "draft", label: "Brouillons" },
-  { id: "sent", label: "Envoyés" },
-  { id: "accepted", label: "Acceptés" },
-  { id: "lost", label: "Perdus" },
+export const QUOTE_FILTERS: {
+  id: string;
+  label: string;
+  stage: QuoteStage | null;
+}[] = [
+  { id: "tous", label: "Tous", stage: null },
+  { id: "brouillons", label: "Brouillons", stage: "draft" },
+  { id: "envoyes", label: "Envoyés", stage: "sent" },
+  { id: "acceptes", label: "Acceptés", stage: "accepted" },
+  { id: "perdus", label: "Perdus", stage: "lost" },
 ];
 
-/** The address of the list of quotes for a stage tab (an unknown one: every quote). */
-export function quotesPath(filter: string): string {
-  return Object.hasOwn(STAGE_LABELS, filter)
-    ? `/crm/quotes?stage=${filter}`
-    : "/crm/quotes";
+/** The address of the list of quotes for its filters (an unknown tab: every quote). */
+export function quotesPath(f: ListFilters): string {
+  const stage = QUOTE_FILTERS.find((o) => o.id === f.filter)?.stage;
+  return apiAddress("/crm/quotes", stage ? { stage } : {}, f);
 }
 
 /** « 26,7 % » from basis points (2667); « — » when unknown. */
@@ -165,18 +166,21 @@ export function frequencyText(
   return parts.length ? parts.join(" · ") : "—";
 }
 
-export const CONTRACT_FILTERS: { id: string; label: string }[] = [
-  { id: "active", label: "Actifs" },
-  { id: "paused", label: "En pause" },
-  { id: "stopped", label: "Arrêtés" },
-  { id: "tous", label: "Tous" },
+export const CONTRACT_FILTERS: {
+  id: string;
+  label: string;
+  status: ContractStatus | null;
+}[] = [
+  { id: "actifs", label: "Actifs", status: "active" },
+  { id: "en-pause", label: "En pause", status: "paused" },
+  { id: "arretes", label: "Arrêtés", status: "stopped" },
+  { id: "tous", label: "Tous", status: null },
 ];
 
-/** The address of the list of contracts for a state tab (an unknown one: every contract). */
-export function contractsPath(filter: string): string {
-  return Object.hasOwn(CONTRACT_STATUS_LABELS, filter)
-    ? `/crm/contracts?status=${filter}`
-    : "/crm/contracts";
+/** The address of the list of contracts for its filters (an unknown tab: every contract). */
+export function contractsPath(f: Pick<ListFilters, "filter" | "q">): string {
+  const status = CONTRACT_FILTERS.find((o) => o.id === f.filter)?.status;
+  return apiAddress("/crm/contracts", status ? { status } : {}, { q: f.q });
 }
 
 function dayNumber(iso: string): number {

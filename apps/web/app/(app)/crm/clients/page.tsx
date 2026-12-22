@@ -6,12 +6,12 @@ import { Suspense, useState } from "react";
 
 import { ClientForm } from "@/components/crm/client-form";
 import { ExcelImport, TemplateLink } from "@/components/profile/excel-import";
+import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
 import {
   Alert,
   Button,
   Card,
   Empty,
-  Input,
   Loading,
   PageTitle,
   tableHead,
@@ -20,6 +20,7 @@ import {
 import { CLIENT_FILTERS, KIND_LABELS, clientsPath } from "@/lib/crm";
 import { formatCents } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
+import { isNarrowed } from "@/lib/list-filters";
 import type { CrmClientItem } from "@/lib/types";
 
 const GRID = "md:grid-cols-[minmax(0,1fr)_8rem_8rem_5rem_5rem_7rem_7rem_7rem]";
@@ -42,10 +43,9 @@ export default function ClientsPage() {
 function Clients() {
   const router = useRouter();
   const params = useSearchParams();
-  const [filter, setFilter] = useState("tous");
-  const [q, setQ] = useState("");
+  const [filters, setFilters] = useListFilters(CLIENT_FILTERS, "tous");
   const [panel, setPanel] = useState(() => panelFrom(params));
-  const clients = useApi<CrmClientItem[]>(clientsPath(filter, q));
+  const clients = useApi<CrmClientItem[]>(clientsPath(filters));
   const toggle = (p: "new" | "import") =>
     setPanel((current) => (current === p ? "none" : p));
 
@@ -100,41 +100,23 @@ function Clients() {
         </Card>
       )}
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div
-          role="group"
-          aria-label="Filtrer les clients"
-          className="flex flex-wrap gap-2"
-        >
-          {CLIENT_FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              aria-pressed={filter === f.id}
-              onClick={() => setFilter(f.id)}
-              className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset ${filter === f.id ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <label className="w-full md:w-72">
-          <span className="sr-only">Rechercher un client</span>
-          <Input
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Rechercher (nom, ville, SIRET, contact)"
-          />
-        </label>
-      </div>
+      <ListFilterBar
+        label="Filtrer les clients"
+        options={CLIENT_FILTERS}
+        value={filters}
+        onChange={setFilters}
+        search={{
+          label: "Rechercher un client",
+          placeholder: "Nom, ville, SIRET, contact…",
+        }}
+      />
 
       {clients.error && <Alert tone="danger">{clients.error}</Alert>}
       {!clients.data ? (
         <Loading />
       ) : clients.data.length === 0 ? (
         <Empty>
-          {filter === "tous" && !q.trim()
+          {filters.filter === "tous" && !isNarrowed(filters)
             ? "Ajoutez votre premier client ou importez votre liste."
             : "Aucun client ne correspond à cette recherche."}
         </Empty>

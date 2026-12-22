@@ -20,6 +20,7 @@ from app.db.models import (
     Quote,
     User,
 )
+from app.domain.crm import matches, within
 from app.schemas.crm_execution import (
     ProjectIn,
     ProjectOut,
@@ -121,15 +122,29 @@ def one_project(db: Session, project_id: uuid.UUID) -> ProjectOut:
 
 
 def list_projects(
-    db: Session, status: ProjectStatus | None = None, client_id: uuid.UUID | None = None
+    db: Session,
+    status: ProjectStatus | None = None,
+    client_id: uuid.UUID | None = None,
+    q: str | None = None,
+    start: date | None = None,
+    end: date | None = None,
 ) -> ProjectsOut:
-    """The works under way first (the nearest date first), then the finished ones."""
+    """The works under way first (the nearest date first), then the finished ones. With dates:
+    those with a visit of the period, the cancelled visits left out."""
     query = select(CrmProject).order_by(CrmProject.created_at.desc())
     if status is not None:
         query = query.where(CrmProject.status == status)
     if client_id is not None:
         query = query.where(CrmProject.client_id == client_id)
-    items = projects_out(db, db.scalars(query).all())
+    items = [
+        p
+        for p in projects_out(db, db.scalars(query).all())
+        if matches(q, [p.title, p.client_name, p.site_name])
+        and (
+            (start is None and end is None)
+            or any(within(v.day, start, end) for v in p.visits if v.status != "cancelled")
+        )
+    ]
 
     def rank(p: ProjectOut) -> tuple[int, date]:
         return (0 if p.status in OPEN else 1, p.next_day or date.max)

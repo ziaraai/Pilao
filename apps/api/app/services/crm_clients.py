@@ -23,7 +23,7 @@ from app.db.models import (
     Quote,
     User,
 )
-from app.domain.crm import normalize_name
+from app.domain.crm import matches, normalize_name
 from app.schemas.crm import (
     ClientIn,
     ClientItemOut,
@@ -189,6 +189,14 @@ def client_out(db: Session, client: CrmClient) -> ClientOut:
 # ---------- the list -----------------------------------------------------------------------
 
 
+def contact_names(db: Session) -> dict[uuid.UUID, list[str]]:
+    """The names of the contacts of each client: a client is found by them too."""
+    names: dict[uuid.UUID, list[str]] = {}
+    for contact in db.scalars(select(CrmContact)):  # the session is scoped
+        names.setdefault(contact.client_id, []).append(contact.name)
+    return names
+
+
 def list_clients(
     db: Session,
     org_id: uuid.UUID,
@@ -203,9 +211,7 @@ def list_clients(
     )
     if kind:
         clients = [c for c in clients if c.kind == kind]
-    contacts: dict[uuid.UUID, list[str]] = {}
-    for contact in db.scalars(select(CrmContact).where(CrmContact.org_id == org_id)):
-        contacts.setdefault(contact.client_id, []).append(contact.name)
+    contacts = contact_names(db)
     open_quotes: dict[uuid.UUID, int] = {}
     signed: dict[uuid.UUID, int] = {}
     for quote in db.scalars(
@@ -224,15 +230,7 @@ def list_clients(
         signed[contract.client_id] = signed.get(contract.client_id, 0) + contract.annual_price_cents
     if with_contract:
         clients = [c for c in clients if active.get(c.id)]
-    if q and q.strip():
-        wanted = normalize_name(q)
-        compact = "".join(q.split())
-        clients = [
-            c
-            for c in clients
-            if wanted in normalize_name(" ".join([c.name, c.city or "", *contacts.get(c.id, [])]))
-            or (c.siret is not None and compact and compact in c.siret)
-        ]
+    clients = [c for c in clients if matches(q, [c.name, c.city, c.siret, *contacts.get(c.id, [])])]
     clients.sort(key=lambda c: normalize_name(c.name))
     money = crm_invoices.client_money(db, paris_today())
     return [

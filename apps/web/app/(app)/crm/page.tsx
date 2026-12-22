@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { StatTile } from "@/components/blocks";
+import { CrmSearch } from "@/components/crm/crm-search";
 import { BudgetBar } from "@/components/crm/follow-up";
 import { Alert, Badge, Card, Loading, PageTitle } from "@/components/ui";
 import { percent } from "@/lib/crm";
@@ -69,6 +71,14 @@ function FirstSteps() {
 }
 
 export default function CrmDashboardPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Dashboard />
+    </Suspense>
+  );
+}
+
+function Dashboard() {
   const dashboard = useApi<CrmDashboard>("/crm/dashboard");
   if (dashboard.error && !dashboard.data)
     return <Alert tone="danger">{dashboard.error}</Alert>;
@@ -84,6 +94,7 @@ export default function CrmDashboardPage() {
         icon="clients"
         color="green"
       />
+      <CrmSearch />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
           label="Devis en attente"

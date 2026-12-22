@@ -5,10 +5,11 @@ import uuid
 
 from fastapi import APIRouter, Depends, Response, status
 
-from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_module
 from app.core.errors import ApiError
 from app.db.models import Bid
 from app.schemas.crm import ContractIn, ContractOut, ContractsOut, ContractStatus
+from app.schemas.crm_search import Search
 from app.services import crm_contracts as svc
 from app.services import crm_quotes
 
@@ -21,11 +22,12 @@ def list_contracts(
     db: ScopedDb,
     status: ContractStatus | None = None,
     client_id: uuid.UUID | None = None,
+    q: Search = None,
 ) -> ContractsOut:
-    return svc.list_contracts(db, ctx.org.id, status=status, client_id=client_id)
+    return svc.list_contracts(db, ctx.org.id, status=status, client_id=client_id, q=q)
 
 
-@router.post("/contracts", status_code=status.HTTP_201_CREATED)
+@router.post("/contracts", status_code=status.HTTP_201_CREATED, dependencies=[PRICES])
 def create_contract(data: ContractIn, ctx: CurrentAuth, db: ScopedDb) -> ContractOut:
     return svc.create_contract(db, ctx.user, data)
 
@@ -35,7 +37,7 @@ def get_contract(contract_id: uuid.UUID, _: CurrentAuth, db: ScopedDb) -> Contra
     return svc.one_contract(db, contract_id)
 
 
-@router.put("/contracts/{contract_id}")
+@router.put("/contracts/{contract_id}", dependencies=[PRICES])
 def update_contract(
     contract_id: uuid.UUID, data: ContractIn, ctx: CurrentAuth, db: ScopedDb
 ) -> ContractOut:
@@ -45,7 +47,7 @@ def update_contract(
 @router.post(
     "/bids/{bid_id}/contract",
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_module("reponse"))],
+    dependencies=[Depends(require_module("reponse")), PRICES],
 )
 def contract_from_bid(
     bid_id: uuid.UUID, response: Response, ctx: CurrentAuth, db: ScopedDb
@@ -60,7 +62,9 @@ def contract_from_bid(
     return contract
 
 
-@router.post("/quotes/{quote_id}/contract", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/quotes/{quote_id}/contract", status_code=status.HTTP_201_CREATED, dependencies=[PRICES]
+)
 def contract_from_quote(
     quote_id: uuid.UUID, response: Response, ctx: CurrentAuth, db: ScopedDb
 ) -> ContractOut:

@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense } from "react";
 
 import { StatTile } from "@/components/blocks";
 import {
   ContractFlagBadges,
   ContractStatusBadge,
 } from "@/components/crm/contract-badges";
+import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
 import {
   Alert,
   Card,
@@ -21,14 +22,23 @@ import { CONTRACT_FILTERS, contractsPath, frequencyText } from "@/lib/crm";
 import { formatCents, formatDate } from "@/lib/format";
 import { parisToday } from "@/lib/crm-execution";
 import { useApi } from "@/lib/hooks";
+import { isNarrowed } from "@/lib/list-filters";
 import type { CrmContracts } from "@/lib/types";
 
 const GRID =
   "md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_8rem_6rem_7rem_minmax(7rem,auto)]";
 
 export default function ContractsPage() {
-  const [filter, setFilter] = useState("active");
-  const contracts = useApi<CrmContracts>(contractsPath(filter));
+  return (
+    <Suspense fallback={<Loading />}>
+      <Contracts />
+    </Suspense>
+  );
+}
+
+function Contracts() {
+  const [filters, setFilters] = useListFilters(CONTRACT_FILTERS, "actifs");
+  const contracts = useApi<CrmContracts>(contractsPath(filters));
   const stats = contracts.data?.stats;
 
   return (
@@ -81,32 +91,27 @@ export default function ContractsPage() {
         </div>
       )}
 
-      <div
-        role="group"
-        aria-label="Filtrer les contrats"
-        className="flex flex-wrap gap-2"
-      >
-        {CONTRACT_FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={filter === f.id}
-            onClick={() => setFilter(f.id)}
-            className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset ${filter === f.id ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      <ListFilterBar
+        label="Filtrer les contrats"
+        options={CONTRACT_FILTERS}
+        value={filters}
+        onChange={setFilters}
+        search={{
+          label: "Rechercher un contrat",
+          placeholder: "Numéro, client, objet, adresse…",
+        }}
+      />
 
       {contracts.error && <Alert tone="danger">{contracts.error}</Alert>}
       {!contracts.data ? (
         <Loading />
       ) : contracts.data.items.length === 0 ? (
         <Empty>
-          {filter === "active" || filter === "tous"
-            ? "Aucun contrat : créez-le depuis « Nouveau contrat », un devis accepté ou un marché gagné."
-            : "Aucun contrat dans cet état."}
+          {isNarrowed(filters)
+            ? "Aucun contrat ne correspond à cette recherche."
+            : filters.filter === "actifs" || filters.filter === "tous"
+              ? "Aucun contrat : créez-le depuis « Nouveau contrat », un devis accepté ou un marché gagné."
+              : "Aucun contrat dans cet état."}
         </Empty>
       ) : (
         <Card

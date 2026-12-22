@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.db.models import AuditLog, Bid, CrmClient, CrmContract, CrmSite, CrmVisit, Quote, User
-from app.domain.crm import contract_flags, normalize_name, notice_deadline, term_end
+from app.domain.crm import contract_flags, matches, normalize_name, notice_deadline, term_end
 from app.schemas.crm import ContractIn, ContractOut, ContractsOut, ContractStatsOut
 from app.services import credits, crm_invoices, crm_quotes, crm_visits
 from app.services.crm_clients import ensure_bid_client
@@ -118,8 +118,10 @@ def list_contracts(
     org_id: uuid.UUID,
     status: str | None = None,
     client_id: uuid.UUID | None = None,
+    q: str | None = None,
 ) -> ContractsOut:
-    """The contracts, newest first; the figures count the active ones (of the client asked)."""
+    """The contracts, newest first; the figures count the active ones (of the client asked),
+    whatever the words searched."""
     query = (
         select(CrmContract)
         .where(CrmContract.org_id == org_id)
@@ -145,7 +147,12 @@ def list_contracts(
             visits_month_planned=sum(planned for _, planned in month),
             late_count=len(late & set(ids)),
         ),
-        items=[i for i in items if status is None or i.status == status],
+        items=[
+            i
+            for i in items
+            if (status is None or i.status == status)
+            and matches(q, [i.number, i.title, i.client_name, i.site_name])
+        ],
     )
 
 

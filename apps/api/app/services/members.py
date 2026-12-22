@@ -10,6 +10,7 @@ Rules:
 * an organization always keeps an administrator: the last one can neither be demoted nor
   removed, and nobody removes themselves (another administrator does it, or the whole
   company is deleted, ADR-026);
+* « Voit les prix » is one box per colleague; an administrator always sees them (ADR-066);
 * removing a colleague deletes the account and its sessions; their work stays (authors
   become empty: every reference to ``users`` is ``SET NULL``).
 """
@@ -42,14 +43,16 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _audit(db: Session, actor: Actor, action: str, target: uuid.UUID) -> None:
+def _audit(
+    db: Session, actor: Actor, action: str, target: uuid.UUID, meta: dict[str, bool] | None = None
+) -> None:
     db.add(
         AuditLog(
             user_id=user_id_of(actor),
             action=action,
             entity="user",
             entity_id=target,
-            meta=meta_of(actor),
+            meta={**meta_of(actor), **(meta or {})},
         )
     )
 
@@ -82,6 +85,7 @@ def list_members(db: Session, me: User) -> list[MemberOut]:
                 email=u.email,
                 full_name=u.full_name,
                 role=u.role,
+                sees_prices=u.can_see_prices,
                 status=status,
                 invited_at=u.created_at if u.password_hash is None else None,
                 last_login_at=u.last_login_at,
@@ -159,6 +163,7 @@ def invite(
         email=email,
         full_name=(data.full_name or "").strip() or None,
         role=data.role,
+        sees_prices=data.sees_prices,
         password_hash=None,
     )
     try:
@@ -239,6 +244,18 @@ def change_role(db: Session, actor: Actor, user_id: uuid.UUID, role: str) -> Use
     user.role = role
     _audit(db, actor, "change_role", user.id)
     db.commit()
+    return user
+
+
+def set_sees_prices(db: Session, actor: Actor, user_id: uuid.UUID, value: bool) -> User:
+    """The box « Voit les prix »: it applies from the colleague's next request on."""
+    user = colleague(db, user_id)
+    if user.role == "org_admin":
+        raise ApiError(409, "admin_sees_prices", "Un administrateur voit toujours les prix.")
+    if user.sees_prices != value:
+        user.sees_prices = value
+        _audit(db, actor, "set_sees_prices", user.id, {"sees_prices": value})
+        db.commit()
     return user
 
 

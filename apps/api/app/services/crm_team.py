@@ -3,7 +3,9 @@
 The link is shown once: only the hash of its token is kept, a lost link is replaced."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, date, datetime
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -19,6 +21,8 @@ from app.services.documents import PARIS
 MAX_AGENTS = 500
 MAX_PRODUCTS = 500
 AGENT_NOT_FOUND = "Agent introuvable."
+AGENT_AMOUNTS = ("hourly_cost_cents",)
+PRODUCT_AMOUNTS = ("cost_cents", "price_cents")
 
 
 def _now() -> datetime:
@@ -79,11 +83,18 @@ def list_agents(db: Session, archived: bool = False) -> list[AgentOut]:
     return [agent_out(a) for a in db.scalars(query)]
 
 
+def _seen(user: User, values: dict[str, Any], amounts: Sequence[str]) -> dict[str, Any]:
+    """What this account may write: without the prices, an amount is left as it is (ADR-066)."""
+    if user.can_see_prices:
+        return values
+    return {key: value for key, value in values.items() if key not in amounts}
+
+
 def create_agent(db: Session, user: User, data: AgentIn) -> AgentOut:
     count = db.scalar(select(func.count(CrmAgent.id)).where(CrmAgent.archived_at.is_(None))) or 0
     if count >= MAX_AGENTS:
         raise ApiError(422, "team_full", f"{MAX_AGENTS} agents au plus.")
-    agent = CrmAgent(org_id=user.org_id, **data.model_dump())
+    agent = CrmAgent(org_id=user.org_id, **_seen(user, data.model_dump(), AGENT_AMOUNTS))
     db.add(agent)
     db.flush()
     _audit(db, user, "create", "crm_agent", agent)
@@ -93,7 +104,7 @@ def create_agent(db: Session, user: User, data: AgentIn) -> AgentOut:
 
 def update_agent(db: Session, user: User, agent_id: uuid.UUID, data: AgentIn) -> AgentOut:
     agent = get_agent(db, agent_id)
-    for key, value in data.model_dump().items():
+    for key, value in _seen(user, data.model_dump(), AGENT_AMOUNTS).items():
         setattr(agent, key, value)
     _audit(db, user, "update", "crm_agent", agent)
     db.commit()
@@ -178,7 +189,8 @@ def create_product(db: Session, user: User, data: ProductIn) -> ProductOut:
     if count >= MAX_PRODUCTS:
         raise ApiError(422, "products_full", f"{MAX_PRODUCTS} produits au plus.")
     crm_stock.check_supplier(db, data.supplier_id)
-    product = CrmProduct(org_id=user.org_id, **data.model_dump(exclude={"stock_qty"}))
+    values = _seen(user, data.model_dump(exclude={"stock_qty"}), PRODUCT_AMOUNTS)
+    product = CrmProduct(org_id=user.org_id, **values)
     db.add(product)
     db.flush()
     if data.stock_qty:  # the first count (lot 4): a move, like every change of the stock
@@ -193,7 +205,8 @@ def update_product(db: Session, user: User, product_id: uuid.UUID, data: Product
     product = get_product(db, product_id)
     if data.supplier_id != product.supplier_id:
         crm_stock.check_supplier(db, data.supplier_id)
-    for key, value in data.model_dump(exclude={"stock_qty"}).items():
+    values = _seen(user, data.model_dump(exclude={"stock_qty"}), PRODUCT_AMOUNTS)
+    for key, value in values.items():
         setattr(product, key, value)
     _audit(db, user, "update", "crm_product", product)
     db.commit()

@@ -15,11 +15,13 @@ from app.core.errors import ApiError
 from app.db.models import AuditLog, Bid, CrmClient, CrmContract, CrmSite, Job, Quote, User
 from app.domain.crm import (
     line_cost_cents,
+    matches,
     quote_flags,
     quote_margin_bp,
     success_rate_bp,
     valid_until,
     weighted_margin_bp,
+    within,
 )
 from app.schemas.crm import (
     CrmQuoteIn,
@@ -146,20 +148,38 @@ def _stats(items: list[CrmQuoteOut], today: date) -> CrmQuoteStatsOut:
     )
 
 
+def quote_day(quote: Quote) -> date:
+    """The date of a quote: its document's, or the day it was written until it has one."""
+    return quote.issued_on or quote.created_at.astimezone(PARIS).date()
+
+
 def list_quotes(
-    db: Session, org_id: uuid.UUID, stage: str | None = None, client_id: uuid.UUID | None = None
+    db: Session,
+    org_id: uuid.UUID,
+    stage: str | None = None,
+    client_id: uuid.UUID | None = None,
+    q: str | None = None,
+    start: date | None = None,
+    end: date | None = None,
 ) -> CrmQuotesOut:
     """Every quote of the company, newest first; the figures cover the client asked for (or
-    all), whatever the stage shown."""
+    all), whatever the stage, the words or the dates shown."""
     query = select(Quote).where(Quote.org_id == org_id).order_by(Quote.created_at.desc())
     if client_id is not None:
         query = query.where(Quote.client_id == client_id)
     labour = pricing_svc.labour_cost(db, org_id)
     today = _today()
-    items = [quote_out(db, q, labour, today) for q in db.scalars(query)]
+    rows = list(db.scalars(query))
+    items = [quote_out(db, row, labour, today) for row in rows]
     return CrmQuotesOut(
         stats=_stats(items, today),
-        items=[i for i in items if stage is None or i.stage == stage],
+        items=[
+            i
+            for i, row in zip(items, rows, strict=True)
+            if (stage is None or i.stage == stage)
+            and matches(q, [i.number, i.title, i.client_name])
+            and within(quote_day(row), start, end)
+        ],
     )
 
 

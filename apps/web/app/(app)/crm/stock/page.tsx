@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { StatTile } from "@/components/blocks";
+import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
 import {
   AdjustForm,
   ArticleForm,
@@ -18,7 +18,6 @@ import {
   Button,
   Card,
   Empty,
-  Input,
   Loading,
   PageTitle,
   tableHead,
@@ -26,13 +25,13 @@ import {
 } from "@/components/ui";
 import { api, apiDone } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
+import { isNarrowed, matchesWords } from "@/lib/list-filters";
 import {
   qtyText,
   quantityText,
   STOCK_FILTERS,
   STOCK_STATE_LABELS,
   stockFilterOf,
-  stockPath,
   stockStateTone,
 } from "@/lib/logistics";
 import type {
@@ -55,11 +54,9 @@ export default function StockPage() {
 }
 
 function Stock() {
-  const router = useRouter();
-  const params = useSearchParams();
-  const filter = stockFilterOf(params.get("filtre"));
+  const [filters, setFilters] = useListFilters(STOCK_FILTERS, "tout");
+  const filter = stockFilterOf(filters.filter);
   const stock = useApi<StockList>(`/crm/stock?filter=${filter}`);
-  const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const [counting, setCounting] = useState(false);
   const [counted, setCounted] = useState<number | null>(null);
@@ -74,18 +71,13 @@ function Stock() {
     setOpen(null);
     stock.reload();
   };
-  const words = q.trim().toLowerCase();
-  const rows = (stock.data?.rows ?? []).filter(
-    (r) =>
-      !words ||
-      [
-        r.product.name,
-        r.product.storage,
-        r.product.supplier_name,
-        r.product.supplier_ref,
-      ]
-        .filter(Boolean)
-        .some((t) => t!.toLowerCase().includes(words)),
+  const rows = (stock.data?.rows ?? []).filter((r) =>
+    matchesWords(filters.q, [
+      r.product.name,
+      r.product.storage,
+      r.product.supplier_name,
+      r.product.supplier_ref,
+    ]),
   );
 
   async function onArchive(p: CrmProduct) {
@@ -220,35 +212,16 @@ function Stock() {
         </Card>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="group"
-          aria-label="Filtrer le stock"
-          className="flex flex-wrap gap-2"
-        >
-          {STOCK_FILTERS.map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              aria-pressed={filter === f.key}
-              onClick={() =>
-                router.replace(stockPath(f.key), { scroll: false })
-              }
-              className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset ${filter === f.key ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <Input
-          type="search"
-          aria-label="Chercher un article"
-          placeholder="Article, rangement, fournisseur…"
-          className="max-w-xs"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-      </div>
+      <ListFilterBar
+        label="Filtrer le stock"
+        options={STOCK_FILTERS}
+        value={filters}
+        onChange={setFilters}
+        search={{
+          label: "Rechercher un article",
+          placeholder: "Article, rangement, fournisseur…",
+        }}
+      />
 
       {(stock.error || archive.error) && (
         <Alert tone="danger">{stock.error ?? archive.error}</Alert>
@@ -257,7 +230,7 @@ function Stock() {
         <Loading />
       ) : rows.length === 0 ? (
         <Empty>
-          {words
+          {isNarrowed(filters)
             ? "Aucun article ne correspond à cette recherche."
             : filter === "all"
               ? "Ajoutez vos articles (sacs, papier, nettoyant, matériel) : où ils sont rangés, combien il y en a, quand commander."

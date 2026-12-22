@@ -46,6 +46,7 @@ def _me_from(db: Session, user: User, org: Organization) -> MeOut:
         email=user.email,
         full_name=user.full_name,
         role=user.role,
+        sees_prices=user.can_see_prices,
         org=OrgOut(id=org.id, name=org.name, siret=org.siret),
         terms_current=user.terms_version == TERMS_VERSION,
         modules=active_modules(org),

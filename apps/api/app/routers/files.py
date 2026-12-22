@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import any_, select
 
 from app.core.config import get_settings
-from app.core.deps import CurrentAuth, ScopedDb
+from app.core.deps import CurrentAuth, ScopedDb, prices_hidden
 from app.core.errors import ApiError
 from app.db.models import (
     CompanyReference,
@@ -16,6 +16,7 @@ from app.db.models import (
     DceVersion,
     File,
     KnowledgeDocument,
+    User,
 )
 from app.schemas.files import DownloadUrlOut, FileOut
 from app.services import files as svc
@@ -59,10 +60,12 @@ def _scanner() -> VirusScanner:
         raise svc.scan_unavailable() from None
 
 
-def _get(db: ScopedDb, file_id: uuid.UUID) -> File:
+def _get(db: ScopedDb, user: User, file_id: uuid.UUID) -> File:
     record = db.get(File, file_id)
     if record is None:
         raise ApiError(404, "not_found", "Fichier introuvable.")
+    if not user.can_see_prices and record.id in svc.price_file_ids(db):
+        raise prices_hidden()
     return record
 
 
@@ -80,23 +83,29 @@ def upload(
 
 @router.get("")
 def list_files(
+    ctx: CurrentAuth,
     db: ScopedDb,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[FileOut]:
-    rows = db.scalars(select(File).order_by(File.created_at.desc()).limit(limit).offset(offset))
+    query = select(File).order_by(File.created_at.desc()).limit(limit).offset(offset)
+    if not ctx.user.can_see_prices:
+        query = query.where(File.id.not_in(svc.price_file_ids(db)))
+    rows = db.scalars(query)
     return [FileOut.model_validate(r) for r in rows]
 
 
 @router.get("/{file_id}")
-def get_file(file_id: uuid.UUID, db: ScopedDb) -> FileOut:
-    return FileOut.model_validate(_get(db, file_id))
+def get_file(file_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> FileOut:
+    return FileOut.model_validate(_get(db, ctx.user, file_id))
 
 
 @router.get("/{file_id}/download-url")
-def download_url(file_id: uuid.UUID, db: ScopedDb, storage: Storage) -> DownloadUrlOut:
+def download_url(
+    file_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, storage: Storage
+) -> DownloadUrlOut:
     """Short-lived signed URL: the API never streams the file itself."""
-    record = _get(db, file_id)
+    record = _get(db, ctx.user, file_id)
     ttl = get_settings().signed_url_ttl_seconds
     return DownloadUrlOut(
         url=storage.signed_download_url(record.storage_key, record.filename, ttl), expires_in=ttl
@@ -105,7 +114,7 @@ def download_url(file_id: uuid.UUID, db: ScopedDb, storage: Storage) -> Download
 
 @router.delete("/{file_id}", status_code=204)
 def delete(file_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, storage: Storage) -> Response:
-    record = _get(db, file_id)
+    record = _get(db, ctx.user, file_id)
     # A file that backs an indexed document or an attestation must be deleted through its
     # owner, which also removes the derived data (search index...). Never leave orphans.
     for owner in (KnowledgeDocument, ComplianceDocument, DceFile):

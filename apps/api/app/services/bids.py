@@ -47,6 +47,8 @@ def create_bid(db: Session, user: User, data: BidIn) -> Bid:
 
 def update_bid(db: Session, user: User, bid: Bid, data: BidPatch) -> Bid:
     changes: dict[str, Any] = data.model_dump(exclude_unset=True)
+    if not user.can_see_prices:
+        changes.pop("submitted_amount_cents", None)  # the offer keeps its amount (ADR-066)
     sources = dict(bid.facts_sources or {})
     for key, value in changes.items():
         if value is None and key in ("title", "status"):

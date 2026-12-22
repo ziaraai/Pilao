@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Response
 from app.core.deps import CurrentAuth, ScopedDb, require_admin
 from app.core.email import Mailer, get_mailer
 from app.db.models import User
-from app.schemas.members import InviteIn, MemberOut, RoleIn
+from app.schemas.members import InviteIn, MemberOut, MemberPatchIn
 from app.services import members as svc
 
 router = APIRouter(prefix="/organization/members", tags=["members"])
@@ -38,9 +38,12 @@ def resend(
 
 
 @router.patch("/{user_id}")
-def change_role(user_id: uuid.UUID, data: RoleIn, db: ScopedDb, admin: Admin) -> MemberOut:
-    user = svc.change_role(db, admin, user_id, data.role)
-    return next(m for m in svc.list_members(db, admin) if m.id == user.id)
+def change_member(user_id: uuid.UUID, data: MemberPatchIn, db: ScopedDb, admin: Admin) -> MemberOut:
+    if data.role is not None:
+        svc.change_role(db, admin, user_id, data.role)
+    if data.sees_prices is not None:
+        svc.set_sees_prices(db, admin, user_id, data.sees_prices)
+    return next(m for m in svc.list_members(db, admin) if m.id == user_id)
 
 
 @router.delete("/{user_id}", status_code=204)

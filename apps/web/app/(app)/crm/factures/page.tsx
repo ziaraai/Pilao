@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 
 import { StatTile } from "@/components/blocks";
 import { InvoiceStateBadge } from "@/components/crm/invoice-actions";
+import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
 import {
   Alert,
   Card,
@@ -22,6 +22,7 @@ import { parisToday } from "@/lib/crm-execution";
 import { formatCents, formatDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { INVOICE_FILTERS, invoicesPath } from "@/lib/invoices";
+import { isNarrowed } from "@/lib/list-filters";
 import type { Invoices } from "@/lib/types";
 
 const GRID =
@@ -88,15 +89,8 @@ function AccountingExport() {
 }
 
 function InvoicesList() {
-  const params = useSearchParams();
-  const [filter, setFilter] = useState(params.get("filtre") ?? "toutes");
-  const [typed, setTyped] = useState("");
-  const [q, setQ] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(typed), 300);
-    return () => clearTimeout(timer);
-  }, [typed]);
-  const path = invoicesPath(filter, q);
+  const [filters, setFilters] = useListFilters(INVOICE_FILTERS, "toutes");
+  const path = invoicesPath(filters);
   const invoices = useApi<Invoices>(path);
   const stats = invoices.data?.stats;
 
@@ -151,42 +145,26 @@ function InvoicesList() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="group"
-          aria-label="Filtrer les factures"
-          className="flex flex-wrap gap-2"
-        >
-          {INVOICE_FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              aria-pressed={filter === f.id}
-              onClick={() => setFilter(f.id)}
-              className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset ${filter === f.id ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <Input
-          type="search"
-          aria-label="Chercher une facture"
-          placeholder="Numéro, client, objet…"
-          className="max-w-xs"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-        />
-      </div>
+      <ListFilterBar
+        label="Filtrer les factures"
+        options={INVOICE_FILTERS}
+        value={filters}
+        onChange={setFilters}
+        search={{
+          label: "Rechercher une facture",
+          placeholder: "Numéro, client, objet…",
+        }}
+        dates="Date de la facture"
+      />
 
       {invoices.error && <Alert tone="danger">{invoices.error}</Alert>}
       {!invoices.data ? (
         <Loading />
       ) : invoices.data.items.length === 0 ? (
         <Empty>
-          {q.trim()
+          {isNarrowed(filters)
             ? "Aucune facture ne correspond à cette recherche."
-            : filter === "toutes"
+            : filters.filter === "toutes"
               ? "Aucune facture : faites la première depuis « Nouvelle facture », un contrat, un devis accepté ou un chantier."
               : "Aucune facture ici."}
         </Empty>

@@ -27,6 +27,7 @@ from app.schemas.crm import (
     SiteIn,
     SiteOut,
 )
+from app.schemas.crm_search import Search
 from app.schemas.profile import ImportReportOut
 from app.services import crm_clients as svc
 from app.services import crm_dashboard
@@ -41,7 +42,7 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 def dashboard(ctx: CurrentAuth, db: ScopedDb) -> CrmDashboardOut:
     """Four figures, then what needs doing: quotes to follow up or about to expire, notices
     due, won dossiers without a contract."""
-    return crm_dashboard.build(db, ctx.org, datetime.now(UTC))
+    return crm_dashboard.build(db, ctx.org, datetime.now(UTC), sees_prices=ctx.user.can_see_prices)
 
 
 @router.get("/clients")
@@ -50,7 +51,7 @@ def list_clients(
     db: ScopedDb,
     kind: ClientKind | None = None,
     with_contract: bool = False,
-    q: Annotated[str | None, Query(max_length=200)] = None,
+    q: Search = None,
 ) -> list[ClientItemOut]:
     return svc.list_clients(db, ctx.org.id, kind=kind, with_contract=with_contract, q=q)
 

@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_module
 from app.schemas.crm import (
     CrmQuoteIn,
     CrmQuoteOut,
@@ -15,6 +15,7 @@ from app.schemas.crm import (
     QuoteStage,
     StageIn,
 )
+from app.schemas.crm_search import From, Search, To
 from app.schemas.files import DownloadUrlOut
 from app.schemas.quotes import QuoteDownloadIn
 from app.services import crm_quotes as svc
@@ -22,7 +23,9 @@ from app.services import quotes
 from app.storage.objects import ObjectStorage, get_storage
 from app.workers.queue import JobQueue, get_job_queue
 
-router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
+router = APIRouter(
+    prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm")), PRICES]
+)
 
 Storage = Annotated[ObjectStorage, Depends(get_storage)]
 Queue = Annotated[JobQueue, Depends(get_job_queue)]
@@ -34,8 +37,13 @@ def list_quotes(
     db: ScopedDb,
     stage: QuoteStage | None = None,
     client_id: uuid.UUID | None = None,
+    q: Search = None,
+    start: From = None,
+    end: To = None,
 ) -> CrmQuotesOut:
-    return svc.list_quotes(db, ctx.org.id, stage=stage, client_id=client_id)
+    return svc.list_quotes(
+        db, ctx.org.id, stage=stage, client_id=client_id, q=q, start=start, end=end
+    )
 
 
 @router.post("/quotes", status_code=status.HTTP_201_CREATED)

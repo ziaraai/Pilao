@@ -3,7 +3,7 @@ and the terms of the maintenance contracts. Pure functions: no database, no cloc
 
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -19,6 +19,23 @@ def normalize_name(name: str) -> str:
     plain = unicodedata.normalize("NFKD", name)
     plain = "".join(ch for ch in plain if not unicodedata.combining(ch)).casefold()
     return " ".join(re.sub(r"[^0-9a-z]+", " ", plain).split())
+
+
+def matches(q: str | None, texts: Iterable[str | None]) -> bool:
+    """Every word of the search is in the texts, in any order (« vitres dupont » finds
+    « Dupont SA, Nettoyage des vitres »). Nothing asked: everything matches."""
+    words = normalize_name(q or "").split()
+    if not words:
+        return True
+    text = normalize_name(" ".join(t for t in texts if t))
+    return all(word in text for word in words)
+
+
+def within(day: date | None, start: date | None, end: date | None) -> bool:
+    """The day is in the period, both ends included; without a period, always."""
+    if start is None and end is None:
+        return True
+    return day is not None and (start is None or day >= start) and (end is None or day <= end)
 
 
 def line_cost_cents(line: Mapping[str, Any], labour_cost_cents: int | None) -> int | None:

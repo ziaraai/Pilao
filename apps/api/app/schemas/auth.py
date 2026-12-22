@@ -87,6 +87,7 @@ class MeOut(BaseModel):
     email: str
     full_name: str | None
     role: str
+    sees_prices: bool = True  # what the company charges, pays and earns (ADR-066)
     org: OrgOut
     terms_current: bool = True  # False: the terms changed since this account accepted them
     modules: list[str] = []  # the company's active modules (lot 3)

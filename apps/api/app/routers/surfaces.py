@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_module
 from app.core.errors import ApiError
 from app.db.models import Bid
 from app.schemas.pricing import PricesOut
@@ -42,7 +42,7 @@ def post_cadences(data: CadencesIn, ctx: CurrentAuth, db: ScopedDb) -> list[Cade
     return estimates.add_cadences(db, ctx.user, ctx.org.id, data)
 
 
-@router.post("/bids/{bid_id}/surfaces/read", status_code=202)
+@router.post("/bids/{bid_id}/surfaces/read", status_code=202, dependencies=[PRICES])
 def read_surfaces(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, queue: Queue) -> PricesOut:
     """« Lire les surfaces » (paid): the zones to clean, read in the DCE in the background."""
     bid = _bid(db, bid_id)
@@ -50,7 +50,7 @@ def read_surfaces(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, queue: Queu
     return pricing.prices_for_bid(db, bid)
 
 
-@router.put("/bids/{bid_id}/surfaces")
+@router.put("/bids/{bid_id}/surfaces", dependencies=[PRICES])
 def put_surfaces(bid_id: uuid.UUID, data: ZonesIn, ctx: CurrentAuth, db: ScopedDb) -> PricesOut:
     """The table of the zones, corrected by the company (free)."""
     bid = _bid(db, bid_id)
@@ -58,7 +58,7 @@ def put_surfaces(bid_id: uuid.UUID, data: ZonesIn, ctx: CurrentAuth, db: ScopedD
     return pricing.prices_for_bid(db, bid)
 
 
-@router.post("/bids/{bid_id}/surfaces/apply")
+@router.post("/bids/{bid_id}/surfaces/apply", dependencies=[PRICES])
 def take_hours(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> PricesOut:
     """« Reprendre toutes les heures »: the proposals into the empty lines."""
     bid = _bid(db, bid_id)

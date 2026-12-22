@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense } from "react";
 
 import { StatTile } from "@/components/blocks";
 import { FlagBadges, StageBadge } from "@/components/crm/quote-stage";
+import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
 import {
   Alert,
   Card,
@@ -17,6 +18,7 @@ import {
 import { QUOTE_FILTERS, marginText, percent, quotesPath } from "@/lib/crm";
 import { formatCents, formatDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
+import { isNarrowed } from "@/lib/list-filters";
 import type { CrmQuote, CrmQuotes } from "@/lib/types";
 
 const GRID =
@@ -30,8 +32,16 @@ function amount(q: CrmQuote): string {
 }
 
 export default function QuotesPage() {
-  const [filter, setFilter] = useState("tous");
-  const quotes = useApi<CrmQuotes>(quotesPath(filter));
+  return (
+    <Suspense fallback={<Loading />}>
+      <Quotes />
+    </Suspense>
+  );
+}
+
+function Quotes() {
+  const [filters, setFilters] = useListFilters(QUOTE_FILTERS, "tous");
+  const quotes = useApi<CrmQuotes>(quotesPath(filters));
   const stats = quotes.data?.stats;
 
   return (
@@ -76,32 +86,28 @@ export default function QuotesPage() {
         </div>
       )}
 
-      <div
-        role="group"
-        aria-label="Filtrer les devis"
-        className="flex flex-wrap gap-2"
-      >
-        {QUOTE_FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={filter === f.id}
-            onClick={() => setFilter(f.id)}
-            className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset ${filter === f.id ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      <ListFilterBar
+        label="Filtrer les devis"
+        options={QUOTE_FILTERS}
+        value={filters}
+        onChange={setFilters}
+        search={{
+          label: "Rechercher un devis",
+          placeholder: "Numéro, client, objet…",
+        }}
+        dates="Date du devis"
+      />
 
       {quotes.error && <Alert tone="danger">{quotes.error}</Alert>}
       {!quotes.data ? (
         <Loading />
       ) : quotes.data.items.length === 0 ? (
         <Empty>
-          {filter === "tous"
-            ? "Aucun devis : faites le premier depuis « Nouveau devis » ou depuis la fiche d'un client."
-            : "Aucun devis à cette étape."}
+          {isNarrowed(filters)
+            ? "Aucun devis ne correspond à cette recherche."
+            : filters.filter === "tous"
+              ? "Aucun devis : faites le premier depuis « Nouveau devis » ou depuis la fiche d'un client."
+              : "Aucun devis à cette étape."}
         </Empty>
       ) : (
         <Card

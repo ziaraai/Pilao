@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_module
 from app.core.email import Mailer, get_mailer
 from app.schemas.crm_billing import EmailDraftOut, InvoiceDownloadIn, InvoiceMailIn
 from app.schemas.crm_logistics import (
@@ -19,6 +19,7 @@ from app.schemas.crm_logistics import (
     SupplierIn,
     SupplierOut,
 )
+from app.schemas.crm_search import From, Search, To
 from app.schemas.files import DownloadUrlOut
 from app.services import crm_order_files as files
 from app.services import crm_orders as orders
@@ -27,7 +28,9 @@ from app.services.crm_billing_settings import paris_today
 from app.storage.objects import ObjectStorage, get_storage
 from app.workers.queue import JobQueue, get_job_queue
 
-router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
+router = APIRouter(
+    prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm")), PRICES]
+)
 Queue = Annotated[JobQueue, Depends(get_job_queue)]
 Storage = Annotated[ObjectStorage, Depends(get_storage)]
 MailerDep = Annotated[Mailer, Depends(get_mailer)]
@@ -65,9 +68,14 @@ def archive_supplier(supplier_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> 
 
 @router.get("/orders")
 def list_orders(
-    _: CurrentAuth, db: ScopedDb, status: Annotated[OrderStatus | None, Query()] = None
+    _: CurrentAuth,
+    db: ScopedDb,
+    status: Annotated[OrderStatus | None, Query()] = None,
+    q: Search = None,
+    start: From = None,
+    end: To = None,
 ) -> list[OrderOut]:
-    return orders.list_orders(db, status, paris_today())
+    return orders.list_orders(db, status, paris_today(), q, start, end)
 
 
 @router.get("/projects/{project_id}/orders")

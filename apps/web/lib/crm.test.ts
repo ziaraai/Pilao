@@ -23,6 +23,8 @@ import {
   searchKind,
 } from "./crm";
 
+const NONE = { q: "", from: "", to: "" };
+
 describe("crm clients", () => {
   it("names the kinds of clients", () => {
     expect(KIND_LABELS.public).toBe("Acheteur public");
@@ -49,8 +51,8 @@ describe("crm clients", () => {
   });
 
   it("builds the address of the list", () => {
-    expect(clientsPath("tous", "")).toBe("/crm/clients");
-    expect(clientsPath("entreprises", " Tilleuls ")).toBe(
+    expect(clientsPath({ filter: "tous", q: "" })).toBe("/crm/clients");
+    expect(clientsPath({ filter: "entreprises", q: " Tilleuls " })).toBe(
       "/crm/clients?kind=company&q=Tilleuls",
     );
   });
@@ -107,14 +109,21 @@ describe("crm quotes", () => {
   it("filters the list of quotes by stage", () => {
     expect(QUOTE_FILTERS.map((f) => f.id)).toEqual([
       "tous",
-      "draft",
-      "sent",
-      "accepted",
-      "lost",
+      "brouillons",
+      "envoyes",
+      "acceptes",
+      "perdus",
     ]);
-    expect(quotesPath("tous")).toBe("/crm/quotes");
-    expect(quotesPath("sent")).toBe("/crm/quotes?stage=sent");
-    expect(quotesPath("inconnu")).toBe("/crm/quotes");
+    expect(quotesPath({ filter: "tous", ...NONE })).toBe("/crm/quotes");
+    expect(
+      quotesPath({
+        filter: "envoyes",
+        q: "vitres",
+        from: "2026-12-01",
+        to: "",
+      }),
+    ).toBe("/crm/quotes?stage=sent&q=vitres&from=2026-12-01");
+    expect(quotesPath({ filter: "inconnu", ...NONE })).toBe("/crm/quotes");
   });
 });
 
@@ -145,8 +154,12 @@ describe("crm contracts", () => {
       "Arrêtés",
       "Tous",
     ]);
-    expect(contractsPath("active")).toBe("/crm/contracts?status=active");
-    expect(contractsPath("tous")).toBe("/crm/contracts");
+    expect(contractsPath({ filter: "actifs", q: "" })).toBe(
+      "/crm/contracts?status=active",
+    );
+    expect(contractsPath({ filter: "tous", q: "parc" })).toBe(
+      "/crm/contracts?q=parc",
+    );
   });
 });
 

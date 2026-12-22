@@ -2,6 +2,7 @@
  * The CRM's execution (ADR-059) as the screens see it: the team, the planning, the works and
  * the agent's page. Durations are minutes, days are "YYYY-MM-DD" (Paris), instants are UTC.
  */
+import { apiAddress, type ListFilters } from "@/lib/list-filters";
 import { formatDuration, parseHours } from "@/lib/format";
 import type { Tone } from "@/lib/labels";
 import type {
@@ -72,9 +73,9 @@ export const PROJECT_FILTERS: {
   { id: "annules", label: "Annulés", status: "cancelled" },
 ];
 
-export function projectsPath(filter: string): string {
-  const status = PROJECT_FILTERS.find((f) => f.id === filter)?.status;
-  return status ? `/crm/projects?status=${status}` : "/crm/projects";
+export function projectsPath(f: ListFilters): string {
+  const status = PROJECT_FILTERS.find((o) => o.id === f.filter)?.status;
+  return apiAddress("/crm/projects", status ? { status } : {}, f);
 }
 
 export const WEEKDAY_LABELS = [

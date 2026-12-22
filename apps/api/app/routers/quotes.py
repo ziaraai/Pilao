@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_module
 from app.core.errors import ApiError
 from app.db.models import Bid
 from app.schemas.files import DownloadUrlOut
@@ -34,12 +34,12 @@ def _bid(db: ScopedDb, bid_id: uuid.UUID) -> Bid:
     return bid
 
 
-@router.get("/bids/{bid_id}/quote")
+@router.get("/bids/{bid_id}/quote", dependencies=[PRICES])
 def get_quote(bid_id: uuid.UUID, db: ScopedDb) -> QuoteStateOut:
     return svc.quote_state(db, _bid(db, bid_id))
 
 
-@router.post("/bids/{bid_id}/quote", status_code=202)
+@router.post("/bids/{bid_id}/quote", status_code=202, dependencies=[PRICES])
 def prepare_quote(
     bid_id: uuid.UUID, data: QuoteIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
 ) -> QuoteOut:
@@ -56,14 +56,14 @@ def prepare_quote(
     )
 
 
-@router.put("/bids/{bid_id}/quote")
+@router.put("/bids/{bid_id}/quote", dependencies=[PRICES])
 def update_quote(
     bid_id: uuid.UUID, data: QuoteSettingsIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
 ) -> QuoteOut:
     return svc.update_quote(db, ctx.user, _bid(db, bid_id), data, queue)
 
 
-@router.post("/bids/{bid_id}/quote/download")
+@router.post("/bids/{bid_id}/quote/download", dependencies=[PRICES])
 def download_quote(
     bid_id: uuid.UUID, data: QuoteDownloadIn, db: ScopedDb, storage: Storage
 ) -> DownloadUrlOut:

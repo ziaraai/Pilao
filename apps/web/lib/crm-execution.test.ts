@@ -34,6 +34,8 @@ import {
   whatsappHref,
 } from "@/lib/crm-execution";
 
+const NONE = { q: "", from: "", to: "" };
+
 describe("durations", () => {
   it("reads and writes a duration", () => {
     expect(durationText(45)).toBe("45 min");
@@ -80,9 +82,11 @@ describe("labels and filters", () => {
 
   it("filters the works", () => {
     expect(PROJECT_FILTERS.map((f) => f.id)[0]).toBe("tous");
-    expect(projectsPath("tous")).toBe("/crm/projects");
-    expect(projectsPath("termines")).toBe("/crm/projects?status=done");
-    expect(projectsPath("inconnu")).toBe("/crm/projects");
+    expect(projectsPath({ filter: "tous", ...NONE })).toBe("/crm/projects");
+    expect(
+      projectsPath({ filter: "termines", ...NONE, to: "2026-12-31" }),
+    ).toBe("/crm/projects?status=done&to=2026-12-31");
+    expect(projectsPath({ filter: "inconnu", ...NONE })).toBe("/crm/projects");
   });
 });
 

@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_module
 from app.core.email import Mailer, get_mailer
 from app.schemas.crm_billing import (
     BillingSettingsIn,
@@ -28,6 +28,7 @@ from app.schemas.crm_billing import (
     QuoteBillingOut,
     QuotePartIn,
 )
+from app.schemas.crm_search import From, Search, To
 from app.schemas.files import DownloadUrlOut
 from app.services import crm_billing_settings as settings_svc
 from app.services import crm_invoice_exports as exports_svc
@@ -41,7 +42,9 @@ from app.workers.queue import JobQueue, get_job_queue
 Queue = Annotated[JobQueue, Depends(get_job_queue)]
 Storage = Annotated[ObjectStorage, Depends(get_storage)]
 MailerDep = Annotated[Mailer, Depends(get_mailer)]
-router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
+router = APIRouter(
+    prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm")), PRICES]
+)
 
 
 @router.get("/billing-settings")
@@ -61,11 +64,13 @@ def list_invoices(
     _: CurrentAuth,
     db: ScopedDb,
     filter: InvoiceFilter = "all",
-    q: str | None = None,
+    q: Search = None,
     client_id: uuid.UUID | None = None,
     contract_id: uuid.UUID | None = None,
     quote_id: uuid.UUID | None = None,
     project_id: uuid.UUID | None = None,
+    start: From = None,
+    end: To = None,
 ) -> InvoicesOut:
     return svc.list_invoices(
         db,
@@ -75,6 +80,8 @@ def list_invoices(
         contract_id=contract_id,
         quote_id=quote_id,
         project_id=project_id,
+        start=start,
+        end=end,
     )
 
 
@@ -84,11 +91,13 @@ def export_invoices(
     _: CurrentAuth,
     db: ScopedDb,
     filter: InvoiceFilter = "all",
-    q: str | None = None,
+    q: Search = None,
     client_id: uuid.UUID | None = None,
     contract_id: uuid.UUID | None = None,
     quote_id: uuid.UUID | None = None,
     project_id: uuid.UUID | None = None,
+    start: From = None,
+    end: To = None,
 ) -> Response:
     content = exports_svc.list_xlsx(
         db,
@@ -98,6 +107,8 @@ def export_invoices(
         contract_id=contract_id,
         quote_id=quote_id,
         project_id=project_id,
+        start=start,
+        end=end,
     )
     return _attachment(content, exports_svc.XLSX_MIME, "factures.xlsx")
 

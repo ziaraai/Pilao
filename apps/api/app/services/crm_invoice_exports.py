@@ -261,6 +261,8 @@ def list_xlsx(
     contract_id: uuid.UUID | None = None,
     quote_id: uuid.UUID | None = None,
     project_id: uuid.UUID | None = None,
+    start: date | None = None,
+    end: date | None = None,
 ) -> bytes:
     """The list as shown (same filters): « factures.xlsx »."""
     items = list_invoices(
@@ -271,6 +273,8 @@ def list_xlsx(
         contract_id=contract_id,
         quote_id=quote_id,
         project_id=project_id,
+        start=start,
+        end=end,
     ).items
     book = Workbook()
     sheet = book.active

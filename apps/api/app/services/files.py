@@ -11,7 +11,16 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ApiError
-from app.db.models import AuditLog, File, Organization, User
+from app.db.models import (
+    AuditLog,
+    CrmInvoice,
+    CrmOrder,
+    File,
+    Organization,
+    PriceSheet,
+    Quote,
+    User,
+)
 from app.domain.filetypes import ALLOWED, detect, label
 from app.storage.antivirus import ScannerUnavailable, ScanTooLarge, VirusScanner
 from app.storage.objects import ObjectStorage
@@ -20,6 +29,21 @@ logger = logging.getLogger("pilao.files")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f/\\]")
 # Other spellings of a detected extension that must not get a second one ("photo.jpeg").
 _EXTENSION_ALIASES = {"jpg": ("jpg", "jpeg", "jpe")}
+
+
+def price_file_ids(db: Session) -> set[uuid.UUID]:
+    """The files made of the company's prices: quotes, invoices, orders, price files filled.
+    They do not leave for an account without the prices, even by their id (ADR-066)."""
+    ids: set[uuid.UUID] = set()
+    for columns in (
+        (Quote.file_id, Quote.docx_file_id, Quote.zip_file_id),
+        (CrmInvoice.pdf_file_id, CrmInvoice.docx_file_id),
+        (CrmOrder.pdf_file_id, CrmOrder.docx_file_id),
+        (PriceSheet.filled_file_id,),
+    ):
+        for row in db.execute(select(*columns)):
+            ids.update(value for value in row if value is not None)
+    return ids
 
 
 def clean_filename(name: str | None, extension: str) -> str:

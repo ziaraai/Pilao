@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.limits import BodySizeLimitMiddleware
 from app.core.logging import configure_logging
+from app.core.price_mask import PriceMaskMiddleware
 from app.db.session import get_sessionmaker
 from app.routers import (
     admin,
@@ -29,6 +30,7 @@ from app.routers import (
     crm_planning,
     crm_projects,
     crm_quotes,
+    crm_search,
     crm_stats,
     crm_stock,
     crm_team,
@@ -66,6 +68,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 configure_logging()
 app = FastAPI(title="Pilao API", lifespan=lifespan)
 install_error_handlers(app)
+app.add_middleware(PriceMaskMiddleware)
 app.add_middleware(BodySizeLimitMiddleware)
 # The web app (APP_BASE_URL) calls the API with the session cookie: only that origin is allowed.
 app.add_middleware(
@@ -96,6 +99,7 @@ app.include_router(pricing.router)
 app.include_router(surfaces.router)
 app.include_router(quotes.router)
 app.include_router(crm_clients.router)
+app.include_router(crm_search.router)
 app.include_router(crm_quotes.router)
 app.include_router(crm_contracts.router)
 app.include_router(crm_team.router)

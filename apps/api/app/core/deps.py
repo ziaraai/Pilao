@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ApiError
+from app.core.price_mask import HIDDEN
 from app.core.security import hash_token
 from app.core.tenancy import scope_session
 from app.db.models import Organization, User, UserSession
@@ -85,6 +86,7 @@ def get_auth_context(request: Request, db: Annotated[Session, Depends(get_db)]) 
         raise suspended_error()
     # From here on, the session only sees (and may only write) this organization's rows.
     scope_session(db, org.id)
+    setattr(request.state, HIDDEN, not user.can_see_prices)  # the amounts leave empty (ADR-066)
     return AuthContext(user=user, org=org, session=session)
 
 
@@ -103,6 +105,23 @@ def require_admin(ctx: CurrentAuth) -> User:
     if ctx.user.role != "org_admin":
         raise ApiError(403, "forbidden", "Réservé aux administrateurs de l'organisation.")
     return ctx.user
+
+
+def prices_hidden() -> ApiError:
+    return ApiError(
+        403,
+        "prices_hidden",
+        "Réservé aux comptes qui voient les prix. Demandez à un administrateur.",
+    )
+
+
+def require_prices(ctx: CurrentAuth) -> None:
+    """Guard of what the company charges, pays or earns (ADR-066)."""
+    if not ctx.user.can_see_prices:
+        raise prices_hidden()
+
+
+PRICES = Depends(require_prices)
 
 
 def get_scoped_db(_: CurrentAuth, db: Annotated[Session, Depends(get_db)]) -> Session:

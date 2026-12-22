@@ -24,6 +24,8 @@ import {
   VAT_OPTIONS,
 } from "./invoices";
 
+const NONE = { q: "", from: "", to: "" };
+
 describe("invoices", () => {
   it("names the states", () => {
     expect(INVOICE_STATE_LABELS).toEqual({
@@ -83,11 +85,15 @@ describe("invoices", () => {
       "payees",
       "toutes",
     ]);
-    expect(invoicesPath("en-retard", "")).toBe("/crm/invoices?filter=late");
-    expect(invoicesPath("toutes", "Vitres")).toBe(
+    expect(invoicesPath({ filter: "en-retard", ...NONE })).toBe(
+      "/crm/invoices?filter=late",
+    );
+    expect(invoicesPath({ filter: "toutes", ...NONE, q: "Vitres" })).toBe(
       "/crm/invoices?filter=all&q=Vitres",
     );
-    expect(invoicesPath("inconnu", " ")).toBe("/crm/invoices?filter=all");
+    expect(invoicesPath({ filter: "inconnu", ...NONE, q: " " })).toBe(
+      "/crm/invoices?filter=all",
+    );
   });
 
   it("colours the budget", () => {

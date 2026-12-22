@@ -287,7 +287,22 @@ def _projects_under_way(db: Session) -> list[ProjectProgressOut]:
     return out
 
 
-def build(db: Session, org: Organization, now: datetime) -> CrmDashboardOut:
+# « À traiter » for an account without the prices (ADR-066): what it can do itself. The quotes,
+# the invoices, the orders and the contracts to create are the work of those who see the prices.
+WITHOUT_PRICES = frozenset(
+    {
+        "contract_notice",
+        "visit_not_clocked",
+        "visit_without_agent",
+        "stock_to_count",
+        "missing_without_visit",
+    }
+)
+
+
+def build(
+    db: Session, org: Organization, now: datetime, sees_prices: bool = True
+) -> CrmDashboardOut:
     today = now.astimezone(PARIS).date()
     quotes = crm_quotes.list_quotes(db, org.id)
     contracts = crm_contracts.list_contracts(db, org.id)
@@ -365,6 +380,8 @@ def build(db: Session, org: Organization, now: datetime) -> CrmDashboardOut:
     todo += _projects_to_invoice(db)
     todo += _visits_to_handle(db, today, now)
     todo += _logistics_to_handle(db, org, today)
+    if not sees_prices:
+        todo = [t for t in todo if t.kind in WITHOUT_PRICES]
     day = crm_visits.today_out(db, now)
     money = crm_invoices.list_invoices(db, "draft").stats
     year_ago = _same_day_last_year(today)

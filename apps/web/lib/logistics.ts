@@ -3,6 +3,7 @@
  * suppliers and the lists « à emporter ». Quantities come from the API as "12.00"; the screen
  * writes them the French way without « ,00 ».
  */
+import { apiAddress, type ListFilters } from "@/lib/list-filters";
 import type {
   CrmOrder,
   MoveKind,
@@ -72,28 +73,20 @@ export function stockStateTone(state: StockState): Tone {
 }
 
 export const STOCK_FILTERS: {
-  key: StockFilter;
+  id: string;
   label: string;
-  param: string | null;
+  key: StockFilter;
 }[] = [
-  { key: "all", label: "Tout", param: null },
-  { key: "order", label: "À commander", param: "commander" },
-  { key: "count", label: "À compter", param: "compter" },
-  { key: "equipment", label: "Matériel", param: "materiel" },
-  { key: "archived", label: "Archivés", param: "archives" },
+  { id: "tout", label: "Tout", key: "all" },
+  { id: "commander", label: "À commander", key: "order" },
+  { id: "compter", label: "À compter", key: "count" },
+  { id: "materiel", label: "Matériel", key: "equipment" },
+  { id: "archives", label: "Archivés", key: "archived" },
 ];
 
-export function stockPath(filter: StockFilter): string {
-  const param = STOCK_FILTERS.find((f) => f.key === filter)?.param;
-  return param ? `/crm/stock?filtre=${param}` : "/crm/stock";
-}
-
-/** The API's filter from the address's « filtre » (anything else: everything). */
-export function stockFilterOf(param: string | null): StockFilter {
-  return (
-    STOCK_FILTERS.find((f) => f.param != null && f.param === param)?.key ??
-    "all"
-  );
+/** The API's filter for a tab (an unknown one: everything). */
+export function stockFilterOf(id: string | null): StockFilter {
+  return STOCK_FILTERS.find((f) => f.id === id)?.key ?? "all";
 }
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
@@ -148,14 +141,24 @@ export function expectedText(
   return `${-d} jour${d < -1 ? "s" : ""} de retard`;
 }
 
-export const ORDER_FILTERS: { key: OrderStatus | "all"; label: string }[] = [
-  { key: "all", label: "Tout" },
-  { key: "draft", label: "Brouillons" },
-  { key: "ordered", label: "Commandées" },
-  { key: "partial", label: "Livrées en partie" },
-  { key: "received", label: "Livrées" },
-  { key: "cancelled", label: "Annulées" },
+export const ORDER_FILTERS: {
+  id: string;
+  label: string;
+  status: OrderStatus | null;
+}[] = [
+  { id: "toutes", label: "Tout", status: null },
+  { id: "brouillons", label: "Brouillons", status: "draft" },
+  { id: "commandees", label: "Commandées", status: "ordered" },
+  { id: "livrees-en-partie", label: "Livrées en partie", status: "partial" },
+  { id: "livrees", label: "Livrées", status: "received" },
+  { id: "annulees", label: "Annulées", status: "cancelled" },
 ];
+
+/** The address of the list of orders for its filters (an unknown tab: every order). */
+export function ordersPath(f: ListFilters): string {
+  const status = ORDER_FILTERS.find((o) => o.id === f.filter)?.status;
+  return apiAddress("/crm/orders", status ? { status } : {}, f);
+}
 
 export const RHYTHM_LABELS: Record<Rhythm, string> = {
   each: "à chaque passage",

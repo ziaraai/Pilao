@@ -23,7 +23,7 @@ from app.db.models import (
     OrgBillingSettings,
     User,
 )
-from app.domain.crm import normalize_name
+from app.domain.crm import matches, within
 from app.domain.crm_billing import (
     InvoiceState,
     format_number,
@@ -359,6 +359,8 @@ def list_invoices(
     contract_id: uuid.UUID | None = None,
     quote_id: uuid.UUID | None = None,
     project_id: uuid.UUID | None = None,
+    start: date | None = None,
+    end: date | None = None,
 ) -> InvoicesOut:
     today = paris_today()
     invoices = list(db.scalars(select(CrmInvoice).order_by(CrmInvoice.created_at.desc())))
@@ -377,7 +379,6 @@ def list_invoices(
         "late_count": 0,
         "late_ttc_cents": 0,
     }
-    wanted = normalize_name(q) if q and q.strip() else None
     items: list[InvoiceItemOut] = []
     for invoice in invoices:
         got = paid.get(invoice.id, 0)
@@ -410,9 +411,9 @@ def list_invoices(
         )
         if any(want is not None and want != have for want, have in links):
             continue
-        if wanted and wanted not in normalize_name(
-            " ".join([invoice.number or "", invoice.title, name])
-        ):
+        if not matches(q, [invoice.number, invoice.title, name]):
+            continue
+        if not within(invoice.issued_on, start, end):  # a draft has no date yet
             continue
         items.append(
             InvoiceItemOut(

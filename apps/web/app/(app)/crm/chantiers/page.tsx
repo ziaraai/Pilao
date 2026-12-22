@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense } from "react";
 
 import { ProjectStatusBadge } from "@/components/crm/project-badge";
+import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
 import {
   Alert,
   Card,
@@ -20,13 +21,22 @@ import {
   projectsPath,
 } from "@/lib/crm-execution";
 import { useApi } from "@/lib/hooks";
+import { isNarrowed } from "@/lib/list-filters";
 import type { CrmProjects } from "@/lib/types";
 
 const GRID = "md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_9rem_7rem_6rem]";
 
 export default function ProjectsPage() {
-  const [filter, setFilter] = useState("tous");
-  const projects = useApi<CrmProjects>(projectsPath(filter));
+  return (
+    <Suspense fallback={<Loading />}>
+      <Projects />
+    </Suspense>
+  );
+}
+
+function Projects() {
+  const [filters, setFilters] = useListFilters(PROJECT_FILTERS, "tous");
+  const projects = useApi<CrmProjects>(projectsPath(filters));
   const items = projects.data?.items;
 
   return (
@@ -45,31 +55,27 @@ export default function ProjectsPage() {
           </Link>
         }
       />
-      <div
-        role="group"
-        aria-label="Filtrer les chantiers"
-        className="flex flex-wrap gap-2"
-      >
-        {PROJECT_FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={filter === f.id}
-            onClick={() => setFilter(f.id)}
-            className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset ${filter === f.id ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      <ListFilterBar
+        label="Filtrer les chantiers"
+        options={PROJECT_FILTERS}
+        value={filters}
+        onChange={setFilters}
+        search={{
+          label: "Rechercher un chantier",
+          placeholder: "Client, objet, adresse…",
+        }}
+        dates="Date des passages"
+      />
       {projects.error && <Alert tone="danger">{projects.error}</Alert>}
       {!items ? (
         <Loading />
       ) : items.length === 0 ? (
         <Empty>
-          {filter === "tous"
-            ? "Aucun chantier. Créez-en un, ou « Planifier le chantier » depuis un devis accepté."
-            : "Aucun chantier dans cette liste."}
+          {isNarrowed(filters)
+            ? "Aucun chantier ne correspond à cette recherche."
+            : filters.filter === "tous"
+              ? "Aucun chantier. Créez-en un, ou « Planifier le chantier » depuis un devis accepté."
+              : "Aucun chantier dans cette liste."}
         </Empty>
       ) : (
         <Card

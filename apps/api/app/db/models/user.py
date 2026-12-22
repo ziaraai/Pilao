@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Text, true
 from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,3 +19,12 @@ class User(IdMixin, TimestampMixin, OrgScoped, Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     terms_version: Mapped[str | None] = mapped_column(Text)
+    # The box « Voit les prix » (ADR-066): read `can_see_prices`, never this column alone.
+    sees_prices: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=true()
+    )
+
+    @property
+    def can_see_prices(self) -> bool:
+        """An administrator always sees the prices, whatever the box says."""
+        return self.role == "org_admin" or self.sees_prices

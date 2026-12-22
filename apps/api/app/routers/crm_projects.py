@@ -4,7 +4,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Response, status
 
-from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_module
 from app.schemas.crm_execution import (
     ProjectFiguresOut,
     ProjectIn,
@@ -14,6 +14,7 @@ from app.schemas.crm_execution import (
     VisitIn,
     VisitOut,
 )
+from app.schemas.crm_search import From, Search, To
 from app.services import crm_follow_up, crm_quotes
 from app.services import crm_projects as svc
 
@@ -26,8 +27,11 @@ def list_projects(
     db: ScopedDb,
     status: ProjectStatus | None = None,
     client_id: uuid.UUID | None = None,
+    q: Search = None,
+    start: From = None,
+    end: To = None,
 ) -> ProjectsOut:
-    return svc.list_projects(db, status, client_id)
+    return svc.list_projects(db, status, client_id, q, start, end)
 
 
 @router.post("/projects", status_code=status.HTTP_201_CREATED)
@@ -69,7 +73,9 @@ def cancel_project(project_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> Pro
     return svc.cancel_project(db, ctx.user, project_id)
 
 
-@router.post("/quotes/{quote_id}/project", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/quotes/{quote_id}/project", status_code=status.HTTP_201_CREATED, dependencies=[PRICES]
+)
 def project_from_quote(
     quote_id: uuid.UUID, response: Response, ctx: CurrentAuth, db: ScopedDb
 ) -> ProjectOut:

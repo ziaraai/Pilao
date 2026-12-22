@@ -23,6 +23,7 @@ from app.db.models import (
     Organization,
     User,
 )
+from app.domain.crm import matches, within
 from app.domain.crm_billing import format_number, line_total_cents
 from app.domain.crm_logistics import ORDER_PREFIX, order_status, stock_state, suggested_qty
 from app.schemas.crm_logistics import (
@@ -171,8 +172,16 @@ def one_order(db: Session, order_id: uuid.UUID) -> OrderOut:
     return order_out(db, get_order(db, order_id), paris_today())
 
 
-def list_orders(db: Session, status: str | None, today: date) -> list[OrderOut]:
-    """Drafts first, then the newest number first."""
+def list_orders(
+    db: Session,
+    status: str | None,
+    today: date,
+    q: str | None = None,
+    start: date | None = None,
+    end: date | None = None,
+) -> list[OrderOut]:
+    """Drafts first, then the newest number first. The words are looked for in the number, the
+    supplier, the work and the articles; the dates are the day of the order."""
     query = select(CrmOrder).order_by(
         case((CrmOrder.status == "draft", 0), else_=1),
         CrmOrder.year.desc().nulls_last(),
@@ -181,7 +190,20 @@ def list_orders(db: Session, status: str | None, today: date) -> list[OrderOut]:
     )
     if status:
         query = query.where(CrmOrder.status == status)
-    return _outs(db, list(db.scalars(query)), today)
+    return [
+        o
+        for o in _outs(db, list(db.scalars(query)), today)
+        if within(o.ordered_on, start, end)
+        and matches(
+            q,
+            [
+                o.number,
+                o.supplier.name,
+                o.project.title if o.project else None,
+                *(line.label for line in o.lines),
+            ],
+        )
+    ]
 
 
 def project_orders(db: Session, project_id: uuid.UUID, today: date) -> list[OrderOut]:

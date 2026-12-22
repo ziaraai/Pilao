@@ -10,6 +10,7 @@ import {
   OrderStateBadge,
 } from "@/components/crm/order-actions";
 import { SupplierForm } from "@/components/crm/supplier-form";
+import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
 import {
   Alert,
   Badge,
@@ -25,13 +26,9 @@ import { api, apiDone } from "@/lib/api";
 import { parisToday } from "@/lib/crm-execution";
 import { formatCents, formatDate } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { ORDER_FILTERS } from "@/lib/logistics";
-import type {
-  CrmOrder,
-  CrmSupplier,
-  OrderStatus,
-  PreparedOrders,
-} from "@/lib/types";
+import { isNarrowed } from "@/lib/list-filters";
+import { ORDER_FILTERS, ordersPath } from "@/lib/logistics";
+import type { CrmOrder, CrmSupplier, PreparedOrders } from "@/lib/types";
 
 const GRID =
   "md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_8rem_7rem_7rem_8rem]";
@@ -87,10 +84,8 @@ function Orders() {
 }
 
 function OrderList() {
-  const [filter, setFilter] = useState<OrderStatus | "all">("all");
-  const orders = useApi<CrmOrder[]>(
-    filter === "all" ? "/crm/orders" : `/crm/orders?status=${filter}`,
-  );
+  const [filters, setFilters] = useListFilters(ORDER_FILTERS, "toutes");
+  const orders = useApi<CrmOrder[]>(ordersPath(filters));
   const all = useApi<CrmOrder[]>("/crm/orders");
   const [creating, setCreating] = useState(false);
   const prepare = useAction();
@@ -138,31 +133,27 @@ function OrderList() {
             : `${late} commandes en retard.`}
         </Alert>
       )}
-      <div
-        role="group"
-        aria-label="Filtrer les commandes"
-        className="flex flex-wrap gap-2"
-      >
-        {ORDER_FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            aria-pressed={filter === f.key}
-            onClick={() => setFilter(f.key)}
-            className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset ${filter === f.key ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      <ListFilterBar
+        label="Filtrer les commandes"
+        options={ORDER_FILTERS}
+        value={filters}
+        onChange={setFilters}
+        search={{
+          label: "Rechercher une commande",
+          placeholder: "Numéro, fournisseur, article, chantier…",
+        }}
+        dates="Date de commande"
+      />
       {orders.error && <Alert tone="danger">{orders.error}</Alert>}
       {!orders.data ? (
         <Loading />
       ) : orders.data.length === 0 ? (
         <Empty>
-          {filter === "all"
-            ? "Aucune commande : « Préparer les commandes » fait un brouillon par fournisseur avec les articles à commander."
-            : "Aucune commande ici."}
+          {isNarrowed(filters)
+            ? "Aucune commande ne correspond à cette recherche."
+            : filters.filter === "toutes"
+              ? "Aucune commande : « Préparer les commandes » fait un brouillon par fournisseur avec les articles à commander."
+              : "Aucune commande ici."}
         </Empty>
       ) : (
         <Card

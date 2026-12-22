@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.core.deps import CurrentAuth, ScopedDb, require_any_module, require_module
+from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_any_module, require_module
 from app.core.errors import ApiError
 from app.db.models import Bid
 from app.schemas.files import DownloadUrlOut
@@ -22,10 +22,10 @@ from app.services import pricing as svc
 from app.storage.objects import ObjectStorage, get_storage
 from app.workers.queue import JobQueue, get_job_queue
 
-router = APIRouter(tags=["pricing"], dependencies=[Depends(require_module("reponse"))])
+router = APIRouter(tags=["pricing"], dependencies=[Depends(require_module("reponse")), PRICES])
 # the rates and « Ma liste de prix » serve the consultations and the CRM's quotes alike
 profile_prices_router = APIRouter(
-    tags=["pricing"], dependencies=[Depends(require_any_module("reponse", "crm"))]
+    tags=["pricing"], dependencies=[Depends(require_any_module("reponse", "crm")), PRICES]
 )
 Storage = Annotated[ObjectStorage, Depends(get_storage)]
 Queue = Annotated[JobQueue, Depends(get_job_queue)]

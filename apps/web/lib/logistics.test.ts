@@ -16,8 +16,8 @@ import {
   receiveAll,
   RHYTHM_LABELS,
   STOCK_FILTERS,
+  ordersPath,
   stockFilterOf,
-  stockPath,
 } from "./logistics";
 
 const order = (fields: Record<string, unknown>) =>
@@ -27,6 +27,8 @@ const order = (fields: Record<string, unknown>) =>
     closed_short: false,
     ...fields,
   }) as Parameters<typeof expectedText>[0];
+
+const NONE = { q: "", from: "", to: "" };
 
 describe("logistics", () => {
   it("writes a quantity the French way, without « ,00 »", () => {
@@ -92,6 +94,13 @@ describe("logistics", () => {
     expect(expectedText(order({ expected_on: null }), today)).toBe("—");
   });
 
+  it("asks for the orders of a tab, a search or a period", () => {
+    expect(ordersPath({ filter: "livrees", ...NONE, q: "gants" })).toBe(
+      "/crm/orders?status=received&q=gants",
+    );
+    expect(ordersPath({ filter: "toutes", ...NONE })).toBe("/crm/orders");
+  });
+
   it("maps the stock filters to French addresses", () => {
     expect(STOCK_FILTERS.map((f) => f.label)).toEqual([
       "Tout",
@@ -100,8 +109,6 @@ describe("logistics", () => {
       "Matériel",
       "Archivés",
     ]);
-    expect(stockPath("order")).toBe("/crm/stock?filtre=commander");
-    expect(stockPath("all")).toBe("/crm/stock");
     expect(stockFilterOf("compter")).toBe("count");
     expect(stockFilterOf("materiel")).toBe("equipment");
     expect(stockFilterOf(null)).toBe("all");

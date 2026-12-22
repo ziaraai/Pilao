@@ -3,6 +3,7 @@
  * shown while a draft is typed. The server makes the real totals; the same rounding here
  * (half away from zero, to the cent) keeps the screen and the invoice equal.
  */
+import { apiAddress, type ListFilters } from "@/lib/list-filters";
 import { formatCents, parseEuros } from "@/lib/format";
 import type {
   Invoice,
@@ -33,12 +34,11 @@ export const INVOICE_FILTERS: { id: string; label: string; filter: string }[] =
     { id: "toutes", label: "Toutes", filter: "all" },
   ];
 
-/** The address of the list for a filter tab (an unknown one: every invoice) and a search. */
-export function invoicesPath(filter: string, q: string): string {
-  const wanted = INVOICE_FILTERS.find((f) => f.id === filter)?.filter ?? "all";
-  const params = new URLSearchParams({ filter: wanted });
-  if (q.trim()) params.set("q", q.trim());
-  return `/crm/invoices?${params.toString()}`;
+/** The address of the list for its filters (an unknown tab: every invoice). */
+export function invoicesPath(f: ListFilters): string {
+  const wanted =
+    INVOICE_FILTERS.find((o) => o.id === f.filter)?.filter ?? "all";
+  return apiAddress("/crm/invoices", { filter: wanted }, f);
 }
 
 export const VAT_OPTIONS: { value: number; label: string }[] = [
