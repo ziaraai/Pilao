@@ -30,6 +30,7 @@ import {
   type Transfer,
   adminUploads,
   elsewhere,
+  notFromHere,
 } from "@/lib/upload-queue";
 
 const ROOT = "/admin/dce-library";
@@ -68,7 +69,8 @@ export function NoticeDce({
   onRemoved?: () => void;
 }) {
   const dce = useAdminApi<AdminDceContents>(`${ROOT}/${notice.id}`);
-  const { transfers, filed } = useUploads();
+  const queue = useUploads();
+  const { transfers, filed } = queue;
   const act = useAdminAction();
   const { reload } = dce;
 
@@ -85,12 +87,7 @@ export function NoticeDce({
   }, [filed, reload]);
 
   const mine = transfers.filter((t) => t.notice === notice.id);
-  const known = new Set(transfers.map((t) => t.uploadId));
-  const others = (dce.data?.uploads ?? []).filter(
-    (u) =>
-      !known.has(u.id) &&
-      !(u.status === "receiving" && mine.some((t) => t.name === u.filename)),
-  );
+  const others = notFromHere(queue, dce.data?.uploads ?? []);
   const checking = others.filter((u) => u.status === "checking").length;
   useEffect(() => {
     if (checking === 0) return;
@@ -176,7 +173,7 @@ export function NoticeDce({
               onChanged(); // this notice stays the one open
             }}
           />
-          <Transfers mine={mine} others={others} onForgotten={reload} />
+          <Transfers mine={mine} others={others} />
         </div>
       </div>
       <div className="space-y-4 border-t border-slate-200 p-5">
@@ -361,11 +358,9 @@ function Group({
 function Transfers({
   mine,
   others,
-  onForgotten,
 }: {
   mine: Transfer[];
   others: AdminDceUpload[];
-  onForgotten: () => void;
 }) {
   if (mine.length + others.length === 0) return null;
   const going = mine.filter(
@@ -374,12 +369,6 @@ function Transfers({
   const sum = {
     sent: going.reduce((n, t) => n + t.sent, 0),
     total: going.reduce((n, t) => n + t.size, 0),
-  };
-  const forget = async (u: AdminDceUpload) => {
-    await apiDone(`${ROOT}/uploads/${u.id}`, { method: "DELETE" }).catch(
-      () => undefined,
-    );
-    onForgotten();
   };
   return (
     <section
@@ -436,7 +425,9 @@ function Transfers({
               size={u.size_bytes}
               action="Fermer"
               onAction={
-                u.status === "checking" ? undefined : () => void forget(u)
+                u.status === "checking"
+                  ? undefined
+                  : () => adminUploads.forget(u.id)
               }
             />
             <State
@@ -529,8 +520,7 @@ export function UploadsElsewhere({
   server: AdminDceUpload[];
   open: string | null;
 }) {
-  const { transfers } = useUploads();
-  const lines = elsewhere(transfers, server, open);
+  const lines = elsewhere(useUploads(), server, open);
   if (lines.length === 0) return null;
   return (
     <ul aria-label="Envois des autres annonces" className="space-y-2">

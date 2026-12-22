@@ -2,12 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import { ApiError } from "./api";
 import type { Progress } from "./big-upload";
-import { type QueueDeps, elsewhere, uploadQueue } from "./upload-queue";
+import {
+  type QueueDeps,
+  elsewhere,
+  notFromHere,
+  uploadQueue,
+} from "./upload-queue";
 import type { AdminDceUpload } from "./types";
 
 type Sending = {
   name: string;
   progress: (p: Progress) => void;
+  start: (id: string) => void;
   arrive: (id: string) => void;
   refuse: (err: unknown) => void;
   signal: AbortSignal;
@@ -22,12 +28,13 @@ function setup() {
   ) => Pick<AdminDceUpload, "id" | "status">[] = () => [];
   let tick: () => void = () => undefined;
   const deps: QueueDeps = {
-    send: (notice, file, onProgress, signal) =>
+    send: (notice, file, onProgress, signal, onStarted) =>
       new Promise((arrive, refuse) => {
         signal.addEventListener("abort", () => refuse(new Error("stop")));
         sending.push({
           name: `${notice}/${file.name}`,
           progress: onProgress,
+          start: onStarted,
           arrive,
           refuse,
           signal,
@@ -194,6 +201,86 @@ describe("uploadQueue", () => {
   });
 });
 
+describe("notFromHere", () => {
+  const said = (id: string, status: AdminDceUpload["status"], name: string) =>
+    ({
+      id,
+      tender_id: "n1",
+      title: "Crèches",
+      filename: name,
+      status,
+    }) as AdminDceUpload;
+
+  it("never shows again a refusal that was closed, whatever the page read before", async () => {
+    const { queue, sending, settle, serverSays, tick } = setup();
+    queue.add(notice, [file("DCE.zip")]);
+    sending[0].arrive("u1");
+    await settle();
+    serverSays(() => [{ id: "u1", status: "error" }]);
+    await tick();
+    const read = [said("u1", "error", "DCE.zip"), said("u7", "error", "x.pdf")];
+    expect(notFromHere(queue.read(), read).map((u) => u.id)).toEqual(["u7"]);
+    queue.dismiss(queue.read().transfers[0].key);
+    expect(notFromHere(queue.read(), read).map((u) => u.id)).toEqual(["u7"]);
+    // left by another page
+    queue.forget("u7");
+    expect(notFromHere(queue.read(), read)).toEqual([]);
+  });
+
+  it("nor a file on its way, given up, filed or sent again", async () => {
+    const { queue, sending, settle, forgotten, tick } = setup();
+    queue.add(notice, [file("a.pdf"), file("b.pdf")]);
+    const [a] = queue.read().transfers;
+    const read = [
+      said("ua", "receiving", "a.pdf"),
+      said("ub", "receiving", "b.pdf"),
+    ];
+    expect(notFromHere(queue.read(), read)).toEqual([]); // by its name, its number not known yet
+    sending[0].start("ua");
+    sending[1].start("ub");
+    queue.dismiss(a.key);
+    await settle();
+    expect(notFromHere(queue.read(), read)).toEqual([]);
+    expect(forgotten).toEqual([]); // the sending itself removes its parts
+    sending[1].arrive("ub");
+    await settle();
+    await tick(); // in the DCE
+    expect(queue.read().transfers).toEqual([]);
+    expect(
+      notFromHere(queue.read(), [said("ub", "checking", "b.pdf")]),
+    ).toEqual([]);
+
+    queue.add(notice, [file("c.pdf")]);
+    sending[2].start("uc");
+    sending[2].refuse(new ApiError(422, "x", "Refusé."));
+    await settle();
+    queue.add(notice, [file("c.pdf", 9)]); // the right one this time
+    expect(notFromHere(queue.read(), [said("uc", "error", "c.pdf")])).toEqual(
+      [],
+    );
+  });
+
+  it("forgets on the server what the connection stopped, once closed", async () => {
+    const { queue, sending, settle, forgotten } = setup();
+    queue.add(notice, [file("Plans.zip")]);
+    sending[0].start("u1");
+    sending[0].refuse(new ApiError(502, "x", "Réessayez."));
+    await settle();
+    queue.dismiss(queue.read().transfers[0].key);
+    expect(forgotten).toEqual(["u1"]);
+  });
+
+  it("nor a file given up before the server has answered", async () => {
+    const { queue, sending } = setup();
+    queue.add(notice, [file("a.pdf")]);
+    queue.dismiss(queue.read().transfers[0].key);
+    sending[0].start("ua");
+    expect(
+      notFromHere(queue.read(), [said("ua", "receiving", "a.pdf")]),
+    ).toEqual([]);
+  });
+});
+
 describe("elsewhere", () => {
   it("sums up what goes on for the notices that are not open", () => {
     const { queue, sending } = setup();
@@ -224,7 +311,7 @@ describe("elsewhere", () => {
         status: "receiving",
       } as AdminDceUpload,
     ];
-    expect(elsewhere(queue.read().transfers, left, "n2")).toEqual([
+    expect(elsewhere(queue.read(), left, "n2")).toEqual([
       {
         id: "n1",
         title: "Crèches",

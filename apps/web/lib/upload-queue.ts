@@ -21,14 +21,17 @@ export type Transfer = {
   cut: boolean;
   error: string | null;
   again: boolean; // stopped, not refused: « Réessayer » goes on from there
-  uploadId: string | null; // on the server, once it has arrived
+  uploadId: string | null; // on the server, once announced
 };
 export type Queue = {
   transfers: Transfer[];
   /** How many files have reached a DCE: the pages read it again when it moves. */
   filed: number;
+  /** The uploads of the server that are over for this page (in the DCE, closed, sent again): what
+   * a page read before may still name them. */
+  over: ReadonlySet<string>;
 };
-export const NOTHING: Queue = { transfers: [], filed: 0 };
+export const NOTHING: Queue = { transfers: [], filed: 0, over: new Set() };
 
 export type QueueDeps = {
   /** The file entirely sent; gives the upload to follow. */
@@ -37,6 +40,7 @@ export type QueueDeps = {
     file: File,
     onProgress: (p: Progress) => void,
     signal: AbortSignal,
+    onStarted: (uploadId: string) => void,
   ) => Promise<string>;
   /** What the server still checks, or refused, for a notice. */
   read: (notice: string) => Promise<AdminDceUpload[]>;
@@ -55,8 +59,14 @@ export function uploadQueue(deps: QueueDeps) {
   const listeners = new Set<() => void>();
   const jobs = new Map<string, { file: File; stop: AbortController }>();
 
-  function set(transfers: Transfer[], filed = now.filed) {
-    now = { transfers, filed };
+  function set(
+    transfers: Transfer[],
+    filed = now.filed,
+    done: (string | null)[] = [],
+  ) {
+    const more = done.filter((id) => id !== null);
+    const over = more.length > 0 ? new Set([...now.over, ...more]) : now.over;
+    now = { transfers, filed, over };
     for (const listener of listeners) listener();
   }
   const patch = (key: string, change: Partial<Transfer>) =>
@@ -65,6 +75,7 @@ export function uploadQueue(deps: QueueDeps) {
     set(
       now.transfers.filter((t) => t.key !== key),
       now.filed + filed,
+      [now.transfers.find((t) => t.key === key)?.uploadId ?? null],
     );
 
   function next() {
@@ -93,6 +104,10 @@ export function uploadQueue(deps: QueueDeps) {
           patch(key, { sent, cut });
         },
         job.stop.signal,
+        (id) => {
+          if (jobs.get(key) === job) patch(key, { uploadId: id });
+          else set(now.transfers, now.filed, [id]); // given up meanwhile
+        },
       );
       patch(key, { state: "checking", sent: size, cut: false, uploadId });
       void follow();
@@ -145,13 +160,14 @@ export function uploadQueue(deps: QueueDeps) {
     read: () => now,
     add(notice: { id: string; title: string }, files: File[]) {
       const transfers = [...now.transfers];
+      const replaced: (string | null)[] = [];
       for (const file of files) {
         const name = pathOf(file);
         const same = transfers.findIndex(
           (t) => t.notice === notice.id && t.name === name,
         );
         if (same >= 0 && transfers[same].state === "error")
-          transfers.splice(same, 1); // dropped again after a refusal
+          replaced.push(...transfers.splice(same, 1).map((t) => t.uploadId));
         else if (same >= 0 && transfers[same].size === file.size) continue;
         const key = `${++count}`;
         jobs.set(key, { file, stop: new AbortController() });
@@ -169,7 +185,7 @@ export function uploadQueue(deps: QueueDeps) {
           uploadId: null,
         });
       }
-      set(transfers);
+      set(transfers, now.filed, replaced);
       next();
     },
     retry(key: string) {
@@ -186,9 +202,15 @@ export function uploadQueue(deps: QueueDeps) {
       jobs.get(key)?.stop.abort();
       jobs.delete(key);
       drop(key);
-      if (found.uploadId)
+      // on its way, the sending itself takes its parts away
+      if (found.uploadId && found.state !== "sending")
         void deps.forget(found.uploadId).catch(() => undefined);
       next();
+    },
+    /** « Fermer » on what another page left on the server. */
+    forget(uploadId: string) {
+      set(now.transfers, now.filed, [uploadId]);
+      void deps.forget(uploadId).catch(() => undefined);
     },
   };
 }
@@ -196,13 +218,14 @@ export function uploadQueue(deps: QueueDeps) {
 const ROOT = "/admin/dce-library";
 
 export const adminUploads = uploadQueue({
-  send: (notice, file, onProgress, signal) =>
+  send: (notice, file, onProgress, signal, onStarted) =>
     sendInParts({
       start: `${ROOT}/${notice}/uploads`,
       root: `${ROOT}/uploads`,
       files: [file],
       nameOf: pathOf,
       onProgress,
+      onStarted,
       signal,
     }),
   read: async (notice) =>
@@ -210,6 +233,26 @@ export const adminUploads = uploadQueue({
   forget: (id) => apiDone(`${ROOT}/uploads/${id}`, { method: "DELETE" }),
   wait: (ms) => new Promise((done) => setTimeout(done, ms)),
 });
+
+/** What the server checks, refused or has halfway that the page does not already say itself. */
+export function notFromHere(
+  { transfers, over }: Queue,
+  server: AdminDceUpload[],
+): AdminDceUpload[] {
+  const mine = new Set(transfers.map((t) => t.uploadId));
+  const names = new Set(
+    transfers.map((t) => JSON.stringify([t.notice, t.name])),
+  );
+  return server.filter(
+    (u) =>
+      !over.has(u.id) &&
+      !mine.has(u.id) &&
+      !(
+        u.status === "receiving" &&
+        names.has(JSON.stringify([u.tender_id, u.filename]))
+      ),
+  );
+}
 
 /** What goes on for one notice, to say it in a line while another one is open. */
 export type Elsewhere = {
@@ -224,7 +267,7 @@ export type Elsewhere = {
 };
 
 export function elsewhere(
-  transfers: Transfer[],
+  queue: Queue,
   server: AdminDceUpload[],
   open: string | null,
 ): Elsewhere[] {
@@ -243,7 +286,7 @@ export function elsewhere(
     out.set(id, found);
     return found;
   };
-  for (const t of transfers) {
+  for (const t of queue.transfers) {
     if (t.notice === open) continue;
     const line = of(t.notice, t.title);
     if (t.state === "error") line.refused.push(`${t.name} : ${t.error}`);
@@ -255,12 +298,8 @@ export function elsewhere(
       line.cut ||= t.cut;
     }
   }
-  const mine = new Set(transfers.map((t) => t.uploadId));
-  const sending = new Set(transfers.map((t) => `${t.notice} ${t.name}`));
-  for (const u of server) {
-    if (u.tender_id === open || mine.has(u.id)) continue;
-    if (u.status === "receiving" && sending.has(`${u.tender_id} ${u.filename}`))
-      continue; // on its way from here
+  for (const u of notFromHere(queue, server)) {
+    if (u.tender_id === open) continue;
     const line = of(u.tender_id, u.title);
     if (u.status === "error") line.refused.push(`${u.filename} : ${u.error}`);
     else if (u.status === "checking") line.checking++;

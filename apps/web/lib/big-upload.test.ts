@@ -95,7 +95,11 @@ describe("sendInParts", () => {
   };
 
   it("announces the files, sends every part, then finishes", async () => {
-    expect(await send()).toBe("u1");
+    const started: string[] = [];
+    const onStarted = (id: string) =>
+      void started.push(`${id} ${calls.length}`);
+    expect(await send({ onStarted })).toBe("u1");
+    expect(started).toEqual(["u1 1"]); // its number is known before the first part
     expect(bodies[0]).toEqual({
       files: [
         { name: "RC.pdf", size: 6, modified: 17 },

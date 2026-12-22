@@ -146,6 +146,7 @@ export async function sendInParts({
   json = {},
   nameOf = (f) => f.name,
   onProgress,
+  onStarted,
   signal,
   put = putPart,
   wait = pause,
@@ -158,6 +159,8 @@ export async function sendInParts({
   json?: Record<string, unknown>;
   nameOf?: (file: File) => string;
   onProgress: (p: Progress) => void;
+  /** Its number on the server, before the first part goes. */
+  onStarted?: (id: string) => void;
   signal?: AbortSignal;
   put?: PutPart;
   wait?: Wait;
@@ -208,6 +211,7 @@ export async function sendInParts({
       },
     }),
   );
+  onStarted?.(id);
   try {
     const parts = partsOf(
       files.map((f) => f.size),
