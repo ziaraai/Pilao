@@ -38,7 +38,7 @@ def scan_unavailable() -> ApiError:
     return ApiError(503, "scan_unavailable", "Analyse antivirus indisponible, réessayez plus tard.")
 
 
-def _check_quota(db: Session, size: int, quota: int) -> None:
+def refuse_over_quota(db: Session, size: int, quota: int) -> None:
     used = db.scalar(select(func.coalesce(func.sum(File.size_bytes), 0))) or 0
     if used + size > quota:
         raise ApiError(413, "quota_exceeded", "Espace de stockage de l'organisation dépassé.")
@@ -110,7 +110,7 @@ def upload_file(
         accepted = label([t for t in ALLOWED if t.mime in allowed_mimes])
         raise ApiError(415, "unsupported_type", f"Format non accepté pour ce dépôt ({accepted}).")
 
-    _check_quota(db, size, s.org_storage_quota_bytes)  # fast refusal before scan and upload
+    refuse_over_quota(db, size, s.org_storage_quota_bytes)  # fast refusal before scan and upload
 
     signature = scan(fileobj, scanner)
     if signature is not None:
@@ -139,7 +139,7 @@ def upload_file(
         # Concurrent uploads of one organization are serialized on its row until commit, so
         # two of them cannot both pass the quota check (re-done under the lock).
         db.execute(select(Organization.id).where(Organization.id == org.id).with_for_update())
-        _check_quota(db, size, s.org_storage_quota_bytes)
+        refuse_over_quota(db, size, s.org_storage_quota_bytes)
         db.add(record)
         db.add(AuditLog(user_id=user_id, action="upload", entity="file", entity_id=record.id))
         db.commit()
@@ -200,7 +200,7 @@ def store_generated_file(
     """Same, from a (possibly large, temporary) file read from its start."""
     s = get_settings()
     if check_quota:
-        _check_quota(db, size, s.org_storage_quota_bytes)
+        refuse_over_quota(db, size, s.org_storage_quota_bytes)
     digest = hashlib.sha256()
     fileobj.seek(0)
     while chunk := fileobj.read(1024 * 1024):
@@ -219,7 +219,7 @@ def store_generated_file(
     db.execute(select(Organization.id).where(Organization.id == org.id).with_for_update())
     if check_quota:
         try:
-            _check_quota(db, size, s.org_storage_quota_bytes)
+            refuse_over_quota(db, size, s.org_storage_quota_bytes)
         except ApiError:
             discard_object(storage, record.storage_key)
             raise

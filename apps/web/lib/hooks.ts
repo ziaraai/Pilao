@@ -65,6 +65,16 @@ export function useApi<T>(
   };
 }
 
+/** The browser asks before leaving a page that is still sending files. */
+export function useLeaveWarning(active: boolean): void {
+  useEffect(() => {
+    if (!active) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [active]);
+}
+
 /** Run a mutation with a busy flag and a French error message. */
 export function useAction() {
   const [busy, setBusy] = useState(false);

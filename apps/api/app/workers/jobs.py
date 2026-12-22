@@ -116,6 +116,23 @@ def collect_dces_job() -> None:
         start_evening(db, get_job_queue())
 
 
+def check_upload_job(upload_id: str) -> None:
+    """A DCE sent in small parts (ADR-065)."""
+    from app.services.dce_upload import run_check
+
+    with get_sessionmaker()() as db:
+        run_check(db, uuid.UUID(upload_id), get_storage(), get_scanner(), get_job_queue())
+
+
+def purge_dce_uploads_job() -> None:
+    from app.services.dce_upload import purge
+
+    with get_sessionmaker()() as db:
+        removed = purge(db, get_storage())
+    if removed:
+        logging.getLogger("pilao.dce_upload").info("%d DCE uploads closed", removed)
+
+
 def share_dce_job(bid_id: str) -> None:
     """A DCE of « Tous les DCE » into one dossier (ADR-064)."""
     from app.services.dce_share import run_share

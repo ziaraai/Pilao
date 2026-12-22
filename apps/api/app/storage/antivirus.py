@@ -8,9 +8,9 @@ from typing import BinaryIO, Protocol
 from app.core.config import get_settings
 
 CHUNK = 64 * 1024
-# clamd answers once the whole file is scanned: over 30 s for a DCE of 177 MB. It gives up by
-# itself before (MaxScanTime, infra/server), and nginx waits a little longer (300 s).
-SCAN_SECONDS = 270.0
+# clamd answers once the whole file is scanned: 4 minutes measured for a DCE of 757 MB. It gives
+# up by itself before (MaxScanTime, infra/server). A DCE is scanned by the worker (ADR-065).
+SCAN_SECONDS = 900.0
 
 
 class ScannerUnavailable(Exception):

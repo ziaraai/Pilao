@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session, load_only
 from app.core import runtime
 from app.core.config import get_settings
 from app.core.errors import ApiError
-from app.db.models import PlatformAdmin, PlatformSetting, Tender, TenderDce
+from app.db.models import DceUpload, PlatformAdmin, PlatformSetting, Tender, TenderDce
 from app.domain.dce_library import (
     RANKS,
     TRADES,
@@ -47,7 +47,12 @@ from app.domain.filetypes import ALLOWED, RAR, SEVEN_ZIP, detect, detect_archive
 from app.exports.dce_library import Entry, stream
 from app.integrations.robot_net import url_allowed
 from app.platform_settings import BY_NAME, DCE_LIBRARY
-from app.schemas.admin import DceLibraryOut, DceLibraryRowOut, DceTradeOut
+from app.schemas.admin import (
+    DceLibraryOut,
+    DceLibraryRowOut,
+    DceLibraryUploadOut,
+    DceTradeOut,
+)
 from app.schemas.files import DownloadUrlOut
 from app.services import dce_share
 from app.services.admin import audit
@@ -316,8 +321,35 @@ def library(
         ranks={r: ranks[r] for r in RANKS},
         done_bytes=sum(line.size_bytes or 0 for line in kept),
         new=sum(1 for line in kept if line.exported_at is None),
+        uploads=_uploads(db),
         **rows,
     )
+
+
+def _uploads(db: Session) -> list[DceLibraryUploadOut]:
+    found = db.execute(
+        select(DceUpload, Tender.title)
+        .join(Tender, Tender.id == DceUpload.tender_id)
+        .where(DceUpload.org_id.is_(None), DceUpload.status != "receiving")
+        .order_by(DceUpload.created_at)
+    )
+    return [
+        DceLibraryUploadOut.model_validate(
+            {
+                "id": upload.id,
+                "tender_id": upload.tender_id,
+                "title": title,
+                "filename": (
+                    upload.files[0]["name"]
+                    if len(upload.files) == 1
+                    else f"{len(upload.files)} fichiers"
+                ),
+                "status": upload.status,
+                "error": upload.error,
+            }
+        )
+        for upload, title in found
+    ]
 
 
 def _fetched(n: Notice) -> datetime:

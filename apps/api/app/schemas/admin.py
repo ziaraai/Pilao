@@ -687,6 +687,17 @@ class DceLibraryRowOut(BaseModel):
     proposed: int  # the companies it was proposed to, not opened yet
 
 
+class DceLibraryUploadOut(BaseModel):
+    """A deposit after its last part (ADR-065): being checked, or refused."""
+
+    id: uuid.UUID
+    tender_id: uuid.UUID
+    title: str
+    filename: str
+    status: Literal["checking", "error"]
+    error: str | None
+
+
 class DceLibraryOut(BaseModel):
     trade: Trade
     days: int
@@ -703,6 +714,7 @@ class DceLibraryOut(BaseModel):
     robot: list[DceLibraryRowOut]
     done: list[DceLibraryRowOut]
     skipped: list[DceLibraryRowOut]
+    uploads: list[DceLibraryUploadOut]  # of every trade
 
 
 class DceTradeSwitchIn(BaseModel):

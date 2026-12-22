@@ -30,6 +30,7 @@ from app.db.base import Base, TenantOwned
 from app.db.models import (
     AuditLog,
     DataRequest,
+    DceUpload,
     File,
     Organization,
     PurgeLog,
@@ -39,6 +40,7 @@ from app.db.models import (
 from app.exports.bundle import safe_name
 from app.exports.dc_forms import french_date
 from app.services.actors import Actor, PlatformActor, meta_of, name_of, user_id_of
+from app.services.dce_upload_parts import part_keys
 from app.services.files import discard_object, store_generated_file
 from app.services.suspension import contact_sentence
 from app.storage.objects import ObjectStorage
@@ -357,6 +359,8 @@ def erase_organization(
     if db.get(Organization, org_id) is None:
         return False
     keys = list(db.scalars(select(File.storage_key).where(File.org_id == org_id)))
+    for upload in db.scalars(select(DceUpload).where(DceUpload.org_id == org_id)):
+        keys += part_keys(upload)  # a DCE on its way (ADR-065)
     for key in keys:  # objects first: a failure leaves everything in place
         try:
             storage.delete(key)

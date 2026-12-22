@@ -5,6 +5,8 @@ import time
 import pytest
 from openpyxl import Workbook
 from PIL import Image
+from reportlab.lib.pagesizes import A0, A1, A3, A4, landscape
+from reportlab.pdfgen import canvas
 
 from app.documents.ocr import OcrUnavailable, TesseractOcr
 from app.documents.pages import extract_pages
@@ -88,6 +90,41 @@ def test_real_tesseract_reads_the_descriptions_drawn_as_images() -> None:
     ]
     assert "cristallisation" in page.text and "valorisation" in page.text
     assert "DE36594" in page.text  # the text layer's facts are still there
+
+
+def _pdf_of(*pages: tuple[tuple[float, float], list[str]]) -> io.BytesIO:
+    buf = io.BytesIO()
+    pdf = canvas.Canvas(buf)
+    for size, lines in pages:
+        pdf.setPageSize(size)
+        for n, line in enumerate(lines):
+            pdf.drawString(50, size[1] - 50 - 16 * n, line)
+        pdf.rect(50, 50, 200, 200)
+        pdf.showPage()
+    pdf.save()
+    return io.BytesIO(buf.getvalue())
+
+
+def test_a_plan_is_read_by_its_text_only() -> None:
+    """22/12: most DCE carry plans. One A0 plan took 13 s and 530 MB, its drawing taken apart
+    line by line; a scanned one a minute of OCR, for nothing. Its written text is enough."""
+    ocr = CountingOcr()
+    title = "PLAN DE NIVEAU R+1 - Bâtiment B"
+    result = extract_pages(
+        _pdf_of((A0, [title, "Local 12 : 45 m2"]), (landscape(A1), []), (A4, ["x" * 80])),
+        PDF.mime,
+        ocr,
+    )
+    assert result.status == "ready" and [p.page for p in result.pages] == [1, 2, 3]
+    assert result.pages[0].text.splitlines() == [title, "Local 12 : 45 m2"]
+    assert result.pages[1].text == ""  # a plan without text is not « Scan non lu »
+    assert ocr.calls == 0 and not result.ocr_used
+
+
+def test_pages_up_to_a3_are_still_read_like_a_document() -> None:
+    ocr = CountingOcr()
+    extract_pages(_pdf_of((landscape(A3), []), (A3, []), (A4, [])), PDF.mime, ocr)
+    assert ocr.calls == 3
 
 
 def test_missing_ocr_engine_is_reported_not_fatal() -> None:

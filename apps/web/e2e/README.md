@@ -32,7 +32,7 @@ uv run moto_server -p 5555 &                       # puis créer le bucket « e2
 uv run python ../web/e2e/fake_openai.py 5577 &
 uv run python -m tests.fixtures.fake_atexo --port 8765 &   # fausse plateforme Atexo (robot des DCE)
 uv run alembic upgrade head && uv run python ../web/e2e/run_api.py > $W/api.log 2>&1 &
-uv run rq worker --with-scheduler -u $REDIS_URL &
+uv run rq worker --with-scheduler -u $REDIS_URL default dce dce-library &
 cd ../web && pnpm build && pnpm start -p 3000 &
 node e2e/journey.cjs $W                            # captures dans $W/*.png
 ```

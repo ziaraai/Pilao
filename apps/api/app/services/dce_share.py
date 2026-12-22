@@ -204,7 +204,7 @@ def by_hand(db: Session, bid: Bid, queue: JobQueue) -> None:
 # ---------- the copy (worker) ---------------------------------------------------------------
 
 
-def _user(db: Session, bid: Bid) -> User | None:
+def depositor(db: Session, bid: Bid) -> User | None:
     """The dossier's owner, else someone of the company: a version has a depositor."""
     owner = db.get(User, bid.owner_user_id) if bid.owner_user_id is not None else None
     if owner is not None:
@@ -225,7 +225,7 @@ def run_share(
     if bid is None:
         return  # the dossier was deleted
     scope_session(db, bid.org_id)  # the worker's session: this company's rows only
-    line, user = _line(db, bid), _user(db, bid)
+    line, user = _line(db, bid), depositor(db, bid)
     if line is None or line.storage_key is None or user is None or _has_dce(db, bid):
         # removed from the library, or the company deposited its own meanwhile
         set_job_status(db, JOB_KIND, bid_id, "done")

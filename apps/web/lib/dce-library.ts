@@ -1,5 +1,6 @@
 /** « Tous les DCE » (administration, ADR-063) and its order (ADR-064): the rules of the screen. */
 
+import type { Progress } from "./big-upload";
 import { formatDateTimeShort } from "./format";
 import type {
   AdminDceLibrary,
@@ -75,14 +76,40 @@ export function askedNotice(
   return { trade: trade?.value ?? "cleaning", id };
 }
 
-/** A DCE dropped on the page, sent while the next notice is already open. */
+/** A DCE dropped on the page, sent then checked while the next notice is already open. */
 export type Upload = {
   title: string;
   filename: string;
-  state: "sending" | "sent" | "error";
+  state: "sending" | "checking" | "error";
   error: string | null;
+  progress?: Progress; // while it is sent
+  before?: unknown; // the page as it was when the last part went
+  uploadId?: string; // on the server
 };
 export type Uploads = Record<string, Upload>;
+
+/** What this page sends, and what the server checks or refused (ADR-065), by notice. A DCE that
+ * has just gone counts as « checked » until the page is read again: the server then says. */
+export function allUploads(
+  local: Uploads,
+  d: Pick<AdminDceLibrary, "uploads"> | undefined,
+): Uploads {
+  const out: Uploads = {};
+  for (const u of d?.uploads ?? [])
+    out[u.tender_id] = {
+      title: u.title,
+      filename: u.filename,
+      state: u.status,
+      error: u.error,
+      uploadId: u.id,
+    };
+  for (const [id, u] of Object.entries(local)) {
+    if (u.state === "checking" && u.before !== d) continue;
+    if (u.state === "error" && out[id]?.state === "checking") continue;
+    out[id] = u;
+  }
+  return out;
+}
 
 /** The notice open in « À prendre à la main » and the ones that follow. A notice whose DCE is
  * being sent leaves the list at once; it comes back if the server refuses the file. */

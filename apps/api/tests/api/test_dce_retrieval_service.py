@@ -290,7 +290,8 @@ def test_update_version_mails_and_waits_for_a_click(
 def test_stale_fetch_is_closed(world: World, queue: FakeQueue, db: Session) -> None:
     fetch = world.request(queue, mode="anonymous")
     row = _fetch(db, fetch.id)
-    row.status, row.created_at = "running", datetime.now(UTC) - timedelta(seconds=1300)
+    row.status = "running"
+    row.created_at = datetime.now(UTC) - svc.STALE_AFTER - timedelta(seconds=100)
     db.commit()
     sweep_stale_works(db, queue)
     closed = _fetch(db, fetch.id)

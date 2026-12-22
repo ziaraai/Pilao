@@ -98,13 +98,15 @@ Je dépose le ZIP ou les fichiers du DCE dans un dossier.
 - CA6 (ADR-054) : on peut glisser des **dossiers entiers** (sous-dossiers et ZIP dans les ZIP compris) et jusqu'à 200 fichiers à la fois ; les fichiers choisis un par un s'ajoutent à la liste avant l'envoi. Un fichier que Pilao ne sait pas lire (plan .dwg, .txt…) est listé « format non lu par Pilao » au lieu de faire refuser tout le dépôt.
 - CA7 : une fois un DCE lu, ajouter des fichiers demande ce qu'ils sont : **« des pièces oubliées »** (par défaut) complètent la version en cours — seules les nouvelles sont lues, les autres gardent leur identité (les sources de l'analyse restent valables), un doublon est signalé — ou **« une nouvelle version publiée par l'acheteur »** (CA4).
 - CA8 : un DCE déposé à la main **n'est pas analysé tout seul** : « Le DCE est lu : N pièces — il en manque une ? ajoutez-la ; tout est là ? Lancer l'analyse (N pièces) » ; la carte « Prochaine étape » dit « Lancer l'analyse du DCE ». Des pièces ajoutées après l'analyse proposent « Mettre à jour l'analyse ». Le DCE rapporté par le robot reste analysé tout seul.
+- CA9 (ADR-065) : jusqu'à **1 Go par dépôt**, plans compris. Les fichiers partent en petits morceaux avec leur avancement (« 45 % de 177 Mo ») ; un morceau coupé est renvoyé seul ; ensuite « vérification en cours », et la page peut être fermée. Un refus (virus, fichier illisible, place) s'affiche dans l'étape DCE jusqu'à « Fermer ». « Nouvelle consultation » et « Tous les DCE » (US-6.21) font de même.
+- CA10 (ADR-065) : une page de PDF plus grande que l'A3 (un plan) est lue par son texte, sans reconnaissance d'image.
 
 **US-3.4 Récupérer le DCE** (ADR-045)
 Dans le dossier, je récupère le DCE sans le chercher.
 - CA1 : sur PLACE et une plateforme Atexo (lien de consultation avec son numéro et le code de l'acheteur), « Récupérer le DCE » : Pilao télécharge le ZIP et le dépose comme un dépôt (pièces typées, version, analyse qui coûte ses crédits habituels).
 - CA2 : au premier clic, je choisis « Au nom de [entreprise] » (recommandé : raison sociale, SIRET et contact transmis, conditions d'utilisation de la plateforme acceptées en mon nom) ou « Anonymement », et je peux retenir ce choix ; modifiable dans le profil (« Récupération des DCE »).
 - CA3 : ailleurs (AWS, achatpublic, e-marchespublics, marches-securises…) : « Ouvrir la page du DCE », un aide-mémoire de 3 lignes propre au site, la zone de dépôt ; sans lien ou avec un lien vers l'accueil d'une plateforme, je colle le lien de la consultation.
-- CA4 : un refus est expliqué (consultation close ou réservée, page non comprise, identification refusée → « Récupérer anonymement pour ce dossier », DCE de plus de 256 Mo, vérification humaine demandée, robots refusés, plateforme sans réponse → « Réessayer ») et le dépôt à la main reste possible.
+- CA4 : un refus est expliqué (consultation close ou réservée, page non comprise, identification refusée → « Récupérer anonymement pour ce dossier », DCE de plus de 1 Go, vérification humaine demandée, robots refusés, plateforme sans réponse → « Réessayer ») et le dépôt à la main reste possible.
 - CA5 : jamais de captcha contourné ; robots.txt respecté ; une page toutes les 10 s au plus par site ; rien n'est téléchargé quand je clique « Suivre » une annonce.
 
 **US-3.5 Surveillance du DCE** (ADR-045)

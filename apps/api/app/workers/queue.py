@@ -10,14 +10,21 @@ from rq import Queue, Retry, get_current_job
 
 from app.core.config import get_settings
 
-DCE_JOB_TIMEOUT_SECONDS = 1800  # 300-page DCE with OCR (US-3.2 CA8 targets 5 min for analysis)
+# 1 Go of pieces scanned one by one; 300-page DCE with OCR (US-3.2 CA8 targets 5 min for analysis)
+DCE_JOB_TIMEOUT_SECONDS = 3600
 ANALYSIS_JOB_TIMEOUT_SECONDS = 1800
 DRAFT_JOB_TIMEOUT_SECONDS = 900
 INDEX_JOB_TIMEOUT_SECONDS = 900
 TENDER_JOB_TIMEOUT_SECONDS = 1800
 PREFILL_JOB_TIMEOUT_SECONDS = 900
-SHARE_JOB_TIMEOUT_SECONDS = 600  # a DCE of up to 256 Mo copied into a dossier (ADR-064)
-FETCH_JOB_TIMEOUT_SECONDS = 600  # the DCE robot: a few pages and a ZIP of up to 256 Mo
+# Minutes of antivirus for a DCE with its plans (ADR-065): its own worker takes these two queues,
+# in this order, so that the analyses and the drafts never wait behind them.
+DCE_QUEUE = "dce"  # a company's
+LIBRARY_QUEUE = "dce-library"  # the administration's, « Tous les DCE »
+
+UPLOAD_JOB_TIMEOUT_SECONDS = 3600  # a DCE of up to 1 Go put together and scanned (ADR-065)
+SHARE_JOB_TIMEOUT_SECONDS = 1800  # a DCE of up to 1 Go copied into a dossier (ADR-064)
+FETCH_JOB_TIMEOUT_SECONDS = 1800  # the DCE robot: a few pages and a ZIP of up to 1 Go
 
 
 class JobQueue(Protocol):
@@ -39,6 +46,7 @@ class JobQueue(Protocol):
         self, chain_id: uuid.UUID, until: str, delay_seconds: int = 0
     ) -> None: ...
     def enqueue_share_dce(self, bid_id: uuid.UUID) -> None: ...
+    def enqueue_check_upload(self, upload_id: uuid.UUID, library: bool) -> None: ...
     def enqueue_fill_marker(self, fill_id: uuid.UUID) -> None: ...
     def enqueue_read_prices(self, sheet_id: uuid.UUID) -> None: ...
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None: ...
@@ -51,6 +59,9 @@ class JobQueue(Protocol):
 class RqJobQueue:
     def __init__(self, queue: Queue) -> None:
         self._q = queue
+
+    def _apart(self, name: str) -> Queue:
+        return Queue(name, connection=self._q.connection)
 
     def enqueue_index_document(self, doc_id: uuid.UUID) -> None:
         self._q.enqueue(
@@ -272,9 +283,20 @@ class RqJobQueue:
         else:
             self._q.enqueue(job, str(chain_id), until, **options)
 
+    def enqueue_check_upload(self, upload_id: uuid.UUID, library: bool) -> None:
+        # a DCE sent in small parts: put together, scanned, kept (ADR-065)
+        self._apart(LIBRARY_QUEUE if library else DCE_QUEUE).enqueue(
+            "app.workers.jobs.check_upload_job",
+            str(upload_id),
+            job_timeout=UPLOAD_JOB_TIMEOUT_SECONDS,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+            retry=Retry(max=2, interval=[60, 300]),
+        )
+
     def enqueue_share_dce(self, bid_id: uuid.UUID) -> None:
         # a DCE of « Tous les DCE » into a dossier that has none (ADR-064)
-        self._q.enqueue(
+        self._apart(DCE_QUEUE).enqueue(
             "app.workers.jobs.share_dce_job",
             str(bid_id),
             job_timeout=SHARE_JOB_TIMEOUT_SECONDS,

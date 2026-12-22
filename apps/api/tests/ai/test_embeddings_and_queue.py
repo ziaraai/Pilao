@@ -8,7 +8,7 @@ from rq import Queue
 
 from app.ai.embeddings import EmbeddingError, HashEmbedder, LiteLLMEmbedder, get_embedder
 from app.core.config import get_settings
-from app.workers.queue import RqJobQueue
+from app.workers.queue import DCE_QUEUE, LIBRARY_QUEUE, RqJobQueue
 
 
 def cosine(a: list[float], b: list[float]) -> float:
@@ -93,3 +93,19 @@ def test_rq_enqueue_targets_the_job_with_retries() -> None:
     assert job.func_name == "app.workers.jobs.index_document_job"
     assert job.args == (str(doc_id),) and job.timeout == 900
     assert job.retries_left == 2
+
+
+def test_big_files_never_hold_up_the_other_work() -> None:
+    """Minutes of antivirus each (ADR-065): apart from the analyses and the drafts, and a
+    company's DCE before the administration's."""
+    import uuid
+
+    redis = fakeredis.FakeRedis()
+    queue, ids = Queue("default", connection=redis), [uuid.uuid4() for _ in range(3)]
+    RqJobQueue(queue).enqueue_check_upload(ids[0], library=False)
+    RqJobQueue(queue).enqueue_share_dce(ids[1])
+    RqJobQueue(queue).enqueue_check_upload(ids[2], library=True)
+    assert queue.jobs == []
+    waiting = {name: Queue(name, connection=redis).jobs for name in (DCE_QUEUE, LIBRARY_QUEUE)}
+    assert [job.args for job in waiting[DCE_QUEUE]] == [(str(ids[0]),), (str(ids[1]),)]
+    assert [job.args for job in waiting[LIBRARY_QUEUE]] == [(str(ids[2]),)]

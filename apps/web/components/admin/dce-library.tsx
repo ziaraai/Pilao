@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { CELL, HEAD, NUM } from "@/components/admin/ui";
+import { OnItsWay } from "@/components/sending";
 import { UploadButton } from "@/components/upload";
 import {
   Alert,
@@ -14,6 +15,7 @@ import {
   tableRow,
 } from "@/components/ui";
 import { API_URL } from "@/lib/api";
+import { sendingLabel } from "@/lib/big-upload";
 import {
   RANKS,
   type Uploads,
@@ -137,7 +139,7 @@ function Deadline({ iso }: { iso: string | null }) {
   );
 }
 
-/** What is being sent, and what the server refused. */
+/** What is being sent, what the server checks, and what it refused. */
 export function Uploading({
   uploads,
   onForget,
@@ -145,21 +147,24 @@ export function Uploading({
   uploads: Uploads;
   onForget: (id: string) => void;
 }) {
-  const shown = Object.entries(uploads).filter(([, u]) => u.state !== "sent");
   return (
     <div aria-live="polite" className="space-y-2 empty:hidden">
-      {shown.map(([id, u]) =>
-        u.state === "sending" ? (
-          <p
-            key={id}
-            className="flex items-center gap-2 rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900 ring-1 ring-inset ring-blue-200"
-          >
-            <Spinner />
-            <span className="min-w-0 break-words">
-              Envoi de <strong>{u.filename}</strong> pour « {u.title} »… Vous
-              pouvez continuer.
-            </span>
-          </p>
+      {Object.entries(uploads).map(([id, u]) =>
+        u.state !== "error" ? (
+          <OnItsWay key={id} progress={u.progress}>
+            {u.progress ? (
+              <>
+                Envoi de <strong>{u.filename}</strong> pour « {u.title} » :{" "}
+                <span aria-hidden>{sendingLabel(u.progress)}</span>. Vous pouvez
+                continuer, sans fermer cette page.
+              </>
+            ) : (
+              <>
+                <strong>{u.filename}</strong> pour « {u.title} » est arrivé :
+                vérification en cours. Vous pouvez continuer ou fermer la page.
+              </>
+            )}
+          </OnItsWay>
         ) : (
           <Alert key={id} tone="danger">
             <span className="font-semibold">{u.title}</span> : {u.error}{" "}
@@ -316,7 +321,7 @@ export function ByHand({
                 immediate
                 compact
                 title="Glissez le DCE ici"
-                hint="Il est enregistré aussitôt, l'annonce suivante s'ouvre."
+                hint="Jusqu'à 1 Go, plans compris. Il part aussitôt, l'annonce suivante s'ouvre."
                 onFiles={(files) => onFiles(current, files)}
               />
               {refused && (

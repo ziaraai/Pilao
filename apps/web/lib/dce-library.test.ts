@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   type Upload,
+  allUploads,
   archivePath,
   askedNotice,
   deadlineLabel,
@@ -14,7 +15,7 @@ import {
   sizeLabel,
   waitingSince,
 } from "./dce-library";
-import type { AdminDceNotice } from "./types";
+import type { AdminDceLibrary, AdminDceNotice } from "./types";
 
 function notice(id: string, over: Partial<AdminDceNotice> = {}) {
   return {
@@ -113,10 +114,46 @@ describe("Tous les DCE", () => {
   it("goes on to the next notice while a DCE is being sent", () => {
     const rows = [notice("a"), notice("b"), notice("c")];
     expect(queue(rows, { a: upload("sending") }, "a").current?.id).toBe("b");
-    expect(queue(rows, { a: upload("sent") }, null).current?.id).toBe("b");
+    expect(queue(rows, { a: upload("checking") }, null).current?.id).toBe("b");
     // refused by the server: the notice comes back in the list
     expect(queue(rows, { a: upload("error") }, null).current?.id).toBe("a");
-    expect(sendingCount({ a: upload("sending"), b: upload("sent") })).toBe(1);
+    expect(sendingCount({ a: upload("sending"), b: upload("checking") })).toBe(
+      1,
+    );
+  });
+
+  it("follows a DCE after its last part: checked, then kept or refused", () => {
+    const seen = (...uploads: AdminDceLibrary["uploads"]) => ({ uploads });
+    const row = (tender_id: string, status: "checking" | "error") => ({
+      id: `u-${tender_id}`,
+      tender_id,
+      title: "Nettoyage",
+      filename: "DCE.zip",
+      status,
+      error: status === "error" ? "Un virus a été détecté." : null,
+    });
+    const before = seen();
+    const sent = { a: { ...upload("checking"), before } };
+    // the page has not been read again: the notice does not come back meanwhile
+    expect(allUploads(sent, before).a.state).toBe("checking");
+    // then the server says where it is
+    expect(allUploads(sent, seen(row("a", "checking"))).a).toMatchObject({
+      state: "checking",
+      uploadId: "u-a",
+    });
+    expect(allUploads(sent, seen(row("a", "error"))).a).toMatchObject({
+      state: "error",
+      error: "Un virus a été détecté.",
+    });
+    expect(allUploads(sent, seen())).toEqual({});
+    // sent again: the refusal of the last time is over
+    const again = { a: upload("sending") };
+    expect(allUploads(again, seen(row("a", "error"))).a.state).toBe("sending");
+    // two pages at once: the other one's deposit is what counts
+    const late = { a: upload("error") };
+    expect(allUploads(late, seen(row("a", "checking"))).a.state).toBe(
+      "checking",
+    );
   });
 
   it("says how long is left", () => {

@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -270,6 +270,14 @@ def add_stored_files(
 ) -> DceVersion:
     """Forgotten pieces received by e-mail (ADR-055), already stored and scanned."""
     return _append(db, bid, _current_ready(db, bid), stored, skipped, queue, lambda: None)
+
+
+def check_ready_for(db: Session, bid: Bid, mode: Literal["new", "add"]) -> None:
+    """Refused before a long deposit is sent, rather than after."""
+    if mode == "add":
+        _current_ready(db, bid)
+    elif _processing(db, bid):
+        raise ApiError(409, "dce_processing", "Un dépôt est déjà en cours de traitement.")
 
 
 def _current_ready(db: Session, bid: Bid) -> DceVersion:

@@ -1317,7 +1317,20 @@ export type AdminDceLibrary = {
   ranks: Record<AdminDceRank, number>; // of the ones to take by hand
   done_bytes: number;
   new: number;
+  uploads: AdminDceUpload[]; // of every trade
 } & Record<AdminDceList, AdminDceNotice[]>;
+
+/** A deposit after its last part (ADR-065): being checked, or refused. */
+export type AdminDceUpload = DceUpload & {
+  tender_id: string;
+  title: string;
+  filename: string;
+};
+export type DceUpload = {
+  id: string;
+  status: "checking" | "error";
+  error: string | null;
+};
 
 /** The administration's bell: a client waits for this DCE (ADR-064). */
 export type AdminNotification = {

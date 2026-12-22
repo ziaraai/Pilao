@@ -35,6 +35,7 @@ from app.routers import (
     dashboard,
     dce_mail,
     dce_retrieval,
+    dce_uploads,
     documents,
     feedback,
     files,
@@ -82,6 +83,7 @@ app.include_router(knowledge.router)
 app.include_router(vault.router)
 app.include_router(dce_mail.router)
 app.include_router(dce_retrieval.router)  # before bids: /bids/{id}/dce/{version}
+app.include_router(dce_uploads.router)  # before bids too
 app.include_router(bids.router)
 app.include_router(memoir.router)
 app.include_router(documents.router)

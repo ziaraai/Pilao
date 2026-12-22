@@ -25,6 +25,13 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck: { disable: true }
+  worker-dce:  # the big files: a DCE put together and scanned takes minutes (ADR-065)
+    <<: *api
+    command: ["sh", "-c", "exec rq worker --with-scheduler -u \"$$REDIS_URL\" dce dce-library"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      clamav: { condition: service_started }
+    healthcheck: { disable: true }
   scheduler:  # one is enough; a second one would do no harm (idempotent jobs, ADR-024)
     <<: *api
     command: ["sh", "-c", "exec rq cron app/workers/cron.py -u \"$$REDIS_URL\""]

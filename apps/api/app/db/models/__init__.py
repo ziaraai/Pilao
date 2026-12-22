@@ -32,6 +32,7 @@ from app.db.models.crm_logistics import (
 )
 from app.db.models.data_request import DataRequest, PurgeLog
 from app.db.models.dce_fetch import DceFetch
+from app.db.models.dce_upload import DceUpload
 from app.db.models.document import DOCUMENT_KINDS, GeneratedDocument
 from app.db.models.feedback import Feedback
 from app.db.models.file import File
@@ -118,6 +119,7 @@ __all__ = [
     "DceFetch",
     "DceFile",
     "DcePage",
+    "DceUpload",
     "DceVersion",
     "DocumentChunk",
     "Equipment",

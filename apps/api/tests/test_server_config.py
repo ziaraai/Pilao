@@ -113,3 +113,26 @@ def test_the_worker_runs_the_scheduler() -> None:
         workers = re.findall(r"exec rq worker[^\"]*", text)
         assert workers, compose
         assert all("--with-scheduler" in w for w in workers), (compose, workers)
+
+
+def test_every_queue_has_its_worker_on_the_server() -> None:
+    """A queue nobody listens to would leave its work waiting for ever."""
+    from app.workers.queue import DCE_QUEUE, LIBRARY_QUEUE
+
+    deploy = (SERVER / "deploy.sh").read_text(encoding="utf-8")
+    for path in (SERVER / "docker-compose.yml", SERVER.parent / "docker-compose.prod.yml"):
+        compose = path.read_text(encoding="utf-8")
+        listened = {
+            name: queues.split()
+            for name, queues in re.findall(
+                r'^  ([\w-]+):[^\n]*\n(?:    [^\n]*\n)*?    command: .*rq worker[^\n]*\$\$REDIS_URL\\" ([^"]+)"',
+                compose,
+                re.MULTILINE,
+            )
+        }
+        # a company's DCE before the administration's; the other work apart from both
+        assert listened == {"worker": ["default"], "worker-dce": [DCE_QUEUE, LIBRARY_QUEUE]}
+    started = re.findall(
+        r"^ *\./pilao\.sh up -d (?:--remove-orphans )?(api .*)$", deploy, re.MULTILINE
+    )
+    assert started == ["api worker worker-dce scheduler web"] * 2

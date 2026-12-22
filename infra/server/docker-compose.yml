@@ -34,11 +34,11 @@ services:
   clamav:
     image: clamav/clamav:stable
     restart: unless-stopped
-    environment:  # DCE deposits go up to 256 MB (the default stops at 100 MB)
-      CLAMD_CONF_StreamMaxLength: 260M
-      CLAMD_CONF_MaxFileSize: 260M
-      CLAMD_CONF_MaxScanSize: 600M
-      CLAMD_CONF_MaxScanTime: 240000  # ms (120000 by default): after it, the rest is not read
+    environment:  # a DCE with its plans goes up to 1 GB, ADR-065 (the default stops at 100 MB)
+      CLAMD_CONF_StreamMaxLength: 1100M
+      CLAMD_CONF_MaxFileSize: 1100M
+      CLAMD_CONF_MaxScanSize: 3000M
+      CLAMD_CONF_MaxScanTime: 840000  # ms (120000 by default): after it, the rest is not read
     volumes: [clamdb:/var/lib/clamav]
   migrate:  # run by deploy.sh before the new version serves
     <<: *app
@@ -51,6 +51,10 @@ services:
   worker:  # DCE processing, AI analysis, drafting, exports, watch
     <<: *app
     command: ["sh", "-c", "exec rq worker --with-scheduler -u \"$$REDIS_URL\" default"]
+    healthcheck: { disable: true }
+  worker-dce:  # the big files: a DCE put together and scanned takes minutes (ADR-065)
+    <<: *app
+    command: ["sh", "-c", "exec rq worker --with-scheduler -u \"$$REDIS_URL\" dce dce-library"]
     healthcheck: { disable: true }
   scheduler:  # hourly: alerts, digests, purges (ADR-024); every 2 h: notices (ADR-036)
     <<: *app

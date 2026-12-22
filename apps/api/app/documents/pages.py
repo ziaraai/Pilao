@@ -5,10 +5,12 @@ Every page keeps its number so that each extracted fact can cite "file + page"
 """
 
 import io
+from contextlib import closing
 from dataclasses import dataclass, field
 from typing import Any, BinaryIO
 
 import pdfplumber
+import pypdfium2
 from docx import Document
 from openpyxl import load_workbook
 from PIL import Image
@@ -31,6 +33,7 @@ MIN_TEXT_CHARS = 40  # a page with less text is treated as scanned
 STRIP_MAX_HEIGHT = 60.0  # points: a line or two of text drawn as an image
 STRIP_MIN_RATIO = 3.0
 OCR_RESOLUTION = 200
+PLAN_MIN_SIDE = 1200.0  # points: beyond an A3 (1191), the sheet is a plan
 MAX_SHEET_ROWS = 5000
 MAX_CHARS = 5_000_000
 
@@ -89,6 +92,15 @@ def _missing_lines(text: str, read: str) -> str:
     )
 
 
+def _plan_text(fileobj: BinaryIO, number: int) -> str:
+    """The text written on a plan, read by PDFium without its drawing: pdfplumber takes apart
+    every line of it (13 s and 530 MB measured for one A0 of 3 MB, 0.1 s here), and an OCR of
+    such a sheet takes a minute for a few labels."""
+    with closing(pypdfium2.PdfDocument(fileobj)) as pdf:
+        text: str = pdf[number - 1].get_textpage().get_text_range()
+    return "\n".join(line.strip() for line in text.splitlines() if line.strip())
+
+
 def _pdf(fileobj: BinaryIO, ocr: OcrEngine | None) -> Extraction:
     result = Extraction()
     ocr_budget, ocr_missing, total = MAX_OCR_PAGES, False, 0
@@ -97,10 +109,11 @@ def _pdf(fileobj: BinaryIO, ocr: OcrEngine | None) -> Extraction:
             if len(pdf.pages) > MAX_PAGES:
                 return Extraction(status="error", error=f"Plus de {MAX_PAGES} pages.")
             for number, page in enumerate(pdf.pages, start=1):
-                text = (page.extract_text() or "").strip()
+                plan = max(page.width, page.height) > PLAN_MIN_SIDE
+                text = _plan_text(fileobj, number) if plan else (page.extract_text() or "").strip()
                 used = False
                 scanned = len(text) < MIN_TEXT_CHARS
-                if scanned or _drawn_text(page):
+                if not plan and (scanned or _drawn_text(page)):
                     if ocr_budget > 0:
                         ocr_budget -= 1
                         image = page.to_image(resolution=OCR_RESOLUTION).original

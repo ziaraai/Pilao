@@ -123,6 +123,7 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
         "daily_alerts_job",
         "import_tenders_job",
         "sweep_stale_works_job",
+        "purge_dce_uploads_job",
         "watch_dces_job",  # the DCE retrieved by the robot, every morning
         "poll_dce_mail_job",  # the DCE mailbox (ADR-055)
         "purge_dce_mail_job",

@@ -1,12 +1,13 @@
 """« Tous les DCE » (ADR-063): the DCE of every open notice, worked in the administration and
 available to every company (ADR-064)."""
 
+import io
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Body, Depends, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
 from app.core.admin_deps import AdminDb, AdminReadDb, CurrentAdmin
@@ -15,8 +16,9 @@ from app.core.net import client_ip
 from app.domain.dce_library import Rank, Trade
 from app.routers.files import Storage, _scanner
 from app.schemas.admin import DceLibraryOut, DceTradeSwitchIn
+from app.schemas.dce_upload import DceUploadStartOut, LibraryUploadIn
 from app.schemas.files import DownloadUrlOut
-from app.services import dce_collect
+from app.services import dce_collect, dce_upload
 from app.services.admin import audit
 from app.services.admin import dce_library as svc
 from app.storage.antivirus import VirusScanner
@@ -116,6 +118,58 @@ def deposit(
     then available to every company (ADR-064)."""
     sent = [(f.file, f.filename) for f in files]
     svc.deposit(db, ctx.admin, tender_id, sent, storage, scanner, queue, client_ip(request))
+    return Response(status_code=204)
+
+
+# The same deposit in small parts (ADR-065): what the page sends
+
+
+@router.post("/{tender_id}/uploads", status_code=201)
+def start_upload(
+    tender_id: uuid.UUID,
+    data: LibraryUploadIn,
+    request: Request,
+    ctx: CurrentAdmin,
+    db: AdminDb,
+    storage: Storage,
+) -> DceUploadStartOut:
+    files = [f.model_dump() for f in data.files]
+    upload = dce_upload.for_notice(db, ctx.admin, tender_id, files, storage, client_ip(request))
+    return DceUploadStartOut(id=upload.id, part_bytes=upload.part_bytes)
+
+
+@router.put("/uploads/{upload_id}/parts/{number}", status_code=204)
+def upload_part(
+    upload_id: uuid.UUID,
+    number: int,
+    ctx: CurrentAdmin,
+    db: AdminDb,
+    storage: Storage,
+    data: Annotated[bytes, Body(media_type="application/octet-stream")],
+) -> Response:
+    dce_upload.receive(db, upload_id, None, number, io.BytesIO(data), len(data), storage)
+    return Response(status_code=204)
+
+
+@router.post("/uploads/{upload_id}/complete", status_code=202)
+def complete_upload(
+    upload_id: uuid.UUID,
+    ctx: CurrentAdmin,
+    db: AdminDb,
+    storage: Storage,
+    queue: Annotated[JobQueue, Depends(get_job_queue)],
+) -> Response:
+    """Everything is sent: the worker checks it, then deposits it as above."""
+    dce_upload.complete(db, upload_id, None, storage, queue)
+    return Response(status_code=202)
+
+
+@router.delete("/uploads/{upload_id}", status_code=204)
+def cancel_upload(
+    upload_id: uuid.UUID, ctx: CurrentAdmin, db: AdminDb, storage: Storage
+) -> Response:
+    """« Fermer » on a refusal."""
+    dce_upload.cancel(db, upload_id, None, storage)
     return Response(status_code=204)
 
 

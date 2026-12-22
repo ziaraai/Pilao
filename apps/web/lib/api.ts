@@ -92,6 +92,8 @@ type Options = {
   method?: string;
   json?: unknown;
   form?: FormData;
+  /** Sent as it is: a part of a big file. */
+  raw?: Blob;
   signal?: AbortSignal;
 };
 
@@ -133,6 +135,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     method = options.json || options.form ? "POST" : "GET",
     json,
     form,
+    raw,
     signal,
   } = options;
   let res: Response;
@@ -141,8 +144,12 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
       method,
       credentials: "include",
       headers:
-        json !== undefined ? { "Content-Type": "application/json" } : undefined,
-      body: json !== undefined ? JSON.stringify(json) : form,
+        json !== undefined
+          ? { "Content-Type": "application/json" }
+          : raw
+            ? { "Content-Type": "application/octet-stream" }
+            : undefined,
+      body: json !== undefined ? JSON.stringify(json) : (raw ?? form),
       signal,
     });
   } catch (err) {
@@ -172,7 +179,11 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
         validationFields(body?.detail),
       );
     if (res.status === 413)
-      throw new ApiError(413, "too_large", "Fichier trop volumineux.");
+      throw new ApiError(
+        413,
+        "too_large",
+        "Envoi trop volumineux pour le serveur.",
+      );
     throw new ApiError(
       res.status,
       "unexpected",

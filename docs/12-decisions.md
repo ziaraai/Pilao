@@ -755,3 +755,17 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - Le même contrat au BOAMP et au TED partage son DCE et ses nombres.
 - **Alternatives écartées** : lire les dossiers directement dans la bibliothèque, sans copie (un fichier retiré ou périmé disparaîtrait d'un dossier en cours) ; une analyse faite une fois et partagée (la règle 3 et les crédits sont par entreprise ; à revoir) ; une table de notifications avec « lu / non lu » (elle dirait encore d'agir quand le DCE est déjà là) ; compter les affichages de la liste comme des consultations (toutes les annonces seraient « consultées »).
 - **Statut** : en ligne le 22/12. Limites connues : un DCE modifié par l'acheteur n'est pas suivi dans la bibliothèque ; pas d'e-mail à l'entreprise quand son DCE arrive.
+
+## ADR-065 — DCE volumineux : envoi par morceaux, vérification en arrière-plan, plans lus par leur texte
+
+- **Date** : 2026-12-22
+- **Contexte** : la plupart des DCE contiennent des plans et dépassent les limites. Un DCE de 177 Mo a été refusé trois fois : la page (50 Mo), l'antivirus (180 s), puis nginx (260 Mo par envoi, réglé à la main dans Plesk). Conception : `docs/superpowers/specs/2026-12-22-dce-volumineux-design.md`.
+- **Décision** :
+  - **Un DCE part en morceaux de 8 Mo** : la page annonce les fichiers (refus immédiat s'ils sont trop lourds, vides ou si la place manque), envoie chaque morceau, renvoie seulement celui qui a été coupé (5 essais), puis « terminé ». Rien à changer dans Plesk. Trois endroits : « Tous les DCE », l'étape DCE du dossier, « Nouvelle consultation ».
+  - **La vérification passe dans un worker à part** (`worker-dce`, files `dce` puis `dce-library`) : plusieurs minutes d'antivirus ne font jamais attendre les analyses et les rédactions, et un DCE d'entreprise passe avant ceux de l'administration. Elle suit ce que faisait la page : type, antivirus, quota et enregistrement par le même chemin qu'un dépôt ordinaire. La page montre « 45 % de 177 Mo », puis « vérification en cours » ; elle peut être fermée. Un refus reste affiché jusqu'à « Fermer » ou un nouvel envoi (7 jours au plus).
+  - **Limites** : 1 Go par dépôt ; 3 Go une fois décompressé, 1 Go par fichier du ZIP ; ClamAV 1 100 Mo et 14 minutes, Pilao 15 minutes. Le quota de l'entreprise ne change pas (5 Go).
+  - **Un plan se lit par son texte** : une page de PDF plus grande que l'A3 n'est plus passée à l'OCR ni découpée trait par trait. Mesuré sur un A0 de 150 000 traits : 13 s et 532 Mo de mémoire avant, 0,2 s et 117 Mo après.
+  - Table `dce_uploads` (migration `0045`) : un dépôt au plus par annonce et par dossier. Les morceaux vont dans `uploads/`, hors de la sauvegarde ; un envoi abandonné est effacé après 6 heures. Les anciennes routes en un seul envoi restent, à 256 Mo.
+- **Mesuré** : ClamAV vérifie 757 Mo en 233 s sur la machine de développement ; à revoir sur le serveur.
+- **Alternatives écartées** : monter la limite de nginx (réglage à la main dans Plesk, un envoi de 15 minutes recommencé à la moindre coupure) ; envoyer directement vers un stockage S3 (le pilote range les fichiers sur le disque) ; ne pas vérifier les gros fichiers (ces DCE sont donnés à toutes les entreprises).
+- **Statut** : fait. Limites connues : un plan scanné sans texte n'est pas lu ; un DCE prend environ deux fois sa taille dans un dossier (le ZIP et ses pièces) et la sauvegarde de nuit en garde 14 copies (Q30).

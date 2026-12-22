@@ -144,6 +144,15 @@ tender_dces (                             -- « Tous les DCE » (admin, ADR-063,
   deposited_by uuid null                  -- l'administrateur qui l'a déposé
 )
 
+dce_uploads (                             -- un DCE envoyé en morceaux (ADR-065, migration 0045), effacé une fois enregistré
+  id, org_id null,                        -- vide : dépôt de l'administrateur sur une annonce
+  tender_id null references tenders(id), bid_id null references bids(id),  -- un dépôt au plus pour chacun
+  mode text check (mode in ('library','new','add')), auto_analysis bool,
+  files jsonb, part_bytes int, received int[],  -- [{name, size}], morceaux reçus
+  status text check (status in ('receiving','checking','error')), error text null,
+  user_id uuid null, admin_id uuid null, ip text null, created_at, updated_at
+)
+
 tender_matches (                          -- seules les annonces qui passent le pré-filtre
   id, org_id, tender_id, unique (org_id, tender_id),
   reasons jsonb,                          -- pourquoi elle correspond (CPV, mot-clé, département)

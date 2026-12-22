@@ -105,6 +105,7 @@ Reste à faire :
 - [x] P4-19 « Tous les DCE » (US-6.21, ADR-063) : page de l'administration, robot du soir sur PLACE et Atexo par métier, file à la main pour les autres sites, tout télécharger en un ZIP avec la liste Excel ; consultation cherchée par sa référence, 14 sites Atexo de plus
 - [ ] P4-20 « Récupérer le DCE » dans le dossier d'une entreprise : la même recherche par la référence quand l'annonce ne donne que l'accueil d'un site Atexo (aujourd'hui, récupération guidée)
 - [x] P4-21 Quel DCE prendre d'abord (dossiers clients, annonces consultées), cloche de l'administration, et chaque DCE donné à toutes les entreprises (US-6.22, ADR-064)
+- [x] P4-22 DCE volumineux avec leurs plans : envoi par morceaux jusqu'à 1 Go, vérification en arrière-plan, plans lus par leur texte (US-3.1, ADR-065)
 
 ## Module CRM (ADR-058)
 

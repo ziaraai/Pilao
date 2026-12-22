@@ -15,15 +15,19 @@ import { AdminTitle, Loaded, Tile } from "@/components/admin/ui";
 import { Alert, Loading } from "@/components/ui";
 import { useAdmin, useAdminAction, useAdminApi } from "@/lib/admin-auth";
 import { ApiError, api, apiDone, errorMessage } from "@/lib/api";
+import { sendInParts } from "@/lib/big-upload";
 import {
   TRADES,
+  type Upload,
   type Uploads,
+  allUploads,
   askedNotice,
   handRows,
   queue,
   sendingCount,
   sizeLabel,
 } from "@/lib/dce-library";
+import { useLeaveWarning } from "@/lib/hooks";
 import type {
   AdminDceLibrary,
   AdminDceNotice,
@@ -32,7 +36,8 @@ import type {
 } from "@/lib/types";
 
 const WINDOWS = [7, 30, 90].map((d) => ({ value: d, label: `${d} jours` }));
-const REFRESH_MS = 20_000; // while the robot works or a DCE is awaited
+const REFRESH_MS = 20_000; // while the robot works
+const CHECK_MS = 5_000; // while a DCE is being checked
 
 /**
  * « Tous les DCE » (ADR-063): the DCE of every open notice. The robot takes the ones it may at
@@ -61,7 +66,11 @@ function DceLibrary() {
   );
   const act = useAdminAction();
   const { reload } = data;
-  const sending = sendingCount(uploads);
+  const read = useRef(data.data);
+  useEffect(() => {
+    read.current = data.data;
+  }, [data.data]);
+  const all = allUploads(uploads, data.data);
 
   // From the bell: this notice, in its trade. The page stays mounted: a DCE being sent goes on.
   const asked = askedNotice(params);
@@ -90,18 +99,19 @@ function DceLibrary() {
   }, [askedId, shown, trade]);
 
   const collecting = data.data?.collecting ?? false;
+  const checking = Object.values(all).filter(
+    (u) => u.state === "checking",
+  ).length;
+  const every = checking > 0 ? CHECK_MS : collecting ? REFRESH_MS : null;
   useEffect(() => {
-    if (!collecting) return;
-    const timer = setInterval(reload, REFRESH_MS);
+    if (every === null) return;
+    const timer = setInterval(reload, every);
     return () => clearInterval(timer);
-  }, [collecting, reload]);
-
+  }, [every, reload]);
   useEffect(() => {
-    if (sending === 0) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [sending]);
+    reloadNotifications(); // a DCE checked: the client who waited for it leaves the bell
+  }, [checking, reloadNotifications]);
+  useLeaveWarning(sendingCount(uploads) > 0);
 
   async function run(fn: () => Promise<unknown>): Promise<boolean> {
     const done = await act.run(async () => {
@@ -116,35 +126,36 @@ function DceLibrary() {
   }
 
   function forget(id: string) {
+    const uploadId = all[id]?.uploadId;
     setUploads((u) =>
       Object.fromEntries(Object.entries(u).filter(([key]) => key !== id)),
     );
+    if (uploadId && all[id].state === "error")
+      void run(() =>
+        apiDone(`/admin/dce-library/uploads/${uploadId}`, { method: "DELETE" }),
+      );
   }
 
-  /** Sent in the background: the next notice opens at once. */
+  /** Sent in the background, in small parts (ADR-065): the next notice opens at once. */
   async function send(n: AdminDceNotice, files: File[]) {
     const line = {
       title: n.title,
       filename: files.length === 1 ? files[0].name : `${files.length} fichiers`,
     };
+    const put = (now: Omit<Upload, "title" | "filename">) =>
+      setUploads((u) => ({ ...u, [n.id]: { ...line, ...now } }));
     setChosen(null);
-    setUploads((u) => ({
-      ...u,
-      [n.id]: { ...line, state: "sending", error: null },
-    }));
-    const form = new FormData();
-    for (const f of files) form.append("files", f);
     try {
-      await api(`/admin/dce-library/${n.id}/file`, { method: "PUT", form });
-      setUploads((u) => ({
-        ...u,
-        [n.id]: { ...line, state: "sent", error: null },
-      }));
+      await sendInParts({
+        start: `/admin/dce-library/${n.id}/uploads`,
+        root: "/admin/dce-library/uploads",
+        files,
+        onProgress: (progress) =>
+          put({ state: "sending", error: null, progress }),
+      });
+      put({ state: "checking", error: null, before: read.current });
     } catch (err) {
-      setUploads((u) => ({
-        ...u,
-        [n.id]: { ...line, state: "error", error: errorMessage(err) },
-      }));
+      put({ state: "error", error: errorMessage(err) });
       if (err instanceof ApiError && err.status === 401) return; // reload says it
     }
     reload();
@@ -180,9 +191,9 @@ function DceLibrary() {
       <Loaded state={data}>
         {(d) => {
           const rows = handRows(d, chosen);
-          const { current, rest } = queue(rows, uploads, chosen);
+          const { current, rest } = queue(rows, all, chosen);
           const sent = d.manual.filter(
-            (n) => uploads[n.id] && uploads[n.id].state !== "error",
+            (n) => all[n.id] && all[n.id].state !== "error",
           ).length;
           const left = d.counts.manual - sent;
           const listed = (rank ? d.ranks[rank] : d.counts.manual) - sent;
@@ -205,7 +216,7 @@ function DceLibrary() {
                   color="green"
                 />
               </div>
-              <Uploading uploads={uploads} onForget={forget} />
+              <Uploading uploads={all} onForget={forget} />
               <ByHand
                 current={current}
                 rest={rest}
@@ -216,7 +227,7 @@ function DceLibrary() {
                   setRank(r);
                   setChosen(null);
                 }}
-                refused={current ? uploads[current.id]?.error : undefined}
+                refused={current ? all[current.id]?.error : undefined}
                 busy={act.busy}
                 onChoose={setChosen}
                 onFiles={send}

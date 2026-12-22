@@ -126,8 +126,9 @@ class S3Storage:
 
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 # "<organization>/<file>", as files.py builds them; "library/dce/<file>": the public DCE of
-# « Tous les DCE » (ADR-063), of no company, left out of the nightly backup by that folder
-_KEY = re.compile(rf"^(?:{_UUID}|library/dce)/{_UUID}$")
+# « Tous les DCE » (ADR-063), of no company; "uploads/<part>": a DCE being sent (ADR-065). Both
+# are left out of the nightly backup by their folder
+_KEY = re.compile(rf"^(?:{_UUID}|library/dce|uploads)/{_UUID}$")
 
 
 class InvalidLink(Exception):

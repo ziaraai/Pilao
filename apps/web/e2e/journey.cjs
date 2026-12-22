@@ -2819,6 +2819,34 @@ let current; // the page, for a screenshot when a step fails
   )
     throw new Error("« Ouvrir la page » does not open the notice's DCE page");
   await admin.screenshot({ path: `${S}/admin-dce.png`, fullPage: true });
+  // ADR-065: a DCE goes in small parts, then the worker checks it. A file that is not one is
+  // refused after the check: the refusal stays, the notice comes back
+  await admin.locator("#dce-file").setInputFiles({
+    name: "DCE.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from("pas un ZIP"),
+  });
+  const refusal = admin.getByRole("alert").filter({ hasText: port });
+  await refusal.waitFor({ timeout: 60000 });
+  await admin.screenshot({ path: `${S}/admin-dce-refuse.png` });
+  await refusal.getByRole("button", { name: "Fermer" }).click();
+  await refusal.waitFor({ state: "detached" });
+  await hand
+    .getByRole("button", { name: `Prendre « ${port} »` })
+    .click({
+      timeout: 5000,
+    })
+    .catch(() => undefined); // it may already be the one open
+  await hand.getByRole("heading", { name: port }).waitFor();
+  // a cut during the sending: the part goes again by itself
+  let cut = false;
+  await admin.route("**/uploads/*/parts/0", async (route) => {
+    if (cut) return route.continue();
+    cut = true;
+    await admin.getByText(/^Envoi de/).waitFor();
+    await admin.screenshot({ path: `${S}/admin-dce-envoi.png` });
+    return route.abort();
+  });
   await admin.locator("#dce-file").setInputFiles(`${S}/DCE_mairie.zip`);
   await hand.getByRole("heading", { name: museum }).waitFor();
   const keptDce = admin.getByRole("region", { name: "Récupérés" });

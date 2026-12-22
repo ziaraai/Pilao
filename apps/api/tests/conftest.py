@@ -230,6 +230,7 @@ class FakeQueue:
         self.pending_fetches: list[tuple[uuid.UUID, int]] = []  # (fetch, delay in seconds)
         self.pending_collects: list[tuple[uuid.UUID, str, int]] = []  # (chain, until, delay)
         self.pending_shares: list[uuid.UUID] = []
+        self.pending_uploads: list[uuid.UUID] = []
         self.ocr = None  # set to an OCR engine to exercise scanned pages
         self.down = False
         self.outbox: Outbox | None = None  # mails of the DCE updates (set by the fixture)
@@ -288,6 +289,19 @@ class FakeQueue:
         if self.down:
             raise ConnectionError("redis down")
         self.pending_shares.append(bid_id)
+
+    def enqueue_check_upload(self, upload_id: uuid.UUID, library: bool) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_uploads.append(upload_id)
+
+    def drain_uploads(self) -> None:
+        from app.services.dce_upload import run_check
+
+        while self.pending_uploads:
+            upload_id = self.pending_uploads.pop(0)
+            with _new_session(self._conn) as session:
+                run_check(session, upload_id, self._storage, self._scanner, self)
 
     def drain_shares(self) -> None:
         from app.services.dce_share import run_share

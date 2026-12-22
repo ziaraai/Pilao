@@ -10,6 +10,7 @@ from app.db.models import (
     Bid,
     DceAnalysis,
     DceFile,
+    DceUpload,
     DceVersion,
     File,
     GeneratedDocument,
@@ -24,6 +25,7 @@ from app.schemas.bids import BidIn, BidPatch, BidProgressOut
 from app.services import files as files_svc
 from app.services import pricing as pricing_svc
 from app.services.crm_clients import ensure_bid_client
+from app.services.dce_upload_parts import delete_parts
 from app.services.missing import missing_count
 from app.services.tenders import release_matches
 from app.storage.objects import ObjectStorage
@@ -82,6 +84,9 @@ def delete_bid(db: Session, user: User, bid: Bid, storage: ObjectStorage) -> Non
         file_ids |= {f for f in (quote.file_id, quote.docx_file_id, quote.zip_file_id) if f}
     db.add(AuditLog(user_id=user.id, action="delete", entity="bid", entity_id=bid.id))
     release_matches(db, bid.id)  # its notice goes back to the watch list
+    sending = db.scalars(select(DceUpload).where(DceUpload.bid_id == bid.id)).all()
+    for upload in sending:  # a DCE on its way (ADR-065)
+        delete_parts(upload, storage)
     db.delete(bid)  # cascades to dce_versions and dce_files
     db.commit()
     for file_id in file_ids:

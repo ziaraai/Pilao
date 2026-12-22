@@ -27,6 +27,7 @@ Les services gérés restent hors des images : PostgreSQL 16 avec `pgvector`, Re
 | migrations | `alembic upgrade head` | une fois par déploiement, avant le reste |
 | api | (commande par défaut) uvicorn, port 8000 | 2 ou plus derrière le répartiteur |
 | worker | `rq worker --with-scheduler -u "$REDIS_URL" default` (le planificateur remet en file les tâches différées et les nouvelles tentatives) | selon la charge (DCE, IA, exports) |
+| worker des gros fichiers | `rq worker --with-scheduler -u "$REDIS_URL" dce dce-library` (vérification des DCE envoyés, copie dans les dossiers, ADR-065 ; les DCE des entreprises avant ceux de l'administration) | 1 |
 | planificateur | `rq cron app/workers/cron.py -u "$REDIS_URL"` | 1 (un second ne gêne pas, ADR-024) |
 | web | (commande par défaut) `node server.js`, port 3000 | 2 ou plus |
 | antivirus | ClamAV (`StreamMaxLength 260M`, `MaxScanTime 240000` : un DCE de 177 Mo demande plus de 30 s) | 1 |
@@ -134,11 +135,11 @@ Les fichiers déposés sont stockés sur le disque du serveur, dans le volume `p
 ### Restaurer une sauvegarde
 
 ```bash
-cd /opt/pilao && ./pilao.sh stop api worker scheduler web
+cd /opt/pilao && ./pilao.sh stop api worker worker-dce scheduler web
 ./pilao.sh exec -T postgres pg_restore -U pilao -d pilao --clean --if-exists < /var/backups/pilao/base-AAAA-MM-JJ.dump
 docker run --rm -v pilao_files:/data -v /var/backups/pilao:/backup alpine:3.20 \
   sh -c 'cd /data && tar xzf /backup/fichiers-AAAA-MM-JJ.tgz && chown "$(stat -c %u:%g "$(ls -d ./* | head -n 1)")" .'
-./pilao.sh start api worker scheduler web
+./pilao.sh start api worker worker-dce scheduler web
 ```
 
 Les fichiers de « Tous les DCE » (dossier `library/`, ADR-063) ne sont **pas** dans la sauvegarde : des pièces publiques, volumineuses, que l'on reprend au besoin (14 copies rempliraient le disque). Après une restauration sur un autre serveur, remettre ces annonces dans la liste :
@@ -147,6 +148,8 @@ Les fichiers de « Tous les DCE » (dossier `library/`, ADR-063) ne sont **pas**
 ### Tous les DCE (ADR-063)
 
 - Le robot s'arrête quand la bibliothèque atteint 20 Go (`DCE_LIBRARY_MAX_BYTES`) ou quand il reste moins de 5 Go sur le disque du serveur (`DCE_LIBRARY_MIN_FREE_BYTES`) ; la page le dit et propose « Libérer la place ». Compter environ 12 Mo par DCE de nettoyage, bien plus en BTP (plans).
+- Un DCE est envoyé en morceaux de 8 Mo puis vérifié par `worker-dce`, un worker à part qui ne fait jamais attendre les analyses (ADR-065) : la limite de nginx (260 Mo par envoi) ne le concerne plus. Les morceaux attendent dans `uploads/`, hors de la sauvegarde ; ceux d'un envoi abandonné partent après 6 heures.
+- ClamAV accepte 1 100 Mo et 14 minutes par fichier (`infra/server/docker-compose.yml`). Pendant la vérification d'un gros DCE, compter jusqu'à 2,5 Go de mémoire pour lui seul.
 - La collecte part chaque soir à 20 h 10 UTC par le service `scheduler`, le nettoyage à 2 h 27 UTC.
 
 ### Robot de récupération des DCE (ADR-045)

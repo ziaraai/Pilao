@@ -19,6 +19,11 @@ from app.core.config import get_settings
 from app.db.models import PlatformAuditLog, Tender, TenderDce
 from app.services import dce_collect
 from app.storage.antivirus import SCAN_SECONDS
+from app.workers.queue import (
+    FETCH_JOB_TIMEOUT_SECONDS,
+    SHARE_JOB_TIMEOUT_SECONDS,
+    UPLOAD_JOB_TIMEOUT_SECONDS,
+)
 from tests.api.admin_helpers import activated_admin
 from tests.api.helpers import signed_in_client
 from tests.conftest import FakeScanner, MemoryStorage, Outbox
@@ -285,7 +290,8 @@ def test_a_heavy_dce_has_the_limit_of_a_dce(
 
 
 def test_the_server_lets_the_largest_dce_through() -> None:
-    """nginx and the antivirus must accept a little more than Pilao's own limit."""
+    """The antivirus must accept a little more than Pilao's own limit, nginx a little more than
+    one request alone (the pages send a DCE in small parts, ADR-065)."""
     server = Path(__file__).resolve().parents[4] / "infra" / "server"
     nginx = re.search(r"client_max_body_size (\d+)m;", (server / "nginx-plesk.conf").read_text())
     clam = re.findall(
@@ -293,18 +299,20 @@ def test_the_server_lets_the_largest_dce_through() -> None:
         (server / "docker-compose.yml").read_text(),
     )
     limit = get_settings().max_dce_upload_bytes // 2**20
-    assert limit == 256
-    assert nginx is not None and int(nginx[1]) > limit + 1
+    alone = get_settings().direct_dce_upload_bytes // 2**20
+    assert (limit, alone, get_settings().dce_upload_part_bytes) == (1024, 256, 8 * 2**20)
+    assert nginx is not None and int(nginx[1]) > alone + 1
     assert len(clam) == 2 and all(int(c) > limit for c in clam)
 
 
 def test_the_antivirus_answers_before_the_waits_around_it_end() -> None:
-    """clamd gives up first, then Pilao, then nginx: a slow scan never looks like an outage."""
+    """clamd gives up first, then Pilao, then the worker's job: a slow scan never looks like an
+    outage."""
     server = Path(__file__).parents[4] / "infra" / "server"
     clamd = re.search(r"CLAMD_CONF_MaxScanTime: (\d+)", (server / "docker-compose.yml").read_text())
-    nginx = re.search(r"proxy_read_timeout (\d+)s;", (server / "nginx-plesk.conf").read_text())
-    assert clamd is not None and nginx is not None
-    assert int(clamd[1]) / 1000 < SCAN_SECONDS < int(nginx[1])
+    assert clamd is not None
+    jobs = (UPLOAD_JOB_TIMEOUT_SECONDS, SHARE_JOB_TIMEOUT_SECONDS, FETCH_JOB_TIMEOUT_SECONDS)
+    assert int(clamd[1]) / 1000 < SCAN_SECONDS < min(jobs)
 
 
 def test_set_aside_and_back(admin: TestClient, db: Session, storage: MemoryStorage) -> None:

@@ -59,7 +59,7 @@ answers() {  # up to 3 minutes: the first start of the API loads LibreOffice and
 [ -n "${PILAO_SKIP_PULL:-}" ] || ./pilao.sh pull --quiet api web
 ./pilao.sh up -d postgres redis clamav
 ./pilao.sh run --rm migrate  # additive migrations: the running version keeps working
-./pilao.sh up -d --remove-orphans api worker scheduler web
+./pilao.sh up -d --remove-orphans api worker worker-dce scheduler web
 if answers; then
   echo "deployed: $API_IMAGE"
   docker image prune -f >/dev/null || true
@@ -70,7 +70,7 @@ echo "::error::the new version does not answer: putting the previous one back"
 ./pilao.sh logs --tail 80 api web || true
 if [ -f release.previous.env ]; then
   cp release.previous.env release.env
-  ./pilao.sh up -d api worker scheduler web
+  ./pilao.sh up -d api worker worker-dce scheduler web
   if answers; then echo "previous version running again"; fi
 fi
 exit 1

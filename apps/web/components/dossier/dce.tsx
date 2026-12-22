@@ -8,6 +8,7 @@ import {
 } from "@/components/dossier/dce-source";
 import { DceMailHint, DceNotices } from "@/components/dce-mail";
 import { PaidButton } from "@/components/paid-button";
+import { OnItsWay } from "@/components/sending";
 import { UploadButton } from "@/components/upload";
 import {
   Alert,
@@ -19,11 +20,12 @@ import {
   tableHead,
   tableRow,
 } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, apiDone } from "@/lib/api";
+import { type Progress, sendInParts, sendingLabel } from "@/lib/big-upload";
 import { analysisCall, originLabel, updateBanner } from "@/lib/dce-source";
-import { useAction, useApi } from "@/lib/hooks";
+import { useAction, useApi, useLeaveWarning } from "@/lib/hooks";
 import { DCE_KINDS, JOB_STATUS } from "@/lib/labels";
-import type { Analysis, DceSource, DceVersion } from "@/lib/types";
+import type { Analysis, DceSource, DceUpload, DceVersion } from "@/lib/types";
 
 const running = (versions: DceVersion[]) =>
   versions.some((v) => v.status === "pending" || v.status === "processing");
@@ -69,6 +71,22 @@ export function DceSection({
     (a) => a.status === "pending" || a.status === "processing",
   );
   const deposit = useAction();
+  const [progress, setProgress] = useState<Progress | null>(null);
+  useLeaveWarning(progress !== null);
+  // after its last part, the DCE is checked by the server (ADR-065), then becomes a version
+  const wasChecking = useRef(false);
+  const upload = useApi<DceUpload | null>(`/bids/${bidId}/dce/uploads`, (u) => {
+    const busy = u?.status === "checking";
+    if (wasChecking.current && u === null) {
+      wasBusy.current = true;
+      versions.reload();
+    }
+    wasChecking.current = busy;
+    return busy;
+  });
+  const checking = upload.data?.status === "checking";
+  const refused = upload.data?.status === "error" ? upload.data : null;
+  const forget = useAction();
   const kind = useAction();
   const analyse = useAction();
   // 23/11: files added to a DCE already read are forgotten pieces by default, not a new version
@@ -76,17 +94,20 @@ export function DceSection({
   const adding = latestReady && mode === "add";
 
   async function onFiles(files: File[]) {
-    const form = new FormData();
-    files.forEach((f) => form.append("files", f));
     // a deposit by hand waits for « Lancer l'analyse »: forgotten pieces can be added first;
     // a consultation's documents are read at once for its card (25/11)
-    const query = adding
-      ? "mode=add"
-      : `mode=new&analyse=${consultation ? "true" : "false"}`;
-    if (await deposit.run(() => api(`/bids/${bidId}/dce?${query}`, { form }))) {
-      wasBusy.current = true;
-      versions.reload();
-    }
+    const sent = await deposit.run(() =>
+      sendInParts({
+        start: `/bids/${bidId}/dce/uploads`,
+        root: `/bids/${bidId}/dce/uploads`,
+        files,
+        json: { mode: adding ? "add" : "new", analyse: consultation },
+        onProgress: setProgress,
+      }),
+    );
+    setProgress(null);
+    if (sent) wasChecking.current = true;
+    upload.reload();
   }
 
   async function launchAnalysis() {
@@ -252,7 +273,7 @@ export function DceSection({
         }
         accept=".zip,.pdf,.docx,.doc,.odt,.xlsx,.xls,.ods,.png,.jpg,.jpeg"
         multiple
-        busy={deposit.busy || busy}
+        busy={deposit.busy || checking || busy}
         onFiles={onFiles}
         title={
           adding
@@ -272,8 +293,44 @@ export function DceSection({
         }
       />
       <p className="mt-2 text-xs text-slate-500">
-        PDF, Word, Excel, LibreOffice, images : 256 Mo maximum par fichier.
+        PDF, Word, Excel, LibreOffice, images : jusqu&apos;à 1 Go par dépôt,
+        plans compris.
       </p>
+      <div aria-live="polite" className="mt-3 empty:hidden">
+        {progress ? (
+          <OnItsWay progress={progress}>
+            Envoi : <span aria-hidden>{sendingLabel(progress)}</span>. Ne fermez
+            pas cette page.
+          </OnItsWay>
+        ) : checking ? (
+          <OnItsWay>
+            Les fichiers sont arrivés : vérification en cours. Vous pouvez
+            quitter cette page.
+          </OnItsWay>
+        ) : null}
+      </div>
+      {refused && !progress && !deposit.error && (
+        <div className="mt-3">
+          <Alert tone="danger">
+            Dernier dépôt refusé : {refused.error}{" "}
+            <button
+              type="button"
+              className="font-semibold underline"
+              disabled={forget.busy}
+              onClick={async () => {
+                await forget.run(() =>
+                  apiDone(`/bids/${bidId}/dce/uploads/${refused.id}`, {
+                    method: "DELETE",
+                  }),
+                );
+                upload.reload();
+              }}
+            >
+              Fermer
+            </button>
+          </Alert>
+        </div>
+      )}
       <DceMailHint />
       {deposit.error && (
         <div className="mt-3">

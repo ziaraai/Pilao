@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { MailInbox } from "@/components/dce-mail";
+import { OnItsWay } from "@/components/sending";
 import { UploadButton } from "@/components/upload";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -19,9 +20,10 @@ import {
   tableRow,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { type Progress, sendInParts, sendingLabel } from "@/lib/big-upload";
 import { formatDateTimeShort, fromParisInput } from "@/lib/format";
 import { KIND_LABELS } from "@/lib/consultation";
-import { useAction, useApi } from "@/lib/hooks";
+import { useAction, useApi, useLeaveWarning } from "@/lib/hooks";
 import { BID_STATUS } from "@/lib/labels";
 import type { Bid, BidKind } from "@/lib/types";
 
@@ -42,6 +44,8 @@ export default function BidsPage() {
   const [form, setForm] = useState({ title: "", buyer_name: "", deadline: "" });
   const create = useAction();
   const upload = useAction();
+  const [progress, setProgress] = useState<Progress | null>(null);
+  useLeaveWarning(progress !== null);
   const consultation = kind === "consultation";
 
   /** « Nouvelle consultation » (25/11): the documents first; Pilao reads them and fills the
@@ -52,12 +56,17 @@ export default function BidsPage() {
     );
     if (!bid) return;
     if (files.length) {
-      const form = new FormData();
-      files.forEach((f) => form.append("files", f));
       // refused (too big, a virus…): the dossier's « Documents reçus » step takes them again
       await upload.run(() =>
-        api(`/bids/${bid.id}/dce?mode=new&analyse=true`, { form }),
+        sendInParts({
+          start: `/bids/${bid.id}/dce/uploads`,
+          root: `/bids/${bid.id}/dce/uploads`,
+          files,
+          json: { mode: "new", analyse: true },
+          onProgress: setProgress,
+        }),
       );
+      setProgress(null);
     }
     router.push(`/dossiers/${bid.id}${files.length ? "?onglet=dce" : ""}`);
   }
@@ -126,6 +135,12 @@ export default function BidsPage() {
               busy={create.busy || upload.busy}
               onFiles={onDocuments}
             />
+            {progress && (
+              <OnItsWay progress={progress}>
+                Envoi : <span aria-hidden>{sendingLabel(progress)}</span>. Ne
+                fermez pas cette page.
+              </OnItsWay>
+            )}
             <p className="text-xs text-slate-500">
               La lecture des documents coûte le prix de la lecture d&apos;un
               fichier de prix, et la comprend. Rien n&apos;est inventé : ce que

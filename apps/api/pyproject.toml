@@ -32,6 +32,7 @@ dependencies = [
   "playwright==1.63.0",
   "factur-x>=7.10",
   "python-stdnum>=1.20",
+  "pypdfium2>=5.14",
 ]
 
 [dependency-groups]
@@ -60,5 +61,5 @@ plugins = ["pydantic.mypy"]
 testpaths = ["tests"]
 
 [[tool.mypy.overrides]]
-module = ["pytesseract", "olefile", "lxml", "lxml.*", "facturx"]  # no type information published
+module = ["pytesseract", "pypdfium2", "olefile", "lxml", "lxml.*", "facturx"]  # no type information published
 ignore_missing_imports = true
