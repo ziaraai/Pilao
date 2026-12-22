@@ -370,13 +370,14 @@ def test_found_but_too_big_opens_the_consultation(db: Session, queue: FakeQueue)
 
 def test_the_references_of_older_notices_are_asked_once(db: Session, queue: FakeQueue) -> None:
     """Notices stored before Pilao kept the buyer's reference."""
-    known = notice(db, 3, HOME)
-    without = notice(db, 4, HOME)
-    missing = notice(db, 5, HOME)
-    notice(db, 6, HOME, cpv_codes=["45210000"])  # BTP: off
-    notice(db, 7, HOME, source="ted", source_id="7-2026")
-    notice(db, 8, HOME, deadline_at=NOW - timedelta(days=1))
-    twin = notice(db, 9, HOME, duplicate_of=notice(db, 10, HOME, source="ted").id)
+    old: dict[str, Any] = {"buyer_reference": None}
+    known = notice(db, 3, HOME, **old)
+    without = notice(db, 4, HOME, **old)
+    missing = notice(db, 5, HOME, **old)
+    notice(db, 6, HOME, cpv_codes=["45210000"], **old)  # BTP: off
+    notice(db, 7, HOME, source="ted", source_id="7-2026", **old)
+    notice(db, 8, HOME, deadline_at=NOW - timedelta(days=1), **old)
+    twin = notice(db, 9, HOME, duplicate_of=notice(db, 10, HOME, source="ted").id, **old)
     db.commit()
     asked: list[list[str]] = []
 
@@ -395,16 +396,30 @@ def test_the_references_of_older_notices_are_asked_once(db: Session, queue: Fake
     assert [c[1][1] for c in robot.calls if c[0] == "find"] == ["2026-10-CC", "2026-TWIN"]
 
 
-def test_boamp_down_does_not_stop_the_night(db: Session, queue: FakeQueue) -> None:
-    older, ready = notice(db, 3, HOME), notice(db, 4, PLACE)
+def test_boamp_in_trouble_does_not_stop_the_night(db: Session, queue: FakeQueue) -> None:
+    """The chain is queued again before BOAMP is asked: even a job killed by its time limit
+    leaves the night going."""
+    older, ready = notice(db, 3, HOME, buyer_reference=None), notice(db, 4, PLACE)
     db.commit()
+    robot = FakeRobot()
 
-    def references(ids: list[str]) -> dict[str, str | None]:
+    def killed(ids: list[str]) -> dict[str, str | None]:
+        raise TimeoutError("the job's time limit")
+
+    def down(ids: list[str]) -> dict[str, str | None]:
         raise BoampUnavailable("down")
 
-    begin(db, queue)
-    queue.run_collect(FakeRobot(), references)
+    chain = begin(db, queue)
+    with pytest.raises(TimeoutError):
+        queue.run_collect(robot, killed)
+    assert robot.calls == [] and len(queue.pending_collects) == 1
+    queue.run_collect(robot, down)  # asked once per evening: straight to the DCE
     taken = line(db, ready)
     assert taken is not None and taken.status == "done"
+    drain(queue, robot)
+    assert job(db, chain).status == "done"
+
+    begin(db, queue)  # the next evening
+    queue.run_collect(robot, down)
     db.expire_all()
-    assert older.buyer_reference is None  # asked again tomorrow
+    assert older.buyer_reference is None and len(queue.pending_collects) == 1

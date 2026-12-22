@@ -102,7 +102,8 @@ Reste à faire :
 - [x] P4-18 Lignes ajoutées au devis et devis forfaitaire (US-4.10 CA13-CA15, ADR-057) : lignes saisies ou reprises de « Ma liste de prix » (et gardées dedans), devis sans fichier de prix, prix global seul, numéro qui suit celui de l'entreprise
 - [ ] P4-16 Consultations, suite : import Excel de la liste de prix (le suivi des devis envoyés est fait par CRM-1)
 - [x] P4-14 Heures estimées (US-4.11, ADR-062) : « Mes cadences » dans le Profil, surfaces et fréquences lues dans le DCE avec leur page, zones corrigées ou ajoutées à la main, heures proposées sur chaque ligne de prix et reprises en un clic, jamais imposées
-- [x] P4-19 « Tous les DCE » (US-6.21, ADR-063) : page de l'administration, robot du soir sur PLACE et Atexo par métier, file à la main pour les autres sites, tout télécharger en un ZIP avec la liste Excel
+- [x] P4-19 « Tous les DCE » (US-6.21, ADR-063) : page de l'administration, robot du soir sur PLACE et Atexo par métier, file à la main pour les autres sites, tout télécharger en un ZIP avec la liste Excel ; consultation cherchée par sa référence, 14 sites Atexo de plus
+- [ ] P4-20 « Récupérer le DCE » dans le dossier d'une entreprise : la même recherche par la référence quand l'annonce ne donne que l'accueil d'un site Atexo (aujourd'hui, récupération guidée)
 
 ## Module CRM (ADR-058)
 

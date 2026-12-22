@@ -117,11 +117,9 @@ def finish(db: Session, chain: uuid.UUID) -> None:
         db.commit()
 
 
-def fill_references(db: Session, references: References, now: datetime) -> None:
+def _fill_references(db: Session, todo: list[Tender], references: References) -> None:
     """The buyer's reference finds the consultation when the notice only gives the platform's
     home page. New notices are stored with it, the older ones are asked here, once."""
-    trades = {t for t in TRADES if trade_enabled(t)}
-    todo = without_reference(db, trades, now)[:REFERENCES] if trades else []
     for start in range(0, len(todo), REFERENCES_AT_ONCE):
         batch = todo[start : start + REFERENCES_AT_ONCE]
         try:
@@ -177,8 +175,12 @@ def run_step(
     going = robot_enabled() and now < datetime.fromisoformat(until) and not full(db, storage)
     if going and job.progress == 0:  # the chain's first step
         job.started_at, job.progress = now, 1
+        older = without_reference(db, {t for t in TRADES if trade_enabled(t)}, now)
         db.commit()
-        fill_references(db, references, now)
+        if older:  # queued first: BOAMP too slow, or this job killed, never ends the night
+            queue.enqueue_collect_dce(chain, until)
+            _fill_references(db, older[:REFERENCES], references)
+            return
     todo = _candidates(db, now) if going else []
     if not todo:
         finish(db, chain)

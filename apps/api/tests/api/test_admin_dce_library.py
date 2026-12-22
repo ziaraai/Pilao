@@ -39,6 +39,7 @@ def notice(db: Session, n: int, url: str | None = AWS, **fields: Any) -> Tender:
         "notice_url": f"https://www.boamp.fr/avis/{n}",
         "published_at": now - timedelta(days=2),
         "deadline_at": now + timedelta(days=n),
+        "buyer_reference": "",  # asked to BOAMP: none
         **fields,
     }
     tender = Tender(**values)
