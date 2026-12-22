@@ -4,7 +4,7 @@ What the assistant and the CRM's search bar ask first: « le contrat Dupont », 
 gants ». A line says what it is and where to open it, never an amount."""
 
 import uuid
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from urllib.parse import quote as url_quote
 
 from sqlalchemy import select
@@ -143,27 +143,43 @@ def _products(db: Session, q: str) -> Iterator[SearchItemOut]:
             yield _item("product", p.id, p.name, _line("Article", p.storage), href)
 
 
+def by_kind(db: Session, kind: SearchKind, q: str) -> Iterator[SearchItemOut]:
+    """The records of one kind holding every word of ``q`` (all of them for an empty ``q``)."""
+    if kind in ("contract", "project", "quote", "invoice"):
+        names = {c.id: c.name for c in db.scalars(select(CrmClient))}  # an archived one keeps it
+        named = {
+            "contract": _contracts,
+            "project": _projects,
+            "quote": _quotes,
+            "invoice": _invoices,
+        }
+        return named[kind](db, q, names)
+    plain = {
+        "client": _clients,
+        "order": _orders,
+        "bid": _bids,
+        "agent": _agents,
+        "product": _products,
+    }
+    return plain[kind](db, q)
+
+
 def search(db: Session, org: Organization, user: User, q: str | None, limit: int) -> SearchOut:
     """The records holding every word of ``q``, ``limit`` of each kind at most, in the order a
     person looks for them. Without the prices: neither quote, invoice nor order."""
     if not normalize_name(q or ""):
         return SearchOut(items=[], more=[])
     assert q is not None
-    names = {c.id: c.name for c in db.scalars(select(CrmClient))}  # an archived one keeps its name
-    found: list[Iterable[SearchItemOut]] = [
-        _clients(db, q),
-        _contracts(db, q, names),
-        _projects(db, q, names),
-    ]
+    kinds: list[SearchKind] = ["client", "contract", "project"]
     if user.can_see_prices:
-        found += [_quotes(db, q, names), _invoices(db, q, names), _orders(db, q)]
+        kinds += ["quote", "invoice", "order"]
     if has_module(org, "reponse"):
-        found.append(_bids(db, q))
-    found += [_agents(db, q), _products(db, q)]
+        kinds.append("bid")
+    kinds += ["agent", "product"]
     items: list[SearchItemOut] = []
     more: list[SearchKind] = []
-    for rows in found:
-        for n, item in enumerate(rows):
+    for kind in kinds:
+        for n, item in enumerate(by_kind(db, kind, q)):
             if n == limit:
                 more.append(item.kind)
                 break

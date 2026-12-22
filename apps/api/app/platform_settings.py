@@ -24,6 +24,7 @@ TASK_MODELS = {
     "point_review": "llm_model_extraction",  # a commented point of the analysis (ADR-068)
     "surface_read": "llm_model_extraction",  # the surfaces to clean in a DCE (ADR-062)
     "quote_draft": "llm_model_generation",  # a quote's « Prestations comprises » (ADR-052)
+    "assistant": "llm_model_generation",  # the written questions to the assistant (ADR-069)
 }
 # The screen's labels of the tasks (not the AI costs' labels, admin_watch.TASK_LABELS)
 MODEL_LABELS = {
@@ -38,6 +39,7 @@ MODEL_LABELS = {
     "point_review": "Relecture d'un point de l'analyse",
     "surface_read": "Lecture des surfaces",
     "quote_draft": "Prestations des devis",
+    "assistant": "Assistant (questions écrites)",
 }
 
 Kind = Literal["model", "secret", "bool", "int", "email"]

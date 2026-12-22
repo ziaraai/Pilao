@@ -198,6 +198,10 @@ class CrmInvoice(IdMixin, TimestampMixin, OrgScoped, Base):
     issued_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
+    # drafted by the assistant at someone's request (ADR-069): said on its page while a draft
+    by_assistant: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
 
 class CrmInvoicePayment(IdMixin, TimestampMixin, OrgScoped, Base):

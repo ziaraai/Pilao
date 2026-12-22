@@ -115,6 +115,18 @@ MODULES: tuple[Module, ...] = (
             "Équipe",
         ),
     ),
+    # ADR-068: never given by default; it works on what the other modules hold
+    Module(
+        key="assistant",
+        name="Assistant",
+        description="Demander à Pilao, qui répond, ouvre le bon écran ou prépare un brouillon.",
+        contents=(
+            "retrouver un devis, une facture, un chantier, un client par son nom",
+            "le planning, les heures, le stock, les chiffres, selon les droits du compte",
+            "un devis ou une facture préparés en brouillon, jamais envoyés",
+        ),
+        nav=(),
+    ),
 )
 # what a new company has when nothing says otherwise: the appels d'offres, not the CRM
 DEFAULT_MODULES: tuple[str, ...] = ("veille", "reponse")

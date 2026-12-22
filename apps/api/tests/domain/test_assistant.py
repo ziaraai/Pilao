@@ -1,0 +1,99 @@
+"""What the assistant says and understands without any AI (ADR-069)."""
+
+import uuid
+from datetime import date
+
+from app.domain.assistant import (
+    close_enough,
+    days_named,
+    duration,
+    euros,
+    long_day,
+    percent,
+    ref_in,
+    ref_of,
+    said_words,
+    screen_of,
+    unknown_figures,
+)
+
+
+def test_amounts_dates_and_durations_are_ready_to_say() -> None:
+    assert euros(93_600) == "936,00 €"
+    assert euros(123_456_789) == "1 234 567,89 €"
+    assert euros(-5) == "-0,05 €"
+    assert euros(None) is None
+    assert percent(6_250) == "62,5 %"
+    assert percent(10_000) == "100 %"
+    assert percent(None) is None
+    assert long_day(date(2026, 12, 22)) == "mardi 22 décembre 2026"
+    assert long_day(date(2027, 1, 1)) == "vendredi 1er janvier 2027"
+    assert long_day(None) is None
+    assert duration(0) == "0 min"
+    assert duration(45) == "45 min"
+    assert duration(150) == "2 h 30"
+    assert duration(180) == "3 h"
+
+
+def test_the_days_a_person_names() -> None:
+    """« cette semaine » is given by Pilao: a model is bad at calendars."""
+    named = days_named(date(2026, 12, 22))  # a Tuesday
+    assert named["aujourd'hui"] == ("2026-12-22", "2026-12-22")
+    assert named["hier"] == ("2026-12-21", "2026-12-21")
+    assert named["demain"] == ("2026-12-23", "2026-12-23")
+    assert named["cette semaine"] == ("2026-12-21", "2026-12-27")
+    assert named["la semaine dernière"] == ("2026-12-14", "2026-12-20")
+    assert named["la semaine prochaine"] == ("2026-12-28", "2027-01-03")
+    assert named["ce mois"] == ("2026-12-01", "2026-12-31")
+    assert named["le mois dernier"] == ("2026-11-01", "2026-11-30")
+    assert named["le mois prochain"] == ("2027-01-01", "2027-01-31")
+    assert named["cette année"] == ("2026-01-01", "2026-12-31")
+    assert named["jeudi"] == ("2026-12-24", "2026-12-24")  # the coming one
+    assert named["mardi"] == ("2026-12-22", "2026-12-22")  # today counts
+    assert named["lundi"] == ("2026-12-28", "2026-12-28")
+
+
+def test_the_words_that_name_a_record() -> None:
+    assert said_words("le chantier Dupont") == "dupont"
+    assert said_words("la facture de l'école Jean-Macé") == "ecole jean mace"
+    assert said_words("devis D-2026-0041") == "2026 0041"
+    assert said_words("le devis n° 41") == "41"
+    assert said_words("chantier") == "chantier"  # nothing else: the word itself
+    assert said_words("  ") == ""
+
+
+def test_a_name_heard_wrong_is_close() -> None:
+    assert close_enough("Dupond", ["Dupont SA", "Lyon"])
+    assert close_enough("residense tilleul", ["Résidence Les Tilleuls"])
+    assert not close_enough("Martin", ["Dupont SA", "Lyon"])
+    assert not close_enough("Dupond Marseille", ["Dupont SA", "Lyon"])  # every word counts
+    assert not close_enough("", ["Dupont SA"])
+
+
+def test_a_short_reference() -> None:
+    row = uuid.UUID("a1b2c3d4-0000-4000-8000-000000000001")
+    assert ref_of(row) == "r-a1b2c3d4"
+    assert ref_in("r-a1b2c3d4") == "a1b2c3d4"
+    assert ref_in(" R-A1B2C3D4 ") == "a1b2c3d4"
+    assert ref_in("Dupont") is None
+    assert ref_in("20260041") is None  # a number someone says, not a reference
+
+
+def test_the_open_screen_gives_the_record() -> None:
+    row = "3f0e2d1c-0000-4000-8000-000000000001"
+    assert screen_of(f"/crm/chantiers/{row}") == ("project", row)
+    assert screen_of(f"/crm/devis/{row}?x=1") == ("quote", row)
+    assert screen_of(f"/dossiers/{row}?onglet=prix") == ("bid", row)
+    assert screen_of("/crm/devis/nouveau") is None
+    assert screen_of("/crm/devis") is None
+    assert screen_of("https://ailleurs.fr/crm/devis") is None
+    assert screen_of(None) is None
+
+
+def test_a_figure_that_pilao_did_not_give() -> None:
+    given = ['{"montant": "4 800,00 €", "marge": "31,5 %"}', "fais-le à 12 euros de l'heure"]
+    assert unknown_figures("Le devis est à 4 800 € HT, 31,5 % de marge.", given) == []
+    assert unknown_figures("À 12 € de l'heure.", given) == []
+    assert unknown_figures("Le devis est à 4 900 €.", given) == ["4 900 €"]
+    assert unknown_figures("La marge est de 32 %.", given) == ["32 %"]
+    assert unknown_figures("Trois devis, dont 2 envoyés.", given) == []  # not money

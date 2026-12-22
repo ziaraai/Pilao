@@ -1,0 +1,218 @@
+"""What the assistant says and understands, without any AI (ADR-069).
+
+The model never gets raw cents or dates: it is bad at both. Pilao gives it figures ready to say
+(« 936,00 € », « mardi 22 décembre 2026 »), the days that people name (« cette semaine »), and
+checks that an answer holds no figure Pilao did not give.
+"""
+
+import re
+import uuid
+from calendar import monthrange
+from collections.abc import Iterable
+from datetime import date, timedelta
+from difflib import SequenceMatcher
+
+from app.domain.crm import normalize_name
+
+DAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+MONTHS = (
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+)
+
+
+# ---------- ready to say -------------------------------------------------------------------
+
+
+def euros(cents: int | None) -> str | None:
+    if cents is None:
+        return None
+    text = f"{abs(cents) / 100:,.2f}".replace(",", " ").replace(".", ",")
+    return f"{'-' if cents < 0 else ''}{text} €"
+
+
+def percent(bp: int | None) -> str | None:
+    if bp is None:
+        return None
+    return f"{bp / 100:.2f}".rstrip("0").rstrip(".").replace(".", ",") + " %"
+
+
+def long_day(day: date | None) -> str | None:
+    if day is None:
+        return None
+    number = "1er" if day.day == 1 else str(day.day)
+    return f"{DAYS[day.weekday()]} {number} {MONTHS[day.month - 1]} {day.year}"
+
+
+def duration(minutes: int) -> str:
+    hours, rest = divmod(minutes, 60)
+    if not hours:
+        return f"{rest} min"
+    return f"{hours} h {rest:02d}" if rest else f"{hours} h"
+
+
+# ---------- the days people name -----------------------------------------------------------
+
+
+def _month(year: int, month: int) -> tuple[date, date]:
+    year, month = (year + (month - 1) // 12, (month - 1) % 12 + 1)
+    return date(year, month, 1), date(year, month, monthrange(year, month)[1])
+
+
+def days_named(today: date) -> dict[str, tuple[str, str]]:
+    """The first and last day of each period a person names, for the model to copy."""
+    monday = today - timedelta(days=today.weekday())
+    week = timedelta(days=7)
+    spans = {
+        "aujourd'hui": (today, today),
+        "hier": (today - timedelta(days=1),) * 2,
+        "demain": (today + timedelta(days=1),) * 2,
+        "cette semaine": (monday, monday + timedelta(days=6)),
+        "la semaine dernière": (monday - week, monday - timedelta(days=1)),
+        "la semaine prochaine": (monday + week, monday + week + timedelta(days=6)),
+        "ce mois": _month(today.year, today.month),
+        "le mois dernier": _month(today.year, today.month - 1),
+        "le mois prochain": _month(today.year, today.month + 1),
+        "cette année": (date(today.year, 1, 1), date(today.year, 12, 31)),
+    }
+    for n, name in enumerate(DAYS):  # the coming one, today included
+        day = today + timedelta(days=(n - today.weekday()) % 7)
+        spans[name] = (day, day)
+    return {k: (a.isoformat(), b.isoformat()) for k, (a, b) in spans.items()}
+
+
+# ---------- which record -------------------------------------------------------------------
+
+_FILLER = frozenset(
+    [
+        "le",
+        "la",
+        "les",
+        "l",
+        "un",
+        "une",
+        "de",
+        "du",
+        "des",
+        "d",
+        "et",
+        "a",
+        "au",
+        "aux",
+        "en",
+        "chez",
+        "pour",
+        "sur",
+        "mon",
+        "ma",
+        "mes",
+        "notre",
+        "nos",
+        "ce",
+        "cet",
+        "cette",
+        "chantier",
+        "chantiers",
+        "devis",
+        "facture",
+        "factures",
+        "client",
+        "cliente",
+        "clients",
+        "contrat",
+        "contrats",
+        "commande",
+        "commandes",
+        "dossier",
+        "dossiers",
+        "consultation",
+        "marche",
+        "appel",
+        "offres",
+        "offre",
+        "numero",
+        "n",
+        "no",
+    ]
+)
+
+
+def said_words(text: str) -> str:
+    """The words that name a record: « le chantier Dupont » is « dupont ». When nothing else is
+    said, the words as they are."""
+    words = normalize_name(text).split()
+    return " ".join(w for w in words if w not in _FILLER) or " ".join(words)
+
+
+def close_enough(said: str, texts: Iterable[str | None]) -> bool:
+    """Every word said is nearly a word of the texts: a name heard or typed a little wrong."""
+    words = said_words(said).split()
+    known = normalize_name(" ".join(t for t in texts if t)).split()
+    return bool(words) and all(
+        any(SequenceMatcher(None, word, other).ratio() >= 0.75 for other in known) for word in words
+    )
+
+
+def ref_of(row_id: uuid.UUID) -> str:
+    """The short reference of a record, that the model gives back to say which one."""
+    return f"r-{row_id.hex[:8]}"
+
+
+def ref_in(text: str) -> str | None:
+    found = re.fullmatch(r"\s*r-([0-9a-f]{8})\s*", text, re.IGNORECASE)
+    return found.group(1).lower() if found else None
+
+
+_SCREENS = {
+    "crm/clients": "client",
+    "crm/devis": "quote",
+    "crm/contrats": "contract",
+    "crm/chantiers": "project",
+    "crm/commandes": "order",
+    "crm/factures": "invoice",
+    "dossiers": "bid",
+}
+_SCREEN = re.compile(rf"/({'|'.join(_SCREENS)})/([0-9a-f-]{{36}})(?:[?#].*)?")
+
+
+def screen_of(page: str | None) -> tuple[str, str] | None:
+    """The record of the screen someone is on: « ce chantier »."""
+    found = _SCREEN.fullmatch(page or "")
+    if found is None:
+        return None
+    try:
+        return _SCREENS[found.group(1)], str(uuid.UUID(found.group(2)))
+    except ValueError:
+        return None
+
+
+# ---------- no figure of its own -----------------------------------------------------------
+
+_FIGURE = re.compile(r"(\d+(?:[\s\u00a0\u202f.]\d{3})*(?:[.,]\d+)?)\s*(€|euros?\b|%|pour ?cent\b)")
+
+
+def _figures(text: str) -> list[tuple[str, str]]:
+    """The amounts and rates of a text: as written, and as a number with its kind."""
+    out = []
+    for number, unit in _FIGURE.findall(text):
+        plain = re.sub(r"[\s\u00a0\u202f]", "", number)
+        plain = re.sub(r"\.(?=\d{3}(?:\D|$))", "", plain).replace(",", ".")
+        kind = "%" if unit in ("%",) or unit.startswith("pour") else "€"
+        out.append((f"{number} {unit}", f"{float(plain):.2f}{kind}"))
+    return out
+
+
+def unknown_figures(answer: str, given: Iterable[str]) -> list[str]:
+    """The amounts and rates of an answer that are in nothing Pilao gave nor the person said."""
+    known = {value for text in given for _, value in _figures(text)}
+    return [shown for shown, value in _figures(answer) if value not in known]
