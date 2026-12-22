@@ -35,6 +35,7 @@ _CLEANING_WORDS = re.compile(r"nettoyage|proprete|entretien des locaux|vitrerie"
 _BAD_CHARS = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*]')
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _DRAWINGS = (".dwg", ".dxf", ".dwf", ".rvt", ".ifc", ".skp")
+_ANNEX = re.compile(r"\bannexes?\b")
 # « plan de prévention », « plan d'assurance qualité »…: documents, not drawings
 _PLAN = re.compile(
     r"\bplans?\b(?! (?:de |d |du )?(?:action|assurance|charge|communication|continuite|controle"
@@ -134,7 +135,8 @@ def folder_name(deadline: datetime | None, buyer: str | None, title: str, used: 
 
 
 def piece_kind(path: str, first_pages: str = "") -> PieceKind:
-    """The type a file is listed under: its name, then its folder, then its first page."""
+    """The type a file is listed under: its name, the folder of the plans, its first
+    page, then the folder of the annexes."""
     if path.lower().endswith(_DRAWINGS):
         return "plan"
     typing = kind_from_filename(path)
@@ -146,6 +148,8 @@ def piece_kind(path: str, first_pages: str = "") -> PieceKind:
         return "plan"
     if typing.source == "none" and first_pages:
         typing = kind_from_content(first_pages)
+    if typing.kind == "other" and any(_ANNEX.search(normalize(part)) for part in folders):
+        return "annex"
     return _KIND_OF[typing.kind]
 
 

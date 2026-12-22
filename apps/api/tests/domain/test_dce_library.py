@@ -148,6 +148,15 @@ def test_the_type_of_a_piece_by_its_name(path: str, expected: str) -> None:
     assert piece_kind(path) == expected
 
 
+def test_the_annexes_folder_types_what_nothing_else_does() -> None:
+    assert piece_kind("DCE/Annexes/Attestation de visite.pdf") == "annex"
+    assert piece_kind("5 - ANNEXES CCTP/Locaux.pdf") == "annex"
+    assert piece_kind("Annexes/CCAP.pdf") == "ccap"  # its name first
+    first = "VILLE DE LYON\nCAHIER DES CLAUSES TECHNIQUES PARTICULIÈRES"
+    assert piece_kind("Annexes/26SERV02_004.pdf", first) == "cctp"  # then its first page
+    assert piece_kind("Pièces communes/Attestation de visite.pdf") == "other"
+
+
 def test_a_piece_named_by_nothing_is_read() -> None:
     first = "VILLE DE LYON\nCAHIER DES CLAUSES TECHNIQUES PARTICULIÈRES"
     assert piece_kind("26SERV02_004.pdf", first) == "cctp"
