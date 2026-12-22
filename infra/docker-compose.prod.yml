@@ -36,6 +36,6 @@ services:
     restart: unless-stopped
     ports: ["3000:3000"]
   clamav:
-    # DCE deposits go up to 250 MB: set "StreamMaxLength 260M" in clamd.conf (default 100 MB).
+    # DCE deposits go up to 256 MB: set "StreamMaxLength 260M" in clamd.conf (default 100 MB).
     image: clamav/clamav:stable
     restart: unless-stopped

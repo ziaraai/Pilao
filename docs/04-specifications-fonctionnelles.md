@@ -104,7 +104,7 @@ Dans le dossier, je récupère le DCE sans le chercher.
 - CA1 : sur PLACE et une plateforme Atexo (lien de consultation avec son numéro et le code de l'acheteur), « Récupérer le DCE » : Pilao télécharge le ZIP et le dépose comme un dépôt (pièces typées, version, analyse qui coûte ses crédits habituels).
 - CA2 : au premier clic, je choisis « Au nom de [entreprise] » (recommandé : raison sociale, SIRET et contact transmis, conditions d'utilisation de la plateforme acceptées en mon nom) ou « Anonymement », et je peux retenir ce choix ; modifiable dans le profil (« Récupération des DCE »).
 - CA3 : ailleurs (AWS, achatpublic, e-marchespublics, marches-securises…) : « Ouvrir la page du DCE », un aide-mémoire de 3 lignes propre au site, la zone de dépôt ; sans lien ou avec un lien vers l'accueil d'une plateforme, je colle le lien de la consultation.
-- CA4 : un refus est expliqué (consultation close ou réservée, page non comprise, identification refusée → « Récupérer anonymement pour ce dossier », DCE de plus de 250 Mo, vérification humaine demandée, robots refusés, plateforme sans réponse → « Réessayer ») et le dépôt à la main reste possible.
+- CA4 : un refus est expliqué (consultation close ou réservée, page non comprise, identification refusée → « Récupérer anonymement pour ce dossier », DCE de plus de 256 Mo, vérification humaine demandée, robots refusés, plateforme sans réponse → « Réessayer ») et le dépôt à la main reste possible.
 - CA5 : jamais de captcha contourné ; robots.txt respecté ; une page toutes les 10 s au plus par site ; rien n'est téléchargé quand je clique « Suivre » une annonce.
 
 **US-3.5 Surveillance du DCE** (ADR-045)

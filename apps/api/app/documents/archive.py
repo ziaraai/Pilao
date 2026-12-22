@@ -31,7 +31,7 @@ class ArchiveError(Exception):
 class ArchiveLimits:
     max_members: int = 2000
     max_total_bytes: int = 1024**3
-    max_member_bytes: int = 250 * 1024**2
+    max_member_bytes: int = 256 * 1024**2
     max_depth: int = 3
     max_ratio: int = 200  # uncompressed / compressed, checked once a member exceeds 10 MB
 

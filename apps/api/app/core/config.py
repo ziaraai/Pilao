@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     s3_region: str = "fr-par"
     max_upload_bytes: int = 50 * 1024 * 1024
     # DCE archives often carry plans: a larger limit, for that endpoint only.
-    max_dce_upload_bytes: int = 250 * 1024 * 1024
+    max_dce_upload_bytes: int = 256 * 1024 * 1024
     org_storage_quota_bytes: int = 5 * 1024**3
     # « Tous les DCE » (ADR-063): the robot stops at this size, or when the server's disk has
     # less than this left (the database is on the same disk).

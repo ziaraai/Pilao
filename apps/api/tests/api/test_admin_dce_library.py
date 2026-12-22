@@ -1,10 +1,12 @@
 """« Tous les DCE » (administration, ADR-063): the page, the deposits, « Tout télécharger »."""
 
 import io
+import re
 import uuid
 import zipfile
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -279,6 +281,20 @@ def test_a_heavy_dce_has_the_limit_of_a_dce(
     res = deposit(admin, tender, ("DCE.zip", buffer.getvalue() + b"0" * 2**20))
     assert res.status_code == 413
     assert res.json()["error"]["message"] == "Envoi trop volumineux (2 Mo maximum)."
+
+
+def test_the_server_lets_the_largest_dce_through() -> None:
+    """nginx and the antivirus must accept a little more than Pilao's own limit."""
+    server = Path(__file__).resolve().parents[4] / "infra" / "server"
+    nginx = re.search(r"client_max_body_size (\d+)m;", (server / "nginx-plesk.conf").read_text())
+    clam = re.findall(
+        r"CLAMD_CONF_(?:StreamMaxLength|MaxFileSize): (\d+)M",
+        (server / "docker-compose.yml").read_text(),
+    )
+    limit = get_settings().max_dce_upload_bytes // 2**20
+    assert limit == 256
+    assert nginx is not None and int(nginx[1]) > limit + 1
+    assert len(clam) == 2 and all(int(c) > limit for c in clam)
 
 
 def test_set_aside_and_back(admin: TestClient, db: Session, storage: MemoryStorage) -> None:

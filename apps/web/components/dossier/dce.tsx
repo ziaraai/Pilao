@@ -272,7 +272,7 @@ export function DceSection({
         }
       />
       <p className="mt-2 text-xs text-slate-500">
-        PDF, Word, Excel, LibreOffice, images : 250 Mo maximum par fichier.
+        PDF, Word, Excel, LibreOffice, images : 256 Mo maximum par fichier.
       </p>
       <DceMailHint />
       {deposit.error && (
