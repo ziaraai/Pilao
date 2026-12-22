@@ -128,11 +128,15 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
         "purge_dce_mail_job",
         "plan_visits_job",  # the CRM's visits, 8 weeks ahead (ADR-059)
         "prepare_invoices_job",  # the contracts' drafts fallen due (ADR-060)
+        "collect_dces_job",  # « Tous les DCE »: the robot, every evening (ADR-063)
+        "purge_dce_library_job",
     }
     assert jobs["sweep_stale_works_job"]["cron"] == "*/15 * * * *"  # lot 4: dead works refunded
     assert jobs["plan_visits_job"]["cron"] == "35 0 * * *"
     assert jobs["prepare_invoices_job"]["cron"] == "50 0 * * *"
     assert jobs["poll_dce_mail_job"]["cron"] == "*/2 * * * *"
+    assert jobs["collect_dces_job"]["cron"] == "10 20 * * *"
+    assert jobs["purge_dce_library_job"]["cron"] == "27 2 * * *"
     assert {job["queue_name"] for job in jobs.values()} == {"default"}
     start = datetime(2026, 11, 5, 7, 0)
     alerts = croniter(jobs["daily_alerts_job"]["cron"], start)

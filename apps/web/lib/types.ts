@@ -1273,6 +1273,38 @@ export type AdminDcePlatforms = {
   };
 };
 
+/** « Tous les DCE » (admin, ADR-063). */
+export type AdminDceTrade = "cleaning" | "works" | "others";
+export type AdminDceNotice = {
+  id: string;
+  title: string;
+  buyer_name: string | null;
+  reference: string | null;
+  published_at: string | null;
+  deadline_at: string | null;
+  site: string;
+  page_url: string | null;
+  notice_url: string | null;
+  guide: string[];
+  message: string | null;
+  origin: "robot" | "manual" | null;
+  filename: string | null;
+  size_bytes: number | null;
+  fetched_at: string | null;
+  downloaded: boolean;
+};
+export type AdminDceList = "manual" | "robot" | "done" | "skipped";
+export type AdminDceLibrary = {
+  trade: AdminDceTrade;
+  days: number;
+  trades: { trade: AdminDceTrade; label: string; enabled: boolean }[];
+  robot_enabled: boolean;
+  collecting: boolean;
+  counts: Record<AdminDceList, number>;
+  done_bytes: number;
+  new: number;
+} & Record<AdminDceList, AdminDceNotice[]>;
+
 /** The company's DCE e-mail address (ADR-055). */
 export type DceMail = { address: string; active: boolean };
 

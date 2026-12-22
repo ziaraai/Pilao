@@ -10,6 +10,7 @@ export const ADMIN_NAV: { href: string; label: string; icon: IconName }[] = [
   { href: "/admin/couts-ia", label: "Coûts de l'IA", icon: "results" },
   { href: "/admin/technique", label: "Technique", icon: "todo" },
   { href: "/admin/plateformes", label: "Plateformes des DCE", icon: "bids" },
+  { href: "/admin/dce", label: "Tous les DCE", icon: "tenders" },
   { href: "/admin/avis", label: "Avis des testeurs", icon: "documents" },
   { href: "/admin/journal", label: "Journal", icon: "vault" },
   { href: "/admin/modules", label: "Modules", icon: "start" },
@@ -80,6 +81,10 @@ export const AUDIT_LABELS: Record<string, string> = {
   api_key_replaced: "Clé OpenRouter remplacée",
   api_key_reset: "Clé OpenRouter remise à celle du serveur",
   import_started: "Import lancé à la main",
+  dce_library_deposited: "DCE d'une annonce déposé",
+  dce_library_skipped: "Annonce passée (Tous les DCE)",
+  dce_library_reset: "Annonce remise dans la liste (Tous les DCE)",
+  dce_library_collected: "Robot des DCE lancé à la main",
 };
 
 export function auditLabel(action: string): string {
@@ -148,6 +153,8 @@ export function auditDetail(meta: Record<string, unknown>): string {
   if (typeof meta.left === "number")
     parts.push(`${meta.left} codes de secours restants`);
   if (text("last4")) parts.push(`clé •••• ${text("last4")}`); // never the key itself
+  if (text("notice")) parts.push(text("notice") as string); // « Tous les DCE »
+  if (text("filename")) parts.push(text("filename") as string);
   if (text("source")) parts.push((text("source") as string).toUpperCase()); // an import
   return parts.join(" · ") || "—";
 }

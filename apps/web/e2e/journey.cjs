@@ -2760,6 +2760,94 @@ let current; // the page, for a screenshot when a step fails
   step(
     "settings: a model tried then saved, the key replaced (never shown again), TED off and on, imported now, the support address seen by the client, the DCE robot off then on, all in the journal",
   );
+  // 18b. « Tous les DCE » (ADR-063): one notice the robot takes, two by hand, one ZIP
+  const forAll = (id, title, days, link) => ({
+    ...notice(id, title, "90911200", "2A", null),
+    buyer_name: "Ville d'Ajaccio",
+    buyer_reference: `26-0${id}`,
+    deadline_at: inDays(days),
+    documents_url: link,
+  });
+  const byHand = "https://www.marches-publics.info/mpiaws/index.cfm?IDM=";
+  fs.writeFileSync(
+    `${S}/annonces-dce.json`,
+    JSON.stringify([
+      forAll(21, "Nettoyage du port", 4, `${byHand}21`),
+      forAll(22, "Nettoyage du musée", 5, `${byHand}22`),
+      forAll(
+        23,
+        "Nettoyage du théâtre",
+        2,
+        `${ATEXO}/entreprise/consultation/1001?orgAcronyme=t1x`,
+      ),
+    ]),
+  );
+  execFileSync(
+    PY,
+    ["-m", "app.cli", "load-tenders", `${S}/annonces-dce.json`],
+    { cwd: `${__dirname}/../../api` },
+  );
+  await admin.getByRole("link", { name: "Tous les DCE", exact: true }).click();
+  await admin.waitForURL(`${WEB}/admin/dce`);
+  await admin.getByText("En attente du robot (1)", { exact: true }).waitFor();
+  await admin
+    .getByRole("button", { name: "Lancer le robot maintenant" })
+    .click();
+  await admin.getByText("Le robot travaille").waitFor();
+  // by hand: the nearest deadline is open; its DCE is sent, the next notice opens
+  const hand = admin.getByRole("region", { name: "À prendre à la main" });
+  const port = `Nettoyage du port ${n}`;
+  const museum = `Nettoyage du musée ${n}`;
+  await hand.getByRole("heading", { name: port }).waitFor();
+  await hand.getByText("26-021", { exact: true }).waitFor();
+  if (
+    (await hand
+      .getByRole("link", { name: "Ouvrir la page" })
+      .getAttribute("href")) !== `${byHand}21`
+  )
+    throw new Error("« Ouvrir la page » does not open the notice's DCE page");
+  await admin.screenshot({ path: `${S}/admin-dce.png`, fullPage: true });
+  await admin.locator("#dce-file").setInputFiles(`${S}/DCE_mairie.zip`);
+  await hand.getByRole("heading", { name: museum }).waitFor();
+  const keptDce = admin.getByRole("region", { name: "Récupérés" });
+  await keptDce.getByText(port).waitFor();
+  await hand.getByRole("button", { name: "Passer cette annonce" }).click();
+  await admin.getByText("Passées (1)", { exact: true }).click();
+  await admin
+    .getByRole("button", { name: `Remettre « ${museum} » dans la liste` })
+    .click();
+  await admin
+    .getByText("Passées (1)", { exact: true })
+    .waitFor({ state: "detached" });
+  const theatre = `Nettoyage du théâtre ${n}`;
+  for (let i = 0; i < 60; i++) {
+    if ((await keptDce.getByText(theatre).count()) > 0) break;
+    await admin.waitForTimeout(3000);
+    await admin.reload();
+    await keptDce.getByText(port).waitFor();
+  }
+  const robotRow = keptDce.getByRole("row").filter({ hasText: theatre });
+  await robotRow.getByText("Robot", { exact: true }).waitFor();
+  const [allDce] = await Promise.all([
+    admin.waitForEvent("download"),
+    keptDce.getByRole("link", { name: "Télécharger 2 DCE" }).click(),
+  ]);
+  await allDce.saveAs(`${S}/tous-les-dce.zip`);
+  const inZip = zipNames(`${S}/tous-les-dce.zip`);
+  if (
+    !allDce.suggestedFilename().startsWith("DCE nettoyage ") ||
+    inZip.length !== 3 ||
+    !inZip.includes("liste.xlsx") ||
+    !inZip.some((name) => name.includes(`Ville d'Ajaccio - ${port}/`))
+  )
+    throw new Error(`Tout télécharger: ${inZip.join(", ")}`);
+  await keptDce
+    .getByRole("link", { name: "Télécharger la liste" })
+    .waitFor({ timeout: 15000 }); // nothing new is left
+  await admin.screenshot({ path: `${S}/admin-dce-fin.png`, fullPage: true });
+  step(
+    "Tous les DCE: the robot takes one, another is deposited by hand, one set aside then back, everything in one ZIP with its list",
+  );
   // the account closed from the server: the next screen asks to sign in again
   execFileSync(PY, ["-m", "app.cli", "admin-access", adminEmail, "--disable"], {
     cwd: `${__dirname}/../../api`,

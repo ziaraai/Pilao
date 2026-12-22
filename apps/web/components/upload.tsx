@@ -30,6 +30,7 @@ export function UploadButton({
   hint,
   pickLabel = "Choisir sur mon ordinateur",
   compact = false,
+  immediate = false,
 }: {
   id: string;
   label: string;
@@ -43,6 +44,8 @@ export function UploadButton({
   hint?: string;
   pickLabel?: string;
   compact?: boolean;
+  /** What is picked or dropped goes at once, without the button (« Tous les DCE »). */
+  immediate?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [chosen, setChosen] = useState<File[]>([]);
@@ -56,6 +59,10 @@ export function UploadButton({
         .filter((f) => !acceptsFile(f.name, f.type, accept))
         .map((f) => f.name),
     );
+    if (immediate) {
+      if (kept.length > 0) onFiles(multiple ? kept : kept.slice(0, 1));
+      return;
+    }
     // several files: what is picked or dropped next adds to the list (one by one is fine)
     setChosen((prev) => (multiple ? mergeFiles(prev, kept) : kept.slice(0, 1)));
   }
