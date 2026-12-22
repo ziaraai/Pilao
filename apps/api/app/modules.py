@@ -69,6 +69,8 @@ MODULES: tuple[Module, ...] = (
                 1,
                 "profile_extraction",
             ),
+            # A comment on the analysis (ADR-068): one point read again in the DCE
+            PaidAction("point_review", "Relire un point de l'analyse", 1, "point_review"),
             # « Ce qu'il manque » (ADR-048): one sentence completed with the profile's data
             PaidAction("marker_fill", "Compléter une information", 0, "marker_fill"),
             # Chiffrage (ADR-049): the AI finds the cells to price in the buyer's file

@@ -107,6 +107,7 @@ Reste à faire :
 - [x] P4-21 Quel DCE prendre d'abord (dossiers clients, annonces consultées), cloche de l'administration, et chaque DCE donné à toutes les entreprises (US-6.22, ADR-064)
 - [x] P4-22 DCE volumineux avec leurs plans : envoi par morceaux jusqu'à 1 Go, vérification en arrière-plan, plans lus par leur texte (US-3.1, ADR-065)
 - [x] P4-23 Le DCE d'une annonce fichier par fichier dans l'administration : avancement de chaque fichier, reprise après une coupure, ZIP ouverts et rangés par type, ajouter, supprimer, « DCE complet » (US-6.23, ADR-067)
+- [x] P4-24 Commenter l'analyse : un point relu par l'IA et corrigé sur place, annuler, garder sa version, toute l'analyse relancée avec le commentaire (US-3.2 bis, ADR-068)
 
 ## Module CRM (ADR-058)
 

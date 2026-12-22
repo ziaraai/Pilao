@@ -29,6 +29,7 @@ def test_paid_actions() -> None:
         ("memoir_generation", "Rédaction du mémoire", 5, "memoir_generation"),
         ("chapter_regeneration", "Régénérer un chapitre", 1, "memoir_regeneration"),
         ("profile_prefill", "Pré-remplir le profil depuis vos documents", 1, "profile_extraction"),
+        ("point_review", "Relire un point de l'analyse", 1, "point_review"),
         ("marker_fill", "Compléter une information", 0, "marker_fill"),
         ("price_read", "Lire un fichier de prix", 1, "price_read"),
         ("surface_read", "Lire les surfaces", 1, "surface_read"),

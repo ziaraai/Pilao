@@ -16,6 +16,9 @@ export type Note = {
   tone: NoteTone;
   /** Where the DCE says it; null for Pilao's own reading (the opinion, the documents). */
   source: Source | null;
+  /** The point of the analysis it can be commented on (ADR-068), and the item of a list. */
+  point?: string;
+  item?: string;
 };
 
 const VERDICT_TONE: Record<string, NoteTone> = {
@@ -47,9 +50,11 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
     text: string | null | undefined,
     source: Source | null,
     tone: NoteTone = "neutral",
+    point?: string,
+    item?: string,
   ) => {
     if (text && text.trim())
-      notes.push({ key, label, text: text.trim(), tone, source });
+      notes.push({ key, label, text: text.trim(), tone, source, point, item });
   };
   const data = a.data;
   const ki = data?.key_info;
@@ -66,13 +71,36 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
     );
   }
   if (ki?.title)
-    add("objet", "Objet", shortTitle(ki.title.value, 90), ki.title.source);
+    add(
+      "objet",
+      "Objet",
+      shortTitle(ki.title.value, 90),
+      ki.title.source,
+      "neutral",
+      "title",
+    );
+  const lots = ki?.lots ?? [];
+  if (lots.length > 1)
+    add(
+      "lots",
+      "Lots",
+      `${lots.length} lots : ${lots
+        .map((l) =>
+          shortTitle([l.number, l.title].filter(Boolean).join(" "), 40),
+        )
+        .join(" · ")}`,
+      lots[0].source,
+      "neutral",
+      "lots",
+    );
   if (ki?.estimated_amount_eur_ht)
     add(
       "montant",
       "Montant",
       euros(ki.estimated_amount_eur_ht.value),
       ki.estimated_amount_eur_ht.source,
+      "neutral",
+      "amount",
     );
   else if (a.framework_amounts?.label)
     add(
@@ -80,6 +108,8 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
       "Montant",
       a.framework_amounts.label,
       a.framework_amounts.source,
+      "neutral",
+      "amount",
     );
   if (ki?.duration)
     add(
@@ -87,6 +117,8 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
       "Durée",
       shortTitle(ki.duration.value, 70),
       ki.duration.source,
+      "neutral",
+      "duration",
     );
 
   const deadline = ki?.submission_deadline;
@@ -101,9 +133,18 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
       "Date limite",
       `${when(deadline.value)}${left}${where}`,
       deadline.source,
+      "neutral",
+      "submission_deadline",
     );
   } else if (platform && ki?.submission_platform) {
-    add("date", "Dépôt", `sur ${platform}`, ki.submission_platform.source);
+    add(
+      "date",
+      "Dépôt",
+      `sur ${platform}`,
+      ki.submission_platform.source,
+      "neutral",
+      "submission_platform",
+    );
   }
 
   const sv = data?.site_visit;
@@ -119,9 +160,23 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
       ].join(" · "),
       sv.source,
       "warning",
+      "site_visit",
     );
   else if (sv?.mandatory === false)
-    add("visite", "Visite", "Facultative", sv.source);
+    add("visite", "Visite", "Facultative", sv.source, "neutral", "site_visit");
+  else if (
+    a.comments.some(
+      (c) => c.point === "site_visit" && c.set_aside && c.undoable,
+    )
+  )
+    add(
+      "visite",
+      "Visite",
+      "Ne vous concerne pas",
+      null,
+      "neutral",
+      "site_visit",
+    );
 
   const q = data?.questions_deadline;
   if (q)
@@ -130,6 +185,8 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
       "Questions",
       isDate(q.value) ? `jusqu'au ${when(q.value)}` : q.value,
       q.source,
+      "neutral",
+      "questions_deadline",
     );
 
   const criteria = data?.award_criteria ?? [];
@@ -144,6 +201,8 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
         )
         .join(" · "),
       criteria[0].source,
+      "neutral",
+      "award_criteria",
     );
 
   const mr = data?.memoir_requirements;
@@ -159,7 +218,14 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
     mr?.response_template_provided ? "cadre de l'acheteur à remplir" : null,
   ].filter((v): v is string => !!v);
   if (memoir.length)
-    add("memoire", "Mémoire", memoir.join(" · "), mr?.source ?? null);
+    add(
+      "memoire",
+      "Mémoire",
+      memoir.join(" · "),
+      mr?.source ?? null,
+      "neutral",
+      "memoir_requirements",
+    );
 
   const docs = a.documents;
   if (docs.length) {
@@ -178,6 +244,7 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
       parts.join(" · "),
       null,
       missing ? "danger" : renew ? "warning" : "neutral",
+      "required_documents",
     );
   }
 
@@ -186,8 +253,25 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
     if (w.severity === "info") return;
     const title = w.title?.trim() || shortTitle(w.text, 70);
     if (w.severity === "blocking")
-      add(`bloquant-${i}`, "Bloquant", title, w.source, "danger");
-    else add(`attention-${i}`, "Attention", title, w.source, "warning");
+      add(
+        `bloquant-${i}`,
+        "Bloquant",
+        title,
+        w.source,
+        "danger",
+        "watch_points",
+        w.text,
+      );
+    else
+      add(
+        `attention-${i}`,
+        "Attention",
+        title,
+        w.source,
+        "warning",
+        "watch_points",
+        w.text,
+      );
   });
   const infos = watch.filter((w) => w.severity === "info").length;
   if (infos)

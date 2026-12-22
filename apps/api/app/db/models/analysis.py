@@ -1,7 +1,7 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, Text
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -65,3 +65,46 @@ class Requirement(IdMixin, TimestampMixin, OrgScoped, Base):
         UUID(as_uuid=True), ForeignKey("dce_files.id", ondelete="SET NULL")
     )
     page: Mapped[int | None] = mapped_column(Integer)
+
+
+class AnalysisComment(IdMixin, TimestampMixin, OrgScoped, Base):
+    """What the company says about one point of an analysis (ADR-068): the AI reads the DCE again
+    for it and the point is corrected. Given to every later analysis of the dossier."""
+
+    __tablename__ = "analysis_comments"
+    __table_args__ = (
+        CheckConstraint("status in ('reading','done','error')", name="status"),
+        CheckConstraint(
+            "verdict in ('fixed','company','kept','answered','noted')",
+            name="verdict",
+        ),
+        Index("ix_analysis_comments_bid_id_created_at", "bid_id", "created_at"),
+    )
+
+    bid_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("bids.id", ondelete="CASCADE"), nullable=False
+    )
+    # the analysis it was made on, then the one that holds its correction
+    dce_analysis_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("dce_analyses.id", ondelete="SET NULL")
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    point: Mapped[str] = mapped_column(Text, nullable=False)  # domain.analysis_points, or « all »
+    item: Mapped[str | None] = mapped_column(Text)  # one requirement, document, watch point
+    label: Mapped[str] = mapped_column(Text, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="reading")
+    error: Mapped[str | None] = mapped_column(Text)
+    # fixed: the DCE says so; company: kept on the company's word; kept: the DCE says otherwise,
+    # nothing changed; answered: nothing to change; noted: about the whole analysis
+    verdict: Mapped[str | None] = mapped_column(Text)
+    answer: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    set_aside: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    wider: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # the point as the company wants it, for « Garder ma version »
+    proposed: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
+    # {before, after, place}: in the analysis now; what « Annuler » puts back
+    change: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))

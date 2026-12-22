@@ -1,6 +1,6 @@
 ---
 id: extraction_dce
-version: 0.5.0
+version: 0.6.0
 task: dce_analysis
 output_schema: schemas/dce_analysis.schema.json
 ---
@@ -17,6 +17,7 @@ Règles :
 5. Les montants sont en euros HT, en nombre (pas de texte).
 6. Tu réponds **uniquement** avec un objet JSON valide conforme au schéma fourni.
 7. Une information sans source vérifiable sera rejetée : cite toujours le fichier et la page où elle figure.
+8. L'entreprise a pu commenter une analyse précédente (`<comments>`). Suis ses commentaires pour choisir **ce qui la concerne** : le lot auquel elle répond, un point à écarter, une erreur à ne pas refaire. Si elle répond à un seul lot, ne relève que les visites, critères, pièces, exigences, montants et points de vigilance de ce lot et ceux communs à tous les lots ; la liste `lots` reste complète. Un commentaire ne crée jamais une information du DCE : les sources restent obligatoires.
 
 # Utilisateur
 
@@ -24,6 +25,11 @@ Entreprise candidate (pour le contexte uniquement) :
 <company>
 {{company_summary}}
 </company>
+
+Commentaires de l'entreprise sur ce marché :
+<comments>
+{{company_comments}}
+</comments>
 
 Documents du DCE (chacun entre balises `<document name="…" kind="…">`) :
 {{documents}}

@@ -33,7 +33,7 @@ from app.domain import go_no_go as gng
 from app.domain import vault as vault_rules
 from app.domain.trades import TRADES
 from app.schemas.dce_analysis import DceAnalysisData, Source
-from app.services import credits
+from app.services import company_word, credits
 from app.services import vault as vault_svc
 from app.services.jobs import set_job_status
 from app.workers.queue import ANALYSIS_JOB_TIMEOUT_SECONDS, JobQueue
@@ -210,7 +210,7 @@ def _cctp_call(doc: Doc, window: list[tuple[int, str]]) -> Call:
 # ---------- source verification -----------------------------------------------------------
 
 
-class _Sources:
+class Sources:
     def __init__(self, docs: list[Doc], sent: set[tuple[str, int]] | None = None) -> None:
         self.sent = sent
         self.by_name = {d.name: d for d in docs}
@@ -244,13 +244,18 @@ class _Sources:
 
 
 def verify(
-    data: DceAnalysisData, docs: list[Doc], sent: set[tuple[str, int]] | None = None
+    data: DceAnalysisData,
+    docs: list[Doc],
+    sent: set[tuple[str, int]] | None = None,
+    *,
+    on_word: bool = False,
 ) -> tuple[dict[str, Any], list[str]]:
     """Keep only what carries a verifiable source; say what was dropped.
 
     ``sent`` restricts sources to the (file, page) pairs really given to the model.
+    ``on_word``: a point the company states itself (ADR-068) is kept without a page.
     """
-    src = _Sources(docs, sent)
+    src = Sources(docs, sent)
     warnings: list[str] = []
     out: dict[str, Any] = data.model_dump(mode="json")
 
@@ -259,7 +264,7 @@ def verify(
             container[key] = None
             return
         verified = src.resolve(obj.source)
-        if verified is None:
+        if verified is None and not on_word:
             container[key] = None
             warnings.append(f"{label} : valeur écartée faute de source vérifiable.")
         else:
@@ -280,7 +285,7 @@ def verify(
     fa = data.key_info.framework_amounts
     if fa is None or (fa.minimum_eur_ht is None and fa.maximum_eur_ht is None):
         key_info["framework_amounts"] = None
-    elif (verified_fa := src.resolve(fa.source)) is None:
+    elif (verified_fa := src.resolve(fa.source)) is None and not on_word:
         key_info["framework_amounts"] = None
         warnings.append("Montants de l'accord-cadre : écartés faute de source vérifiable.")
     else:
@@ -293,7 +298,7 @@ def verify(
         kept = []
         for item, raw in zip(items, target[key], strict=True):
             verified = src.resolve(item.source)
-            if verified is None:
+            if verified is None and not on_word:
                 warnings.append(
                     f"{label} écarté(e) faute de source vérifiable : « {_short(raw)} »."
                 )
@@ -311,7 +316,7 @@ def verify(
     visit, sv = out["site_visit"], data.site_visit
     if sv.mandatory is not None or sv.dates or sv.details:
         verified = src.resolve(sv.source)
-        if verified is None:
+        if verified is None and not on_word:
             out["site_visit"] = {"mandatory": None, "dates": [], "details": None, "source": None}
             warnings.append("Visite : information écartée faute de source vérifiable.")
         else:
@@ -327,7 +332,7 @@ def verify(
         or mr.response_template_provided is not None
     ):
         verified = src.resolve(mr.source)
-        if verified is None:
+        if verified is None and not on_word:
             # The imposed outline drives the whole memoir (CLAUDE.md §5.4): never trust it unsourced.
             out["memoir_requirements"] = {
                 "imposed_outline": [],
@@ -448,7 +453,7 @@ def rerun(db: Session, bid: Bid, queue: JobQueue, user_id: uuid.UUID) -> DceAnal
     return request_analysis(db, version, queue, user_id=user_id, automatic=False)
 
 
-def _company_summary(db: Session, org: Organization) -> str:
+def company_summary(db: Session, org: Organization) -> str:
     profile = db.scalar(select(CompanyProfile))
     trades = [TRADES[t].label for t in (profile.trades if profile else []) if t in TRADES]
     departments = (
@@ -479,7 +484,8 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
             raise llm.LlmError("DCE trop volumineux : aucune pièce n'a pu être analysée.")
         prompt = load_prompt(PROMPT)
         schema = SCHEMA_PATH.read_text(encoding="utf-8")
-        company = _company_summary(db, org)
+        company = company_summary(db, org)
+        comments = company_word.for_prompt(db, analysis.bid_id)  # ADR-068
         results: list[DceAnalysisData] = []
         model = ""
         for call in calls:
@@ -487,6 +493,7 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
                 company_summary=company,
                 documents=call.documents,
                 scope=call.scope,
+                company_comments=comments,
                 json_schema=schema,
             )
             result = llm.complete(
@@ -526,6 +533,7 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
     if fresh is None:  # bid deleted meanwhile
         db.commit()
         return
+    data = company_word.put_back(db, fresh, data)  # what the company stated itself (ADR-068)
     for position, req in enumerate(data["requirements"]):
         db.add(
             Requirement(

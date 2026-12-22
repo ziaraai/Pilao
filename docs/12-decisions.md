@@ -802,3 +802,20 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Mesuré** (machine de développement) : un ZIP de 73 Mo à 1 Mb/s puis 20 Mb/s, coupé 20 s, page rechargée à 51 %, redéposé : seuls 18 morceaux sur 39 renvoyés, 14 fichiers rangés par type.
 - **Alternatives écartées** : garder le ZIP et lire sa table des matières à chaque affichage (ni ajout ni suppression sans le refaire) ; un envoi unique pour tous les fichiers (un refus les perdait tous, et rien ne s'affichait avant la fin) ; une bibliothèque d'envoi toute faite (tus, Uppy : un protocole et un serveur de plus pour ce que `dce_uploads` fait déjà) ; retirer un fichier supprimé des dossiers clients (il a pu servir à leur analyse).
 - **Statut** : fait. Limites connues : le type d'un fichier ne se corrige pas à la main ; un DCE modifié par l'acheteur n'est pas suivi.
+
+## ADR-068 — Commenter l'analyse : un point repart à l'IA et se corrige sur place
+
+- **Date** : 2026-12-22
+- **Contexte** : l'IA relève parfois un point qui ne concerne pas l'entreprise (la visite d'un autre lot, une exigence de toiture dans un marché découpé en petits lots) ou se trompe. L'utilisateur ne pouvait que relancer toute l'analyse, qui refaisait la même erreur. Demande de l'exploitant : écrire un commentaire sous le point, le valider, et que l'IA relise ce point. Conception : `docs/superpowers/specs/2026-12-23-commenter-analyse-design.md`.
+- **Décision** :
+  - **Un point à la fois** : « Commenter » sous chaque point. Un seul appel (`point_review`, `prompts/relecture_point.md`), 1 crédit, en arrière-plan ; 120 000 caractères au plus, les pages citées et leurs voisines d'abord, puis celles qui portent les mots du point. Le reste de l'analyse ne bouge pas.
+  - **Le serveur décide de ce qui change**, pas le modèle. Le DCE le confirme, avec une page vérifiée : le point est corrigé avec sa page. Le DCE n'en dit rien : corrigé sur la parole de l'entreprise, sans page, « D'après votre commentaire ». Le DCE dit le contraire : rien ne change tant que l'entreprise n'a pas cliqué « Garder ma version ». Un « confirmé » ou un « contraire » sans page vérifiable ne vaut que la parole de l'entreprise, et c'est écrit.
+  - **Mettre de côté** : seulement la visite, ou un élément d'une liste (exigence, pièce, point de vigilance) ; jamais une rubrique entière.
+  - **« Signaler un oubli »** n'ajoute un point de vigilance que si le DCE le porte ; sinon l'entreprise peut le garder quand même.
+  - **« Annuler »** remet le point comme avant et oublie le commentaire. Si le même point a été corrigé depuis, il faut annuler la correction la plus récente d'abord.
+  - **Toute l'analyse** : « nous répondons seulement au lot 2 » relance l'analyse avec ce commentaire (2 crédits), un bouton par lot quand il y en a plusieurs.
+  - **Rien n'est oublié** : les commentaires sont donnés à chaque analyse suivante du dossier (`extraction_dce` 0.6.0), et une rubrique gardée sur la parole de l'entreprise est remise après la lecture.
+  - L'avis Go / No-Go est recalculé ; la date limite et l'acheteur du dossier suivent s'ils venaient de l'analyse, jamais sur ce que l'utilisateur a saisi. Les chapitres déjà rédigés ne changent pas tout seuls : l'écran le dit.
+  - Table `analysis_comments` (migration `0048`), avec le point avant et après.
+- **Alternatives écartées** : relancer toute l'analyse à chaque commentaire (plus cher, plusieurs minutes, et les autres points changent) ; laisser modifier chaque case à la main (rien ne vérifierait le DCE) ; une discussion libre avec l'IA (c'est le rôle de l'assistant).
+- **Statut** : fait. Limites connues : sur un très gros DCE, « le DCE n'en dit rien » vaut pour les pages relues ; un élément d'une liste gardé sur la parole de l'entreprise est redonné à l'IA à l'analyse suivante, mais pas remis d'office.

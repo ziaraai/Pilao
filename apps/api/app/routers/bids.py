@@ -12,6 +12,7 @@ from app.db.models import (
     DceFile,
     DcePage,
     DceVersion,
+    Memoir,
     Organization,
     Requirement,
     User,
@@ -19,7 +20,10 @@ from app.db.models import (
 from app.domain import framework_amounts, imposed_font
 from app.routers.files import Storage, _scanner
 from app.schemas.bids import (
+    AnalysisCommentIn,
+    AnalysisCommentOut,
     AnalysisOut,
+    AnalysisRunIn,
     BidIn,
     BidOut,
     BidPatch,
@@ -36,9 +40,11 @@ from app.schemas.bids import (
     RequirementOut,
     SourceOut,
 )
+from app.services import analysis_comments as comments_svc
 from app.services import bids as svc
 from app.services import dce as dce_svc
 from app.services import dce_analysis as analysis_svc
+from app.services.company_word import comments_of
 from app.storage.antivirus import VirusScanner
 from app.workers.queue import JobQueue, get_job_queue
 
@@ -182,15 +188,64 @@ def get_pages(
 
 
 @router.post("/bids/{bid_id}/analysis", status_code=202)
-def run_analysis(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, queue: Queue) -> AnalysisOut:
-    """Re-run the AI analysis on the latest ready DCE version (paid in credits, lot 4)."""
-    return _analysis_out(db, analysis_svc.rerun(db, _bid(db, bid_id), queue, ctx.user.id))
+def run_analysis(
+    bid_id: uuid.UUID,
+    ctx: CurrentAuth,
+    db: ScopedDb,
+    queue: Queue,
+    data: AnalysisRunIn | None = None,
+) -> AnalysisOut:
+    """Re-run the AI analysis on the latest ready DCE version (paid in credits, lot 4), with the
+    comments of the company and the one given here (ADR-068)."""
+    bid = _bid(db, bid_id)
+    comments_svc.ensure_idle(db, bid)
+    if data is not None and data.comment:
+        comments_svc.note(db, ctx.user, bid, data.comment)
+    try:
+        analysis = analysis_svc.rerun(db, bid, queue, ctx.user.id)
+    except ApiError:
+        db.rollback()  # refused: the comment is not kept, the screen still has its text
+        raise
+    return _analysis_out(db, analysis)
+
+
+@router.post("/bids/{bid_id}/analysis/comments", status_code=202)
+def comment_analysis(
+    bid_id: uuid.UUID, data: AnalysisCommentIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
+) -> AnalysisOut:
+    """A comment on one point: the AI reads the DCE again for it (ADR-068, paid in credits)."""
+    bid = _bid(db, bid_id)
+    comments_svc.ask(db, ctx.user, bid, data, queue)
+    return _latest_analysis(db, bid)
+
+
+@router.post("/bids/{bid_id}/analysis/comments/{comment_id}/keep")
+def keep_comment(
+    bid_id: uuid.UUID, comment_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb
+) -> AnalysisOut:
+    """« Garder ma version », against what the DCE says."""
+    bid = _bid(db, bid_id)
+    comments_svc.keep(db, ctx.user, bid, comment_id)
+    return _latest_analysis(db, bid)
+
+
+@router.delete("/bids/{bid_id}/analysis/comments/{comment_id}")
+def remove_comment(
+    bid_id: uuid.UUID, comment_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb
+) -> AnalysisOut:
+    """« Annuler »: the point as before its correction, the comment forgotten."""
+    bid = _bid(db, bid_id)
+    comments_svc.remove(db, ctx.user, bid, comment_id)
+    return _latest_analysis(db, bid)
 
 
 @router.get("/bids/{bid_id}/analysis")
 def get_analysis(bid_id: uuid.UUID, db: ScopedDb) -> AnalysisOut:
     """Latest analysis sheet. Every item carries its source: file, page, dce_file_id."""
-    bid = _bid(db, bid_id)
+    return _latest_analysis(db, _bid(db, bid_id))
+
+
+def _latest_analysis(db: ScopedDb, bid: Bid) -> AnalysisOut:
     analysis = db.scalars(
         select(DceAnalysis)
         .where(DceAnalysis.bid_id == bid.id)
@@ -277,4 +332,42 @@ def _analysis_out(db: ScopedDb, analysis: DceAnalysis) -> AnalysisOut:
         model=analysis.model,
         prompt_version=analysis.prompt_version,
         created_at=analysis.created_at,
+        comments=_comments_out(db, analysis),
+        memoir_started=db.scalar(
+            select(Memoir.id).where(Memoir.bid_id == analysis.bid_id, Memoir.status != "draft")
+        )
+        is not None,
     )
+
+
+def _comments_out(db: ScopedDb, analysis: DceAnalysis) -> list[AnalysisCommentOut]:
+    comments = comments_of(db, analysis.bid_id)
+    ids = {c.created_by for c in comments if c.created_by is not None}
+    people = {
+        u.id: u.full_name or u.email for u in db.scalars(select(User).where(User.id.in_(ids)))
+    }
+    ready = analysis.status == "ready"
+    out = []
+    for c in comments:
+        here = ready and c.dce_analysis_id == analysis.id
+        out.append(
+            AnalysisCommentOut(
+                id=c.id,
+                point=c.point,
+                shown_item=comments_svc.shown_item(c),
+                label=c.label,
+                text=c.text,
+                author=people.get(c.created_by) if c.created_by else None,
+                created_at=c.created_at,
+                status=c.status,
+                error=c.error,
+                verdict=c.verdict,
+                answer=c.answer,
+                source=_source_out(c.source),
+                set_aside=c.set_aside,
+                wider=c.wider,
+                undoable=here and c.change is not None,
+                can_keep=here and c.verdict == "kept",
+            )
+        )
+    return out

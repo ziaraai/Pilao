@@ -4,6 +4,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator
 
+from app.domain.analysis_points import POINTS
+
 BidStatus = Literal["to_review", "in_progress", "submitted", "won", "lost", "dropped"]
 # a public tender, or a company asking for a quote on part of a lot (ADR-052)
 BidKind = Literal["tender", "consultation"]
@@ -189,6 +191,54 @@ class ImposedFontOut(BaseModel):
     size: float | None
 
 
+class AnalysisCommentIn(BaseModel):
+    """A comment on one point of the analysis (ADR-068)."""
+
+    point: str
+    item: str | None = None  # one requirement (its number), document (its name), watch point
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+    @model_validator(mode="after")
+    def _known(self) -> "AnalysisCommentIn":
+        point = POINTS.get(self.point)
+        if point is None:
+            raise ValueError("point inconnu")
+        if self.item is not None and point.item_key is None:
+            raise ValueError("ce point n'a pas d'élément")
+        if self.item is None and self.point == "requirements":
+            raise ValueError("précisez l'exigence commentée")
+        return self
+
+
+class AnalysisRunIn(BaseModel):
+    """The whole analysis again, with what the company says about it."""
+
+    comment: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+        | None
+    ) = None
+
+
+class AnalysisCommentOut(BaseModel):
+    id: uuid.UUID
+    point: str
+    # the item to show it under: its new text once corrected, None when it left the sheet
+    shown_item: str | None
+    label: str
+    text: str
+    author: str | None
+    created_at: datetime
+    status: Literal["reading", "done", "error"]
+    error: str | None
+    verdict: Literal["fixed", "company", "kept", "answered", "noted"] | None
+    answer: str | None
+    source: SourceOut | None
+    set_aside: bool
+    wider: bool
+    undoable: bool  # its correction is in the analysis shown
+    can_keep: bool  # « Garder ma version »
+
+
 class AnalysisOut(BaseModel):
     id: uuid.UUID
     status: Literal["pending", "processing", "ready", "error", "waiting_credits"]
@@ -204,3 +254,5 @@ class AnalysisOut(BaseModel):
     go_no_go: GoNoGoOut | None = None
     framework_amounts: FrameworkAmountsOut | None = None
     imposed_font: ImposedFontOut | None = None  # read from the memoir format constraints
+    comments: list[AnalysisCommentOut] = Field(default_factory=list)  # ADR-068
+    memoir_started: bool = False  # its chapters already written do not follow a correction

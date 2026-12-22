@@ -22,6 +22,7 @@ export function analysis(over: {
   maxPages?: number | null;
   amount?: number | null;
   framework?: string | null;
+  lots?: { number: string | null; title: string }[];
 }): Analysis {
   return {
     id: "a",
@@ -31,6 +32,8 @@ export function analysis(over: {
     model: null,
     prompt_version: "0.4.0",
     created_at: "2026-11-14T09:00:00Z",
+    comments: [],
+    memoir_started: false,
     warnings: over.warnings ?? [],
     requirements: Array.from({ length: over.requirements ?? 0 }, (_, i) => ({
       id: `r${i}`,
@@ -67,7 +70,11 @@ export function analysis(over: {
         duration: { value: "12 mois reconductible 3 fois", source: SRC },
         submission_deadline: null,
         submission_platform: null,
-        lots: [],
+        lots: (over.lots ?? []).map((l) => ({
+          ...l,
+          estimated_amount_eur_ht: null,
+          source: SRC,
+        })),
       },
       site_visit: {
         mandatory: over.visit?.mandatory ?? null,

@@ -32,6 +32,16 @@ ANSWER = {
 }
 
 
+def review(prompt):
+    """A commented point (ADR-068): the roofs' visit is not ours; the penalties are written."""
+    comment = re.search(r"<commentaire>\n(.*?)\n</commentaire>", prompt, re.S).group(1)
+    if "toiture" in comment:
+        return {"verdict": "confirmed", "answer": "La visite concerne le lot toiture, pas le vôtre.",
+                "source": {"file": RC, "page": 1}, "set_aside": True, "wider": False, "value": None}
+    return {"verdict": "contradicted", "answer": "Le RC renvoie aux pénalités du CCAP.",
+            "source": {"file": RC, "page": 1}, "set_aside": True, "wider": False, "value": None}
+
+
 def chapter(prompt):
     """A careful writer: answers its requirements, never invents a number (CCTP-3 needs asking)."""
     title = re.search(r"Chapitre à rédiger : \*\*(.+?)\*\*", prompt).group(1)
@@ -195,6 +205,7 @@ class H(BaseHTTPRequestHandler):
         prompt = request["messages"][1]["content"] if len(request.get("messages", [])) > 1 else ""
         system = request["messages"][0]["content"] if request.get("messages") else ""
         answer = ({"ok": True} if '{"ok": true}' in system  # lot 5: a model's trial
+                  else review(prompt) if "<commentaire>" in prompt
                   else SURFACES if "<lignes>" in prompt
                   else CONSULTATION if "<files>" in prompt
                   else profile(prompt) if "<profile_document" in prompt

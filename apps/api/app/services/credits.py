@@ -310,6 +310,7 @@ REFUNDED_JOBS = {
     "profile_prefill": ("profile_prefill", "Remboursé : la lecture n'a pas abouti."),
     "fill_marker": ("marker_fill", "Remboursé : la complétion n'a pas abouti."),
     "read_prices": ("price_read", "Remboursé : la lecture du fichier de prix n'a pas abouti."),
+    "review_point": ("point_review", "Remboursé : la relecture du point n'a pas abouti."),
     "read_surfaces": ("surface_read", "Remboursé : la lecture des surfaces n'a pas abouti."),
     "draft_quote": ("quote_draft", "Remboursé : le devis n'a pas abouti."),
     "read_consultation": ("price_read", "Remboursé : la lecture des documents n'a pas abouti."),

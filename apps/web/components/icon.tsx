@@ -25,7 +25,8 @@ export type IconName =
   | "stock"
   | "orders"
   | "bell"
-  | "chevron";
+  | "chevron"
+  | "comment";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   dashboard: (
@@ -170,6 +171,9 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <path d="M6.5 16.5v-5.5a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14l1.5-2ZM10 21h4M12 3.5v2" />
   ),
   chevron: <path d="m9 6 6 6-6 6" />,
+  comment: (
+    <path d="M5.5 5h13a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 4v-4h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5Z" />
+  ),
 };
 
 export function Icon({

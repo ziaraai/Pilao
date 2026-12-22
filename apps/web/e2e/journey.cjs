@@ -434,6 +434,59 @@ let current; // the page, for a screenshot when a step fails
   await page.getByRole("button", { name: "Fermer" }).click();
   step("clickable source opens the cited page");
 
+  // ADR-068: a comment under a point, the AI reads the DCE again for it, undone in one click
+  await analysisPanel
+    .getByRole("button", { name: "Revenir à l'essentiel" })
+    .click();
+  await notes.getByText("Facultative", { exact: true }).waitFor();
+  await notes.getByRole("button", { name: "Commenter : Visite" }).click();
+  await notes
+    .getByLabel("Votre commentaire : Visite")
+    .fill("La visite est pour la toiture, pas pour nous.");
+  await notes.getByRole("button", { name: "Valider · 1 crédit" }).click();
+  await notes
+    .getByText("Ne vous concerne pas", { exact: true })
+    .waitFor({ timeout: 60000 });
+  await notes.getByText("La visite concerne le lot toiture").waitFor();
+  await notes.getByText("Mis de côté", { exact: true }).waitFor();
+  // The DCE says otherwise: nothing moves until the company insists
+  await notes.getByRole("button", { name: "Commenter : Attention" }).click();
+  await notes
+    .getByLabel("Votre commentaire : Attention")
+    .fill("Il n'y a pas de pénalités.");
+  await notes.getByRole("button", { name: "Valider · 1 crédit" }).click();
+  await notes
+    .getByRole("button", { name: "Garder ma version" })
+    .waitFor({ timeout: 60000 });
+  await notes.getByText("Pénalités de retard prévues au CCAP").waitFor();
+  await page.screenshot({
+    path: `${S}/02c-analyse-commentaires.png`,
+    fullPage: true,
+  });
+  await notes.getByRole("button", { name: "Retirer ce commentaire" }).click();
+  await notes
+    .getByRole("button", { name: "Garder ma version" })
+    .waitFor({ state: "detached" });
+  await notes.getByRole("button", { name: "Annuler la correction" }).click();
+  await notes.getByText("Facultative", { exact: true }).waitFor();
+  // On the whole analysis: it runs again with the comment, which stays listed
+  await analysisPanel
+    .getByRole("button", { name: "Commenter toute l'analyse" })
+    .click();
+  await analysisPanel
+    .getByLabel("Votre commentaire sur toute l'analyse")
+    .fill("Nous répondons seulement au lot 2, le nettoyage.");
+  await analysisPanel
+    .getByRole("button", { name: "Refaire l'analyse · 2 crédits" })
+    .click();
+  await analysisPanel.getByText("Analyse en cours", { exact: false }).waitFor();
+  await analysisPanel
+    .getByText("Pris en compte", { exact: true })
+    .waitFor({ timeout: 90000 });
+  step(
+    "analysis commented: a point corrected by the AI, one the DCE contradicts, undone, the whole analysis run again",
+  );
+
   // 6b. Memoir outline (P2-01) and references (P2-02)
   await page.getByRole("tab", { name: "Mémoire" }).click();
   await page

@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.models import (
+    AnalysisComment,
     ConsultationRead,
     DceAnalysis,
     Job,
@@ -21,6 +22,7 @@ from app.db.models import (
     Quote,
     SurfaceRead,
 )
+from app.services import analysis_comments as comments_svc
 from app.services import consultation_read as consultation_svc
 from app.services import dce_analysis as analysis_svc
 from app.services import dce_retrieval as retrieval
@@ -107,6 +109,14 @@ def sweep_stale_works(db: Session, queue: JobQueue, now: datetime | None = None)
     ).all()
     for surfaces in surface_reads:
         surfaces_svc.close_stale(db, surfaces)
+    reviews = db.scalars(  # a commented point left « en relecture » (ADR-068)
+        select(AnalysisComment).where(
+            AnalysisComment.status == "reading",
+            AnalysisComment.updated_at < now - comments_svc.STALE_AFTER,
+        )
+    ).all()
+    for review in reviews:
+        comments_svc.close_stale(db, review)
     db.commit()
     for memoir_id in {s.memoir_id for s in sections}:
         drafting.maybe_finish(db, memoir_id, queue)  # the memoir may have nothing left to draft
@@ -120,4 +130,5 @@ def sweep_stale_works(db: Session, queue: JobQueue, now: datetime | None = None)
         + len(quotes)
         + len(consultation_reads)
         + len(surface_reads)
+        + len(reviews)
     )

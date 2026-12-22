@@ -361,6 +361,26 @@ export type AnalysisData = {
     source: Source;
   }[];
 };
+/** What the company says of one point of the analysis (ADR-068). */
+export type AnalysisComment = {
+  id: string;
+  /** A key of the points of the analysis, or « all ». */
+  point: string;
+  shown_item: string | null;
+  label: string;
+  text: string;
+  author: string | null;
+  created_at: string;
+  status: "reading" | "done" | "error";
+  error: string | null;
+  verdict: "fixed" | "company" | "kept" | "answered" | "noted" | null;
+  answer: string | null;
+  source: Source | null;
+  set_aside: boolean;
+  wider: boolean;
+  undoable: boolean;
+  can_keep: boolean;
+};
 export type Analysis = {
   id: string;
   status: string;
@@ -375,6 +395,9 @@ export type Analysis = {
     importance: string;
     source: Source | null;
   }[];
+  comments: AnalysisComment[];
+  /** Chapters are already written: they do not follow a correction by themselves. */
+  memoir_started: boolean;
   warnings: string[];
   model: string | null;
   prompt_version: string | null;

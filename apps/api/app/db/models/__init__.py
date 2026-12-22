@@ -1,5 +1,5 @@
 from app.db.models.ai_call import AiCall
-from app.db.models.analysis import DceAnalysis, Requirement
+from app.db.models.analysis import AnalysisComment, DceAnalysis, Requirement
 from app.db.models.audit_log import AuditLog
 from app.db.models.auth import AuthToken, LoginAttempt, UserSession
 from app.db.models.bid import Bid, DceFile, DcePage, DceVersion
@@ -81,6 +81,7 @@ __all__ = [
     "DOCUMENT_KINDS",
     "NOTICE_TYPES",
     "AiCall",
+    "AnalysisComment",
     "AuditLog",
     "AuthToken",
     "Bid",

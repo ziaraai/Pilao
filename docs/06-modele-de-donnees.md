@@ -315,6 +315,21 @@ productivity_rates (       -- « Mes cadences » (ADR-062, migration 0042)
   id, org_id, name, m2_per_hour numeric(9,2) check (> 0), position int
 )
 
+analysis_comments (        -- ce que l'entreprise dit d'un point de l'analyse (ADR-068)
+  id, org_id, bid_id, dce_analysis_id null, created_by null,
+  point,                   -- 'site_visit', 'requirements'… ou 'all' (toute l'analyse)
+  item null,               -- l'élément d'une liste : numéro d'exigence, nom de pièce, texte du point
+  label, text,
+  status,                  -- reading | done | error
+  error null,
+  verdict null,            -- fixed | company | kept | answered | noted
+  answer null, source jsonb null,
+  set_aside, wider,        -- ne concerne pas l'entreprise ; touche d'autres points
+  proposed jsonb null,     -- « Garder ma version » : ce que le DCE contredit
+  change jsonb null,       -- le point avant et après, pour « Annuler »
+  created_at, updated_at
+)
+
 surface_reads (            -- « Heures estimées » : les zones à nettoyer d'un dossier (ADR-062), une par dossier
   id, org_id, bid_id unique,
   status text default 'ready' check (status in ('reading','ready','error')), error null, warnings jsonb,

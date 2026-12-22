@@ -143,6 +143,16 @@ Le système produit une fiche d'analyse structurée (`schemas/dce_analysis.schem
 - CA7 : **chaque élément porte sa source** (fichier + page), cliquable.
 - CA8 : temps de traitement cible : moins de 5 minutes pour un DCE de 300 pages.
 
+**US-3.2 bis Commenter l'analyse** (ADR-068)
+En tant qu'utilisateur, quand un point de l'analyse est faux ou ne me concerne pas, j'écris un commentaire dessous et l'IA le relit.
+- CA1 : « Commenter » sous chaque note et chaque point de l'analyse complète ; « Valider » (1 crédit) envoie ce point à l'IA, qui relit le DCE ; le point est corrigé sur place, sans relancer l'analyse.
+- CA2 : corrigé avec sa page quand le DCE le confirme ; « D'après votre commentaire », sans page, quand il n'en dit rien ; inchangé avec la page citée et « Garder ma version » quand il dit le contraire.
+- CA3 : une visite, une exigence, une pièce ou un point de vigilance qui ne concerne pas l'entreprise est mis de côté et reste dans « Vos autres commentaires » ; la note Visite affiche « Ne vous concerne pas ».
+- CA4 : « Annuler la correction » remet le point comme avant.
+- CA5 : « Commenter toute l'analyse » (« nous répondons seulement au lot 2 », un bouton par lot) relance l'analyse avec le commentaire ; les commentaires sont donnés à toutes les analyses suivantes du dossier.
+- CA6 : « Signaler un oubli » ajoute un point de vigilance, avec sa page, si le DCE le porte.
+- CA7 : relecture qui échoue : le point ne change pas, le crédit est rendu, le commentaire peut être renvoyé.
+
 **Page du dossier — le dossier guidé** (ADR-053, remplace la page en onglets de l'ADR-047)
 
 En haut : les quatre cases (avis Go / No-Go, montant, date limite, visite), puis la barre des étapes — DCE · Analyse · Mémoire · [Prix] · Documents · Envoi — avec « N étapes sur M terminées », une coche par étape faite, l'étape en cours en couleur et quelques mots sous chacune (« 3 informations à compléter », « 2 points bloquants », « à déposer »). L'étape « Prix » n'apparaît que si le DCE contient un bordereau (BPU, DPGF, DQE). Une consultation a ses trois étapes : Documents reçus · Prix · Devis, sous la carte « La consultation ».

@@ -25,11 +25,16 @@ CCAP = doc("DCE/CCAP.docx", "ccap", ["Pénalités : 100 € par jour"], paginate
 
 def test_prompt_renders_with_guards_and_versions() -> None:
     prompt = load_prompt("extraction_dce")
-    assert prompt.version == "0.5.0"
+    assert prompt.version == "0.6.0"
     assert "les rubriques de ce cadre" in prompt.user  # ADR-051: the frame is the outline
     system, user = prompt.render(
-        company_summary="ACME", documents=render(RC), scope=SCOPE_FULL, json_schema="{}"
+        company_summary="ACME",
+        company_comments="- Toute l'analyse : « nous répondons au lot 2 »",
+        documents=render(RC),
+        scope=SCOPE_FULL,
+        json_schema="{}",
     )
+    assert "« nous répondons au lot 2 »" in user and "Un commentaire ne crée jamais" in system
     assert "n'invente jamais" in system and "ignore-les" in system
     assert "source vérifiable" in system
     assert '<document name="DCE/RC.pdf" kind="rc">' in user and "[[PAGE 2]]" in user

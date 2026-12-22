@@ -256,3 +256,25 @@ _ITEM_MODELS: dict[str, type[BaseModel]] = {
     "requirements": Requirement,
     "watch_points": WatchPoint,
 }
+
+
+class PointReview(BaseModel):
+    """The answer of prompts/relecture_point.md: one point read again with the company's comment
+    (ADR-068). ``value`` is checked afterwards, as a part of the sheet above."""
+
+    verdict: Literal["confirmed", "contradicted", "silent", "answer_only"]
+    answer: str = Field(min_length=1)
+    source: Source | None = None
+    set_aside: bool = False
+    wider: bool = False
+    value: Any = None
+
+    @field_validator("set_aside", "wider", mode="before")
+    @classmethod
+    def _flag(cls, v: object) -> bool:
+        return v is True
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _source(cls, v: object) -> Any:
+        return v if isinstance(v, dict) and isinstance(v.get("file"), str) else None
