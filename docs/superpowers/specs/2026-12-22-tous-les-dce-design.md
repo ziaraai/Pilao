@@ -24,6 +24,11 @@ nettoyage ; d'autres sites et métiers s'ajoutent selon ce que cela donne.
 | marches-securises | 9 (accueil seulement) | 83 | 348 |
 | Autres, ou sans lien | 11 | 151 | 696 |
 
+Recompté le même jour avec la règle de Pilao (`trades_of`), sans les doublons : **194 avis de nettoyage ouverts** au BOAMP,
+toute la France et l'outre-mer (179 parus en 31 jours, 15 plus anciens), et 31 autres seulement au TED, soit environ 225.
+Le tableau ci-dessus, fait avant cette règle, est donc trop bas. En un an, 2 833 avis ont « nettoyage » dans l'objet,
+résultats compris.
+
 Les avis eForms portent la référence de l'acheteur (`cac:ProcurementProject/cbc:ID`, « DAF_2026_000598 ») : elle
 permet de chercher la consultation quand l'avis ne donne que l'accueil du site. 386 avis n'ont pas de code CPV.
 
