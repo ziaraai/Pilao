@@ -7,15 +7,70 @@ import {
   RetrievalDialog,
 } from "@/components/dossier/retrieval-dialog";
 import { Alert, Button, Field, Input } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, apiDone } from "@/lib/api";
+import { sizeLabel } from "@/lib/dce-library";
 import { sourceCase, watchLine } from "@/lib/dce-source";
 import { useAction } from "@/lib/hooks";
 import type { DceSource } from "@/lib/types";
 
-const fetching = (s: DceSource | undefined) =>
-  s?.last_fetch?.status === "pending" || s?.last_fetch?.status === "running";
+const fetching = (s: DceSource) =>
+  s.last_fetch?.status === "pending" || s.last_fetch?.status === "running";
 
-export { fetching as retrievalRunning };
+/** A DCE is on its way: the robot fetches it, or Pilao puts its own in the dossier. */
+export const retrievalRunning = (s: DceSource) =>
+  fetching(s) || (s.library?.coming ?? false);
+
+/** The DCE Pilao already has for this notice (ADR-064), when its copy did not come by itself. */
+function LibraryDce({
+  bidId,
+  library,
+  onChanged,
+}: {
+  bidId: string;
+  library: NonNullable<DceSource["library"]>;
+  onChanged: () => void;
+}) {
+  const action = useAction();
+  return (
+    <div className="space-y-2 rounded-lg border-2 border-emerald-600 bg-white p-4">
+      <p className="text-sm font-semibold text-slate-800">
+        Pilao a le DCE de ce marché.
+      </p>
+      {library.error && <Alert tone="warning">{library.error}</Alert>}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          busy={action.busy}
+          onClick={() =>
+            action.run(async () => {
+              const { url } = await api<{ url: string }>(
+                `/bids/${bidId}/dce/library/download-url`,
+              );
+              window.location.assign(url);
+            })
+          }
+        >
+          Télécharger le DCE ({sizeLabel(library.size_bytes)})
+        </Button>
+        {!/\.(rar|7z)$/i.test(library.filename) && (
+          <Button
+            variant="secondary"
+            busy={action.busy}
+            onClick={async () => {
+              const done = await action.run(() =>
+                apiDone(`/bids/${bidId}/dce/library`, { method: "POST" }),
+              );
+              if (done) onChanged();
+            }}
+          >
+            Mettre dans le dossier
+          </Button>
+        )}
+      </div>
+      {action.error && <Alert tone="danger">{action.error}</Alert>}
+    </div>
+  );
+}
 
 /**
  * Where the DCE is and how to get it (spec « Récupération des DCE », § 4.1): Pilao's robot on
@@ -117,8 +172,24 @@ export function DceSourcePanel({
       </div>
     );
 
+  if (source.library?.coming)
+    return (
+      <div className="mb-4">
+        <Alert tone="info">
+          Pilao a le DCE de ce marché : il arrive dans votre dossier…
+        </Alert>
+      </div>
+    );
+
   return (
     <div className="mb-4 space-y-3">
+      {source.library && (
+        <LibraryDce
+          bidId={bidId}
+          library={source.library}
+          onChanged={onChanged}
+        />
+      )}
       {which === "robot" && !failed && (
         <div className="space-y-1">
           <Button busy={retrieve.busy || fetching(source)} onClick={onRetrieve}>

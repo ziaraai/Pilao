@@ -93,6 +93,9 @@ class TenderMatch(IdMixin, TimestampMixin, OrgScoped, Base):
     bid_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("bids.id", ondelete="SET NULL")
     )
+    # When this company first opened the notice (its page, its documents, « Suivre »): the
+    # administration works the DCE most asked for first (ADR-064)
+    viewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # When the daily e-mail considered this match (US-2.4): each notice is sent once
     digested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

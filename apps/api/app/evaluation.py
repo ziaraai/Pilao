@@ -207,6 +207,9 @@ class InlineQueue:
     def enqueue_collect_dce(self, chain_id: uuid.UUID, until: str, delay_seconds: int = 0) -> None:
         pass  # nor collects the notices' DCE
 
+    def enqueue_share_dce(self, bid_id: uuid.UUID) -> None:
+        pass  # nor gives them the library's
+
     def enqueue_fetch_dce(self, fetch_id: uuid.UUID, delay_seconds: int = 0) -> None:
         pass  # nor retrieves DCEs: the evaluation's DCE are given
 

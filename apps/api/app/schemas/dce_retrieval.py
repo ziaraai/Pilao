@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, StringConstraints
 
+from app.schemas.files import SharedDceOut
+
 Mode = Literal["identified", "anonymous"]
 
 
@@ -63,6 +65,13 @@ class DceWatchOut(BaseModel):
     stopped: bool = False
 
 
+class LibraryDceOut(SharedDceOut):
+    """The DCE Pilao has for a dossier that has none (ADR-064)."""
+
+    coming: bool  # its copy into the dossier is on its way
+    error: str | None  # why the last copy did not go through
+
+
 class DceSourceOut(BaseModel):
     url: str | None
     platform: str | None
@@ -76,3 +85,4 @@ class DceSourceOut(BaseModel):
     contact: ContactIO
     last_fetch: DceFetchOut | None
     watch: DceWatchOut | None
+    library: LibraryDceOut | None  # None as soon as the dossier has a DCE

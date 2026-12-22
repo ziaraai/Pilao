@@ -21,6 +21,7 @@ CREDIT_LINES = 10  # lot 4: companies without credits shown by name, the others 
 JOB_LABELS = {
     "process_dce": "Lecture du DCE",
     "fetch_dce": "Récupération du DCE",
+    "share_dce": "DCE de Pilao mis dans un dossier",
     "analyze_dce": "Analyse du DCE",
     "index_knowledge_document": "Lecture d'un document",
     "read_compliance_document": "Lecture d'une attestation",

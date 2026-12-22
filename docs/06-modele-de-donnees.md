@@ -133,7 +133,8 @@ tenders (
   corrections jsonb                       -- rectificatifs reçus : [{source_id, received_at, changes}]
 )                                         -- index GIN sur cpv_codes et departments
 
-tender_dces (                             -- « Tous les DCE » (admin, ADR-063, migration 0043) : pièces publiques, sans org_id
+tender_dces (                             -- « Tous les DCE » (admin, ADR-063, migration 0043) : pièces publiques, sans org_id,
+                                          -- données à toutes les entreprises (ADR-064)
   id, tender_id unique references tenders(id),
   status text check (status in ('running','done','error','skipped')),
   origin text check (origin in ('robot','manual')) null, outcome text null, message text null,
@@ -149,7 +150,8 @@ tender_matches (                          -- seules les annonces qui passent le 
   score smallint null check (0..100), explanation text, relevant_lots jsonb, score_error text,
   status text check (status in ('new','tracked','dismissed')) default 'new',
   dismiss_reason text null, bid_id uuid null, model text, prompt_version text,
-  scored_at timestamptz, digested_at timestamptz  -- vue par l'e-mail quotidien
+  scored_at timestamptz, digested_at timestamptz,  -- vue par l'e-mail quotidien
+  viewed_at timestamptz null              -- ouverte ou suivie la première fois (ADR-064, migration 0044)
 )
 
 notifications (                           -- ce qui a déjà été envoyé (aucun e-mail en double)
@@ -173,6 +175,7 @@ bids (
 dce_versions (
   id, org_id, bid_id, version int, uploaded_by uuid, status text, diff_summary text null,
   origin text default 'deposit',        -- deposit | retrieval (robot) | update (surveillance), ADR-045
+                                          -- | mail (ADR-055) | library (« Tous les DCE », ADR-064)
   source_url text null                  -- le lien d'où le robot l'a récupérée
 )
 

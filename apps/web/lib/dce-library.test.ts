@@ -3,11 +3,16 @@ import { describe, expect, it } from "vitest";
 import {
   type Upload,
   archivePath,
+  askedNotice,
   deadlineLabel,
   downloadText,
+  handRows,
+  noticePath,
   queue,
+  reasonOf,
   sendingCount,
   sizeLabel,
+  waitingSince,
 } from "./dce-library";
 import type { AdminDceNotice } from "./types";
 
@@ -29,6 +34,10 @@ function notice(id: string, over: Partial<AdminDceNotice> = {}) {
     size_bytes: null,
     fetched_at: null,
     downloaded: false,
+    rank: "later",
+    dossiers: 0,
+    viewers: 0,
+    proposed: 0,
     ...over,
   } satisfies AdminDceNotice;
 }
@@ -49,6 +58,56 @@ describe("Tous les DCE", () => {
     expect(queue(rows, {}, "b").rest.map((r) => r.id)).toEqual(["a", "c"]);
     expect(queue(rows, {}, "gone").current?.id).toBe("a");
     expect(queue([], {}, null)).toEqual({ current: null, rest: [] });
+  });
+
+  it("opens the robot's notice too when it is the one chosen", () => {
+    const d = { manual: [notice("a")], robot: [notice("r"), notice("s")] };
+    expect(handRows(d, "s").map((r) => r.id)).toEqual(["s", "a"]);
+    expect(handRows(d, "a").map((r) => r.id)).toEqual(["a"]);
+    expect(handRows(d, null).map((r) => r.id)).toEqual(["a"]);
+  });
+
+  it("says why a notice comes first", () => {
+    const why = (over: Partial<AdminDceNotice>) => reasonOf(notice("a", over));
+    expect(why({ rank: "urgent", dossiers: 2, viewers: 4 })).toBe(
+      "Dans 2 dossiers clients",
+    );
+    expect(why({ rank: "urgent", dossiers: 1 })).toBe("Dans 1 dossier client");
+    expect(why({ rank: "asked", viewers: 5, proposed: 3 })).toBe(
+      "Consultée par 5 entreprises",
+    );
+    expect(why({ rank: "asked", viewers: 1 })).toBe(
+      "Consultée par 1 entreprise",
+    );
+    expect(why({ rank: "proposed", proposed: 3 })).toBe(
+      "Proposée à 3 entreprises",
+    );
+    expect(why({ rank: "late", viewers: 5 })).toBe("Ferme bientôt");
+    expect(why({ rank: "later" })).toBeNull();
+  });
+
+  it("says since when a client waits", () => {
+    const now = new Date("2026-12-22T12:00:00Z");
+    const since = (iso: string) => waitingSince(iso, now);
+    expect(since("2026-12-22T11:59:40Z")).toBe("depuis 1 min");
+    expect(since("2026-12-22T11:20:00Z")).toBe("depuis 40 min");
+    expect(since("2026-12-22T10:00:00Z")).toBe("depuis 2 h");
+    expect(since("2026-12-20T13:00:00Z")).toBe("depuis 47 h");
+    expect(since("2026-12-20T11:00:00Z")).toBe("depuis 2 jours");
+    expect(since("2026-12-22T12:00:30Z")).toBe("depuis 1 min"); // clocks differ a little
+  });
+
+  it("goes from the bell to the notice", () => {
+    const path = noticePath({ id: "0a-1", trade: "works" });
+    expect(path).toBe("/admin/dce?metier=works&annonce=0a-1");
+    expect(askedNotice(new URLSearchParams(path.split("?")[1]))).toEqual({
+      trade: "works",
+      id: "0a-1",
+    });
+    expect(askedNotice(new URLSearchParams("metier=plomberie"))).toBeNull();
+    expect(
+      askedNotice(new URLSearchParams("metier=plomberie&annonce=x")),
+    ).toEqual({ trade: "cleaning", id: "x" });
   });
 
   it("goes on to the next notice while a DCE is being sent", () => {

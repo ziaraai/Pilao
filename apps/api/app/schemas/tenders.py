@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.schemas.bids import BidOut
+from app.schemas.files import SharedDceOut
 
 PARIS = ZoneInfo("Europe/Paris")
 NoticeType = Literal["contract_notice", "correction", "award", "other"]
@@ -123,6 +124,7 @@ class TenderMatchOut(BaseModel):
     score_error: str | None
     dismiss_reason: str | None
     bid_id: uuid.UUID | None
+    dce: SharedDceOut | None  # Pilao has the DCE: it downloads from the notice (ADR-064)
 
 
 class TenderListOut(BaseModel):

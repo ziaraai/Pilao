@@ -130,6 +130,7 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
         "prepare_invoices_job",  # the contracts' drafts fallen due (ADR-060)
         "collect_dces_job",  # « Tous les DCE »: the robot, every evening (ADR-063)
         "purge_dce_library_job",
+        "share_dces_job",  # the dossiers without the DCE Pilao has (ADR-064)
     }
     assert jobs["sweep_stale_works_job"]["cron"] == "*/15 * * * *"  # lot 4: dead works refunded
     assert jobs["plan_visits_job"]["cron"] == "35 0 * * *"
@@ -137,6 +138,7 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
     assert jobs["poll_dce_mail_job"]["cron"] == "*/2 * * * *"
     assert jobs["collect_dces_job"]["cron"] == "10 20 * * *"
     assert jobs["purge_dce_library_job"]["cron"] == "27 2 * * *"
+    assert jobs["share_dces_job"]["cron"] == "12,42 * * * *"
     assert {job["queue_name"] for job in jobs.values()} == {"default"}
     start = datetime(2026, 11, 5, 7, 0)
     alerts = croniter(jobs["daily_alerts_job"]["cron"], start)

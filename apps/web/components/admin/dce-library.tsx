@@ -15,16 +15,20 @@ import {
 } from "@/components/ui";
 import { API_URL } from "@/lib/api";
 import {
+  RANKS,
   type Uploads,
   archivePath,
   deadlineLabel,
   downloadText,
+  reasonOf,
   sizeLabel,
 } from "@/lib/dce-library";
 import { formatDateTimeShort } from "@/lib/format";
+import type { Tone } from "@/lib/labels";
 import type {
   AdminDceLibrary,
   AdminDceNotice,
+  AdminDceRank,
   AdminDceTrade,
 } from "@/lib/types";
 
@@ -62,6 +66,62 @@ export function Choice<T extends string | number>({
           className={`px-3 py-1.5 text-sm font-semibold ${o.value === value ? "bg-brand-navy text-white" : "bg-white text-brand-navy hover:bg-slate-50"}`}
         >
           {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const RANK_TONE: Record<AdminDceRank, Tone> = {
+  urgent: "danger",
+  asked: "warning",
+  proposed: "info",
+  later: "neutral",
+  late: "neutral",
+};
+
+/** « Dans 2 dossiers clients »: why this notice comes where it does (ADR-064). */
+function Reason({ n }: { n: AdminDceNotice }) {
+  const reason = reasonOf(n);
+  return reason ? <Badge tone={RANK_TONE[n.rank]}>{reason}</Badge> : null;
+}
+
+/** The order to work them, and a button to see one rank only. */
+function Ranks({
+  ranks,
+  value,
+  onChange,
+}: {
+  ranks: AdminDceLibrary["ranks"];
+  value: AdminDceRank | null;
+  onChange: (rank: AdminDceRank | null) => void;
+}) {
+  const all = RANKS.reduce((sum, r) => sum + ranks[r.value], 0);
+  const options: { value: AdminDceRank | null; label: string; n: number }[] = [
+    { value: null, label: "Tout", n: all },
+    ...RANKS.map((r) => ({ ...r, n: ranks[r.value] })),
+  ];
+  return (
+    <div
+      role="group"
+      aria-label="Ordre de travail"
+      className="flex flex-wrap gap-2 border-b border-slate-200 px-5 py-3"
+    >
+      {options.map((o) => (
+        <button
+          key={o.label}
+          type="button"
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={`rounded-full px-3 py-1 text-sm font-semibold ring-1 ring-inset ${
+            o.value === value
+              ? "bg-brand-navy text-white ring-brand-navy"
+              : o.value === "urgent" && o.n > 0
+                ? "bg-red-50 text-red-800 ring-red-300 hover:bg-red-100"
+                : "bg-white text-brand-navy ring-slate-400 hover:bg-slate-50"
+          }`}
+        >
+          {o.label} ({o.n})
         </button>
       ))}
     </div>
@@ -147,6 +207,9 @@ export function ByHand({
   current,
   rest,
   total,
+  ranks,
+  rank,
+  onRank,
   refused,
   busy,
   onChoose,
@@ -156,6 +219,9 @@ export function ByHand({
   current: AdminDceNotice | null;
   rest: AdminDceNotice[];
   total: number;
+  ranks: AdminDceLibrary["ranks"];
+  rank: AdminDceRank | null;
+  onRank: (rank: AdminDceRank | null) => void;
   refused: string | null | undefined;
   busy: boolean;
   onChoose: (id: string) => void;
@@ -164,14 +230,18 @@ export function ByHand({
 }) {
   return (
     <Card title="À prendre à la main" color="amber" id="a-prendre" flush>
+      <Ranks ranks={ranks} value={rank} onChange={onRank} />
       {current === null ? (
         <p className="px-5 py-4 text-sm text-slate-600">
-          Rien à prendre à la main sur cette période.
+          {rank === null
+            ? "Rien à prendre à la main sur cette période."
+            : "Aucune annonce dans cette catégorie."}
         </p>
       ) : (
         <>
           <div className="grid gap-5 p-5 lg:grid-cols-2">
             <div className="min-w-0 space-y-3">
+              <Reason n={current} />
               <h3 className="text-base font-bold break-words text-brand-navy">
                 {current.title}
               </h3>
@@ -319,6 +389,9 @@ function NoticeTable({
             <tr key={n.id} className={tableRow}>
               <td className={`${CELL} min-w-56`}>
                 <NoticeName n={n} />
+                <span className="mt-1 block empty:hidden">
+                  <Reason n={n} />
+                </span>
               </td>
               <td className={`${CELL} whitespace-nowrap`}>
                 <Deadline iso={n.deadline_at} />
@@ -457,7 +530,7 @@ export function Collected({
                       onClick={() => {
                         if (
                           window.confirm(
-                            "Retirer ce DCE ? Le fichier est effacé et l'annonce revient dans la liste.",
+                            "Retirer ce DCE ? Le fichier est effacé et l'annonce revient dans la liste. Il reste dans les dossiers clients où il est déjà.",
                           )
                         )
                           onRemove(n);
@@ -509,7 +582,7 @@ export function RobotCard({
               onClick={() => {
                 if (
                   window.confirm(
-                    `Effacer du serveur ${d.removable} DCE déjà téléchargé${d.removable > 1 ? "s" : ""}, tous métiers ? Gardez bien vos ZIP.`,
+                    `Effacer du serveur ${d.removable} DCE déjà téléchargé${d.removable > 1 ? "s" : ""}, tous métiers ? Ils ne seront plus proposés aux entreprises (ceux déjà dans leurs dossiers y restent). Gardez bien vos ZIP.`,
                   )
                 )
                   onMakeRoom();
@@ -593,7 +666,7 @@ export function OtherNotices({
       {d.counts.robot > 0 && (
         <Folded title={`En attente du robot (${d.counts.robot})`}>
           <NoticeTable
-            caption="Le robot les prend ce soir, la date limite la plus proche d'abord."
+            caption="Le robot les prend ce soir, dans cet ordre."
             rows={d.robot}
             more={d.counts.robot - d.robot.length}
           />

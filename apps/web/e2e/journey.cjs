@@ -2802,8 +2802,12 @@ let current; // the page, for a screenshot when a step fails
     .getByRole("button", { name: "Lancer le robot maintenant" })
     .click();
   await admin.getByText("Le robot travaille").waitFor();
-  // by hand: the nearest deadline is open; its DCE is sent, the next notice opens
+  // by hand: the notice a company opened comes first (ADR-064); then, among the others, the
+  // nearest deadline is open; its DCE is sent, the next notice opens
   const hand = admin.getByRole("region", { name: "À prendre à la main" });
+  await hand.getByRole("heading", { name: media }).waitFor();
+  await hand.getByText("Consultée par 1 entreprise").waitFor();
+  await hand.getByRole("button", { name: "Avec le temps (4)" }).click();
   const port = `Nettoyage du port ${n}`;
   const museum = `Nettoyage du musée ${n}`;
   await hand.getByRole("heading", { name: port }).waitFor();
@@ -2863,8 +2867,122 @@ let current; // the page, for a screenshot when a step fails
     .waitFor({ timeout: 15000 }); // nothing new is left
   await admin.screenshot({ path: `${S}/admin-dce-fin.png`, fullPage: true });
   step(
-    "Tous les DCE: the robot takes one and finds another by its reference, a third is deposited by hand, one set aside then back, everything in one ZIP with its list",
+    "Tous les DCE: the notice a company opened first, the robot takes one and finds another by its reference, a third is deposited by hand, one set aside then back, everything in one ZIP with its list",
   );
+
+  // 18c. The shared DCE (ADR-064): a client follows a notice without DCE, the bell rings, the
+  // DCE deposited arrives in the dossier; another one is downloaded from the notices
+  fs.writeFileSync(
+    `${S}/annonces-partage.json`,
+    JSON.stringify(
+      [
+        notice(25, "Nettoyage de la crèche", "90911200", "69", 120000),
+        notice(26, "Nettoyage du gymnase", "90911200", "69", 130000),
+      ].map((x, i) => ({ ...x, documents_url: `${byHand}${25 + i}` })),
+    ),
+  );
+  execFileSync(
+    PY,
+    ["-m", "app.cli", "load-tenders", `${S}/annonces-partage.json`],
+    { cwd: `${__dirname}/../../api` },
+  );
+  const nursery = `Nettoyage de la crèche ${n}`;
+  const gym = `Nettoyage du gymnase ${n}`;
+  const inList = (title) =>
+    page.locator("li", { has: page.getByRole("heading", { name: title }) });
+  current = page;
+  await page.goto(`${WEB}/annonces`);
+  for (let i = 0; i < 30; i++) {
+    if (
+      (await inList(nursery).getByText("82 / 100").count()) > 0 &&
+      (await inList(gym).getByText("82 / 100").count()) > 0
+    )
+      break;
+    await page.waitForTimeout(1000);
+    await page.reload();
+    await page.getByRole("heading", { name: "Annonces" }).first().waitFor();
+    await page.waitForTimeout(500);
+  }
+  const [popup, seen] = await Promise.all([
+    page.waitForEvent("popup"),
+    page.waitForResponse((r) => r.url().endsWith("/view")),
+    inList(nursery).getByRole("link", { name: "Voir l'annonce" }).click(),
+  ]);
+  await popup.close();
+  if (seen.status() !== 204) throw new Error(`notice opened: ${seen.status()}`);
+  await inList(nursery).getByRole("button", { name: "Suivre" }).click();
+  await page.waitForURL(/\/dossiers\/[0-9a-f-]+$/);
+  const nurseryBid = page.url();
+  current = admin;
+  await admin.getByRole("link", { name: "Technique", exact: true }).click();
+  await admin.reload();
+  await admin
+    .getByRole("button", {
+      name: "Notifications : 1 DCE attendu par des clients",
+    })
+    .click();
+  const bell = admin.getByRole("region", { name: "Notifications" });
+  await bell.getByText(/^Un client attend ce DCE depuis \d+ min$/).waitFor();
+  await admin.screenshot({ path: `${S}/admin-cloche.png` });
+  await bell.getByRole("link").filter({ hasText: nursery }).click();
+  await admin.waitForURL(`${WEB}/admin/dce`);
+  await hand.getByRole("heading", { name: nursery }).waitFor();
+  await hand.getByText("Dans 1 dossier client", { exact: true }).waitFor();
+  await hand.getByRole("button", { name: "Urgent (1)" }).waitFor();
+  await admin.screenshot({ path: `${S}/admin-dce-urgent.png`, fullPage: true });
+  await admin.locator("#dce-file").setInputFiles(`${S}/DCE_mairie.zip`);
+  await admin.getByRole("button", { name: "Notifications : aucune" }).waitFor();
+  // the next to work: opened by a company, then the ones proposed
+  await hand.getByRole("button", { name: `Prendre « ${gym} »` }).click();
+  await hand.getByRole("heading", { name: gym }).waitFor();
+  await hand
+    .getByText("Proposée à 1 entreprise", { exact: true })
+    .first()
+    .waitFor();
+  await admin.locator("#dce-file").setInputFiles(`${S}/DCE_mairie.zip`);
+  await keptDce.getByText(gym).waitFor();
+  // the same bell on a phone
+  await admin.setViewportSize({ width: 390, height: 844 });
+  await admin.getByRole("button", { name: "Notifications : aucune" }).click();
+  await admin
+    .getByText("Rien à signaler : chaque dossier client a son DCE.")
+    .waitFor();
+  await admin.screenshot({ path: `${S}/admin-cloche-telephone.png` });
+  const wide = await admin.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  if (wide > 0) throw new Error(`« Tous les DCE » is ${wide} px too wide`);
+  await admin.keyboard.press("Escape");
+  await admin.setViewportSize({ width: 1280, height: 900 });
+  // the client: the DCE is in the dossier, its analysis waits for a click
+  current = page;
+  await page.goto(`${nurseryBid}?onglet=dce`);
+  await page.getByText(/^Fourni par Pilao le \d\d\/\d\d · \d+ pièce/).waitFor();
+  await page
+    .getByRole("button", { name: /^Lancer l'analyse \(/ })
+    .first()
+    .waitFor();
+  await page.screenshot({ path: `${S}/dce-fourni.png`, fullPage: true });
+  // the other one from the notices: downloaded, then in the new dossier by itself
+  await page.goto(`${WEB}/annonces`);
+  await inList(gym).getByText("DCE disponible", { exact: true }).waitFor();
+  await page.screenshot({ path: `${S}/annonces-dce.png`, fullPage: true });
+  const [shared] = await Promise.all([
+    page.waitForEvent("download"),
+    inList(gym)
+      .getByRole("button", { name: /^Télécharger le DCE \(/ })
+      .click(),
+  ]);
+  if (shared.suggestedFilename() !== "DCE_mairie.zip")
+    throw new Error(`shared DCE: ${shared.suggestedFilename()}`);
+  await inList(gym).getByRole("button", { name: "Suivre" }).click();
+  await page.waitForURL(/\/dossiers\/[0-9a-f-]+$/);
+  await page.goto(`${page.url()}?onglet=dce`);
+  await page.getByText(/^Fourni par Pilao le /).waitFor();
+  step(
+    "shared DCE: the bell rings for a client's dossier, the DCE deposited arrives in it, another is downloaded from the notices then put in the new dossier",
+  );
+  current = admin;
   // the account closed from the server: the next screen asks to sign in again
   execFileSync(PY, ["-m", "app.cli", "admin-access", adminEmail, "--disable"], {
     cwd: `${__dirname}/../../api`,

@@ -81,7 +81,9 @@ class DceVersion(IdMixin, TimestampMixin, OrgScoped, Base):
     __table_args__ = (
         UniqueConstraint("bid_id", "version", name="uq_dce_versions_bid_id_version"),
         CheckConstraint("status in ('pending','processing','ready','error')", name="status"),
-        CheckConstraint("origin in ('deposit','retrieval','update','mail')", name="origin"),
+        CheckConstraint(
+            "origin in ('deposit','retrieval','update','mail','library')", name="origin"
+        ),
     )
 
     bid_id: Mapped[uuid.UUID] = mapped_column(
@@ -100,7 +102,8 @@ class DceVersion(IdMixin, TimestampMixin, OrgScoped, Base):
     skipped: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
     diff: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     diff_summary: Mapped[str | None] = mapped_column(Text)
-    # deposited by a user, retrieved by the robot on request, or an update found by the watch
+    # deposited by a user, retrieved by the robot on request, an update found by the watch,
+    # received by e-mail, or given by Pilao from « Tous les DCE » (ADR-064)
     origin: Mapped[str] = mapped_column(
         Text, nullable=False, default="deposit", server_default="deposit"
     )

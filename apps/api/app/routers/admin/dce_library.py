@@ -1,4 +1,5 @@
-"""« Tous les DCE » (ADR-063): the DCE of every open notice, for the administration only."""
+"""« Tous les DCE » (ADR-063): the DCE of every open notice, worked in the administration and
+available to every company (ADR-064)."""
 
 import uuid
 from datetime import UTC, datetime
@@ -11,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from app.core.admin_deps import AdminDb, AdminReadDb, CurrentAdmin
 from app.core.errors import ApiError
 from app.core.net import client_ip
-from app.domain.dce_library import Trade
+from app.domain.dce_library import Rank, Trade
 from app.routers.files import Storage, _scanner
 from app.schemas.admin import DceLibraryOut, DceTradeSwitchIn
 from app.schemas.files import DownloadUrlOut
@@ -34,11 +35,16 @@ def _window(days: int) -> int:
 
 @router.get("")
 def library(
-    db: AdminReadDb, storage: Storage, trade: Trade = "cleaning", days: Days = 30
+    db: AdminReadDb,
+    storage: Storage,
+    trade: Trade = "cleaning",
+    days: Days = 30,
+    rank: Rank | None = None,
 ) -> DceLibraryOut:
+    """``rank``: only these notices in the list to take by hand (ADR-064)."""
     now = datetime.now(UTC)
     collecting = dce_collect.running(db, now) is not None
-    return svc.library(db, trade, _window(days), now, collecting, storage)
+    return svc.library(db, trade, _window(days), now, collecting, storage, rank)
 
 
 @router.put("/trades/{trade}", status_code=204)
@@ -104,10 +110,12 @@ def deposit(
     db: AdminDb,
     storage: Storage,
     scanner: Annotated[VirusScanner, Depends(_scanner)],
+    queue: Annotated[JobQueue, Depends(get_job_queue)],
 ) -> Response:
-    """The DCE taken by hand; several files make one ZIP. A new deposit replaces the file."""
+    """The DCE taken by hand; several files make one ZIP. A new deposit replaces the file. It is
+    then available to every company (ADR-064)."""
     sent = [(f.file, f.filename) for f in files]
-    svc.deposit(db, ctx.admin, tender_id, sent, storage, scanner, client_ip(request))
+    svc.deposit(db, ctx.admin, tender_id, sent, storage, scanner, queue, client_ip(request))
     return Response(status_code=204)
 
 

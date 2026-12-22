@@ -1,14 +1,15 @@
 """« Tous les DCE » (administration, ADR-063): every open notice and where its DCE stands.
 
-Notices are public and global: nothing here reads or writes a company's data, and no company
-route reads ``tender_dces``. The robot's side is in ``services/dce_collect.py``.
+Notices are public and global. Of the companies' data, only numbers are read, to know which DCE
+to work first (``dce_interest.py``). A DCE kept here is available to every company
+(``services/dce_share.py``, ADR-064). The robot's side is in ``services/dce_collect.py``.
 """
 
 import logging
 import tempfile
 import uuid
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -22,7 +23,18 @@ from app.core import runtime
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.db.models import PlatformAdmin, PlatformSetting, Tender, TenderDce
-from app.domain.dce_library import TRADES, State, Trade, state_of, trades_of
+from app.domain.dce_library import (
+    RANKS,
+    TRADES,
+    Interest,
+    Rank,
+    State,
+    Trade,
+    rank_key,
+    rank_of,
+    state_of,
+    trades_of,
+)
 from app.domain.dce_sources import (
     DceSource,
     guide,
@@ -37,12 +49,15 @@ from app.integrations.robot_net import url_allowed
 from app.platform_settings import BY_NAME, DCE_LIBRARY
 from app.schemas.admin import DceLibraryOut, DceLibraryRowOut, DceTradeOut
 from app.schemas.files import DownloadUrlOut
+from app.services import dce_share
 from app.services.admin import audit
+from app.services.admin.dce_interest import interests
 from app.services.dce_retrieval import robot_enabled, robot_ready
 from app.services.files import clean_filename, infected, measure, scan
 from app.services.tenders import OPEN_WINDOW
 from app.storage.antivirus import VirusScanner
 from app.storage.objects import ObjectStorage
+from app.workers.queue import JobQueue
 
 logger = logging.getLogger("pilao.dce_library")
 
@@ -57,6 +72,8 @@ TRADE_LABELS: dict[Trade, str] = {
 NOT_FOUND = "Annonce introuvable."
 FULL = "Plus assez de place pour les DCE sur le serveur : le robot attend."
 REMOVED = "Déjà téléchargé, puis effacé du serveur."
+_NOBODY = Interest()
+_LAST = datetime.max.replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -66,6 +83,9 @@ class Notice:
     src: DceSource | None
     reference: str | None
     state: State
+    trade: Trade  # the first list it is in
+    interest: Interest
+    rank: Rank
 
 
 @dataclass(frozen=True)
@@ -103,9 +123,19 @@ def _best(sources: Iterable[DceSource | None], reference: str | None) -> DceSour
     return next(iter(ways or found), None)
 
 
-def open_notices(db: Session, trades: set[Trade], now: datetime, days: int | None) -> list[Notice]:
-    """The notices still open of these trades, and the ones whose DCE is kept; the nearest
-    deadline first. ``days``: published since (None: any date)."""
+def open_notices(
+    db: Session,
+    trades: set[Trade],
+    now: datetime,
+    days: int | None,
+    *,
+    awaited: bool = False,
+) -> list[Notice]:
+    """The notices still open of these trades, and the ones whose DCE is kept, in the order to
+    work them (ADR-064). ``days``: published since (None: any date), or in a dossier that waits.
+    ``awaited``: these last ones only."""
+    cared = interests(db, now)
+    in_dossiers = [notice_id for notice_id, i in cared.items() if i.dossiers]
     query = (
         select(Tender, TenderDce)
         .outerjoin(TenderDce, TenderDce.tender_id == Tender.id)
@@ -135,8 +165,13 @@ def open_notices(db: Session, trades: set[Trade], now: datetime, days: int | Non
     )
     if days is not None:
         query = query.where(
-            func.coalesce(Tender.published_at, Tender.created_at) >= now - timedelta(days=days)
+            or_(
+                func.coalesce(Tender.published_at, Tender.created_at) >= now - timedelta(days=days),
+                Tender.id.in_(in_dossiers),
+            )
         )
+    if awaited:
+        query = query.where(Tender.id.in_(in_dossiers))
     found = [
         (tender, line, mine)
         for tender, line in db.execute(query).all()
@@ -163,8 +198,18 @@ def open_notices(db: Session, trades: set[Trade], now: datetime, days: int | Non
             if line is not None
             else state_of(None, None, 0, robot_can)
         )
-        notices.append(Notice(tender, line, src, reference or None, state))
-    return notices
+        interest = cared.get(tender.id, _NOBODY)
+        if (
+            state == "skipped"
+            and line is not None
+            and interest.latest is not None
+            and interest.latest > line.updated_at
+        ):
+            state = "manual"  # a company took it since: it waits for its DCE
+        trade = next(t for t in TRADES if t in mine)
+        rank = rank_of(interest, tender.deadline_at, now)
+        notices.append(Notice(tender, line, src, reference or None, state, trade, interest, rank))
+    return sorted(notices, key=lambda n: rank_key(n.rank, n.interest, n.tender.deadline_at))
 
 
 def without_reference(db: Session, trades: set[Trade], now: datetime) -> list[Tender]:
@@ -216,6 +261,10 @@ def _row(n: Notice) -> DceLibraryRowOut:
         size_bytes=line.size_bytes if line is not None and done else None,
         fetched_at=line.fetched_at if line is not None and done else None,
         downloaded=bool(line is not None and done and line.exported_at),
+        rank=n.rank,
+        dossiers=n.interest.dossiers,
+        viewers=n.interest.viewers,
+        proposed=n.interest.proposed,
     )
 
 
@@ -241,12 +290,17 @@ def library(
     now: datetime,
     collecting: bool,
     storage: ObjectStorage,
+    rank: Rank | None = None,
 ) -> DceLibraryOut:
     lists: dict[State, list[Notice]] = {"manual": [], "robot": [], "done": [], "skipped": []}
     for notice in open_notices(db, {trade}, now, days):
         lists[notice.state].append(notice)
     kept = [n.line for n in lists["done"] if n.line is not None]
     lists["done"].sort(key=_fetched, reverse=True)  # the latest first
+    counts = {state: len(found) for state, found in lists.items()}
+    ranks = Counter(n.rank for n in lists["manual"])
+    if rank is not None:
+        lists["manual"] = [n for n in lists["manual"] if n.rank == rank]
     rows = {state: [_row(n) for n in found[:MAX_ROWS]] for state, found in lists.items()}
     return DceLibraryOut(
         trade=trade,
@@ -258,7 +312,8 @@ def library(
         collecting=collecting,
         full=full(db, storage),
         removable=db.scalar(select(func.count(TenderDce.id)).where(_downloaded())) or 0,
-        counts={state: len(found) for state, found in lists.items()},
+        counts=counts,
+        ranks={r: ranks[r] for r in RANKS},
         done_bytes=sum(line.size_bytes or 0 for line in kept),
         new=sum(1 for line in kept if line.exported_at is None),
         **rows,
@@ -370,8 +425,10 @@ def deposit(
     files: list[tuple[BinaryIO, str | None]],
     storage: ObjectStorage,
     scanner: VirusScanner,
+    queue: JobQueue,
     ip: str | None,
 ) -> None:
+    """The DCE taken by hand, then given to the dossiers that wait for it (ADR-064)."""
     title = _notice(db, tender_id).title[:200]
     admin_id = admin.id
     if not files:
@@ -405,6 +462,7 @@ def deposit(
         discard(storage, stored.key)
         raise
     discard(storage, replaced)
+    dce_share.to_waiting(db, tender_id, queue)
 
 
 def skip(db: Session, admin: PlatformAdmin, tender_id: uuid.UUID, ip: str | None) -> None:
@@ -415,7 +473,7 @@ def skip(db: Session, admin: PlatformAdmin, tender_id: uuid.UUID, ip: str | None
     if line is None:
         line = TenderDce(tender_id=tender_id, attempts=0)
         db.add(line)
-    line.status = "skipped"
+    line.status, line.updated_at = "skipped", datetime.now(UTC)  # until a company takes it
     audit.record(db, "dce_library_skipped", admin=admin, ip=ip, meta={"notice": title})
     db.commit()
 
@@ -443,7 +501,7 @@ def make_room(db: Session, admin: PlatformAdmin, storage: ObjectStorage, ip: str
     for line in db.scalars(select(TenderDce).where(_downloaded()).with_for_update()):
         keys.append(line.storage_key)
         line.status, line.message, line.storage_key = "skipped", REMOVED, None
-        line.size_bytes = None
+        line.size_bytes, line.updated_at = None, datetime.now(UTC)
     if keys:
         audit.record(db, "dce_library_cleared", admin=admin, ip=ip, meta={"files": len(keys)})
     db.commit()
@@ -453,12 +511,7 @@ def make_room(db: Session, admin: PlatformAdmin, storage: ObjectStorage, ip: str
 
 def download_url(db: Session, tender_id: uuid.UUID, storage: ObjectStorage) -> DownloadUrlOut:
     line = db.scalars(select(TenderDce).where(TenderDce.tender_id == tender_id)).one_or_none()
-    if line is None or line.storage_key is None or line.filename is None:
-        raise ApiError(404, "not_found", "Pilao n'a pas le DCE de cette annonce.")
-    ttl = get_settings().signed_url_ttl_seconds
-    return DownloadUrlOut(
-        url=storage.signed_download_url(line.storage_key, line.filename, ttl), expires_in=ttl
-    )
+    return dce_share.download_url(line, storage)
 
 
 def set_trade(
@@ -486,7 +539,8 @@ def archive(
     """The file's name, and the ZIP as it is written: nothing big in memory or on the disk.
     The DCE are marked downloaded once the last byte is given, never on an interruption."""
     entries = []
-    for n in open_notices(db, {trade}, now, days):
+    notices = open_notices(db, {trade}, now, days)
+    for n in sorted(notices, key=lambda n: n.tender.deadline_at or _LAST):  # as in a calendar
         line = n.line if n.state == "done" else None
         wanted = line is not None and not (only_new and line.exported_at)
         entries.append(

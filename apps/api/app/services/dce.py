@@ -209,6 +209,8 @@ def _new_version(
         number = (
             db.scalar(select(func.max(DceVersion.version)).where(DceVersion.bid_id == bid.id)) or 0
         ) + 1
+        if origin == "library" and number > 1:  # deposited by the company meanwhile (ADR-064)
+            raise ApiError(409, "already_there", "Ce dossier a déjà un DCE.")
         version = DceVersion(
             id=uuid.uuid4(),  # needed now: the Job row below references it before the flush
             bid_id=bid.id,

@@ -8,7 +8,11 @@ import { ApiError } from "./api";
 import { useAction, useApi } from "./hooks";
 import type { AdminMe } from "./types";
 
-export const AdminAuthContext = createContext<{ me: AdminMe } | null>(null);
+export const AdminAuthContext = createContext<{
+  me: AdminMe;
+  /** The bell read again at once, when a DCE has just been taken or set aside. */
+  reloadNotifications: () => void;
+} | null>(null);
 
 /** The signed-in super admin. */
 export function useAdmin() {

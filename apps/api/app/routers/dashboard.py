@@ -9,7 +9,7 @@ from sqlalchemy import or_, select
 from app.core.deps import CurrentAuth, ScopedDb
 from app.db.models import Organization, Tender, TenderMatch
 from app.modules import has_module
-from app.routers.tenders import match_out
+from app.routers.tenders import matches_out
 from app.schemas.tenders import TenderMatchOut
 from app.services import dashboard as svc
 from app.services import feedback as feedback_svc
@@ -98,7 +98,7 @@ def dashboard(ctx: CurrentAuth, db: ScopedDb) -> DashboardOut:
         actions=[ActionOut(**vars(a)) for a in board.actions],
         getting_started=[StepOut(**vars(s)) for s in board.getting_started],
         new_tenders=len(fresh),
-        best_tenders=[match_out(m, t) for m, t in fresh[:3]],
+        best_tenders=matches_out(db, fresh[:3]),
         tenders_connected=db.scalar(select(Tender.id).limit(1)) is not None,
         bids=[
             BidProgressOut(

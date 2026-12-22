@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-from app.domain.dce_library import State, Trade
+from app.domain.dce_library import Rank, State, Trade
 from app.schemas.auth import siret_ok
 from app.schemas.credits import HistoryOut
 
@@ -681,6 +681,10 @@ class DceLibraryRowOut(BaseModel):
     size_bytes: int | None
     fetched_at: datetime | None
     downloaded: bool  # already in a « Tout télécharger »
+    rank: Rank  # which ones to work first (ADR-064), and why:
+    dossiers: int  # the companies' dossiers that wait for this DCE
+    viewers: int  # the companies that opened or followed the notice
+    proposed: int  # the companies it was proposed to, not opened yet
 
 
 class DceLibraryOut(BaseModel):
@@ -692,6 +696,7 @@ class DceLibraryOut(BaseModel):
     full: bool  # no room left: the robot waits
     removable: int  # already downloaded, all trades: what « Libérer la place » removes
     counts: dict[State, int]
+    ranks: dict[Rank, int]  # of the ones to take by hand, whatever the rank asked for
     done_bytes: int
     new: int  # kept, not yet in a « Tout télécharger »
     manual: list[DceLibraryRowOut]  # 200 at most in each list
@@ -702,3 +707,21 @@ class DceLibraryOut(BaseModel):
 
 class DceTradeSwitchIn(BaseModel):
     enabled: bool
+
+
+class AdminNotificationOut(BaseModel):
+    """A notice in a company's dossier, without its DCE (ADR-064)."""
+
+    id: uuid.UUID
+    title: str
+    buyer_name: str | None
+    deadline_at: datetime | None
+    trade: Trade  # the list of « Tous les DCE » it is in
+    dossiers: int
+    since: datetime  # the first dossier that waits
+    robot: bool  # the robot takes it this evening
+
+
+class AdminNotificationsOut(BaseModel):
+    count: int
+    items: list[AdminNotificationOut]  # 50 at most, the nearest deadline first

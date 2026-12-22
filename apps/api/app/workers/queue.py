@@ -16,6 +16,7 @@ DRAFT_JOB_TIMEOUT_SECONDS = 900
 INDEX_JOB_TIMEOUT_SECONDS = 900
 TENDER_JOB_TIMEOUT_SECONDS = 1800
 PREFILL_JOB_TIMEOUT_SECONDS = 900
+SHARE_JOB_TIMEOUT_SECONDS = 600  # a DCE of up to 256 Mo copied into a dossier (ADR-064)
 FETCH_JOB_TIMEOUT_SECONDS = 600  # the DCE robot: a few pages and a ZIP of up to 256 Mo
 
 
@@ -37,6 +38,7 @@ class JobQueue(Protocol):
     def enqueue_collect_dce(
         self, chain_id: uuid.UUID, until: str, delay_seconds: int = 0
     ) -> None: ...
+    def enqueue_share_dce(self, bid_id: uuid.UUID) -> None: ...
     def enqueue_fill_marker(self, fill_id: uuid.UUID) -> None: ...
     def enqueue_read_prices(self, sheet_id: uuid.UUID) -> None: ...
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None: ...
@@ -269,6 +271,17 @@ class RqJobQueue:
             )
         else:
             self._q.enqueue(job, str(chain_id), until, **options)
+
+    def enqueue_share_dce(self, bid_id: uuid.UUID) -> None:
+        # a DCE of « Tous les DCE » into a dossier that has none (ADR-064)
+        self._q.enqueue(
+            "app.workers.jobs.share_dce_job",
+            str(bid_id),
+            job_timeout=SHARE_JOB_TIMEOUT_SECONDS,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+            retry=Retry(max=2, interval=[60, 300]),
+        )
 
     def enqueue_fetch_dce(self, fetch_id: uuid.UUID, delay_seconds: int = 0) -> None:
         # The DCE robot (spec « Récupération des DCE »): later when its site is busy

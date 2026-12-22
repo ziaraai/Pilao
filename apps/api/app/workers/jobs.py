@@ -116,6 +116,24 @@ def collect_dces_job() -> None:
         start_evening(db, get_job_queue())
 
 
+def share_dce_job(bid_id: str) -> None:
+    """A DCE of « Tous les DCE » into one dossier (ADR-064)."""
+    from app.services.dce_share import run_share
+
+    with get_sessionmaker()() as db:
+        run_share(db, uuid.UUID(bid_id), get_storage(), get_scanner(), get_job_queue())
+
+
+def share_dces_job() -> None:
+    """The dossiers still without the DCE Pilao has for them (ADR-064)."""
+    from app.services.dce_share import catch_up
+
+    with get_sessionmaker()() as db:
+        asked = catch_up(db, get_job_queue())
+    if asked:
+        logging.getLogger("pilao.dce_share").info("DCE caught up in %d dossiers", asked)
+
+
 def purge_dce_library_job() -> None:
     from app.services.dce_collect import purge
 

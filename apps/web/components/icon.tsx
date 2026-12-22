@@ -24,6 +24,7 @@ export type IconName =
   | "pick"
   | "stock"
   | "orders"
+  | "bell"
   | "chevron";
 
 const PATHS: Record<IconName, React.ReactNode> = {
@@ -164,6 +165,9 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <circle cx="9" cy="19" r="1.3" />
       <circle cx="16.5" cy="19" r="1.3" />
     </>
+  ),
+  bell: (
+    <path d="M6.5 16.5v-5.5a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14l1.5-2ZM10 21h4M12 3.5v2" />
   ),
   chevron: <path d="m9 6 6 6-6 6" />,
 };

@@ -464,6 +464,7 @@ function TenderRow({
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-slate-900">{t.title}</p>
         <p className="text-sm text-slate-600">{meta.join(" · ")}</p>
+        {t.dce && <Badge tone="ok">DCE disponible</Badge>}
         {track.error && (
           <p className="text-sm text-red-700" role="alert">
             {track.error}

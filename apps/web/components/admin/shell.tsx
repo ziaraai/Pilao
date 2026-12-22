@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { Bell, Count } from "@/components/admin/bell";
 import { Icon } from "@/components/icon";
 import { Logo } from "@/components/logo";
 import { Alert, Button, Loading } from "@/components/ui";
@@ -11,7 +12,9 @@ import { ADMIN_NAV, adminSignInPath } from "@/lib/admin";
 import { AdminAuthContext } from "@/lib/admin-auth";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import type { AdminMe } from "@/lib/types";
+import type { AdminMe, AdminNotifications } from "@/lib/types";
+
+const NOTIFICATIONS_MS = 60_000;
 
 /**
  * The frame of the administration: a navy menu, so that it is never mistaken for a company's
@@ -23,6 +26,20 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const me = useApi<AdminMe>("/admin/auth/me");
   const [open, setOpen] = useState(false);
   const unauthenticated = me.status === 401;
+  const notifications = useApi<AdminNotifications>(
+    me.data ? "/admin/notifications" : null,
+  );
+  const reloadNotifications = notifications.reload;
+
+  useEffect(() => {
+    const read = () => !document.hidden && reloadNotifications();
+    const timer = setInterval(read, NOTIFICATIONS_MS);
+    document.addEventListener("visibilitychange", read); // back on this tab: at once
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", read);
+    };
+  }, [reloadNotifications]);
 
   useEffect(() => {
     if (unauthenticated)
@@ -59,22 +76,25 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
 
   return (
-    <AdminAuthContext.Provider value={{ me: me.data }}>
+    <AdminAuthContext.Provider value={{ me: me.data, reloadNotifications }}>
       <div className="min-h-screen bg-slate-100 lg:flex">
         <div className="sticky top-0 z-20 flex items-center justify-between bg-brand-navy px-4 py-3 text-white lg:hidden">
           <span className="text-sm font-bold uppercase tracking-wider text-brand-green">
             Administration Pilao
           </span>
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-semibold hover:bg-white/10"
-            aria-expanded={open}
-            aria-controls="admin-menu"
-            onClick={() => setOpen((o) => !o)}
-          >
-            <Icon name={open ? "close" : "menu"} />
-            Menu
-          </button>
+          <div className="flex items-center gap-2">
+            <Bell notifications={notifications.data} place="bar" />
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-semibold hover:bg-white/10"
+              aria-expanded={open}
+              aria-controls="admin-menu"
+              onClick={() => setOpen((o) => !o)}
+            >
+              <Icon name={open ? "close" : "menu"} />
+              Menu
+            </button>
+          </div>
         </div>
         {open && (
           <div
@@ -85,17 +105,22 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         )}
         <aside
           id="admin-menu"
-          className={`${open ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-64 flex-col bg-brand-navy text-slate-200 lg:sticky lg:top-0 lg:z-auto lg:flex lg:h-screen lg:w-60 lg:shrink-0`}
+          className={`${open ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-64 flex-col bg-brand-navy text-slate-200 lg:sticky lg:top-0 lg:z-20 lg:flex lg:h-screen lg:w-60 lg:shrink-0`}
         >
           <div className="px-4 pb-2 pt-5">
-            <Link
-              href="/admin"
-              aria-label="Accueil de l'administration"
-              onClick={close}
-              className="inline-block rounded-lg bg-white px-3 py-2"
-            >
-              <Logo className="h-7 w-auto" />
-            </Link>
+            <div className="flex items-center justify-between">
+              <Link
+                href="/admin"
+                aria-label="Accueil de l'administration"
+                onClick={close}
+                className="inline-block rounded-lg bg-white px-3 py-2"
+              >
+                <Logo className="h-7 w-auto" />
+              </Link>
+              <div className="hidden lg:block">
+                <Bell notifications={notifications.data} place="menu" />
+              </div>
+            </div>
             <p className="mt-3 px-1 text-xs font-bold uppercase tracking-widest text-brand-green">
               Administration
             </p>
@@ -115,7 +140,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium ${active ? "bg-brand-green font-bold text-brand-navy" : "text-slate-200 hover:bg-white/10"}`}
                 >
                   <Icon name={item.icon} />
-                  {item.label}
+                  <span className="flex-1">{item.label}</span>
+                  {item.href === "/admin/dce" && (
+                    <Count n={notifications.data?.count ?? 0} />
+                  )}
                 </Link>
               );
             })}

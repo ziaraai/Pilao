@@ -593,12 +593,19 @@ def get_match(db: Session, tender_id: uuid.UUID) -> tuple[TenderMatch, Tender]:
     return row[0], row[1]
 
 
+def mark_viewed(match: TenderMatch) -> None:
+    """The company opened the notice: the first time is kept (the caller commits)."""
+    if match.viewed_at is None:
+        match.viewed_at = datetime.now(UTC)
+
+
 def track(db: Session, user: User, tender_id: uuid.UUID, *, create_bid: bool = True) -> Bid | None:
     """Follow a notice: it becomes a bid « à étudier » (idempotent).
 
     ``create_bid=False`` (no « Réponse aux appels d'offres », lot 3): the notice is only marked
     as followed; a bid created earlier stays linked."""
     match, tender = get_match(db, tender_id)
+    mark_viewed(match)
     if match.bid_id is not None and (bid := db.get(Bid, match.bid_id)) is not None:
         match.status = "tracked"
         db.commit()

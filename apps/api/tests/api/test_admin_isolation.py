@@ -44,6 +44,8 @@ ADMIN_GETS = [
     "/admin/plans",
     "/admin/credit-prices",
     "/admin/settings",
+    "/admin/dce-library",
+    "/admin/notifications",
 ]
 
 

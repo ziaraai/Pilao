@@ -229,6 +229,7 @@ class FakeQueue:
         self.pending_imports: list[str] = []
         self.pending_fetches: list[tuple[uuid.UUID, int]] = []  # (fetch, delay in seconds)
         self.pending_collects: list[tuple[uuid.UUID, str, int]] = []  # (chain, until, delay)
+        self.pending_shares: list[uuid.UUID] = []
         self.ocr = None  # set to an OCR engine to exercise scanned pages
         self.down = False
         self.outbox: Outbox | None = None  # mails of the DCE updates (set by the fixture)
@@ -282,6 +283,19 @@ class FakeQueue:
         if self.down:
             raise ConnectionError("redis down")
         self.pending_collects.append((chain_id, until, delay_seconds))
+
+    def enqueue_share_dce(self, bid_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_shares.append(bid_id)
+
+    def drain_shares(self) -> None:
+        from app.services.dce_share import run_share
+
+        while self.pending_shares:
+            bid_id = self.pending_shares.pop(0)
+            with _new_session(self._conn) as session:
+                run_share(session, bid_id, self._storage, self._scanner, self)
 
     def run_collect(self, robot, references=None) -> None:  # type: ignore[no-untyped-def]
         """One step of the « Tous les DCE » chain: one DCE at most, then queued again.

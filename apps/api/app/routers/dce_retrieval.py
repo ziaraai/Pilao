@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.core.errors import ApiError
@@ -14,12 +14,16 @@ from app.schemas.dce_retrieval import (
     DceFetchOut,
     DceSourceOut,
     DceWatchOut,
+    LibraryDceOut,
     Mode,
     RetrievalSettingsIO,
     RetrieveIn,
     SourceIn,
 )
+from app.schemas.files import DownloadUrlOut
 from app.services import dce_retrieval as svc
+from app.services import dce_share
+from app.storage.objects import ObjectStorage, get_storage
 from app.workers.queue import JobQueue, get_job_queue
 
 router = APIRouter(tags=["dce retrieval"], dependencies=[Depends(require_module("reponse"))])
@@ -44,6 +48,18 @@ def _settings(org: Organization) -> RetrievalSettingsIO:
     return RetrievalSettingsIO(mode=cast(Mode | None, mode), contact=_contact(contact))
 
 
+def _library(db: ScopedDb, bid: Bid) -> LibraryDceOut | None:
+    offer = dce_share.offer(db, bid)
+    if offer is None:
+        return None
+    return LibraryDceOut(
+        filename=offer.line.filename or "DCE.zip",
+        size_bytes=offer.line.size_bytes or 0,
+        coming=offer.coming,
+        error=offer.error,
+    )
+
+
 def _source_out(db: ScopedDb, org: Organization, bid: Bid) -> DceSourceOut:
     src = svc.source_for(db, bid)
     fetch = svc.latest_fetch(db, bid.id, src.url) if src else None
@@ -61,6 +77,7 @@ def _source_out(db: ScopedDb, org: Organization, bid: Bid) -> DceSourceOut:
         contact=settings.contact,
         last_fetch=DceFetchOut.model_validate(fetch) if fetch else None,
         watch=DceWatchOut.model_validate(bid.dce_watch) if bid.dce_watch else None,
+        library=_library(db, bid),
     )
 
 
@@ -97,6 +114,21 @@ def retrieve(
         queue=queue,
     )
     return DceFetchOut.model_validate(fetch)
+
+
+@router.post("/bids/{bid_id}/dce/library", status_code=202)
+def take_from_library(bid_id: uuid.UUID, db: ScopedDb, queue: Queue) -> Response:
+    """« Mettre dans le dossier »: the DCE Pilao has, when its copy did not come by itself
+    (ADR-064); poll ``…/dce/source``."""
+    dce_share.by_hand(db, _bid(db, bid_id), queue)
+    return Response(status_code=202)
+
+
+@router.get("/bids/{bid_id}/dce/library/download-url")
+def library_download_url(
+    bid_id: uuid.UUID, db: ScopedDb, storage: Annotated[ObjectStorage, Depends(get_storage)]
+) -> DownloadUrlOut:
+    return dce_share.bid_download_url(db, _bid(db, bid_id), storage)
 
 
 @router.get("/profile/dce-retrieval")

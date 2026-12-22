@@ -22,6 +22,7 @@ from app.db.models import Job, Tender, TenderDce
 from app.domain.dce_library import TRADES, night_end
 from app.integrations.atexo import MESSAGES, DceRobot, RobotError, RobotUnavailable
 from app.integrations.boamp import BoampUnavailable
+from app.services import dce_share
 from app.services.admin.dce_library import (
     Notice,
     Stored,
@@ -133,7 +134,7 @@ def _fill_references(db: Session, todo: list[Tender], references: References) ->
 
 
 def _candidates(db: Session, now: datetime) -> list[Notice]:
-    """What the robot may take now: the nearest deadline first."""
+    """What the robot may take now, in the order to work them (ADR-064)."""
     trades = {t for t in TRADES if trade_enabled(t)}
     if not trades:
         return []
@@ -201,9 +202,11 @@ def run_step(
         return
     try:
         gate.wait_gap(chosen.src.host)
-        _take(db, chosen, robot, storage, scanner)
+        kept = _take(db, chosen, robot, storage, scanner)
     finally:
         gate.release(chosen.src.host)
+    if kept:  # to the companies' dossiers that wait for it (ADR-064)
+        dce_share.to_waiting(db, chosen.tender.id, queue)
     queue.enqueue_collect_dce(chain, until)
 
 
@@ -231,11 +234,12 @@ def _claim(db: Session, n: Notice, now: datetime) -> bool:
 
 def _take(
     db: Session, n: Notice, robot: DceRobot, storage: ObjectStorage, scanner: VirusScanner
-) -> None:
+) -> bool:
+    """True once the DCE is kept."""
     now = datetime.now(UTC)
     tender_id, src = n.tender.id, n.src
     if src is None or not _claim(db, n, now):
-        return
+        return False
     stored: Stored | None = None
     outcome, message = "ok", None
     page = src.url
@@ -262,7 +266,7 @@ def _take(
         logger.exception("DCE of notice %s not collected", tender_id)
         db.rollback()
         outcome, message = "unreadable", MESSAGES["unreadable"]
-    _record(db, tender_id, now, page, stored, outcome, message, storage)
+    return _record(db, tender_id, now, page, stored, outcome, message, storage)
 
 
 def _record(
@@ -274,19 +278,20 @@ def _record(
     outcome: str,
     message: str | None,
     storage: ObjectStorage,
-) -> None:
+) -> bool:
     line = locked_line(db, tender_id)
     if line is None or line.status != "running" or line.tried_at != claimed_at:
         db.rollback()  # deposited, set aside or removed meanwhile: that stays
         if stored is not None:
             discard(storage, stored.key)
-        return
+        return False
     line.source_url = page
     if stored is not None:
         keep(line, stored, datetime.now(UTC))
     else:
         line.status, line.outcome, line.message = "error", outcome, message
     db.commit()
+    return stored is not None
 
 
 # ---------- cleaning ------------------------------------------------------------------------

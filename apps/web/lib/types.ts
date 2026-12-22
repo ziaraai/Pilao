@@ -257,7 +257,7 @@ export type DceVersion = {
   created_at: string;
   files: DceFile[];
   /** Deposited, retrieved by Pilao's robot, or an update found by its daily watch. */
-  origin: "deposit" | "retrieval" | "update" | "mail";
+  origin: "deposit" | "retrieval" | "update" | "mail" | "library";
   source_url: string | null;
   uploaded_by_name: string | null;
   /** Forgotten pieces added to this version afterwards (the last time). */
@@ -289,6 +289,8 @@ export type DceWatch = {
   stopped: boolean;
 };
 /** Where the dossier's DCE is, and what Pilao can do there (GET /bids/{id}/dce/source). */
+/** A DCE Pilao has for a notice, available to every company (ADR-064). */
+export type SharedDce = { filename: string; size_bytes: number };
 export type DceSource = {
   url: string | null;
   platform: string | null;
@@ -302,6 +304,8 @@ export type DceSource = {
   contact: BuyerContact;
   last_fetch: DceFetch | null;
   watch: DceWatch | null;
+  /** The DCE Pilao has for this dossier, as long as it has none (ADR-064). */
+  library: (SharedDce & { coming: boolean; error: string | null }) | null;
 };
 export type RetrievalSettings = {
   mode: RetrievalMode | null;
@@ -569,6 +573,7 @@ export type TenderMatch = {
   score_error: string | null;
   dismiss_reason: string | null;
   bid_id: string | null;
+  dce: SharedDce | null;
 };
 export type TenderList = {
   items: TenderMatch[];
@@ -1275,6 +1280,8 @@ export type AdminDcePlatforms = {
 
 /** « Tous les DCE » (admin, ADR-063). */
 export type AdminDceTrade = "cleaning" | "works" | "others";
+/** Which DCE to work first (ADR-064). */
+export type AdminDceRank = "urgent" | "asked" | "proposed" | "later" | "late";
 export type AdminDceNotice = {
   id: string;
   title: string;
@@ -1292,6 +1299,10 @@ export type AdminDceNotice = {
   size_bytes: number | null;
   fetched_at: string | null;
   downloaded: boolean;
+  rank: AdminDceRank;
+  dossiers: number; // the companies' dossiers that wait for it
+  viewers: number; // the companies that opened or followed the notice
+  proposed: number; // the companies it was proposed to, not opened yet
 };
 export type AdminDceList = "manual" | "robot" | "done" | "skipped";
 export type AdminDceLibrary = {
@@ -1303,9 +1314,23 @@ export type AdminDceLibrary = {
   full: boolean; // no room left on the server: the robot waits
   removable: number; // already downloaded, what « Libérer la place » removes
   counts: Record<AdminDceList, number>;
+  ranks: Record<AdminDceRank, number>; // of the ones to take by hand
   done_bytes: number;
   new: number;
 } & Record<AdminDceList, AdminDceNotice[]>;
+
+/** The administration's bell: a client waits for this DCE (ADR-064). */
+export type AdminNotification = {
+  id: string;
+  title: string;
+  buyer_name: string | null;
+  deadline_at: string | null;
+  trade: AdminDceTrade;
+  dossiers: number;
+  since: string;
+  robot: boolean; // the robot takes it this evening
+};
+export type AdminNotifications = { count: number; items: AdminNotification[] };
 
 /** The company's DCE e-mail address (ADR-055). */
 export type DceMail = { address: string; active: boolean };

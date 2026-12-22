@@ -87,7 +87,7 @@ def last_audit(db: Session) -> PlatformAuditLog:
 def test_each_open_notice_stands_in_one_list(admin: TestClient, db: Session) -> None:
     now = datetime.now(UTC)
     notice(db, 5, buyer_reference="26-26")
-    notice(db, 3)  # the nearest deadline comes first
+    notice(db, 3, deadline_at=now + timedelta(days=4))  # the nearest deadline comes first
     notice(db, 4, PLACE)
     notice(db, 9, None, deadline_at=None)  # no link, no deadline: last
     notice(db, 10, deadline_at=now - timedelta(hours=1))  # closed

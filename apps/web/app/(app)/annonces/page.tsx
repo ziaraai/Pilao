@@ -16,9 +16,10 @@ import {
   PageTitle,
   Select,
 } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, apiDone } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { formatCents, formatDateTime, parseEuros } from "@/lib/format";
+import { sizeLabel } from "@/lib/dce-library";
 import { useAction, useApi } from "@/lib/hooks";
 import { hasModule } from "@/lib/modules";
 import type { Tone } from "@/lib/labels";
@@ -318,6 +319,11 @@ function TenderCard({
   const [other, setOther] = useState("");
   const action = useAction();
   const left = daysLeft(t.deadline_at);
+  /** The notice was opened: Pilao gets the DCE most asked for first (ADR-064). */
+  const opened = () =>
+    void apiDone(`/tenders/${t.tender_id}/view`, { method: "POST" }).catch(
+      () => undefined,
+    );
   return (
     <li
       className={`space-y-3 rounded-lg border border-slate-300 border-l-[6px] bg-white p-4 shadow-sm ${scoreStripe(t.score)}`}
@@ -331,6 +337,7 @@ function TenderCard({
             {t.procedure && ` · ${t.procedure}`}
           </p>
         </div>
+        {t.dce && <Badge tone="ok">DCE disponible</Badge>}
         {t.score != null ? (
           <span
             className={`inline-flex items-center rounded-md px-2.5 py-1 text-sm font-bold ring-1 ring-inset ${SCORE_BOX[scoreTone(t.score)]}`}
@@ -402,6 +409,7 @@ function TenderCard({
         {t.notice_url && (
           <a
             href={t.notice_url}
+            onClick={opened}
             target="_blank"
             rel="noopener noreferrer"
             className="rounded-md px-3 py-1.5 text-sm font-semibold text-brand-navy ring-1 ring-slate-300 hover:bg-slate-50"
@@ -412,12 +420,29 @@ function TenderCard({
         {t.documents_url && (
           <a
             href={t.documents_url}
+            onClick={opened}
             target="_blank"
             rel="noopener noreferrer"
             className="rounded-md px-3 py-1.5 text-sm font-semibold text-brand-navy ring-1 ring-slate-300 hover:bg-slate-50"
           >
             Dossier de consultation
           </a>
+        )}
+        {t.dce && (
+          <Button
+            variant="secondary"
+            busy={action.busy}
+            onClick={() =>
+              action.run(async () => {
+                const { url } = await api<{ url: string }>(
+                  `/tenders/${t.tender_id}/dce-url`,
+                );
+                window.location.assign(url);
+              })
+            }
+          >
+            Télécharger le DCE ({sizeLabel(t.dce.size_bytes)})
+          </Button>
         )}
         {t.status === "tracked" && !answers ? (
           <>

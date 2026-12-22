@@ -1,7 +1,79 @@
-/** « Tous les DCE » (administration, ADR-063): the rules of the screen. */
+/** « Tous les DCE » (administration, ADR-063) and its order (ADR-064): the rules of the screen. */
 
 import { formatDateTimeShort } from "./format";
-import type { AdminDceNotice, AdminDceTrade } from "./types";
+import type {
+  AdminDceLibrary,
+  AdminDceNotice,
+  AdminDceRank,
+  AdminDceTrade,
+  AdminNotification,
+} from "./types";
+
+export const TRADES: { value: AdminDceTrade; label: string }[] = [
+  { value: "cleaning", label: "Nettoyage" },
+  { value: "works", label: "BTP" },
+  { value: "others", label: "Autres métiers" },
+];
+
+/** The order to work them. */
+export const RANKS: { value: AdminDceRank; label: string }[] = [
+  { value: "urgent", label: "Urgent" },
+  { value: "asked", label: "Demandé" },
+  { value: "proposed", label: "Proposé" },
+  { value: "later", label: "Avec le temps" },
+  { value: "late", label: "Trop tard" },
+];
+
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n > 1 ? many : one}`;
+
+/** Why a notice is where it is in the list. */
+export function reasonOf(n: AdminDceNotice): string | null {
+  switch (n.rank) {
+    case "urgent":
+      return `Dans ${plural(n.dossiers, "dossier client", "dossiers clients")}`;
+    case "asked":
+      return `Consultée par ${plural(n.viewers, "entreprise", "entreprises")}`;
+    case "proposed":
+      return `Proposée à ${plural(n.proposed, "entreprise", "entreprises")}`;
+    case "late":
+      return "Ferme bientôt";
+    case "later":
+      return null;
+  }
+}
+
+/** The notices to take by hand; one that waits for the robot too, when it is the one chosen. */
+export function handRows(
+  d: Pick<AdminDceLibrary, "manual" | "robot">,
+  chosen: string | null,
+): AdminDceNotice[] {
+  return [...d.robot.filter((n) => n.id === chosen), ...d.manual];
+}
+
+/** « depuis 40 min », « depuis 2 h », « depuis 3 jours ». */
+export function waitingSince(iso: string, now: Date): string {
+  const minutes = Math.floor((now.getTime() - Date.parse(iso)) / 60_000);
+  if (minutes < 60) return `depuis ${Math.max(minutes, 1)} min`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48
+    ? `depuis ${hours} h`
+    : `depuis ${Math.floor(hours / 24)} jours`;
+}
+
+/** From the bell to the notice, ready for its DCE. */
+export function noticePath(n: Pick<AdminNotification, "id" | "trade">): string {
+  return `/admin/dce?${new URLSearchParams({ metier: n.trade, annonce: n.id })}`;
+}
+
+export function askedNotice(
+  params: Pick<URLSearchParams, "get">,
+): { trade: AdminDceTrade; id: string } | null {
+  const id = params.get("annonce");
+  if (!id) return null;
+  const trade = TRADES.find((t) => t.value === params.get("metier"));
+  return { trade: trade?.value ?? "cleaning", id };
+}
 
 /** A DCE dropped on the page, sent while the next notice is already open. */
 export type Upload = {

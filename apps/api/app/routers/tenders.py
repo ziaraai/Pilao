@@ -1,27 +1,40 @@
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import or_, select
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy import Row, or_, select
+from sqlalchemy.orm import Session
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
-from app.db.models import Tender, TenderMatch
+from app.db.models import Tender, TenderDce, TenderMatch
 from app.domain.tender_filter import cpv_hits
 from app.domain.trades import TRADES
 from app.modules import has_module
 from app.schemas.bids import BidOut
+from app.schemas.files import DownloadUrlOut, SharedDceOut
 from app.schemas.tenders import DismissIn, TenderListOut, TenderMatchOut, TrackOut
+from app.services import dce_share
 from app.services import tenders as svc
+from app.storage.objects import ObjectStorage, get_storage
+from app.workers.queue import JobQueue, get_job_queue
 
 router = APIRouter(
     prefix="/tenders", tags=["tenders"], dependencies=[Depends(require_module("veille"))]
 )
+Queue = Annotated[JobQueue, Depends(get_job_queue)]
 PARIS = ZoneInfo("Europe/Paris")
 
 
-def match_out(match: TenderMatch, tender: Tender) -> TenderMatchOut:
+def matches_out(db: Session, rows: Sequence[Row[TenderMatch, Tender]]) -> list[TenderMatchOut]:
+    """The notices of a page, each with the DCE Pilao has for it, if any."""
+    kept = dce_share.available(db, [t.id for _, t in rows])
+    return [_match_out(m, t, kept.get(t.id)) for m, t in rows]
+
+
+def _match_out(match: TenderMatch, tender: Tender, kept: TenderDce | None) -> TenderMatchOut:
     return TenderMatchOut(
         tender_id=tender.id,
         source=tender.source,
@@ -47,6 +60,11 @@ def match_out(match: TenderMatch, tender: Tender) -> TenderMatchOut:
         score_error=match.score_error,
         dismiss_reason=match.dismiss_reason,
         bid_id=match.bid_id,
+        dce=(
+            SharedDceOut(filename=kept.filename or "DCE.zip", size_bytes=kept.size_bytes or 0)
+            if kept is not None
+            else None
+        ),
     )
 
 
@@ -106,7 +124,7 @@ def list_tenders(
     total = len(rows)
     start = (page - 1) * per_page
     return TenderListOut(
-        items=[match_out(m, t) for m, t in rows[start : start + per_page]],
+        items=matches_out(db, rows[start : start + per_page]),
         total=total,
         departments=sorted({d for deps, _ in facets for d in deps}),
         procedures=sorted({p for _, p in facets if p}),
@@ -116,13 +134,39 @@ def list_tenders(
 @router.get("/{tender_id}")
 def read_tender(tender_id: uuid.UUID, db: ScopedDb) -> TenderMatchOut:
     match, tender = svc.get_match(db, tender_id)
-    return match_out(match, tender)
+    kept = dce_share.available(db, [tender.id]).get(tender.id)
+    return _match_out(match, tender, kept)
+
+
+@router.post("/{tender_id}/view", status_code=204)
+def view(tender_id: uuid.UUID, db: ScopedDb) -> Response:
+    """The company opens the notice or its documents: the administration works the DCE most
+    asked for first (ADR-064)."""
+    match, _ = svc.get_match(db, tender_id)
+    svc.mark_viewed(match)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/{tender_id}/dce-url")
+def dce_url(
+    tender_id: uuid.UUID, db: ScopedDb, storage: Annotated[ObjectStorage, Depends(get_storage)]
+) -> DownloadUrlOut:
+    """The DCE Pilao has for this notice, available to every company (ADR-064)."""
+    match, tender = svc.get_match(db, tender_id)
+    url = dce_share.download_url(dce_share.available(db, [tender.id]).get(tender.id), storage)
+    svc.mark_viewed(match)
+    db.commit()
+    return url
 
 
 @router.post("/{tender_id}/track", status_code=201)
-def track(tender_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> TrackOut:
-    """US-2.3: follow the notice: it becomes a bid « à étudier » (with « Réponse », lot 3)."""
+def track(tender_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, queue: Queue) -> TrackOut:
+    """US-2.3: follow the notice: it becomes a bid « à étudier » (with « Réponse », lot 3), with
+    its DCE when Pilao has it (ADR-064)."""
     bid = svc.track(db, ctx.user, tender_id, create_bid=has_module(ctx.org, "reponse"))
+    if bid is not None:
+        dce_share.to_dossier(db, bid, queue)
     return TrackOut(bid=BidOut.model_validate(bid) if bid else None)
 
 

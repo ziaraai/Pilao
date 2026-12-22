@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 import {
   ByHand,
@@ -11,11 +12,14 @@ import {
   Uploading,
 } from "@/components/admin/dce-library";
 import { AdminTitle, Loaded, Tile } from "@/components/admin/ui";
-import { Alert } from "@/components/ui";
-import { useAdminAction, useAdminApi } from "@/lib/admin-auth";
+import { Alert, Loading } from "@/components/ui";
+import { useAdmin, useAdminAction, useAdminApi } from "@/lib/admin-auth";
 import { ApiError, api, apiDone, errorMessage } from "@/lib/api";
 import {
+  TRADES,
   type Uploads,
+  askedNotice,
+  handRows,
   queue,
   sendingCount,
   sizeLabel,
@@ -23,32 +27,67 @@ import {
 import type {
   AdminDceLibrary,
   AdminDceNotice,
+  AdminDceRank,
   AdminDceTrade,
 } from "@/lib/types";
 
-const TRADES: { value: AdminDceTrade; label: string }[] = [
-  { value: "cleaning", label: "Nettoyage" },
-  { value: "works", label: "BTP" },
-  { value: "others", label: "Autres métiers" },
-];
 const WINDOWS = [7, 30, 90].map((d) => ({ value: d, label: `${d} jours` }));
 const REFRESH_MS = 20_000; // while the robot works or a DCE is awaited
 
 /**
  * « Tous les DCE » (ADR-063): the DCE of every open notice. The robot takes the ones it may at
- * night; the others are taken here, one after the other; everything downloads in one ZIP.
+ * night; the others are taken here, one after the other, the clients' dossiers first (ADR-064);
+ * everything downloads in one ZIP. Each DCE is then available to every company.
  */
 export default function AdminDcePage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <DceLibrary />
+    </Suspense>
+  );
+}
+
+function DceLibrary() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const { reloadNotifications } = useAdmin();
   const [trade, setTrade] = useState<AdminDceTrade>("cleaning");
   const [days, setDays] = useState(30);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [rank, setRank] = useState<AdminDceRank | null>(null);
   const [uploads, setUploads] = useState<Uploads>({});
   const data = useAdminApi<AdminDceLibrary>(
-    `/admin/dce-library?trade=${trade}&days=${days}`,
+    `/admin/dce-library?trade=${trade}&days=${days}${rank ? `&rank=${rank}` : ""}`,
   );
   const act = useAdminAction();
   const { reload } = data;
   const sending = sendingCount(uploads);
+
+  // From the bell: this notice, in its trade. The page stays mounted: a DCE being sent goes on.
+  const asked = askedNotice(params);
+  const [opened, setOpened] = useState<string | null>(null);
+  if ((asked?.id ?? null) !== opened) {
+    setOpened(asked?.id ?? null);
+    if (asked) {
+      setTrade(asked.trade);
+      setChosen(asked.id);
+      setRank(null);
+    }
+  }
+  const askedId = asked?.id;
+  const show = useRef(false);
+  useEffect(() => {
+    if (!askedId) return;
+    show.current = true;
+    router.replace("/admin/dce", { scroll: false });
+  }, [askedId, router]);
+  const shown = data.data;
+  useEffect(() => {
+    const card = document.getElementById("a-prendre");
+    if (!show.current || !card || shown?.trade !== trade) return;
+    show.current = false;
+    card.scrollIntoView({ block: "start" });
+  }, [askedId, shown, trade]);
 
   const collecting = data.data?.collecting ?? false;
   useEffect(() => {
@@ -69,7 +108,10 @@ export default function AdminDcePage() {
       await fn();
       return true;
     });
-    if (done) reload();
+    if (done) {
+      reload();
+      reloadNotifications();
+    }
     return done === true;
   }
 
@@ -106,6 +148,7 @@ export default function AdminDcePage() {
       if (err instanceof ApiError && err.status === 401) return; // reload says it
     }
     reload();
+    reloadNotifications();
   }
 
   return (
@@ -113,7 +156,7 @@ export default function AdminDcePage() {
       <AdminTitle
         title="Tous les DCE"
         readOnly={false}
-        subtitle="Le DCE de chaque annonce encore ouverte : le robot prend la nuit ceux qu'il peut, vous prenez les autres ici, et vous téléchargez le tout."
+        subtitle="Le DCE de chaque annonce encore ouverte : le robot prend la nuit ceux qu'il peut, vous prenez les autres ici, ceux que vos clients attendent d'abord. Chaque DCE est aussitôt disponible pour toutes les entreprises."
         actions={
           <Choice
             label="Période"
@@ -130,17 +173,19 @@ export default function AdminDcePage() {
         onChange={(t) => {
           setTrade(t);
           setChosen(null);
+          setRank(null);
         }}
       />
       {act.error && <Alert tone="danger">{act.error}</Alert>}
       <Loaded state={data}>
         {(d) => {
-          const { current, rest } = queue(d.manual, uploads, chosen);
-          const left =
-            d.counts.manual -
-            d.manual.filter(
-              (n) => uploads[n.id] && uploads[n.id].state !== "error",
-            ).length;
+          const rows = handRows(d, chosen);
+          const { current, rest } = queue(rows, uploads, chosen);
+          const sent = d.manual.filter(
+            (n) => uploads[n.id] && uploads[n.id].state !== "error",
+          ).length;
+          const left = d.counts.manual - sent;
+          const listed = (rank ? d.ranks[rank] : d.counts.manual) - sent;
           return (
             <div className="space-y-6">
               <div className="grid gap-3 sm:grid-cols-3">
@@ -164,7 +209,13 @@ export default function AdminDcePage() {
               <ByHand
                 current={current}
                 rest={rest}
-                total={left}
+                total={listed + (rows.length - d.manual.length)}
+                ranks={d.ranks}
+                rank={rank}
+                onRank={(r) => {
+                  setRank(r);
+                  setChosen(null);
+                }}
                 refused={current ? uploads[current.id]?.error : undefined}
                 busy={act.busy}
                 onChoose={setChosen}

@@ -21,6 +21,7 @@ const source = (over: Partial<DceSource> = {}): DceSource => ({
   mode: null,
   contact: { first_name: null, last_name: null, email: null },
   last_fetch: null,
+  library: null,
   watch: null,
   ...over,
 });
@@ -75,6 +76,10 @@ describe("DCE source", () => {
     // the pieces of an e-mail sent to the company's DCE address (ADR-055)
     expect(originLabel(version({ origin: "mail" }), "PLACE")).toBe(
       "Reçu par e-mail le 13/11",
+    );
+    // the DCE Pilao already had for this notice (ADR-064)
+    expect(originLabel(version({ origin: "library" }), "PLACE")).toBe(
+      "Fourni par Pilao le 13/11",
     );
   });
 

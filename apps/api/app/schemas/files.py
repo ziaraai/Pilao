@@ -17,3 +17,10 @@ class FileOut(BaseModel):
 class DownloadUrlOut(BaseModel):
     url: str
     expires_in: int
+
+
+class SharedDceOut(BaseModel):
+    """A DCE Pilao has for a notice, available to every company (ADR-064)."""
+
+    filename: str
+    size_bytes: int

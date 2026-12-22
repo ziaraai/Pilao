@@ -46,7 +46,7 @@ def drain(queue: FakeQueue, robot: Any, limit: int = 20) -> int:
 def test_the_chain_takes_them_one_by_one(
     db: Session, queue: FakeQueue, storage: MemoryStorage
 ) -> None:
-    late, soon = notice(db, 9, PLACE), notice(db, 3, PLACE)
+    late, soon = notice(db, 9, PLACE), notice(db, 6, PLACE)
     notice(db, 1)  # AWS: by hand
     notice(db, 2, PLACE, cpv_codes=["45210000"])  # BTP: off
     notice(db, 4, PLACE, deadline_at=NOW - timedelta(days=1))  # closed
@@ -59,7 +59,7 @@ def test_the_chain_takes_them_one_by_one(
     first = line(db, soon)  # the nearest deadline first
     assert first is not None and (first.status, first.origin) == ("done", "robot")
     assert (first.outcome, first.attempts, first.site) == ("ok", 1, "PLACE")
-    assert first.source_url == PLACE.format(n=3) and first.storage_key is not None
+    assert first.source_url == PLACE.format(n=6) and first.storage_key is not None
     assert storage.objects[first.storage_key] == robot.result
     assert robot.calls == [("fetch", None)]  # anonymous: no company behind it
     assert queue.gate.calls == [
@@ -209,7 +209,7 @@ def test_removed_during_the_robots_work(
 
 
 def test_a_file_that_is_not_a_dce(db: Session, queue: FakeQueue, scanner: FakeScanner) -> None:
-    page, down = notice(db, 3, PLACE), notice(db, 4, PLACE)
+    page, down = notice(db, 5, PLACE), notice(db, 6, PLACE)
     db.commit()
     begin(db, queue)
     queue.run_collect(FakeRobot(result=b"<html>erreur</html>"))
@@ -222,7 +222,7 @@ def test_a_file_that_is_not_a_dce(db: Session, queue: FakeQueue, scanner: FakeSc
 
 
 def test_an_unexpected_failure_does_not_stop_the_night(db: Session, queue: FakeQueue) -> None:
-    broken, good = notice(db, 3, PLACE), notice(db, 4, PLACE)
+    broken, good = notice(db, 5, PLACE), notice(db, 6, PLACE)
     db.commit()
     begin(db, queue)
     queue.run_collect(FakeRobot(result=ValueError("bug")))
@@ -371,7 +371,7 @@ def test_found_but_too_big_opens_the_consultation(db: Session, queue: FakeQueue)
 def test_the_references_of_older_notices_are_asked_once(db: Session, queue: FakeQueue) -> None:
     """Notices stored before Pilao kept the buyer's reference."""
     old: dict[str, Any] = {"buyer_reference": None}
-    known = notice(db, 3, HOME, **old)
+    known = notice(db, 3, HOME, deadline_at=NOW + timedelta(days=4), **old)
     without = notice(db, 4, HOME, **old)
     missing = notice(db, 5, HOME, **old)
     notice(db, 6, HOME, cpv_codes=["45210000"], **old)  # BTP: off
