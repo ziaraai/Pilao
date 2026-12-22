@@ -5,6 +5,9 @@ page announces its files, sends them part by part, then the worker puts them tog
 the path of any deposit: « Tous les DCE » (``admin/dce_library.py``) for the administration, a
 version of the dossier's DCE or forgotten pieces (``dce.py``) for a company. Until then nothing of
 the deposit exists elsewhere than here; its line and its parts go once it is in its place.
+
+A connection cut loses at most one part (ADR-067): the same files announced again go on where they
+stopped, for a day. In « Tous les DCE » each file is sent apart: one refused never stops the others.
 """
 
 import logging
@@ -23,11 +26,11 @@ from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.tenancy import scope_session, unscope_session
 from app.db.models import Bid, DceUpload, Organization, PlatformAdmin, Tender, User
-from app.domain.uploads import parts_of, size_label
+from app.domain.uploads import size_label
 from app.services import dce as dce_svc
 from app.services import dce_share
-from app.services.admin import dce_library
-from app.services.dce_upload_parts import delete_parts, part_key
+from app.services.admin import dce_library, dce_pieces
+from app.services.dce_upload_parts import delete_parts, part_key, parts
 from app.services.files import refuse_over_quota
 from app.storage.antivirus import VirusScanner
 from app.storage.objects import ObjectStorage
@@ -37,13 +40,14 @@ logger = logging.getLogger("pilao.dce_upload")
 
 Mode = Literal["new", "add"]
 MAX_FILES = dce_svc.MAX_FILES_PER_DEPOSIT
-ABANDONED = timedelta(hours=6)  # without a new part
+ABANDONED = timedelta(hours=24)  # without a new part
 DEAD = timedelta(seconds=2 * UPLOAD_JOB_TIMEOUT_SECONDS)  # the check never ended
 REFUSAL_KEPT = timedelta(days=7)
 ROOM = 4  # the parts, the files put together, the copy kept, and what a ZIP gives
 MARGIN = 1024**3  # left free for the rest of the server; the robot stops well before (5 Go)
 
 BUSY = "Un dépôt est déjà en cours de traitement."
+BUSY_FILE = "Ce fichier est déjà en cours de vérification."
 GONE = "Cet envoi n'existe plus : recommencez le dépôt."
 NO_ROOM = (
     "Il n'y a plus assez de place sur le serveur pour ce dépôt. "
@@ -78,20 +82,7 @@ def _check_size(files: list[dict[str, Any]], storage: ObjectStorage) -> None:
         raise ApiError(409, "storage_full", NO_ROOM)
 
 
-def _start(db: Session, upload: DceUpload, storage: ObjectStorage) -> DceUpload:
-    same = (
-        DceUpload.bid_id == upload.bid_id
-        if upload.bid_id is not None
-        else DceUpload.tender_id == upload.tender_id
-    )
-    before = db.scalar(select(DceUpload).where(same).with_for_update())
-    if before is not None:
-        if before.status == "checking" and before.updated_at > datetime.now(UTC) - DEAD:
-            db.rollback()
-            raise ApiError(409, "dce_processing", BUSY)
-        delete_parts(before, storage)  # left halfway, or refused: this one takes its place
-        db.delete(before)
-        db.flush()
+def _begin(db: Session, upload: DceUpload) -> DceUpload:
     upload.part_bytes = get_settings().dce_upload_part_bytes
     upload.received, upload.status = [], "receiving"
     db.add(upload)
@@ -103,6 +94,10 @@ def _start(db: Session, upload: DceUpload, storage: ObjectStorage) -> DceUpload:
     return upload
 
 
+def _checking(upload: DceUpload) -> bool:
+    return upload.status == "checking" and upload.updated_at > datetime.now(UTC) - DEAD
+
+
 def for_notice(
     db: Session,
     admin: PlatformAdmin,
@@ -112,10 +107,29 @@ def for_notice(
     ip: str | None,
 ) -> DceUpload:
     if db.get(Tender, tender_id) is None:
-        raise ApiError(404, "not_found", dce_library.NOT_FOUND)
+        raise ApiError(404, "not_found", dce_pieces.NOT_FOUND)
     _check_size(files, storage)
+    names = [f["name"] for f in files]
+    for before in db.scalars(
+        select(DceUpload)
+        .where(DceUpload.org_id.is_(None), DceUpload.tender_id == tender_id)
+        .with_for_update()
+    ).all():
+        if before.files == files:
+            if _checking(before):
+                db.rollback()
+                raise ApiError(409, "dce_processing", BUSY_FILE)
+            if before.status == "receiving":  # cut: it goes on
+                before.updated_at = datetime.now(UTC)
+                db.commit()
+                return before
+        elif before.status != "error" or [f["name"] for f in before.files] != names:
+            continue  # another file, on its way or refused: it stays
+        delete_parts(before, storage)
+        db.delete(before)
+    db.flush()
     upload = DceUpload(tender_id=tender_id, mode="library", files=files, admin_id=admin.id, ip=ip)
-    return _start(db, upload, storage)
+    return _begin(db, upload)
 
 
 def for_dossier(
@@ -138,7 +152,20 @@ def for_dossier(
         files=files,
         user_id=user.id,
     )
-    return _start(db, upload, storage)
+    before = db.scalar(select(DceUpload).where(DceUpload.bid_id == bid.id).with_for_update())
+    if before is not None:
+        if _checking(before):
+            db.rollback()
+            raise ApiError(409, "dce_processing", BUSY)
+        if before.status == "receiving" and (before.files, before.mode) == (files, mode):
+            before.auto_analysis, before.user_id = auto_analysis, user.id
+            before.updated_at = datetime.now(UTC)
+            db.commit()
+            return before
+        delete_parts(before, storage)  # another deposit left halfway, or refused
+        db.delete(before)
+        db.flush()
+    return _begin(db, upload)
 
 
 def _locked(db: Session, upload_id: uuid.UUID, bid: Bid | None) -> DceUpload:
@@ -156,10 +183,6 @@ def _locked(db: Session, upload_id: uuid.UUID, bid: Bid | None) -> DceUpload:
     return upload
 
 
-def _parts(upload: DceUpload) -> list[tuple[int, int]]:
-    return parts_of([f["size"] for f in upload.files], upload.part_bytes)
-
-
 def receive(
     db: Session,
     upload_id: uuid.UUID,
@@ -173,8 +196,8 @@ def receive(
     upload = _locked(db, upload_id, bid)
     if upload.status != "receiving":
         raise ApiError(409, "already_sent", "Cet envoi est déjà terminé.")
-    parts = _parts(upload)
-    if not 0 <= number < len(parts) or size != parts[number][1]:
+    expected = parts(upload)
+    if not 0 <= number < len(expected) or size != expected[number][1]:
         raise ApiError(422, "invalid_part", "Envoi incomplet : recommencez le dépôt.")
     storage.put(part_key(upload.id, number), data, "application/octet-stream")
     upload.received = sorted({*upload.received, number})
@@ -190,7 +213,7 @@ def complete(
     if upload.status != "receiving":
         db.rollback()
         return
-    if len(upload.received) != len(_parts(upload)):
+    if len(upload.received) != len(parts(upload)):
         raise ApiError(409, "missing_parts", "Envoi incomplet : recommencez le dépôt.")
     upload.status = "checking"
     db.commit()
@@ -238,7 +261,7 @@ def _assemble(
         (opened.enter_context(tempfile.TemporaryFile()), f["name"])  # noqa: SIM115
         for f in upload.files
     ]
-    for number, (n, _) in enumerate(_parts(upload)):
+    for number, (n, _) in enumerate(parts(upload)):
         with storage.get(part_key(upload.id, number)) as part:
             shutil.copyfileobj(part, files[n][0], 1024 * 1024)
     return files
@@ -255,8 +278,8 @@ def _keep(
     if upload.bid_id is None or upload.org_id is None:
         admin = db.get(PlatformAdmin, upload.admin_id) if upload.admin_id else None
         if upload.tender_id is None or admin is None:
-            raise ApiError(404, "not_found", dce_library.NOT_FOUND)
-        dce_library.deposit(db, admin, upload.tender_id, files, storage, scanner, queue, upload.ip)
+            raise ApiError(404, "not_found", dce_pieces.NOT_FOUND)
+        dce_library.add(db, admin, upload.tender_id, files, storage, scanner, queue, upload.ip)
         return
     bid, org = db.get_one(Bid, upload.bid_id), db.get_one(Organization, upload.org_id)
     user = db.get(User, upload.user_id) if upload.user_id else dce_share.depositor(db, bid)
@@ -322,8 +345,8 @@ def run_check(
 
 
 def purge(db: Session, storage: ObjectStorage, now: datetime | None = None) -> int:
-    """Every hour (unscoped session): an upload left halfway goes with its parts, a check that
-    never ended says so, an old refusal is forgotten."""
+    """Every hour (unscoped session): an upload left halfway for a day goes with its parts, a
+    check that never ended says so, an old refusal is forgotten."""
     now, done = now or datetime.now(UTC), 0
     unscope_session(db)
     old = db.scalars(select(DceUpload).where(DceUpload.updated_at < now - min(ABANDONED, DEAD)))

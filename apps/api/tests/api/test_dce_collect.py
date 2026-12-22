@@ -1,6 +1,8 @@
 """« Tous les DCE » (ADR-063): the robot's chain, one DCE per job, with a fake robot."""
 
+import io
 import uuid
+import zipfile
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -9,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import runtime
-from app.db.models import Job, PlatformSetting, Tender, TenderDce
+from app.db.models import Job, PlatformSetting, Tender, TenderDce, TenderDceFile
 from app.integrations.atexo import RobotError, RobotUnavailable
 from app.integrations.boamp import BoampUnavailable
 from app.services import dce_collect as svc
@@ -43,6 +45,16 @@ def drain(queue: FakeQueue, robot: Any, limit: int = 20) -> int:
     return steps
 
 
+def piece(row: TenderDce, key: str) -> TenderDceFile:
+    return TenderDceFile(
+        tender_dce_id=row.id, path="RC.pdf", size_bytes=1, kind="rc", storage_key=key
+    )
+
+
+def paths(db: Session, row: TenderDce) -> set[str]:
+    return set(db.scalars(select(TenderDceFile.path).where(TenderDceFile.tender_dce_id == row.id)))
+
+
 def test_the_chain_takes_them_one_by_one(
     db: Session, queue: FakeQueue, storage: MemoryStorage
 ) -> None:
@@ -59,8 +71,10 @@ def test_the_chain_takes_them_one_by_one(
     first = line(db, soon)  # the nearest deadline first
     assert first is not None and (first.status, first.origin) == ("done", "robot")
     assert (first.outcome, first.attempts, first.site) == ("ok", 1, "PLACE")
-    assert first.source_url == PLACE.format(n=6) and first.storage_key is not None
-    assert storage.objects[first.storage_key] == robot.result
+    assert first.source_url == PLACE.format(n=6)
+    inside = zipfile.ZipFile(io.BytesIO(robot.result))
+    assert paths(db, first) == set(inside.namelist())  # unpacked (ADR-067)
+    assert sorted(storage.objects.values()) == sorted(inside.read(n) for n in inside.namelist())
     assert robot.calls == [("fetch", None)]  # anonymous: no company behind it
     assert queue.gate.calls == [
         ("acquire", "www.marches-publics.gouv.fr"),
@@ -183,13 +197,14 @@ def test_a_deposit_during_the_robots_work_stays(
     def by_hand() -> None:
         mine = line(db, tender)
         assert mine is not None and mine.status == "running"
-        mine.status, mine.origin, mine.storage_key = "done", "manual", "library/dce/by-hand"
+        mine.status, mine.origin = "draft", "manual"  # its first file, sent from the page
+        db.add(piece(mine, "library/dce/by-hand"))
         db.commit()
 
     begin(db, queue)
     drain(queue, FakeRobot(on_fetch=by_hand))
     kept = line(db, tender)
-    assert kept is not None and kept.storage_key == "library/dce/by-hand"
+    assert kept is not None and (kept.status, paths(db, kept)) == ("draft", {"RC.pdf"})
     assert list(storage.objects) == ["library/dce/by-hand"]  # the robot's file is dropped
 
 
@@ -302,10 +317,11 @@ def test_old_files_are_removed(db: Session, storage: MemoryStorage) -> None:
             tender_id=notice(db, n, deadline_at=deadline).id,
             status="done",
             attempts=0,
-            storage_key=key,
             fetched_at=now - timedelta(days=fetched_days),
         )
         db.add(row)
+        db.flush()
+        db.add(piece(row, key))
         return row
 
     kept(1, now - timedelta(days=31), 40)

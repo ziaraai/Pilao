@@ -6,27 +6,32 @@ to work first (``dce_interest.py``). A DCE kept here is available to every compa
 """
 
 import logging
-import tempfile
 import uuid
-import zipfile
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from pathlib import PurePosixPath
-from typing import BinaryIO
+from typing import BinaryIO, Literal, cast
 
-from sqlalchemy import ColumnElement, and_, func, or_, select, update
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, update
 from sqlalchemy.orm import Session, load_only
 
 from app.core import runtime
 from app.core.config import get_settings
 from app.core.errors import ApiError
-from app.db.models import DceUpload, PlatformAdmin, PlatformSetting, Tender, TenderDce
+from app.db.models import (
+    DceUpload,
+    PlatformAdmin,
+    PlatformSetting,
+    Tender,
+    TenderDce,
+    TenderDceFile,
+)
 from app.domain.dce_library import (
     RANKS,
     TRADES,
     Interest,
+    PieceKind,
     Rank,
     State,
     Trade,
@@ -43,11 +48,12 @@ from app.domain.dce_sources import (
     search_url,
     search_word,
 )
-from app.domain.filetypes import ALLOWED, RAR, SEVEN_ZIP, detect, detect_archive, label
 from app.exports.dce_library import Entry, stream
 from app.integrations.robot_net import url_allowed
 from app.platform_settings import BY_NAME, DCE_LIBRARY
 from app.schemas.admin import (
+    DceContentsOut,
+    DceLibraryFileOut,
     DceLibraryOut,
     DceLibraryRowOut,
     DceLibraryUploadOut,
@@ -55,10 +61,11 @@ from app.schemas.admin import (
 )
 from app.schemas.files import DownloadUrlOut
 from app.services import dce_share
-from app.services.admin import audit
+from app.services.admin import audit, dce_pieces
 from app.services.admin.dce_interest import interests
+from app.services.admin.dce_pieces import NOT_FOUND, attach, discard, locked_line
 from app.services.dce_retrieval import robot_enabled, robot_ready
-from app.services.files import clean_filename, infected, measure, scan
+from app.services.dce_upload_parts import sent_bytes
 from app.services.tenders import OPEN_WINDOW
 from app.storage.antivirus import VirusScanner
 from app.storage.objects import ObjectStorage
@@ -66,19 +73,23 @@ from app.workers.queue import JobQueue
 
 logger = logging.getLogger("pilao.dce_library")
 
-PREFIX = "library/dce/"
 MAX_ROWS = 200  # per list on the page; the counts and the ZIP have them all
-MAX_FILES = 100  # in one deposit
 TRADE_LABELS: dict[Trade, str] = {
     "cleaning": "Nettoyage",
     "works": "BTP",
     "others": "Autres métiers",
 }
-NOT_FOUND = "Annonce introuvable."
 FULL = "Plus assez de place pour les DCE sur le serveur : le robot attend."
 REMOVED = "Déjà téléchargé, puis effacé du serveur."
+NO_FILE = "Déposez d'abord les fichiers du DCE."
+STARTED = "Cette annonce a déjà des fichiers : terminez-la, ou supprimez-les."
+FILE_NOT_FOUND = "Ce fichier n'est plus dans le DCE."
+NAME_ONLY = "Pilao n'a pas reçu ce fichier : il n'en connaît que le nom."
 _NOBODY = Interest()
 _LAST = datetime.max.replace(tzinfo=UTC)
+
+
+type Found = tuple[Tender, TenderDce | None, set[Trade]]
 
 
 @dataclass(frozen=True)
@@ -91,14 +102,7 @@ class Notice:
     trade: Trade  # the first list it is in
     interest: Interest
     rank: Rank
-
-
-@dataclass(frozen=True)
-class Stored:
-    key: str
-    filename: str
-    size: int
-    sha256: str
+    files: int  # in its DCE, whole or begun
 
 
 # ---------- reading -------------------------------------------------------------------------
@@ -128,20 +132,8 @@ def _best(sources: Iterable[DceSource | None], reference: str | None) -> DceSour
     return next(iter(ways or found), None)
 
 
-def open_notices(
-    db: Session,
-    trades: set[Trade],
-    now: datetime,
-    days: int | None,
-    *,
-    awaited: bool = False,
-) -> list[Notice]:
-    """The notices still open of these trades, and the ones whose DCE is kept, in the order to
-    work them (ADR-064). ``days``: published since (None: any date), or in a dossier that waits.
-    ``awaited``: these last ones only."""
-    cared = interests(db, now)
-    in_dossiers = [notice_id for notice_id, i in cared.items() if i.dossiers]
-    query = (
+def _lines() -> Select[Tender, TenderDce]:
+    return (
         select(Tender, TenderDce)
         .outerjoin(TenderDce, TenderDce.tender_id == Tender.id)
         .options(
@@ -157,6 +149,24 @@ def open_notices(
                 Tender.documents_url,
             )
         )
+    )
+
+
+def open_notices(
+    db: Session,
+    trades: set[Trade],
+    now: datetime,
+    days: int | None,
+    *,
+    awaited: bool = False,
+) -> list[Notice]:
+    """The notices still open of these trades, and the ones whose DCE is kept, in the order to
+    work them (ADR-064). ``days``: published since (None: any date), or in a dossier that waits.
+    ``awaited``: these last ones only."""
+    cared = interests(db, now)
+    in_dossiers = [notice_id for notice_id, i in cared.items() if i.dossiers]
+    query = (
+        _lines()
         .where(
             Tender.notice_type == "contract_notice",
             Tender.duplicate_of.is_(None),
@@ -182,20 +192,32 @@ def open_notices(
         for tender, line in db.execute(query).all()
         if (mine := trades_of(tender.cpv_codes, tender.title) & trades)
     ]
+    notices = _notices(db, found, cared, now)
+    return sorted(notices, key=lambda n: rank_key(n.rank, n.interest, n.tender.deadline_at))
+
+
+def _notices(
+    db: Session,
+    found: Sequence[Found],
+    cared: dict[uuid.UUID, Interest],
+    now: datetime,
+    only: uuid.UUID | None = None,
+) -> list[Notice]:
+    """Where the DCE of each notice stands. ``only``: this one is read, not the whole list."""
     twins: dict[uuid.UUID, list[tuple[str | None, str | None]]] = defaultdict(list)
-    for main, url, reference in db.execute(
-        select(Tender.duplicate_of, Tender.documents_url, Tender.buyer_reference).where(
-            Tender.duplicate_of.is_not(None)
-        )
-    ):
+    others = select(Tender.duplicate_of, Tender.documents_url, Tender.buyer_reference).where(
+        Tender.duplicate_of.is_not(None) if only is None else Tender.duplicate_of == only
+    )
+    for main, url, reference in db.execute(others):
         if main is not None:
             twins[main].append((url, reference))
+    counts = dce_pieces.count_files(db, (line.id for _, line, _ in found if line is not None))
     on = {t for t in TRADES if trade_enabled(t)} if robot_enabled() else set()
     notices = []
     for tender, line, mine in found:
-        others = twins.get(tender.id, [])
-        reference = tender.buyer_reference or next((r for _, r in others if r), None)
-        links = [tender.documents_url, *(url for url, _ in others)]
+        same = twins.get(tender.id, [])
+        reference = tender.buyer_reference or next((r for _, r in same if r), None)
+        links = [tender.documents_url, *(url for url, _ in same)]
         src = _best((recognize(url) for url in links), reference)
         robot_can = bool(mine & on) and (robot_ready(src) or _can_search(src, reference))
         state = (
@@ -213,8 +235,11 @@ def open_notices(
             state = "manual"  # a company took it since: it waits for its DCE
         trade = next(t for t in TRADES if t in mine)
         rank = rank_of(interest, tender.deadline_at, now)
-        notices.append(Notice(tender, line, src, reference or None, state, trade, interest, rank))
-    return sorted(notices, key=lambda n: rank_key(n.rank, n.interest, n.tender.deadline_at))
+        files = counts.get(line.id, 0) if line is not None else 0
+        notices.append(
+            Notice(tender, line, src, reference or None, state, trade, interest, rank, files)
+        )
+    return notices
 
 
 def without_reference(db: Session, trades: set[Trade], now: datetime) -> list[Tender]:
@@ -266,6 +291,8 @@ def _row(n: Notice) -> DceLibraryRowOut:
         size_bytes=line.size_bytes if line is not None and done else None,
         fetched_at=line.fetched_at if line is not None and done else None,
         downloaded=bool(line is not None and done and line.exported_at),
+        started=line is not None and line.status == "draft",
+        files=n.files,
         rank=n.rank,
         dossiers=n.interest.dossiers,
         viewers=n.interest.viewers,
@@ -277,7 +304,12 @@ def full(db: Session, storage: ObjectStorage) -> bool:
     """No room for another DCE: the library's own limit, or the server's disk (shared with the
     database) almost full. Deposits by hand go on: they are few."""
     s = get_settings()
-    used = db.scalar(select(func.sum(TenderDce.size_bytes)).where(TenderDce.status == "done")) or 0
+    used = (
+        db.scalar(
+            select(func.sum(TenderDceFile.size_bytes)).where(TenderDceFile.storage_key.is_not(None))
+        )
+        or 0
+    )
     free = storage.free_bytes()
     return used >= s.dce_library_max_bytes or (
         free is not None and free < s.dce_library_min_free_bytes
@@ -326,11 +358,15 @@ def library(
     )
 
 
-def _uploads(db: Session) -> list[DceLibraryUploadOut]:
+def _uploads(db: Session, tender_id: uuid.UUID | None = None) -> list[DceLibraryUploadOut]:
+    """What is being checked, or was refused; for one notice, what was left halfway too."""
     found = db.execute(
         select(DceUpload, Tender.title)
         .join(Tender, Tender.id == DceUpload.tender_id)
-        .where(DceUpload.org_id.is_(None), DceUpload.status != "receiving")
+        .where(
+            DceUpload.org_id.is_(None),
+            DceUpload.status != "receiving" if tender_id is None else Tender.id == tender_id,
+        )
         .order_by(DceUpload.created_at)
     )
     return [
@@ -346,6 +382,8 @@ def _uploads(db: Session) -> list[DceLibraryUploadOut]:
                 ),
                 "status": upload.status,
                 "error": upload.error,
+                "size_bytes": sum(f["size"] for f in upload.files),
+                "sent_bytes": sent_bytes(upload),
             }
         )
         for upload, title in found
@@ -357,87 +395,47 @@ def _fetched(n: Notice) -> datetime:
     return at or datetime.min.replace(tzinfo=UTC)
 
 
-# ---------- files ---------------------------------------------------------------------------
+# ---------- one notice, its files -------------------------------------------------------------
 
 
-def store(
-    fileobj: BinaryIO, filename: str | None, storage: ObjectStorage, scanner: VirusScanner
-) -> Stored:
-    """Check, scan and store one DCE, never opened nor unpacked."""
-    size, sha256 = measure(fileobj, get_settings().max_dce_upload_bytes)
-    if size == 0:
-        raise ApiError(422, "empty_file", "Le fichier est vide.")
-    kind = detect(fileobj) or detect_archive(fileobj)
-    if kind is None:  # most often the web page saved instead of the file
-        accepted = label([*ALLOWED, SEVEN_ZIP, RAR])
-        raise ApiError(
-            415, "unsupported_type", f"Ce fichier n'est pas un DCE. Formats : {accepted}."
-        )
-    if scan(fileobj, scanner) is not None:
-        raise infected()
-    key = f"{PREFIX}{uuid.uuid4()}"
-    storage.put(key, fileobj, kind.mime)
-    return Stored(key, clean_filename(filename, kind.extension), size, sha256)
-
-
-def discard(storage: ObjectStorage, key: str | None) -> None:
-    if key is None:
-        return
-    try:
-        storage.delete(key)
-    except Exception:  # a file left behind is only disk space
-        logger.exception("could not delete %s", key)
-
-
-def locked_line(db: Session, tender_id: uuid.UUID) -> TenderDce | None:
-    """The notice's line as it is now, its notice locked until the commit: a deposit and the
-    robot never write over each other."""
-    found = db.scalar(select(Tender.id).where(Tender.id == tender_id).with_for_update())
-    if found is None:
+def contents(db: Session, tender_id: uuid.UUID, now: datetime) -> DceContentsOut:
+    """The notice opened: every file of its DCE, by type (ADR-067)."""
+    row = db.execute(_lines().where(Tender.id == tender_id)).one_or_none()
+    if row is None:
         raise ApiError(404, "not_found", NOT_FOUND)
-    return db.scalars(
-        select(TenderDce)
-        .where(TenderDce.tender_id == tender_id)
-        .execution_options(populate_existing=True)
-    ).one_or_none()
+    tender, line = row
+    trades = trades_of(tender.cpv_codes, tender.title)
+    found: list[Found] = [(tender, line, trades)]
+    [notice] = _notices(db, found, interests(db, now), now, only=tender_id)
+    status = line.status if line is not None else None
+    given: Literal["none", "draft", "done"] = (
+        "done" if status == "done" else "draft" if status == "draft" else "none"
+    )
+    return DceContentsOut(
+        notice=_row(notice),
+        trade=notice.trade,
+        state=notice.state,
+        status=given,
+        files=[
+            DceLibraryFileOut(
+                id=f.id,
+                kind=cast(PieceKind, f.kind),
+                path=f.path,
+                size_bytes=f.size_bytes,
+                note=dce_pieces.TO_OPEN if f.to_open else f.note,
+                received=f.storage_key is not None,
+            )
+            for f in dce_pieces.files_of(db, line)
+        ],
+        uploads=_uploads(db, tender_id),
+    )
 
 
-def keep(line: TenderDce, stored: Stored, now: datetime) -> None:
+def keep(db: Session, line: TenderDce, pieces: list[dce_pieces.Piece], now: datetime) -> list[str]:
+    """The robot's DCE; returns the objects that are of no use."""
     line.status, line.outcome, line.message = "done", "ok", None
-    line.storage_key, line.filename = stored.key, stored.filename
-    line.size_bytes, line.sha256 = stored.size, stored.sha256
     line.fetched_at, line.exported_at = now, None
-
-
-def _together(files: list[tuple[BinaryIO, str | None]]) -> BinaryIO:
-    """The pieces a site gives one by one, in one ZIP."""
-    bundle = tempfile.TemporaryFile()  # noqa: SIM115 (closed by the caller)
-    limit, total, used = get_settings().max_dce_upload_bytes, 0, set[str]()
-    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as zf:
-        for fileobj, filename in files:
-            size, _ = measure(fileobj, limit)
-            total += size
-            if total > limit:
-                raise ApiError(
-                    413, "file_too_large", f"Dépôt trop volumineux ({limit // 2**20} Mo maximum)."
-                )
-            kind = detect(fileobj) or detect_archive(fileobj)
-            name = clean_filename(filename, kind.extension) if kind else _raw_name(filename)
-            path, n = PurePosixPath(name), 1
-            while name.casefold() in used:
-                n += 1
-                name = f"{path.stem} ({n}){path.suffix}"
-            used.add(name.casefold())
-            with zf.open(name, "w") as out:
-                while chunk := fileobj.read(1024 * 1024):
-                    out.write(chunk)
-    return bundle
-
-
-def _raw_name(filename: str | None) -> str:
-    """The name of a piece Pilao does not know (a .dwg plan…): kept as it is."""
-    suffix = PurePosixPath((filename or "").replace("\\", "/")).suffix.lstrip(".")
-    return clean_filename(filename, suffix or "bin")
+    return attach(db, line, pieces)
 
 
 # ---------- what the administrator does -----------------------------------------------------
@@ -450,7 +448,7 @@ def _notice(db: Session, tender_id: uuid.UUID) -> Tender:
     return tender
 
 
-def deposit(
+def add(
     db: Session,
     admin: PlatformAdmin,
     tender_id: uuid.UUID,
@@ -460,41 +458,111 @@ def deposit(
     queue: JobQueue,
     ip: str | None,
 ) -> None:
-    """The DCE taken by hand, then given to the dossiers that wait for it (ADR-064)."""
+    """Files taken by hand (ADR-067): gathered on the notice until « DCE complet »; on a DCE
+    already given, they complete it, in the companies' dossiers too."""
     title = _notice(db, tender_id).title[:200]
     admin_id = admin.id
-    if not files:
-        raise ApiError(422, "no_file", "Déposez au moins un fichier.")
-    if len(files) > MAX_FILES:
-        raise ApiError(422, "too_many_files", f"{MAX_FILES} fichiers maximum par dépôt.")
-    if len(files) == 1:
-        stored = store(files[0][0], files[0][1], storage, scanner)
-    else:
-        with _together(files) as bundle:
-            stored = store(bundle, "DCE.zip", storage, scanner)
-    replaced = None
+    db.commit()  # no transaction held during the antivirus
+    pieces = dce_pieces.unpack(files, storage, scanner)
     try:
         line = locked_line(db, tender_id)
         if line is None:
-            line = TenderDce(tender_id=tender_id, attempts=0)
+            line = TenderDce(id=uuid.uuid4(), tender_id=tender_id, attempts=0, status="draft")
             db.add(line)
-        replaced = line.storage_key
-        keep(line, stored, datetime.now(UTC))
-        line.origin, line.deposited_by = "manual", admin_id
-        audit.record(
-            db,
-            "dce_library_deposited",
-            admin=admin,
-            ip=ip,
-            meta={"notice": title, "filename": stored.filename},
-        )
+        given = line.status == "done"
+        if not given:  # the robot at work on it drops what it brings back
+            line.status, line.outcome, line.message = "draft", None, None
+            line.origin, line.deposited_by = "manual", admin_id
+        db.flush()
+        spare = attach(db, line, pieces)
+        if given and len(spare) < len(pieces):
+            line.fetched_at, line.exported_at = datetime.now(UTC), None
+            for _, filename in files:
+                audit.record(
+                    db,
+                    "dce_library_completed",
+                    admin=db.get_one(PlatformAdmin, admin_id),
+                    ip=ip,
+                    meta={"notice": title, "filename": (filename or "")[:200]},
+                )
         db.commit()
     except Exception:
         db.rollback()
-        discard(storage, stored.key)
+        discard(storage, (p.key for p in pieces))
         raise
-    discard(storage, replaced)
-    dce_share.to_waiting(db, tender_id, queue)
+    discard(storage, spare)
+    if given:
+        dce_share.to_dossiers(db, tender_id, queue)
+
+
+def finish(
+    db: Session, admin: PlatformAdmin, tender_id: uuid.UUID, queue: JobQueue, ip: str | None
+) -> None:
+    """« DCE complet »: available to every company, and to the dossiers that wait (ADR-064)."""
+    title = _notice(db, tender_id).title[:200]
+    line = locked_line(db, tender_id)
+    if line is not None and line.status == "done":  # clicked twice
+        db.rollback()
+        return
+    there = dce_pieces.received(db, line)
+    if line is None or line.status != "draft" or not there:
+        db.rollback()
+        raise ApiError(409, "no_file", NO_FILE)
+    line.status, line.outcome, line.message = "done", "ok", None
+    line.fetched_at, line.exported_at = datetime.now(UTC), None
+    line.deposited_by = admin.id
+    meta = {"notice": title, "files": len(there)}
+    audit.record(db, "dce_library_deposited", admin=admin, ip=ip, meta=meta)
+    db.commit()
+    dce_share.to_dossiers(db, tender_id, queue)
+
+
+def _file(db: Session, tender_id: uuid.UUID, file_id: uuid.UUID) -> TenderDceFile:
+    found = db.scalar(
+        select(TenderDceFile)
+        .join(TenderDce, TenderDce.id == TenderDceFile.tender_dce_id)
+        .where(TenderDceFile.id == file_id, TenderDce.tender_id == tender_id)
+    )
+    if found is None:
+        raise ApiError(404, "not_found", FILE_NOT_FOUND)
+    return found
+
+
+def file_url(
+    db: Session, tender_id: uuid.UUID, file_id: uuid.UUID, storage: ObjectStorage
+) -> DownloadUrlOut:
+    found = _file(db, tender_id, file_id)
+    if found.storage_key is None:
+        raise ApiError(404, "not_found", NAME_ONLY)
+    return dce_share.file_link(found, storage)
+
+
+def remove_file(
+    db: Session,
+    admin: PlatformAdmin,
+    tender_id: uuid.UUID,
+    file_id: uuid.UUID,
+    storage: ObjectStorage,
+    ip: str | None,
+) -> None:
+    """Out of the DCE; a dossier that already has it keeps its own copy. Without any file left,
+    the notice is as if nothing had been done."""
+    title = _notice(db, tender_id).title[:200]
+    line = locked_line(db, tender_id)
+    found = _file(db, tender_id, file_id)
+    key, path = found.storage_key, found.path
+    db.delete(found)
+    db.flush()
+    if line is not None:
+        left = dce_pieces.files_of(db, line)
+        if not left or (line.status == "done" and not dce_pieces.received(db, line)):
+            db.delete(line)
+        else:
+            dce_pieces.sum_up(db, line)
+    meta = {"notice": title, "filename": path[-200:]}
+    audit.record(db, "dce_library_file_removed", admin=admin, ip=ip, meta=meta)
+    db.commit()
+    discard(storage, [key])
 
 
 def skip(db: Session, admin: PlatformAdmin, tender_id: uuid.UUID, ip: str | None) -> None:
@@ -502,6 +570,8 @@ def skip(db: Session, admin: PlatformAdmin, tender_id: uuid.UUID, ip: str | None
     line = locked_line(db, tender_id)
     if line is not None and line.status == "done":
         raise ApiError(409, "already_there", "Le DCE de cette annonce est déjà récupéré.")
+    if line is not None and line.status == "draft":
+        raise ApiError(409, "already_started", STARTED)
     if line is None:
         line = TenderDce(tender_id=tender_id, attempts=0)
         db.add(line)
@@ -513,37 +583,42 @@ def skip(db: Session, admin: PlatformAdmin, tender_id: uuid.UUID, ip: str | None
 def reset(
     db: Session, admin: PlatformAdmin, tender_id: uuid.UUID, storage: ObjectStorage, ip: str | None
 ) -> None:
-    """The notice as if nothing had been done: its file removed, or no longer set aside."""
+    """The notice as if nothing had been done: its files removed, or no longer set aside."""
     title = _notice(db, tender_id).title[:200]
     line = locked_line(db, tender_id)
     if line is None:
         db.rollback()
         return
-    key = line.storage_key
+    keys = [f.storage_key for f in dce_pieces.received(db, line)]
     db.delete(line)
     audit.record(db, "dce_library_reset", admin=admin, ip=ip, meta={"notice": title})
     db.commit()
-    discard(storage, key)
+    discard(storage, keys)
 
 
 def make_room(db: Session, admin: PlatformAdmin, storage: ObjectStorage, ip: str | None) -> None:
     """« Libérer la place »: the files already in a « Tout télécharger » leave the server, and
     their notices are set aside (otherwise the robot would take them again)."""
-    keys = []
-    for line in db.scalars(select(TenderDce).where(_downloaded()).with_for_update()):
-        keys.append(line.storage_key)
-        line.status, line.message, line.storage_key = "skipped", REMOVED, None
-        line.size_bytes, line.updated_at = None, datetime.now(UTC)
-    if keys:
-        audit.record(db, "dce_library_cleared", admin=admin, ip=ip, meta={"files": len(keys)})
+    keys, cleared = list[str | None](), 0
+    for line in db.scalars(select(TenderDce).where(_downloaded()).with_for_update()).all():
+        for file in dce_pieces.files_of(db, line):
+            keys.append(file.storage_key)
+            db.delete(file)
+        line.status, line.message, line.size_bytes = "skipped", REMOVED, None
+        line.storage_key = line.sha256 = None
+        line.updated_at, cleared = datetime.now(UTC), cleared + 1
+    if cleared:
+        audit.record(db, "dce_library_cleared", admin=admin, ip=ip, meta={"files": cleared})
     db.commit()
-    for key in keys:
-        discard(storage, key)
+    discard(storage, keys)
 
 
-def download_url(db: Session, tender_id: uuid.UUID, storage: ObjectStorage) -> DownloadUrlOut:
+def download_url(
+    db: Session, tender_id: uuid.UUID, storage: ObjectStorage, api: str
+) -> DownloadUrlOut:
+    """Everything there is, whole or not."""
     line = db.scalars(select(TenderDce).where(TenderDce.tender_id == tender_id)).one_or_none()
-    return dce_share.download_url(line, storage)
+    return dce_share.download_url(db, line, storage, api)
 
 
 def set_trade(
@@ -580,7 +655,7 @@ def archive(
                 row=_row(n),
                 state=n.state,
                 line_id=line.id if line is not None else None,
-                storage_key=line.storage_key if line is not None and wanted else None,
+                files=dce_pieces.entries(dce_pieces.received(db, line)) if wanted else [],
             )
         )
     db.commit()  # no transaction held while the browser downloads

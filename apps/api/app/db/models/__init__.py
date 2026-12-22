@@ -72,7 +72,7 @@ from app.db.models.tender import (
     TenderImport,
     TenderMatch,
 )
-from app.db.models.tender_dce import TenderDce
+from app.db.models.tender_dce import TenderDce, TenderDceFile
 from app.db.models.user import User
 from app.db.models.vault import ComplianceDocument
 
@@ -154,6 +154,7 @@ __all__ = [
     "SurfaceRead",
     "Tender",
     "TenderDce",
+    "TenderDceFile",
     "TenderImport",
     "TenderMatch",
     "User",

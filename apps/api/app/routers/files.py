@@ -3,9 +3,11 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import any_, select
+from sqlalchemy.orm import Session
 
+from app.core import links
 from app.core.config import get_settings
 from app.core.deps import CurrentAuth, ScopedDb, prices_hidden
 from app.core.errors import ApiError
@@ -16,10 +18,15 @@ from app.db.models import (
     DceVersion,
     File,
     KnowledgeDocument,
+    TenderDce,
     User,
 )
+from app.db.session import get_db
+from app.exports.dce_library import package
 from app.schemas.files import DownloadUrlOut, FileOut
+from app.services import dce_share
 from app.services import files as svc
+from app.services.admin import dce_pieces
 from app.storage.antivirus import ScannerUnavailable, VirusScanner, get_scanner
 from app.storage.objects import DiskStorage, InvalidLink, ObjectStorage, get_storage
 
@@ -50,6 +57,33 @@ def download(
         filename=n,  # attachment, with the UTF-8 name (filename*)
         media_type=mimetypes.guess_type(n)[0] or "application/octet-stream",
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/dce/{line_id}", include_in_schema=False)
+def download_dce(
+    line_id: uuid.UUID,
+    db: Annotated[Session, Depends(get_db)],
+    storage: Storage,
+    e: Annotated[int, Query()],
+    s: Annotated[str, Query(max_length=100)],
+) -> StreamingResponse:
+    """A DCE of « Tous les DCE », its files in one ZIP made while it is sent (ADR-067). As above:
+    the signature is the authorization (``dce_share.download_url`` gives it)."""
+    if not links.valid(dce_share.LINK, str(line_id), e, s):
+        raise ApiError(410, "link_invalid", "Lien expiré : relancez le téléchargement.")
+    files = dce_pieces.entries(dce_pieces.received(db, db.get(TenderDce, line_id)))
+    if not files:
+        raise ApiError(404, "not_found", "Ce DCE n'est plus disponible.")
+    db.commit()  # no transaction held while the ZIP goes out
+    return StreamingResponse(
+        package(files, storage),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{dce_pieces.WHOLE}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 

@@ -2966,7 +2966,7 @@ let current; // the page, for a screenshot when a step fails
     .click();
   await admin.getByText("Le robot travaille").waitFor();
   // by hand: the notice a company opened comes first (ADR-064); then, among the others, the
-  // nearest deadline is open; its DCE is sent, the next notice opens
+  // nearest deadline is open; the next one opens when its DCE is complete
   const hand = admin.getByRole("region", { name: "À prendre à la main" });
   await hand.getByRole("heading", { name: media }).waitFor();
   await hand.getByText("Consultée par 1 entreprise").waitFor();
@@ -2982,38 +2982,85 @@ let current; // the page, for a screenshot when a step fails
   )
     throw new Error("« Ouvrir la page » does not open the notice's DCE page");
   await admin.screenshot({ path: `${S}/admin-dce.png`, fullPage: true });
-  // ADR-065: a DCE goes in small parts, then the worker checks it. A file that is not one is
-  // refused after the check: the refusal stays, the notice comes back
-  await admin.locator("#dce-file").setInputFiles({
-    name: "DCE.zip",
-    mimeType: "application/zip",
-    buffer: Buffer.from("pas un ZIP"),
+  // ADR-067: each file is sent apart, in small parts (ADR-065), then the worker checks it and
+  // opens the ZIP. One refused says why and never stops the others; the notice stays open
+  const pdf = (name) => ({
+    name,
+    mimeType: "application/pdf",
+    buffer: Buffer.from(`%PDF-1.4 ${name}`),
   });
-  const refusal = admin.getByRole("alert").filter({ hasText: port });
-  await refusal.waitFor({ timeout: 60000 });
-  await admin.screenshot({ path: `${S}/admin-dce-refuse.png` });
-  await refusal.getByRole("button", { name: "Fermer" }).click();
-  await refusal.waitFor({ state: "detached" });
-  await hand
-    .getByRole("button", { name: `Prendre « ${port} »` })
-    .click({
-      timeout: 5000,
-    })
-    .catch(() => undefined); // it may already be the one open
+  const going = admin.getByRole("region", {
+    name: "Fichiers en cours d'envoi",
+  });
+  await admin.locator("#dce-file").setInputFiles([
+    pdf("Plan du port.pdf"),
+    {
+      name: "DCE.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from("pas un ZIP"),
+    },
+  ]);
+  await going.getByRole("alert").waitFor({ timeout: 60000 });
+  await hand.getByText("Plans (1)").waitFor({ timeout: 60000 });
   await hand.getByRole("heading", { name: port }).waitFor();
-  // a cut during the sending: the part goes again by itself
+  await admin.screenshot({ path: `${S}/admin-dce-refuse.png` });
+  await going.getByRole("button", { name: "Fermer : DCE.zip" }).click();
+  await going.waitFor({ state: "detached" });
+  // a cut during the sending: said on the screen, the part goes again by itself
   let cut = false;
   await admin.route("**/uploads/*/parts/0", async (route) => {
     if (cut) return route.continue();
     cut = true;
-    await admin.getByText(/^Envoi de/).waitFor();
-    await admin.screenshot({ path: `${S}/admin-dce-envoi.png` });
     return route.abort();
   });
   await admin.locator("#dce-file").setInputFiles(`${S}/DCE_mairie.zip`);
+  await going.getByText(/^Connexion coupée/).waitFor();
+  await admin.screenshot({ path: `${S}/admin-dce-envoi.png` });
+  await hand.getByText("CCTP (1)").waitFor({ timeout: 60000 });
+  await hand.getByText("Pas encore disponible pour vos clients").waitFor();
+  await admin.screenshot({
+    path: `${S}/admin-dce-fichiers.png`,
+    fullPage: true,
+  });
+  // one file taken away, one opened, then the DCE is given to the companies
+  admin.once("dialog", (d) => d.accept());
+  await hand
+    .getByRole("button", { name: "Supprimer Plan du port.pdf" })
+    .click();
+  await hand.getByText("Plans (1)").waitFor({ state: "detached" });
+  const [piece] = await Promise.all([
+    admin.waitForEvent("download"),
+    hand.getByRole("button", { name: /^Télécharger .*CCTP/ }).click(),
+  ]);
+  if (!/CCTP/.test(piece.suggestedFilename()))
+    throw new Error(`a file of the DCE: ${piece.suggestedFilename()}`);
+  const complete = hand.getByRole("button", {
+    name: "DCE complet : mettre à disposition",
+  });
+  await complete.click();
   await hand.getByRole("heading", { name: museum }).waitFor();
+  await hand
+    .getByText(`Le DCE de « ${port} » est disponible pour vos clients`)
+    .waitFor();
   const keptDce = admin.getByRole("region", { name: "Récupérés" });
   await keptDce.getByText(port).waitFor();
+  // opened again later: checked, and a forgotten file added
+  await keptDce
+    .getByRole("link", { name: `Voir les fichiers de « ${port} »` })
+    .click();
+  await admin.getByText(/^Disponible pour vos clients \(/).waitFor();
+  await admin.locator("#dce-file").setInputFiles(pdf("Plan des quais.pdf"));
+  await admin.getByText("Plans (1)").waitFor({ timeout: 60000 });
+  await admin.screenshot({
+    path: `${S}/admin-dce-annonce.png`,
+    fullPage: true,
+  });
+  await admin
+    .getByRole("main")
+    .getByRole("link", { name: "Tous les DCE", exact: true })
+    .click();
+  await hand.getByRole("button", { name: /^Avec le temps \(/ }).click();
+  await hand.getByRole("heading", { name: museum }).waitFor();
   await hand.getByRole("button", { name: "Passer cette annonce" }).click();
   await admin.getByText("Passées (1)", { exact: true }).click();
   await admin
@@ -3048,9 +3095,11 @@ let current; // the page, for a screenshot when a step fails
   const inZip = zipNames(`${S}/tous-les-dce.zip`);
   if (
     !allDce.suggestedFilename().startsWith("DCE nettoyage ") ||
-    inZip.length !== 4 ||
     !inZip.includes("liste.xlsx") ||
-    !inZip.some((name) => name.includes(`Ville d'Ajaccio - ${port}/`))
+    new Set(inZip.map((name) => name.split("/")[0])).size !== 4 ||
+    !inZip.some((name) =>
+      name.endsWith(`Ville d'Ajaccio - ${port}/Plan des quais.pdf`),
+    )
   )
     throw new Error(`Tout télécharger: ${inZip.join(", ")}`);
   await keptDce
@@ -3058,7 +3107,7 @@ let current; // the page, for a screenshot when a step fails
     .waitFor({ timeout: 15000 }); // nothing new is left
   await admin.screenshot({ path: `${S}/admin-dce-fin.png`, fullPage: true });
   step(
-    "Tous les DCE: the notice a company opened first, the robot takes one and finds another by its reference, a third is deposited by hand, one set aside then back, everything in one ZIP with its list",
+    "Tous les DCE: the notice a company opened first, the robot takes one and finds another by its reference, a third is deposited by hand file by file (refused, cut, removed, completed), one set aside then back, everything in one ZIP with its list",
   );
 
   // 18c. The shared DCE (ADR-064): a client follows a notice without DCE, the bell rings, the
@@ -3126,6 +3175,7 @@ let current; // the page, for a screenshot when a step fails
   await hand.getByRole("button", { name: "Urgent (1)" }).waitFor();
   await admin.screenshot({ path: `${S}/admin-dce-urgent.png`, fullPage: true });
   await admin.locator("#dce-file").setInputFiles(`${S}/DCE_mairie.zip`);
+  await complete.click({ timeout: 60000 });
   await admin.getByRole("button", { name: "Notifications : aucune" }).waitFor();
   // the next to work: opened by a company, then the ones proposed
   await hand.getByRole("button", { name: `Prendre « ${gym} »` }).click();
@@ -3135,6 +3185,7 @@ let current; // the page, for a screenshot when a step fails
     .first()
     .waitFor();
   await admin.locator("#dce-file").setInputFiles(`${S}/DCE_mairie.zip`);
+  await complete.click({ timeout: 60000 });
   await keptDce.getByText(gym).waitFor();
   // the same bell on a phone
   await admin.setViewportSize({ width: 390, height: 844 });
@@ -3168,7 +3219,7 @@ let current; // the page, for a screenshot when a step fails
       .getByRole("button", { name: /^Télécharger le DCE \(/ })
       .click(),
   ]);
-  if (shared.suggestedFilename() !== "DCE_mairie.zip")
+  if (shared.suggestedFilename() !== "DCE.zip")
     throw new Error(`shared DCE: ${shared.suggestedFilename()}`);
   await inList(gym).getByRole("button", { name: "Suivre" }).click();
   await page.waitForURL(/\/dossiers\/[0-9a-f-]+$/);

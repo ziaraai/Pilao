@@ -21,13 +21,8 @@ class DceUpload(IdMixin, TimestampMixin, OptionalOrgScoped, Base):
             "(mode = 'library') = (org_id is null) and (mode = 'library' or bid_id is not null)",
             name="place",
         ),
-        # one deposit at a time for a notice, and for a dossier
-        Index(
-            "uq_dce_uploads_tender_id",
-            "tender_id",
-            unique=True,
-            postgresql_where=text("tender_id is not null"),
-        ),
+        # one deposit at a time for a dossier; a notice receives its files side by side (ADR-067)
+        Index("ix_dce_uploads_tender_id", "tender_id"),
         Index(
             "uq_dce_uploads_bid_id",
             "bid_id",
@@ -44,7 +39,8 @@ class DceUpload(IdMixin, TimestampMixin, OptionalOrgScoped, Base):
     )
     mode: Mapped[str] = mapped_column(Text, nullable=False)
     auto_analysis: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    files: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)  # name, size
+    # name, size, and when it was last changed: the same file sent again goes on where it stopped
+    files: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     part_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     received: Mapped[list[int]] = mapped_column(ARRAY(Integer), nullable=False, default=list)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="receiving")

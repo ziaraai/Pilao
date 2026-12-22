@@ -1,21 +1,23 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  type Upload,
-  allUploads,
   archivePath,
   askedNotice,
   deadlineLabel,
   downloadText,
+  fileSize,
+  folderOf,
+  groupFiles,
   handRows,
+  nameOf,
+  notSeen,
   noticePath,
-  queue,
+  openNotice,
   reasonOf,
-  sendingCount,
   sizeLabel,
   waitingSince,
 } from "./dce-library";
-import type { AdminDceLibrary, AdminDceNotice } from "./types";
+import type { AdminDceFile, AdminDceNotice } from "./types";
 
 function notice(id: string, over: Partial<AdminDceNotice> = {}) {
   return {
@@ -35,6 +37,8 @@ function notice(id: string, over: Partial<AdminDceNotice> = {}) {
     size_bytes: null,
     fetched_at: null,
     downloaded: false,
+    started: false,
+    files: 0,
     rank: "later",
     dossiers: 0,
     viewers: 0,
@@ -43,22 +47,28 @@ function notice(id: string, over: Partial<AdminDceNotice> = {}) {
   } satisfies AdminDceNotice;
 }
 
-const upload = (state: Upload["state"]): Upload => ({
-  title: "Nettoyage",
-  filename: "DCE.zip",
-  state,
-  error: null,
+const piece = (
+  kind: AdminDceFile["kind"],
+  path: string,
+  received = true,
+): AdminDceFile => ({
+  id: path,
+  kind,
+  path,
+  size_bytes: 1,
+  note: null,
+  received,
 });
 
 describe("Tous les DCE", () => {
   it("opens the first notice, or the one chosen", () => {
     const rows = [notice("a"), notice("b"), notice("c")];
-    expect(queue(rows, {}, null).current?.id).toBe("a");
-    expect(queue(rows, {}, null).rest.map((r) => r.id)).toEqual(["b", "c"]);
-    expect(queue(rows, {}, "b").current?.id).toBe("b");
-    expect(queue(rows, {}, "b").rest.map((r) => r.id)).toEqual(["a", "c"]);
-    expect(queue(rows, {}, "gone").current?.id).toBe("a");
-    expect(queue([], {}, null)).toEqual({ current: null, rest: [] });
+    expect(openNotice(rows, null).current?.id).toBe("a");
+    expect(openNotice(rows, null).rest.map((r) => r.id)).toEqual(["b", "c"]);
+    expect(openNotice(rows, "b").current?.id).toBe("b");
+    expect(openNotice(rows, "b").rest.map((r) => r.id)).toEqual(["a", "c"]);
+    expect(openNotice(rows, "gone").current?.id).toBe("a");
+    expect(openNotice([], null)).toEqual({ current: null, rest: [] });
   });
 
   it("opens the robot's notice too when it is the one chosen", () => {
@@ -111,49 +121,45 @@ describe("Tous les DCE", () => {
     ).toEqual({ trade: "cleaning", id: "x" });
   });
 
-  it("goes on to the next notice while a DCE is being sent", () => {
-    const rows = [notice("a"), notice("b"), notice("c")];
-    expect(queue(rows, { a: upload("sending") }, "a").current?.id).toBe("b");
-    expect(queue(rows, { a: upload("checking") }, null).current?.id).toBe("b");
-    // refused by the server: the notice comes back in the list
-    expect(queue(rows, { a: upload("error") }, null).current?.id).toBe("a");
-    expect(sendingCount({ a: upload("sending"), b: upload("checking") })).toBe(
-      1,
-    );
+  it("puts the files of a DCE under their type, in the order they are read", () => {
+    const files = [
+      piece("rc", "Pièces/RC.pdf"),
+      piece("cctp", "Lot 1/CCTP.pdf"),
+      piece("cctp", "Lot 2/CCTP.pdf"),
+      piece("dpgf", "DPGF.xlsx"),
+      piece("plan", "Plans/niveau 1.dwg"),
+    ];
+    expect(groupFiles(files).map((g) => [g.label, g.files.length])).toEqual([
+      ["Règlement de la consultation (RC)", 1],
+      ["CCTP", 2],
+      ["DPGF", 1],
+      ["Plans", 1],
+    ]);
+    expect(nameOf("Lot 1/Pièces/CCTP.pdf")).toBe("CCTP.pdf");
+    expect(folderOf("Lot 1/Pièces/CCTP.pdf")).toBe("Lot 1/Pièces");
+    expect(folderOf("RC.pdf")).toBe("");
   });
 
-  it("follows a DCE after its last part: checked, then kept or refused", () => {
-    const seen = (...uploads: AdminDceLibrary["uploads"]) => ({ uploads });
-    const row = (tender_id: string, status: "checking" | "error") => ({
-      id: `u-${tender_id}`,
-      tender_id,
-      title: "Nettoyage",
-      filename: "DCE.zip",
-      status,
-      error: status === "error" ? "Un virus a été détecté." : null,
-    });
-    const before = seen();
-    const sent = { a: { ...upload("checking"), before } };
-    // the page has not been read again: the notice does not come back meanwhile
-    expect(allUploads(sent, before).a.state).toBe("checking");
-    // then the server says where it is
-    expect(allUploads(sent, seen(row("a", "checking"))).a).toMatchObject({
-      state: "checking",
-      uploadId: "u-a",
-    });
-    expect(allUploads(sent, seen(row("a", "error"))).a).toMatchObject({
-      state: "error",
-      error: "Un virus a été détecté.",
-    });
-    expect(allUploads(sent, seen())).toEqual({});
-    // sent again: the refusal of the last time is over
-    const again = { a: upload("sending") };
-    expect(allUploads(again, seen(row("a", "error"))).a.state).toBe("sending");
-    // two pages at once: the other one's deposit is what counts
-    const late = { a: upload("error") };
-    expect(allUploads(late, seen(row("a", "checking"))).a.state).toBe(
-      "checking",
-    );
+  it("says which of the main pieces it did not recognise", () => {
+    expect(notSeen([])).toEqual([]);
+    expect(notSeen([piece("other", "a.pdf")])).toEqual([
+      "RC",
+      "CCTP",
+      "fichier de prix",
+    ]);
+    const files = [
+      piece("rc", "RC.pdf"),
+      piece("bpu", "BPU.xlsx"),
+      piece("cctp", "CCTP.pdf", false), // its name only: a password
+    ];
+    expect(notSeen(files)).toEqual(["CCTP"]);
+  });
+
+  it("writes the size of a file as a computer does", () => {
+    expect(fileSize(0)).toBe("0 Ko");
+    expect(fileSize(300)).toBe("1 Ko");
+    expect(fileSize(348_160)).toBe("340 Ko");
+    expect(fileSize(12_900_000)).toBe("12,3 Mo");
   });
 
   it("says how long is left", () => {

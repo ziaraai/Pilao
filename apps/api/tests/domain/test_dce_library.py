@@ -8,10 +8,13 @@ from app.domain.dce_library import (
     Interest,
     folder_name,
     night_end,
+    piece_kind,
+    piece_name,
     rank_key,
     rank_of,
     state_of,
     trades_of,
+    unique_path,
 )
 
 DEADLINE = datetime(2027, 1, 21, 23, 30, tzinfo=UTC)  # the 22nd in Paris
@@ -118,3 +121,60 @@ def test_the_order_inside_a_rank() -> None:
         urgent, asked_by_five, asked_by_two, proposed_soon, proposed_to_many, no_date, too_late
     ]  # fmt: skip
     assert sorted(order) == order
+
+
+# ---------- the files of a DCE (ADR-067) ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("26SERV02_RC.pdf", "rc"),
+        ("Pièces écrites/CCTP lot 1.docx", "cctp"),
+        ("BPU.xlsx", "bpu"),
+        ("Annexe 2 - liste des locaux.pdf", "annex"),
+        ("Plans/niveau 1.pdf", "plan"),  # the folder says it
+        ("Plans/CCTP plomberie.pdf", "cctp"),  # the file's own name first
+        ("façade nord.DWG", "plan"),  # a drawing, whatever its name
+        ("Plan RDC.pdf", "plan"),
+        ("Annexe 4 - Plans des bâtiments.pdf", "plan"),
+        ("Plan de prévention.pdf", "annex"),  # a document, not a drawing
+        ("Annexe - plan d'assurance qualité.docx", "annex"),
+        ("planning.pdf", "other"),
+        ("26SERV02_004.pdf", "other"),
+    ],
+)
+def test_the_type_of_a_piece_by_its_name(path: str, expected: str) -> None:
+    assert piece_kind(path) == expected
+
+
+def test_a_piece_named_by_nothing_is_read() -> None:
+    first = "VILLE DE LYON\nCAHIER DES CLAUSES TECHNIQUES PARTICULIÈRES"
+    assert piece_kind("26SERV02_004.pdf", first) == "cctp"
+    assert piece_kind("Plan RDC.pdf", first) == "plan"  # its name is enough
+
+
+@pytest.mark.parametrize(
+    ("name", "extension", "expected"),
+    [
+        ("RC.pdf", "pdf", "RC.pdf"),
+        ("C:\\DCE\\RC", "pdf", "RC.pdf"),  # a phone, or a site, that loses the extension
+        ("telecharger.php", "pdf", "telecharger.php.pdf"),
+        ("photo.JPEG", "jpg", "photo.JPEG"),
+        ("BPU.xlsm", "xlsx", "BPU.xlsm"),  # an Excel with macros is an Excel
+        ("niveau 1.dwg", None, "niveau 1.dwg"),
+        ("\u202egpj.exe\x07", None, "gpj.exe_"),
+        ("", None, "fichier"),
+        (f"{'a' * 300}.pdf", "pdf", f"{'a' * 196}.pdf"),
+    ],
+)
+def test_the_name_kept_for_a_piece(name: str, extension: str | None, expected: str) -> None:
+    assert piece_name(name, extension) == expected
+
+
+def test_two_pieces_never_have_the_same_place() -> None:
+    used = {"plans/rc.pdf"}
+    assert unique_path("Plans/RC.pdf", used) == "Plans/RC (2).pdf"
+    assert unique_path("Plans/RC.pdf", used) == "Plans/RC (3).pdf"
+    assert unique_path("RC.pdf", used) == "RC.pdf"
+    assert unique_path("LISEZMOI", used | {"lisezmoi"}) == "LISEZMOI (2)"

@@ -15,12 +15,12 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db.models import AuditLog, DceUpload, File, Organization, PlatformAuditLog
+from app.db.models import AuditLog, DceUpload, File, Organization, TenderDceFile
 from app.services import dce_upload as svc
 from app.services.org_data import erase_organization
 from tests.api.admin_helpers import activated_admin
 from tests.api.helpers import signed_in_client
-from tests.api.test_admin_dce_library import PAGE, line, notice, page, titles
+from tests.api.test_admin_dce_library import PAGE, finish, line, notice, page, titles
 from tests.conftest import FakeQueue, FakeScanner, MemoryStorage, Outbox
 from tests.fixtures.fake_atexo import dce_zip
 
@@ -118,33 +118,34 @@ def test_a_dce_arrives_in_parts_then_is_checked_by_the_worker(
     assert titles(page(admin)["manual"]) == ["Nettoyage 4"]  # not kept yet
 
     queue.drain_uploads()
+    assert rows(db) == [] and parts_left(storage) == []
+    inside = zipfile.ZipFile(io.BytesIO(zipped))
+    assert stored(db, storage) == {name: inside.read(name) for name in inside.namelist()}
     body = page(admin)
-    assert body["uploads"] == [] and titles(body["done"]) == ["Nettoyage 4"]
-    kept = line(db, tender)
-    assert kept is not None and kept.storage_key is not None and kept.origin == "manual"
-    assert storage.objects == {kept.storage_key: zipped}  # whole, and no part left
-    assert rows(db) == []
-    audit = db.scalars(select(PlatformAuditLog).order_by(PlatformAuditLog.at.desc())).first()
-    assert audit is not None and audit.action == "dce_library_deposited"
-    assert audit.meta["filename"] == "DCE 26SERV02.zip"
+    assert body["uploads"] == [] and titles(body["manual"]) == ["Nettoyage 4"]
+    assert body["manual"][0]["started"] is True  # not given to anyone yet
+    assert finish(admin, tender).status_code == 204
+    assert titles(page(admin)["done"]) == ["Nettoyage 4"]
 
 
-def test_several_files_make_one_zip(
+def stored(db: Session, storage: MemoryStorage) -> dict[str, bytes]:
+    """The files of the only DCE there is."""
+    found = db.scalars(select(TenderDceFile)).all()
+    assert len(storage.objects) == len(found)
+    return {f.path: storage.objects[f.storage_key or ""] for f in found}
+
+
+def test_several_files_in_one_sending(
     admin: TestClient, db: Session, storage: MemoryStorage, queue: FakeQueue
 ) -> None:
     tender = notice(db, 4)
     db.commit()
     plan = random.Random(1).randbytes(2300)
-    assert (
-        send(admin, of_notice(tender), ("RC.pdf", b"%PDF-1.4 rc"), ("plan.dwg", plan)).status_code
-        == 202
-    )
+    sent = (("RC.pdf", b"%PDF-1.4 rc"), ("plan.dwg", plan))
+    assert send(admin, of_notice(tender), *sent).status_code == 202
     assert page(admin)["uploads"][0]["filename"] == "2 fichiers"
     queue.drain_uploads()
-    kept = line(db, tender)
-    assert kept is not None and kept.storage_key is not None
-    with zipfile.ZipFile(io.BytesIO(storage.objects[kept.storage_key])) as zf:
-        assert zf.namelist() == ["RC.pdf", "plan.dwg"] and zf.read("plan.dwg") == plan
+    assert stored(db, storage) == dict(sent)
 
 
 def test_a_refusal_of_the_antivirus_is_said_on_the_page(
@@ -159,14 +160,17 @@ def test_a_refusal_of_the_antivirus_is_said_on_the_page(
     assert refused["status"] == "error" and "virus" in refused["error"]
     assert storage.objects == {}
     assert titles(page(admin)["manual"]) == ["Nettoyage 4"]
-    # « Fermer »: forgotten; and the next deposit replaces a refusal
+    # « Fermer »: forgotten; and the same file sent again replaces its refusal
     assert admin.delete(f"{PAGE}/uploads/{refused['id']}").status_code == 204
     assert page(admin)["uploads"] == []
     send(admin, of_notice(tender), ("DCE.pdf", bad))
     queue.drain_uploads()
-    send(admin, of_notice(tender), ("DCE.zip", dce_zip()))
+    send(admin, of_notice(tender), ("RC.pdf", b"%PDF-1.4 rc"))  # another one: both are said
     queue.drain_uploads()
-    assert page(admin)["uploads"] == [] and titles(page(admin)["done"]) == ["Nettoyage 4"]
+    assert [u["filename"] for u in page(admin)["uploads"]] == ["DCE.pdf"]
+    send(admin, of_notice(tender), ("DCE.pdf", b"%PDF-1.4 the right one"))
+    queue.drain_uploads()
+    assert page(admin)["uploads"] == [] and set(stored(db, storage)) == {"RC.pdf", "DCE.pdf"}
 
 
 def test_the_antivirus_down_is_tried_again(
@@ -253,8 +257,7 @@ def test_each_part_has_the_size_expected(
     assert admin.post(f"{root}/{up['id']}/complete").status_code == 202  # asked twice: once
     assert len(queue.pending_uploads) == 1
     queue.drain_uploads()
-    kept = line(db, tender)
-    assert kept is not None and storage.objects[kept.storage_key or ""] == data
+    assert line(db, tender) is not None and stored(db, storage) == {"RC.pdf": data}
     assert put(admin, root, str(uuid.uuid4()), 0, b"x").status_code == 404
 
 
@@ -365,9 +368,12 @@ def test_an_upload_left_halfway_is_removed(
     client.post(f"{of_bid(dead)}/{started(client, dead)}/complete")  # its worker was killed
     now = datetime.now(UTC)
     assert svc.purge(db, storage, now) == 0 and len(parts_left(storage)) == 2
-    db.execute(update(DceUpload).values(updated_at=now - timedelta(hours=7)))
+    db.execute(update(DceUpload).values(updated_at=now - timedelta(hours=23)))
     db.commit()
-    assert svc.purge(db, storage, now) == 2 and parts_left(storage) == []
+    assert svc.purge(db, storage, now) == 1  # the check is over, the sending can still go on
+    db.execute(update(DceUpload).values(updated_at=now - timedelta(hours=25)))
+    db.commit()
+    assert svc.purge(db, storage, now) == 1 and parts_left(storage) == []
     assert client.get(of_bid(left)).json() is None
     stopped = client.get(of_bid(dead)).json()
     assert stopped["status"] == "error" and "interrompue" in stopped["error"]
@@ -377,14 +383,33 @@ def test_an_upload_left_halfway_is_removed(
     assert rows(db) == []
 
 
+def test_the_same_files_go_on_where_they_stopped(
+    client: TestClient, db: Session, storage: MemoryStorage
+) -> None:
+    """A connection cut, the page closed: the parts already there are not sent again."""
+    bid_id = bid_of(client)
+    files = [{"name": "DCE.zip", "size": 2500, "modified": 17}]
+    first = client.post(of_bid(bid_id), json={"files": files}).json()
+    assert first["received"] == []
+    assert put(client, of_bid(bid_id), first["id"], 1, b"x" * PART).status_code == 204
+    again = client.post(of_bid(bid_id), json={"files": files}).json()
+    assert (again["id"], again["received"]) == (first["id"], [1])
+    # changed since on the computer, or meant for something else: from the beginning
+    changed = [{**files[0], "modified": 18}]
+    other = client.post(of_bid(bid_id), json={"files": changed}).json()
+    assert other["id"] != first["id"] and other["received"] == []
+    assert parts_left(storage) == []
+
+
 def test_a_new_deposit_takes_the_place_of_the_one_left_halfway(
     client: TestClient, db: Session, storage: MemoryStorage
 ) -> None:
     bid_id = bid_of(client)
     started(client, bid_id)
     assert client.get(of_bid(bid_id)).json() is None  # nothing is being checked
-    started(client, bid_id)
-    assert len(rows(db)) == 1 and len(parts_left(storage)) == 1
+    other = {"files": [{"name": "autre.pdf", "size": 5}]}
+    assert client.post(of_bid(bid_id), json=other).status_code == 201
+    assert len(rows(db)) == 1 and parts_left(storage) == []
 
 
 def test_the_parts_go_with_the_dossier_and_with_the_company(

@@ -27,7 +27,7 @@ Les services gérés restent hors des images : PostgreSQL 16 avec `pgvector`, Re
 | migrations | `alembic upgrade head` | une fois par déploiement, avant le reste |
 | api | (commande par défaut) uvicorn, port 8000 | 2 ou plus derrière le répartiteur |
 | worker | `rq worker --with-scheduler -u "$REDIS_URL" default` (le planificateur remet en file les tâches différées et les nouvelles tentatives) | selon la charge (DCE, IA, exports) |
-| worker des gros fichiers | `rq worker --with-scheduler -u "$REDIS_URL" dce dce-library` (vérification des DCE envoyés, copie dans les dossiers, ADR-065 ; les DCE des entreprises avant ceux de l'administration) | 1 |
+| worker des gros fichiers | `rq worker --with-scheduler -u "$REDIS_URL" dce dce-library` (vérification des DCE envoyés, ouverture des ZIP, copie dans les dossiers, ADR-065 et ADR-067 ; les DCE des entreprises avant ceux de l'administration) | 1 |
 | planificateur | `rq cron app/workers/cron.py -u "$REDIS_URL"` | 1 (un second ne gêne pas, ADR-024) |
 | web | (commande par défaut) `node server.js`, port 3000 | 2 ou plus |
 | antivirus | ClamAV (`StreamMaxLength 260M`, `MaxScanTime 240000` : un DCE de 177 Mo demande plus de 30 s) | 1 |
@@ -148,7 +148,9 @@ Les fichiers de « Tous les DCE » (dossier `library/`, ADR-063) ne sont **pas**
 ### Tous les DCE (ADR-063)
 
 - Le robot s'arrête quand la bibliothèque atteint 20 Go (`DCE_LIBRARY_MAX_BYTES`) ou quand il reste moins de 5 Go sur le disque du serveur (`DCE_LIBRARY_MIN_FREE_BYTES`) ; la page le dit et propose « Libérer la place ». Compter environ 12 Mo par DCE de nettoyage, bien plus en BTP (plans).
-- Un DCE est envoyé en morceaux de 8 Mo puis vérifié par `worker-dce`, un worker à part qui ne fait jamais attendre les analyses (ADR-065) : la limite de nginx (260 Mo par envoi) ne le concerne plus. Les morceaux attendent dans `uploads/`, hors de la sauvegarde ; ceux d'un envoi abandonné partent après 6 heures.
+- Un DCE est envoyé en morceaux de 2 Mo puis vérifié par `worker-dce`, un worker à part qui ne fait jamais attendre les analyses (ADR-065) : la limite de nginx (260 Mo par envoi) ne le concerne plus. Les morceaux attendent dans `uploads/`, hors de la sauvegarde ; ceux d'un envoi abandonné partent après 24 heures.
+- Le déploiement vérifie qu'un morceau de 2 Mo traverse nginx jusqu'à l'API (réponse 401 attendue, sans session). S'il échoue avec 403 ou 406 : le pare-feu applicatif de Plesk (ModSecurity) bloque les morceaux ; dans Plesk, domaine `app.pilao.pro`, « Pare-feu d'applications web », le couper pour ce domaine ou retirer la règle notée dans son journal. Avec 413 : `client_max_body_size` manque dans le bloc nginx.
+- Les DCE gardés avant l'ADR-067 sont des ZIP fermés : `open_dces_job` (toutes les 5 minutes, sur `worker-dce`) les ouvre et range leurs fichiers, jusqu'à ce qu'il n'en reste aucun. En attendant, ils se téléchargent et se donnent comme avant.
 - ClamAV accepte 1 100 Mo et 14 minutes par fichier (`infra/server/docker-compose.yml`). Pendant la vérification d'un gros DCE, compter jusqu'à 2,5 Go de mémoire pour lui seul.
 - La collecte part chaque soir à 20 h 10 UTC par le service `scheduler`, le nettoyage à 2 h 27 UTC.
 

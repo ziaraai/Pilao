@@ -42,6 +42,13 @@ def test_office_files_are_not_mistaken_for_nested_archives() -> None:
     assert files == {"DCE.zip/AE.docx": docx}
 
 
+def test_a_presentation_stays_one_file() -> None:
+    """A .pptx is a ZIP inside: its slides are not pieces of the DCE."""
+    pptx = make_zip({"ppt/presentation.xml": b"<p/>", "ppt/slides/slide1.xml": b"<s/>"})
+    files, _ = collect(make_zip({"Annexes/Visite.pptx": pptx}))
+    assert files == {"DCE.zip/Annexes/Visite.pptx": pptx}
+
+
 def test_junk_directories_and_files_are_ignored() -> None:
     files, skipped = collect(
         make_zip(

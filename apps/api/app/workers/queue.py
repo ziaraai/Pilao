@@ -45,7 +45,7 @@ class JobQueue(Protocol):
     def enqueue_collect_dce(
         self, chain_id: uuid.UUID, until: str, delay_seconds: int = 0
     ) -> None: ...
-    def enqueue_share_dce(self, bid_id: uuid.UUID) -> None: ...
+    def enqueue_share_dce(self, bid_id: uuid.UUID, delay_seconds: int = 0) -> None: ...
     def enqueue_check_upload(self, upload_id: uuid.UUID, library: bool) -> None: ...
     def enqueue_fill_marker(self, fill_id: uuid.UUID) -> None: ...
     def enqueue_read_prices(self, sheet_id: uuid.UUID) -> None: ...
@@ -294,16 +294,19 @@ class RqJobQueue:
             retry=Retry(max=2, interval=[60, 300]),
         )
 
-    def enqueue_share_dce(self, bid_id: uuid.UUID) -> None:
-        # a DCE of « Tous les DCE » into a dossier that has none (ADR-064)
-        self._apart(DCE_QUEUE).enqueue(
-            "app.workers.jobs.share_dce_job",
-            str(bid_id),
-            job_timeout=SHARE_JOB_TIMEOUT_SECONDS,
-            result_ttl=3600,
-            failure_ttl=7 * 24 * 3600,
-            retry=Retry(max=2, interval=[60, 300]),
-        )
+    def enqueue_share_dce(self, bid_id: uuid.UUID, delay_seconds: int = 0) -> None:
+        # a DCE of « Tous les DCE » into a dossier (ADR-064); later when its own is being read
+        options: dict[str, Any] = {
+            "job_timeout": SHARE_JOB_TIMEOUT_SECONDS,
+            "result_ttl": 3600,
+            "failure_ttl": 7 * 24 * 3600,
+            "retry": Retry(max=2, interval=[60, 300]),
+        }
+        queue, job = self._apart(DCE_QUEUE), "app.workers.jobs.share_dce_job"
+        if delay_seconds > 0:
+            queue.enqueue_in(timedelta(seconds=delay_seconds), job, str(bid_id), **options)
+        else:
+            queue.enqueue(job, str(bid_id), **options)
 
     def enqueue_fetch_dce(self, fetch_id: uuid.UUID, delay_seconds: int = 0) -> None:
         # The DCE robot (spec « Récupération des DCE »): later when its site is busy

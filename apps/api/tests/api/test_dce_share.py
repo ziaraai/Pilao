@@ -1,7 +1,9 @@
 """The DCE of « Tous les DCE » available to every company (ADR-064): in the notices, in the
 dossiers already open on the notice and in the new ones."""
 
+import io
 import uuid
+import zipfile
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -104,7 +106,11 @@ def test_a_dce_deposited_reaches_every_dossier_that_waits(
         version_row = db.get_one(DceVersion, uuid.UUID(version["id"]))
         [file] = db.scalars(select(File).where(File.id.in_(version_row.source_file_ids)))
         assert file.org_id == company.org_id  # its own copy
-        assert storage.objects[file.storage_key] == zipped
+        copy = zipfile.ZipFile(io.BytesIO(storage.objects[file.storage_key]))
+        inside = zipfile.ZipFile(io.BytesIO(zipped))
+        assert {n: copy.read(n) for n in copy.namelist()} == {
+            n: inside.read(n) for n in inside.namelist()
+        }
     assert queue.pending_analyses == []  # « Lancer l'analyse » takes credits: the company's go
     assert one.versions(other) == []
 
@@ -375,16 +381,16 @@ def test_the_dce_downloads_from_the_notice(
     tender, without = notice(db, 5), notice(db, 6)
     match = one.match(tender)
     one.match(without)
-    zipped = dce_zip()
-    deposit(admin, tender, ("DCE.zip", zipped))
+    inside = zipfile.ZipFile(io.BytesIO(dce_zip())).infolist()
+    deposit(admin, tender, ("DCE.zip", dce_zip()))
     items = {i["title"]: i["dce"] for i in one.client.get("/tenders").json()["items"]}
     assert items == {
-        "Nettoyage 5": {"filename": "DCE.zip", "size_bytes": len(zipped)},
+        "Nettoyage 5": {"filename": "DCE.zip", "size_bytes": sum(i.file_size for i in inside)},
         "Nettoyage 6": None,
     }
     assert one.client.get("/dashboard").json()["best_tenders"][0]["dce"] is not None
     res = one.client.get(f"/tenders/{tender.id}/dce-url")
-    assert res.status_code == 200 and "library/dce/" in res.json()["url"]
+    assert res.status_code == 200 and "/files/dce/" in res.json()["url"]
     db.expire_all()
     assert match.viewed_at is not None
     assert one.client.get(f"/tenders/{without.id}/dce-url").status_code == 404

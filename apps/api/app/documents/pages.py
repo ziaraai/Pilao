@@ -36,6 +36,7 @@ OCR_RESOLUTION = 200
 PLAN_MIN_SIDE = 1200.0  # points: beyond an A3 (1191), the sheet is a plan
 MAX_SHEET_ROWS = 5000
 MAX_CHARS = 5_000_000
+FIRST_CHARS = 5000
 
 
 @dataclass
@@ -99,6 +100,26 @@ def _plan_text(fileobj: BinaryIO, number: int) -> str:
     with closing(pypdfium2.PdfDocument(fileobj)) as pdf:
         text: str = pdf[number - 1].get_textpage().get_text_range()
     return "\n".join(line.strip() for line in text.splitlines() if line.strip())
+
+
+def first_text(fileobj: BinaryIO, mime: str) -> str:
+    """The beginning of a PDF or a Word, to tell what it is: quick, without OCR nor layout. A
+    file that does not open gives nothing. Leaves the cursor at 0."""
+    try:
+        if mime == PDF.mime:
+            fileobj.seek(0)
+            with closing(pypdfium2.PdfDocument(fileobj, autoclose=False)) as pdf:
+                pages = [pdf[n].get_textpage().get_text_range() for n in range(min(len(pdf), 2))]
+            return "\n".join(pages)[:FIRST_CHARS]
+        if mime == DOCX.mime:
+            fileobj.seek(0)
+            lines = (p.text for p in Document(fileobj).paragraphs[:80])
+            return "\n".join(line for line in lines if line.strip())[:FIRST_CHARS]
+    except Exception:  # noqa: BLE001 - corrupt or protected: its type is only a convenience
+        return ""
+    finally:
+        fileobj.seek(0)
+    return ""
 
 
 def _pdf(fileobj: BinaryIO, ocr: OcrEngine | None) -> Extraction:

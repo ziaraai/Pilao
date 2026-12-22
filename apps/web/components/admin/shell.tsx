@@ -5,13 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Bell, Count } from "@/components/admin/bell";
+import { useUploads } from "@/components/admin/dce-files";
 import { Icon } from "@/components/icon";
 import { Logo } from "@/components/logo";
 import { Alert, Button, Loading } from "@/components/ui";
 import { ADMIN_NAV, adminSignInPath } from "@/lib/admin";
 import { AdminAuthContext } from "@/lib/admin-auth";
 import { api } from "@/lib/api";
-import { useApi } from "@/lib/hooks";
+import { useApi, useLeaveWarning } from "@/lib/hooks";
 import type { AdminMe, AdminNotifications } from "@/lib/types";
 
 const NOTIFICATIONS_MS = 60_000;
@@ -30,6 +31,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     me.data ? "/admin/notifications" : null,
   );
   const reloadNotifications = notifications.reload;
+  // the files of « Tous les DCE » go on from one screen to the other, not once the tab is closed
+  const { transfers } = useUploads();
+  useLeaveWarning(
+    transfers.some((t) => t.state === "waiting" || t.state === "sending"),
+  );
 
   useEffect(() => {
     const read = () => !document.hidden && reloadNotifications();

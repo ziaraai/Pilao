@@ -294,7 +294,7 @@ def parse_deadline(text: str | None) -> datetime | None:
     return local.astimezone(UTC)
 
 
-_DROP = "3. Glissez le ZIP ci-dessous."
+_DROP = "3. Glissez le ZIP ou les fichiers ci-dessous."
 
 
 def guide(platform: Platform, reference: str | None, home_only: bool = False) -> tuple[str, ...]:
@@ -303,7 +303,7 @@ def guide(platform: Platform, reference: str | None, home_only: bool = False) ->
         return (
             "1. Cliquez sur « retirer le DCE en mode anonyme ».",
             "2. Tapez le code affiché, puis « Retrait anonyme ».",
-            "3. Enregistrez le ZIP et glissez-le ci-dessous.",
+            "3. Enregistrez tous les fichiers et glissez-les ci-dessous.",
         )
     if platform == "achatpublic":
         return (

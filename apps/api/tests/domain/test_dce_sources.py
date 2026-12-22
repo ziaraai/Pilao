@@ -182,7 +182,7 @@ def test_guides() -> None:
     assert guide("aws", None) == (
         "1. Cliquez sur « retirer le DCE en mode anonyme ».",
         "2. Tapez le code affiché, puis « Retrait anonyme ».",
-        "3. Enregistrez le ZIP et glissez-le ci-dessous.",
+        "3. Enregistrez tous les fichiers et glissez-les ci-dessous.",
     )
     assert guide("other", "26/BAT2102/02")[0] == (
         "1. Trouvez la consultation (référence : 26/BAT2102/02)."

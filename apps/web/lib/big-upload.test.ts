@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { partsOf, sendInParts, sendingLabel } from "./big-upload";
+import { ApiError } from "./api";
+import {
+  type Progress,
+  type PutPart,
+  partsOf,
+  sendInParts,
+  sendingLabel,
+} from "./big-upload";
 
 describe("partsOf", () => {
   it("cuts each file, numbered through the whole deposit, like the server", () => {
@@ -24,109 +31,158 @@ describe("sendingLabel", () => {
     expect(sendingLabel({ sent: 177 * mo - 1, total: 177 * mo })).toBe(
       "99 % de 177 Mo",
     );
+    expect(sendingLabel({ sent: 89 * mo, total: 177 * mo, cut: true })).toBe(
+      "50 % de 177 Mo, connexion coupée, Pilao réessaie",
+    );
   });
 });
 
 describe("sendInParts", () => {
-  const calls: { method: string; path: string; body: unknown }[] = [];
-  let answers: (() => Response)[] = [];
+  const calls: string[] = [];
+  const bodies: unknown[] = [];
+  let started: () => Response;
+  let answers: (() => void)[] = []; // to the parts: nothing (taken), or what it throws
   const ok = (status: number, body?: unknown) =>
     new Response(body === undefined ? null : JSON.stringify(body), { status });
+  const cut = () => {
+    throw new ApiError(0, "network", "injoignable");
+  };
+  const refuse = (status: number) => () => {
+    throw new ApiError(status, "code", `refus ${status}`);
+  };
 
   beforeEach(() => {
-    calls.length = 0;
+    calls.length = bodies.length = 0;
     answers = [];
+    started = () => ok(201, { id: "u1", part_bytes: 4, received: [] });
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      const body =
-        init.body instanceof Blob ? await init.body.text() : init.body;
-      calls.push({
-        method: init.method ?? "GET",
-        path: url.replace("http://localhost:8000", ""),
-        body,
-      });
-      const next = answers.shift();
-      if (next) return next();
-      if (init.method === "POST" && url.endsWith("/uploads"))
-        return ok(201, { id: "u1", part_bytes: 4 });
-      return init.method === "PUT" ? ok(204) : ok(202, null);
+      const path = url.replace("http://localhost:8000", "");
+      calls.push(`${init.method} ${path}`);
+      if (init.body) bodies.push(JSON.parse(String(init.body)));
+      return path.endsWith("/uploads") ? started() : ok(202, null);
     });
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const files = [new File(["abcdef"], "RC.pdf"), new File(["xyz"], "plan.dwg")];
-  const seen: number[] = [];
-  const send = () => {
-    seen.length = 0;
+  const files = [
+    new File(["abcdef"], "RC.pdf", { lastModified: 17 }),
+    new File(["xyz"], "plan.dwg", { lastModified: 18 }),
+  ];
+  let seen: Progress[] = [];
+  const waits: number[] = [];
+  const put: PutPart = async (path, raw, onSent) => {
+    calls.push(`PUT ${path} ${await raw.text()}`);
+    onSent(2);
+    answers.shift()?.();
+  };
+  const send = (more: Partial<Parameters<typeof sendInParts>[0]> = {}) => {
+    seen = [];
+    waits.length = 0;
     return sendInParts({
       start: "/notice/1/uploads",
       root: "/uploads",
       files,
       json: { mode: "new" },
-      onProgress: (p) => seen.push(p.sent),
-      wait: async () => undefined,
+      onProgress: (p) => seen.push(p),
+      put,
+      wait: async (ms) => void waits.push(ms),
+      ...more,
     });
   };
 
   it("announces the files, sends every part, then finishes", async () => {
-    await send();
-    expect(JSON.parse(String(calls[0].body))).toEqual({
+    expect(await send()).toBe("u1");
+    expect(bodies[0]).toEqual({
       files: [
-        { name: "RC.pdf", size: 6 },
-        { name: "plan.dwg", size: 3 },
+        { name: "RC.pdf", size: 6, modified: 17 },
+        { name: "plan.dwg", size: 3, modified: 18 },
       ],
       mode: "new",
     });
-    expect(
-      calls.slice(1).map((c) => `${c.method} ${c.path} ${c.body ?? ""}`.trim()),
-    ).toEqual([
+    expect(calls).toEqual([
+      "POST /notice/1/uploads",
       "PUT /uploads/u1/parts/0 abcd",
       "PUT /uploads/u1/parts/1 ef",
       "PUT /uploads/u1/parts/2 xyz",
       "POST /uploads/u1/complete",
     ]);
-    expect(seen).toEqual([0, 4, 6, 9]);
   });
 
-  it("sends again a part that was cut, not the whole deposit", async () => {
-    answers = [
-      () => ok(201, { id: "u1", part_bytes: 4 }),
-      () => {
-        throw new TypeError("network");
-      },
-      () => ok(502),
-    ];
+  it("says how much has gone inside a part, and of each file", async () => {
     await send();
-    expect(calls.filter((c) => c.path.endsWith("/parts/0"))).toHaveLength(3);
-    expect(calls.filter((c) => c.path.endsWith("/parts/1"))).toHaveLength(1);
+    expect(seen.map((p) => p.sent)).toEqual([0, 0, 2, 4, 6, 6, 8, 9]);
+    expect(seen[6].files).toEqual([
+      { name: "RC.pdf", size: 6, sent: 6 },
+      { name: "plan.dwg", size: 3, sent: 2 },
+    ]);
+  });
+
+  it("keeps trying a part while the connection is cut, and says so", async () => {
+    answers = Array.from({ length: 30 }, () => cut);
+    await send();
+    expect(calls.filter((c) => c.includes("/parts/0"))).toHaveLength(31);
+    expect(calls.filter((c) => c.includes("/parts/1"))).toHaveLength(1);
+    expect(calls.some((c) => c.startsWith("DELETE"))).toBe(false);
+    expect(waits.slice(0, 5)).toEqual([1000, 3000, 8000, 20000, 20000]);
+    expect(seen.some((p) => p.cut)).toBe(true);
+    expect(seen.at(-1)).toMatchObject({ sent: 9, total: 9, cut: false });
+  });
+
+  it("goes on where it stopped: the parts already there are not sent", async () => {
+    started = () => ok(201, { id: "u1", part_bytes: 4, received: [0] });
+    await send();
+    expect(calls.filter((c) => c.startsWith("PUT"))).toEqual([
+      "PUT /uploads/u1/parts/1 ef",
+      "PUT /uploads/u1/parts/2 xyz",
+    ]);
+    expect(seen[1].sent).toBe(4);
   });
 
   it("says why the deposit is refused, before anything is sent", async () => {
-    answers = [
-      () =>
-        ok(413, {
-          error: { code: "file_too_large", message: "Ce dépôt fait 1,3 Go." },
-        }),
-    ];
+    started = () =>
+      ok(413, {
+        error: { code: "file_too_large", message: "Ce dépôt fait 1,3 Go." },
+      });
     await expect(send()).rejects.toThrow("Ce dépôt fait 1,3 Go.");
     expect(calls).toHaveLength(1);
   });
 
-  it("gives up after a refusal or too many cuts, and leaves nothing behind", async () => {
+  it("stops at a refusal and leaves nothing behind", async () => {
+    answers = [refuse(409)];
+    await expect(send()).rejects.toThrow("refus 409");
+    expect(calls.at(-1)).toBe("DELETE /uploads/u1");
+  });
+
+  it("keeps what has gone when the server is down for long, or the session over", async () => {
+    answers = Array.from({ length: 50 }, () => refuse(502));
+    await expect(send()).rejects.toThrow("refus 502");
+    expect(calls.filter((c) => c.includes("/parts/0"))).toHaveLength(12);
+    answers = [refuse(401)];
+    await expect(send()).rejects.toThrow("refus 401");
+    expect(calls.some((c) => c.startsWith("DELETE"))).toBe(false);
+  });
+
+  it("stops when it is asked to", async () => {
+    const stop = new AbortController();
     answers = [
-      () => ok(201, { id: "u1", part_bytes: 4 }),
-      () => ok(409, { error: { code: "already_sent", message: "Terminé." } }),
+      () => {
+        stop.abort();
+        cut();
+      },
     ];
-    await expect(send()).rejects.toThrow("Terminé.");
-    expect(calls.at(-1)).toMatchObject({
-      method: "DELETE",
-      path: "/uploads/u1",
-    });
-    answers = [
-      () => ok(201, { id: "u1", part_bytes: 4 }),
-      ...Array.from({ length: 9 }, () => () => ok(502)),
-    ];
-    calls.length = 0;
-    await expect(send()).rejects.toThrow();
-    expect(calls.filter((c) => c.path.endsWith("/parts/0"))).toHaveLength(5);
+    await expect(send({ signal: stop.signal })).rejects.toThrow();
+    expect(calls.at(-1)).toBe("DELETE /uploads/u1");
+    expect(calls.filter((c) => c.startsWith("PUT"))).toHaveLength(1);
+  });
+
+  it("says that a file moved on the computer, not that the connection is cut", async () => {
+    const moved = new File(["abc"], "RC.pdf");
+    moved.slice = () =>
+      ({
+        arrayBuffer: () => Promise.reject(new DOMException("gone")),
+      }) as unknown as Blob;
+    await expect(send({ files: [moved] })).rejects.toThrow(
+      "« RC.pdf » a changé de place",
+    );
   });
 });

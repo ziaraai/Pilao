@@ -16,17 +16,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db.models import PlatformAuditLog, Tender, TenderDce
+from app.db.models import PlatformAuditLog, Tender, TenderDce, TenderDceFile
 from app.services import dce_collect
 from app.storage.antivirus import SCAN_SECONDS
 from app.workers.queue import (
     FETCH_JOB_TIMEOUT_SECONDS,
     SHARE_JOB_TIMEOUT_SECONDS,
     UPLOAD_JOB_TIMEOUT_SECONDS,
+    get_job_queue,
 )
 from tests.api.admin_helpers import activated_admin
 from tests.api.helpers import signed_in_client
-from tests.conftest import FakeScanner, MemoryStorage, Outbox
+from tests.conftest import FakeQueue, FakeScanner, MemoryStorage, Outbox
 from tests.fixtures.fake_atexo import dce_zip
 
 Factory = Callable[[], TestClient]
@@ -72,10 +73,49 @@ def titles(rows: list[dict[str, Any]]) -> list[str]:
     return [r["title"] for r in rows]
 
 
-def deposit(admin: TestClient, tender: Tender, *files: tuple[str, bytes]) -> Any:
-    return admin.put(
-        f"{PAGE}/{tender.id}/file", files=[("files", (name, data)) for name, data in files]
+def send(admin: TestClient, tender: Tender, name: str, data: bytes) -> Any:
+    """One file, as the page sends it (one part here); the first refusal, else the last answer."""
+    start = admin.post(
+        f"{PAGE}/{tender.id}/uploads", json={"files": [{"name": name, "size": len(data)}]}
     )
+    if start.status_code != 201:
+        return start
+    up, size = start.json(), start.json()["part_bytes"]
+    for n, at in enumerate(range(0, len(data), size)):
+        res = admin.put(
+            f"{PAGE}/uploads/{up['id']}/parts/{n}",
+            content=data[at : at + size],
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        assert res.status_code == 204, res.text
+    return admin.post(f"{PAGE}/uploads/{up['id']}/complete")
+
+
+def queue_of(admin: TestClient) -> FakeQueue:
+    app: Any = admin.app
+    found: FakeQueue = app.dependency_overrides[get_job_queue]()
+    return found
+
+
+def add(admin: TestClient, tender: Tender, *files: tuple[str, bytes]) -> None:
+    """Files sent one by one, then checked by the worker: a DCE begun, or completed."""
+    queue = queue_of(admin)
+    down, queue.down = queue.down, False
+    for name, data in files:
+        res = send(admin, tender, name, data)
+        assert res.status_code == 202, res.text
+    queue.drain_uploads()
+    queue.down = down
+
+
+def finish(admin: TestClient, tender: Tender) -> Any:
+    return admin.post(f"{PAGE}/{tender.id}/finish")
+
+
+def deposit(admin: TestClient, tender: Tender, *files: tuple[str, bytes]) -> Any:
+    """The whole gesture: the files, then « DCE complet »."""
+    add(admin, tender, *files)
+    return finish(admin, tender)
 
 
 def line(db: Session, tender: Tender) -> TenderDce | None:
@@ -170,8 +210,13 @@ def test_for_the_super_admin_only(make_client: Factory, outbox: Outbox, db: Sess
     company = signed_in_client(make_client, outbox, 1)
     assert company.get(PAGE).status_code == 401
     assert company.get(f"{PAGE}/archive").status_code == 401
-    assert deposit(company, tender, ("DCE.zip", dce_zip())).status_code == 401
+    assert send(company, tender, "DCE.zip", dce_zip()).status_code == 401
+    assert finish(company, tender).status_code == 401
+    assert company.get(f"{PAGE}/{tender.id}").status_code == 401
     assert company.get(f"{PAGE}/{tender.id}/download-url").status_code == 401
+    some = f"{PAGE}/{tender.id}/files/{uuid.uuid4()}"
+    assert company.get(f"{some}/download-url").status_code == 401
+    assert company.delete(some).status_code == 401
 
 
 # ---------- by hand -------------------------------------------------------------------------
@@ -180,75 +225,55 @@ def test_for_the_super_admin_only(make_client: Factory, outbox: Outbox, db: Sess
 def test_deposit_then_download(admin: TestClient, db: Session, storage: MemoryStorage) -> None:
     tender = notice(db, 4)
     db.commit()
-    data = dce_zip()
-    assert deposit(admin, tender, ("DCE Lyon.zip", data)).status_code == 204
+    data = b"%PDF-1.4 rc"
+    assert deposit(admin, tender, ("RC Lyon.pdf", data)).status_code == 204
     body = page(admin)
     assert body["counts"] == {"manual": 0, "robot": 0, "done": 1, "skipped": 0}
     assert (body["done_bytes"], body["new"]) == (len(data), 1)
     [row] = body["done"]
-    assert (row["origin"], row["filename"], row["size_bytes"]) == (
+    assert (row["origin"], row["filename"], row["size_bytes"], row["files"]) == (
         "manual",
-        "DCE Lyon.zip",
+        "RC Lyon.pdf",
         len(data),
+        1,
     )
     kept = line(db, tender)
-    assert kept is not None and kept.storage_key is not None
-    assert kept.storage_key.startswith("library/dce/") and kept.deposited_by is not None
-    assert storage.objects[kept.storage_key] == data
+    assert kept is not None and kept.deposited_by is not None
+    [(key, stored)] = storage.objects.items()
+    assert key.startswith("library/dce/") and stored == data
     url = admin.get(f"{PAGE}/{tender.id}/download-url").json()["url"]
-    assert kept.storage_key in url and "DCE Lyon.zip" in url
+    assert key in url and "RC Lyon.pdf" in url
     entry = last_audit(db)
     assert entry.action == "dce_library_deposited"
-    assert entry.meta == {"notice": "Nettoyage 4", "filename": "DCE Lyon.zip"}
+    assert entry.meta == {"notice": "Nettoyage 4", "files": 1}
 
 
-def test_a_new_deposit_replaces_the_file(
-    admin: TestClient, db: Session, storage: MemoryStorage
-) -> None:
-    tender = notice(db, 4)
-    db.commit()
-    deposit(admin, tender, ("faux.pdf", b"%PDF-1.4 faux"))
-    deposit(admin, tender, ("bon.zip", dce_zip()))
-    kept = line(db, tender)
-    assert kept is not None and kept.filename == "bon.zip"
-    assert list(storage.objects) == [kept.storage_key]
-
-
-def test_several_files_make_one_zip(admin: TestClient, db: Session, storage: MemoryStorage) -> None:
-    """Sites that give the pieces one by one."""
-    tender = notice(db, 4)
-    db.commit()
-    sent = [("RC.pdf", b"%PDF-1.4 rc"), ("RC.pdf", b"%PDF-1.4 autre"), ("CCTP.pdf", b"%PDF-1.4 c")]
-    assert deposit(admin, tender, *sent).status_code == 204
-    kept = line(db, tender)
-    assert kept is not None and kept.filename == "DCE.zip" and kept.storage_key
-    with zipfile.ZipFile(io.BytesIO(storage.objects[kept.storage_key])) as zf:
-        assert zf.namelist() == ["RC.pdf", "RC (2).pdf", "CCTP.pdf"]
-        assert zf.read("RC (2).pdf") == b"%PDF-1.4 autre"
+def refusal(admin: TestClient, tender: Tender) -> str:
+    """What the page says of the file sent last, once the worker looked at it."""
+    queue_of(admin).drain_uploads()
+    body = admin.get(f"{PAGE}/{tender.id}").json()
+    [refused] = body["uploads"]
+    assert refused["status"] == "error"
+    return str(refused["error"])
 
 
 @pytest.mark.parametrize(
-    ("name", "data", "status", "code"),
+    ("name", "data", "message"),
     [
-        ("page.zip", b"<!doctype html><html>captcha</html>", 415, "unsupported_type"),
-        ("vide.zip", b"", 422, "empty_file"),
-        ("virus.pdf", b"%PDF-1.4 EICAR-STANDARD-ANTIVIRUS-TEST-FILE", 422, "infected_file"),
+        ("page.zip", b"<!doctype html><html>captcha</html>", "une page du site"),
+        ("virus.pdf", b"%PDF-1.4 EICAR-STANDARD-ANTIVIRUS-TEST-FILE", "virus"),
     ],
 )
 def test_what_is_refused(
-    admin: TestClient,
-    db: Session,
-    storage: MemoryStorage,
-    name: str,
-    data: bytes,
-    status: int,
-    code: str,
+    admin: TestClient, db: Session, storage: MemoryStorage, name: str, data: bytes, message: str
 ) -> None:
     tender = notice(db, 4)
     db.commit()
-    res = deposit(admin, tender, (name, data))
-    assert (res.status_code, res.json()["error"]["code"]) == (status, code)
+    assert send(admin, tender, name, data).status_code == 202
+    assert message in refusal(admin, tender)
     assert line(db, tender) is None and storage.objects == {}
+    assert finish(admin, tender).status_code == 409
+    assert send(admin, tender, "vide.zip", b"").status_code == 422  # said before it is sent
 
 
 def test_other_archives_and_limits(
@@ -261,10 +286,11 @@ def test_other_archives_and_limits(
     kept = line(db, tender)
     assert kept is not None and kept.filename == "DCE.7z"
     scanner.down = True
-    assert deposit(admin, tender, ("DCE.zip", dce_zip())).status_code == 503
+    send(admin, tender, "DCE.zip", dce_zip())
+    assert "antivirus" in refusal(admin, tender)
     scanner.down = False
     monkeypatch.setattr(get_settings(), "max_dce_upload_bytes", 10)
-    assert deposit(admin, tender, ("DCE.zip", dce_zip())).status_code == 413
+    assert send(admin, tender, "DCE.zip", dce_zip()).status_code == 413
     still = line(db, tender)
     assert still is not None and still.filename == "DCE.7z"  # the first one stays
 
@@ -272,21 +298,20 @@ def test_other_archives_and_limits(
 def test_a_heavy_dce_has_the_limit_of_a_dce(
     admin: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A DCE with its plans is far above the limit of the other requests (50 MB)."""
+    """A DCE with its plans is far above the limit of one request: its parts are under it."""
     tender = notice(db, 4)
     db.commit()
-    monkeypatch.setattr(get_settings(), "max_upload_bytes", 100)
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as zf:
-        zf.writestr("plans.pdf", b"%PDF-1.4" + b"0" * 3 * 2**20)
-    assert deposit(admin, tender, ("DCE.zip", buffer.getvalue())).status_code == 204
+    monkeypatch.setattr(get_settings(), "max_upload_bytes", 2**20)
+    monkeypatch.setattr(get_settings(), "dce_upload_part_bytes", 2**19)
+    plan = b"%PDF-1.4" + b"0" * 3 * 2**20
+    assert deposit(admin, tender, ("plans.pdf", plan)).status_code == 204
     # the other requests of the administration keep the ordinary one
     res = admin.put(f"{PAGE}/trades/cleaning", content=b"0" * 3 * 2**20)
     assert res.status_code == 413
     monkeypatch.setattr(get_settings(), "max_dce_upload_bytes", 2 * 2**20)
-    res = deposit(admin, tender, ("DCE.zip", buffer.getvalue() + b"0" * 2**20))
+    res = send(admin, tender, "plans 2.pdf", plan)
     assert res.status_code == 413
-    assert res.json()["error"]["message"] == "Envoi trop volumineux (2 Mo maximum)."
+    assert "2 Mo maximum" in res.json()["error"]["message"]
 
 
 def test_the_server_lets_the_largest_dce_through() -> None:
@@ -300,7 +325,7 @@ def test_the_server_lets_the_largest_dce_through() -> None:
     )
     limit = get_settings().max_dce_upload_bytes // 2**20
     alone = get_settings().direct_dce_upload_bytes // 2**20
-    assert (limit, alone, get_settings().dce_upload_part_bytes) == (1024, 256, 8 * 2**20)
+    assert (limit, alone, get_settings().dce_upload_part_bytes) == (1024, 256, 2 * 2**20)
     assert nginx is not None and int(nginx[1]) > alone + 1
     assert len(clam) == 2 and all(int(c) > limit for c in clam)
 
@@ -331,7 +356,9 @@ def test_set_aside_and_back(admin: TestClient, db: Session, storage: MemoryStora
     assert storage.objects == {} and titles(page(admin)["manual"]) == ["Nettoyage 4"]
     assert admin.get(f"{PAGE}/{tender.id}/download-url").status_code == 404
     assert admin.post(f"{PAGE}/{uuid.uuid4()}/skip").status_code == 404
-    assert deposit(admin, Tender(id=uuid.uuid4()), ("a.zip", dce_zip())).status_code == 404
+    unknown = Tender(id=uuid.uuid4())
+    assert send(admin, unknown, "a.zip", dce_zip()).status_code == 404
+    assert finish(admin, unknown).status_code == 404
 
 
 def test_the_storage_down_keeps_nothing(
@@ -368,6 +395,8 @@ def test_everything_in_one_zip(admin: TestClient, db: Session, storage: MemorySt
     two = notice(db, 2, title="=1+1 Nettoyage : écoles", buyer_name="Lyon", deadline_at=noon)
     notice(db, 3, PLACE)
     data = dce_zip()
+    sent = zipfile.ZipFile(io.BytesIO(data))
+    inside = sent.namelist()
     db.commit()
     deposit(admin, one, ("DCE.zip", data))
     deposit(admin, two, ("DCE.zip", data))
@@ -375,9 +404,9 @@ def test_everything_in_one_zip(admin: TestClient, db: Session, storage: MemorySt
     zf, disposition = archive(admin)
     folder = f"{noon:%Y-%m-%d} - Lyon - =1+1 Nettoyage écoles"
     assert sorted(zf.namelist()) == sorted(
-        [f"{folder}/DCE.zip", f"{folder} (2)/DCE.zip", "liste.xlsx"]
+        [f"{f}/{name}" for f in (folder, f"{folder} (2)") for name in inside] + ["liste.xlsx"]
     )
-    assert zf.read(f"{folder}/DCE.zip") == data
+    assert zf.read(f"{folder}/{inside[0]}") == sent.read(inside[0])
     assert "DCE%20nettoyage" in disposition or "DCE nettoyage" in disposition
     rows = sheet(zf)
     assert rows[0] == (
@@ -406,17 +435,18 @@ def test_everything_in_one_zip(admin: TestClient, db: Session, storage: MemorySt
 def test_only_the_new_ones(admin: TestClient, db: Session) -> None:
     one, two = notice(db, 1), notice(db, 2)
     db.commit()
-    deposit(admin, one, ("DCE.zip", dce_zip()))
-    assert len(archive(admin, only_new=True)[0].namelist()) == 2  # the DCE and the list
+    deposit(admin, one, ("RC.pdf", b"%PDF-1.4 rc"))
+    assert len(archive(admin, only_new=True)[0].namelist()) == 2  # its file and the list
     assert page(admin)["new"] == 0
-    deposit(admin, two, ("DCE.zip", dce_zip()))
+    deposit(admin, two, ("RC.pdf", b"%PDF-1.4 rc"))
     assert page(admin)["new"] == 1
     zf, _ = archive(admin, only_new=True)
     assert [n for n in zf.namelist() if "Ville 2" in n] and len(zf.namelist()) == 2
     assert next(r for r in sheet(zf) if r[1] == "Nettoyage 1")[10] == "Déjà téléchargé"
     assert len(archive(admin)[0].namelist()) == 3
-    # a file deposited again is new again
-    deposit(admin, one, ("DCE.zip", dce_zip()))
+    add(admin, one, ("RC.pdf", b"%PDF-1.4 rc"))  # the same file again: nothing new
+    assert page(admin)["new"] == 0
+    add(admin, one, ("CCTP.pdf", b"%PDF-1.4 cctp"))  # a DCE completed is new again
     assert page(admin)["new"] == 1
 
 
@@ -425,15 +455,21 @@ def test_a_lost_file_does_not_break_the_zip(
 ) -> None:
     one, two = notice(db, 1), notice(db, 2)
     db.commit()
-    deposit(admin, one, ("DCE.zip", dce_zip()))
-    deposit(admin, two, ("DCE.zip", dce_zip()))
-    lost = line(db, one)
-    assert lost is not None and lost.storage_key is not None
-    del storage.objects[lost.storage_key]
+    deposit(admin, one, ("RC.pdf", b"%PDF-1.4 rc"), ("CCTP.pdf", b"%PDF-1.4 cctp"))
+    deposit(admin, two, ("RC.pdf", b"%PDF-1.4 rc"))
+
+    def lose(data: bytes) -> None:
+        del storage.objects[next(k for k, v in storage.objects.items() if v == data)]
+
+    lose(b"%PDF-1.4 cctp")
     zf, _ = archive(admin, only_new=True)
-    assert len(zf.namelist()) == 2 and zf.testzip() is None
-    assert next(r for r in sheet(zf) if r[1] == "Nettoyage 1")[10] == "Fichier introuvable"
+    assert len(zf.namelist()) == 3 and zf.testzip() is None
+    assert next(r for r in sheet(zf) if r[1] == "Nettoyage 1")[10] == "Fichiers introuvables : 1"
     assert page(admin)["new"] == 1  # still to download
+    lose(b"%PDF-1.4 rc")  # the first one's
+    zf, _ = archive(admin, only_new=True)
+    assert zf.namelist() == ["liste.xlsx"]
+    assert next(r for r in sheet(zf) if r[1] == "Nettoyage 1")[10] == "Fichier introuvable"
 
 
 def test_an_interrupted_download_marks_nothing(
@@ -479,9 +515,9 @@ def test_room_is_made_by_removing_what_was_downloaded(
     taken, fresh = notice(db, 3), notice(db, 4)
     notice(db, 5, PLACE)
     db.commit()
-    assert deposit(admin, taken, ("DCE.zip", dce_zip())).status_code == 204
+    assert deposit(admin, taken, ("RC.pdf", b"%PDF-1.4 rc")).status_code == 204
     archive(admin)
-    assert deposit(admin, fresh, ("DCE.zip", dce_zip())).status_code == 204
+    assert deposit(admin, fresh, ("RC.pdf", b"%PDF-1.4 rc")).status_code == 204
     body = page(admin)
     assert (body["full"], body["removable"]) == (False, 1)
 
@@ -494,9 +530,11 @@ def test_room_is_made_by_removing_what_was_downloaded(
     assert admin.post(f"{PAGE}/make-room").status_code == 204
     entry = last_audit(db)
     assert (entry.action, entry.meta) == ("dce_library_cleared", {"files": 1})
+    [left] = db.scalars(select(TenderDceFile))
     kept, gone = line(db, fresh), line(db, taken)
-    assert kept is not None and list(storage.objects) == [kept.storage_key]
-    assert gone is not None and (gone.status, gone.storage_key) == ("skipped", None)
+    assert kept is not None and left.tender_dce_id == kept.id
+    assert list(storage.objects) == [left.storage_key]
+    assert gone is not None and (gone.status, gone.size_bytes) == ("skipped", None)
     body = page(admin)
     assert (body["full"], body["removable"], body["counts"]["done"]) == (False, 0, 1)
     assert body["skipped"][0]["message"] == "Déjà téléchargé, puis effacé du serveur."

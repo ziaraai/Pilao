@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { acceptsFile, collectFiles, mergeFiles, readyText } from "./upload";
+import {
+  acceptsFile,
+  collectFiles,
+  mergeFiles,
+  pathOf,
+  readyText,
+} from "./upload";
 
 describe("file drop", () => {
   it("keeps a file a site sent with a wrong type when its name is right (AWS)", () => {
@@ -86,6 +92,37 @@ describe("a DCE dropped as folders (AWS: « Pièces communes », several ZIPs)",
       "Plans.zip",
       "RC.pdf",
     ]);
+  });
+
+  it("keeps the folders of the files, and leaves what the computer adds", async () => {
+    const entry = (f: File) => ({
+      isFile: true,
+      isDirectory: false,
+      name: f.name,
+      file: (ok: (f: File) => void) => ok(f),
+    });
+    const folder = (name: string, inside: unknown[]) => ({
+      isFile: false,
+      isDirectory: true,
+      name,
+      createReader: () => ({
+        readEntries: (ok: (e: unknown[]) => void) => ok(inside.splice(0)),
+      }),
+    });
+    const files = await collectFiles([
+      folder("DCE", [
+        folder("Lot 1", [entry(file("DPGF.xlsx")), entry(file("Thumbs.db"))]),
+        folder("Lot 2", [entry(file("DPGF.xlsx")), entry(file(".DS_Store"))]),
+      ]),
+      entry(file("RC.pdf")),
+    ] as never);
+    expect(files.map(pathOf)).toEqual([
+      "DCE/Lot 1/DPGF.xlsx",
+      "DCE/Lot 2/DPGF.xlsx",
+      "RC.pdf",
+    ]);
+    // two files, though they have the same name and the same size
+    expect(mergeFiles([], files)).toHaveLength(3);
   });
 
   it("adds the files picked one by one, without twins", () => {

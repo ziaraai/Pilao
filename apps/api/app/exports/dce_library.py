@@ -41,6 +41,7 @@ COLUMNS = (
 )
 DATE_FORMATS = {5: "dd/mm/yyyy hh:mm", 6: "dd/mm/yyyy"}
 LOST = "Fichier introuvable"
+SOME_LOST = "Fichiers introuvables : {}"
 ALREADY = "Déjà téléchargé"
 
 
@@ -49,7 +50,7 @@ class Entry:
     row: DceLibraryRowOut
     state: State
     line_id: uuid.UUID | None
-    storage_key: str | None  # to put in this ZIP
+    files: list[tuple[str, str]]  # to put in this ZIP: the place and the object of each piece
 
 
 class _Sink(io.RawIOBase):
@@ -118,28 +119,64 @@ def _printable(text: str) -> str:
     return "".join(c for c in text if c >= " " or c in "\n\t")[:32_000]
 
 
+class Lost(Exception):
+    """The storage no longer has this file."""
+
+
+def _put(
+    zf: zipfile.ZipFile, sink: _Sink, name: str, key: str, storage: ObjectStorage
+) -> Iterator[bytes]:
+    """One file, as it is read; ``Lost`` before anything of it is written."""
+    try:
+        source = storage.get(key)
+    except Exception as exc:
+        raise Lost(key) from exc
+    with source, zf.open(name, "w", force_zip64=True) as out:
+        while chunk := source.read(CHUNK):
+            out.write(chunk)
+            yield sink.take()
+
+
+def package(
+    files: Sequence[tuple[str, str]], storage: ObjectStorage, *, whole: bool = False
+) -> Iterator[bytes]:
+    """A DCE in one ZIP, its files at their place (ADR-067). ``whole``: a lost file raises
+    ``Lost`` instead of being left out."""
+    sink = _Sink()
+    with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED) as zf:
+        for path, key in files:
+            try:
+                yield from _put(zf, sink, path, key, storage)
+            except Lost:
+                if whole:
+                    raise
+                logger.exception("%s is not in the storage", key)
+    yield sink.take()
+
+
 def stream(
     entries: Sequence[Entry], storage: ObjectStorage, written: list[uuid.UUID]
 ) -> Iterator[bytes]:
     """The ZIP, already compressed files stored as they are. ``written`` receives the DCE put
-    in it; one whose file is lost is only said in the list."""
+    in it; one that has lost a file is only said in the list."""
     sink, used = _Sink(), set[str]()
     lines: list[tuple[DceLibraryRowOut, State, str | None, str | None]] = []
     with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED) as zf:
         for entry in entries:
             row, folder, remark = entry.row, None, entry.row.message
-            if entry.storage_key is not None and entry.line_id is not None:
-                try:
-                    source = storage.get(entry.storage_key)
-                except Exception:
-                    logger.exception("DCE of notice %s not in the storage", row.id)
-                    remark = LOST
+            if entry.files and entry.line_id is not None:
+                name = folder_name(row.deadline_at, row.buyer_name, row.title, used)
+                lost = 0
+                for path, key in entry.files:
+                    try:
+                        yield from _put(zf, sink, f"{name}/{path}", key, storage)
+                        folder = name
+                    except Lost:
+                        logger.exception("a file of notice %s is not in the storage", row.id)
+                        lost += 1
+                if lost:
+                    remark = LOST if folder is None else SOME_LOST.format(lost)
                 else:
-                    folder = folder_name(row.deadline_at, row.buyer_name, row.title, used)
-                    with source, zf.open(f"{folder}/{row.filename}", "w", force_zip64=True) as out:
-                        while chunk := source.read(CHUNK):
-                            out.write(chunk)
-                            yield sink.take()
                     written.append(entry.line_id)
             elif entry.state == "done":
                 remark = ALREADY

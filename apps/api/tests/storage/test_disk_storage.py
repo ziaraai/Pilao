@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
-from app.services.admin.dce_library import PREFIX
+from app.services.admin.dce_pieces import PREFIX
 from app.storage.objects import DiskStorage, InvalidLink, get_storage
 
 SECRET = "s" * 40

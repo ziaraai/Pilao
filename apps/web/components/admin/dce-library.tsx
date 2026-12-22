@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { type ReactNode, useState } from "react";
 
+import { NoticeDce } from "@/components/admin/dce-files";
 import { CELL, HEAD, NUM } from "@/components/admin/ui";
-import { OnItsWay } from "@/components/sending";
-import { UploadButton } from "@/components/upload";
 import {
   Alert,
   Badge,
@@ -15,10 +15,8 @@ import {
   tableRow,
 } from "@/components/ui";
 import { API_URL } from "@/lib/api";
-import { sendingLabel } from "@/lib/big-upload";
 import {
   RANKS,
-  type Uploads,
   archivePath,
   deadlineLabel,
   downloadText,
@@ -34,12 +32,13 @@ import type {
   AdminDceTrade,
 } from "@/lib/types";
 
-const ACCEPT =
-  ".zip,.pdf,.docx,.doc,.odt,.xlsx,.xls,.ods,.7z,.rar,.png,.jpg,.jpeg,.dwg,.dxf";
 const LINK =
-  "inline-flex items-center justify-center rounded-md px-3.5 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2";
-const PRIMARY = `${LINK} bg-brand-navy text-white hover:bg-[#0a2a63] focus-visible:outline-brand-navy`;
-const SECONDARY = `${LINK} bg-white text-brand-navy ring-1 ring-inset ring-slate-400 hover:bg-slate-50`;
+  "inline-flex items-center justify-center rounded-md font-semibold focus-visible:outline-2 focus-visible:outline-offset-2";
+const SIZE = "px-3.5 py-2 text-sm";
+const PRIMARY = `${LINK} ${SIZE} bg-brand-navy text-white hover:bg-[#0a2a63] focus-visible:outline-brand-navy`;
+const PLAIN =
+  "bg-white text-brand-navy ring-1 ring-inset ring-slate-400 hover:bg-slate-50";
+const SECONDARY = `${LINK} ${SIZE} ${PLAIN}`;
 
 /** A few buttons, one pressed: the trade, the period. */
 export function Choice<T extends string | number>({
@@ -139,49 +138,6 @@ function Deadline({ iso }: { iso: string | null }) {
   );
 }
 
-/** What is being sent, what the server checks, and what it refused. */
-export function Uploading({
-  uploads,
-  onForget,
-}: {
-  uploads: Uploads;
-  onForget: (id: string) => void;
-}) {
-  return (
-    <div aria-live="polite" className="space-y-2 empty:hidden">
-      {Object.entries(uploads).map(([id, u]) =>
-        u.state !== "error" ? (
-          <OnItsWay key={id} progress={u.progress}>
-            {u.progress ? (
-              <>
-                Envoi de <strong>{u.filename}</strong> pour « {u.title} » :{" "}
-                <span aria-hidden>{sendingLabel(u.progress)}</span>. Vous pouvez
-                continuer, sans fermer cette page.
-              </>
-            ) : (
-              <>
-                <strong>{u.filename}</strong> pour « {u.title} » est arrivé :
-                vérification en cours. Vous pouvez continuer ou fermer la page.
-              </>
-            )}
-          </OnItsWay>
-        ) : (
-          <Alert key={id} tone="danger">
-            <span className="font-semibold">{u.title}</span> : {u.error}{" "}
-            <button
-              type="button"
-              className="font-semibold underline"
-              onClick={() => onForget(id)}
-            >
-              Fermer
-            </button>
-          </Alert>
-        ),
-      )}
-    </div>
-  );
-}
-
 function CopyReference({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -207,7 +163,71 @@ function CopyReference({ value }: { value: string }) {
   );
 }
 
-/** The queue: one notice open, its page, its file; then the next one. */
+/** What to know of a notice to take its DCE: who buys, its reference, the page to open. */
+export function NoticeCard({
+  n,
+  onLeave,
+  children,
+}: {
+  n: AdminDceNotice;
+  /** Its page opened in another tab, to take its files. */
+  onLeave?: () => void;
+  /** More buttons. */
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <Reason n={n} />
+      <h3 className="text-base font-bold break-words text-brand-navy">
+        {n.title}
+      </h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        <dt className="text-slate-500">Acheteur</dt>
+        <dd className="min-w-0 break-words">{n.buyer_name ?? "—"}</dd>
+        <dt className="text-slate-500">Référence</dt>
+        <dd className="min-w-0">
+          {n.reference ? <CopyReference key={n.id} value={n.reference} /> : "—"}
+        </dd>
+        <dt className="text-slate-500">Date limite</dt>
+        <dd>
+          <Deadline iso={n.deadline_at} />
+        </dd>
+        <dt className="text-slate-500">Site</dt>
+        <dd className="min-w-0 break-words">{n.site}</dd>
+      </dl>
+      {n.message && (
+        <p className="text-sm text-amber-900">Le robot : {n.message}</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {n.page_url && (
+          <a
+            className={PRIMARY}
+            href={n.page_url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={onLeave}
+          >
+            Ouvrir la page
+          </a>
+        )}
+        {n.notice_url && (
+          <a
+            className={n.page_url ? SECONDARY : PRIMARY}
+            href={n.notice_url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={onLeave}
+          >
+            Voir l&apos;annonce
+          </a>
+        )}
+        {children}
+      </div>
+    </>
+  );
+}
+
+/** The queue: one notice open, its page, its files; the next one when its DCE is complete. */
 export function ByHand({
   current,
   rest,
@@ -215,10 +235,13 @@ export function ByHand({
   ranks,
   rank,
   onRank,
-  refused,
+  note,
   busy,
   onChoose,
-  onFiles,
+  onStay,
+  onChanged,
+  onFinished,
+  onRemoved,
   onSkip,
 }: {
   current: AdminDceNotice | null;
@@ -227,15 +250,25 @@ export function ByHand({
   ranks: AdminDceLibrary["ranks"];
   rank: AdminDceRank | null;
   onRank: (rank: AdminDceRank | null) => void;
-  refused: string | null | undefined;
+  /** What has just been given to the companies. */
+  note: string | null;
   busy: boolean;
   onChoose: (id: string) => void;
-  onFiles: (n: AdminDceNotice, files: File[]) => void;
+  /** This notice stays the one open, whatever moves in the list: its files are coming. */
+  onStay: () => void;
+  onChanged: () => void;
+  onFinished: (n: AdminDceNotice, files: number) => void;
+  onRemoved: () => void;
   onSkip: (n: AdminDceNotice) => void;
 }) {
   return (
     <Card title="À prendre à la main" color="amber" id="a-prendre" flush>
       <Ranks ranks={ranks} value={rank} onChange={onRank} />
+      {note && (
+        <div className="px-5 pt-4">
+          <Alert tone="ok">{note}</Alert>
+        </div>
+      )}
       {current === null ? (
         <p className="px-5 py-4 text-sm text-slate-600">
           {rank === null
@@ -244,58 +277,15 @@ export function ByHand({
         </p>
       ) : (
         <>
-          <div className="grid gap-5 p-5 lg:grid-cols-2">
-            <div className="min-w-0 space-y-3">
-              <Reason n={current} />
-              <h3 className="text-base font-bold break-words text-brand-navy">
-                {current.title}
-              </h3>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                <dt className="text-slate-500">Acheteur</dt>
-                <dd className="min-w-0 break-words">
-                  {current.buyer_name ?? "—"}
-                </dd>
-                <dt className="text-slate-500">Référence</dt>
-                <dd className="min-w-0">
-                  {current.reference ? (
-                    <CopyReference key={current.id} value={current.reference} />
-                  ) : (
-                    "—"
-                  )}
-                </dd>
-                <dt className="text-slate-500">Date limite</dt>
-                <dd>
-                  <Deadline iso={current.deadline_at} />
-                </dd>
-                <dt className="text-slate-500">Site</dt>
-                <dd className="min-w-0 break-words">{current.site}</dd>
-              </dl>
-              {current.message && (
-                <p className="text-sm text-amber-900">
-                  Le robot : {current.message}
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {current.page_url && (
-                  <a
-                    className={PRIMARY}
-                    href={current.page_url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Ouvrir la page
-                  </a>
-                )}
-                {current.notice_url && (
-                  <a
-                    className={current.page_url ? SECONDARY : PRIMARY}
-                    href={current.notice_url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Voir l&apos;annonce
-                  </a>
-                )}
+          <NoticeDce
+            key={current.id}
+            notice={current}
+            onChanged={onChanged}
+            onFinished={(files) => onFinished(current, files)}
+            onRemoved={onRemoved}
+          >
+            <NoticeCard n={current} onLeave={onStay}>
+              {!current.started && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -304,33 +294,9 @@ export function ByHand({
                 >
                   Passer cette annonce
                 </Button>
-              </div>
-            </div>
-            <div className="min-w-0 space-y-3">
-              <ol className="space-y-1 text-sm text-slate-700">
-                {current.guide.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ol>
-              <UploadButton
-                key={current.id}
-                id="dce-file"
-                label="Enregistrer"
-                accept={ACCEPT}
-                multiple
-                immediate
-                compact
-                title="Glissez le DCE ici"
-                hint="Jusqu'à 1 Go, plans compris. Il part aussitôt, l'annonce suivante s'ouvre."
-                onFiles={(files) => onFiles(current, files)}
-              />
-              {refused && (
-                <p className="text-sm text-red-700">
-                  Dernier envoi refusé : {refused}
-                </p>
               )}
-            </div>
-          </div>
+            </NoticeCard>
+          </NoticeDce>
           {rest.length > 0 && (
             <NoticeTable
               caption="Les suivantes"
@@ -349,7 +315,7 @@ export function ByHand({
                       ?.scrollIntoView({ block: "start" });
                   }}
                 >
-                  Prendre
+                  {n.started ? "Reprendre" : "Prendre"}
                 </Button>
               )}
             />
@@ -369,7 +335,7 @@ function NoticeTable({
   caption: string;
   rows: AdminDceNotice[];
   more: number;
-  action?: (n: AdminDceNotice) => React.ReactNode;
+  action?: (n: AdminDceNotice) => ReactNode;
 }) {
   return (
     <div className="relative overflow-x-auto border-t border-slate-200">
@@ -394,7 +360,12 @@ function NoticeTable({
             <tr key={n.id} className={tableRow}>
               <td className={`${CELL} min-w-56`}>
                 <NoticeName n={n} />
-                <span className="mt-1 block empty:hidden">
+                <span className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
+                  {n.started && (
+                    <Badge tone="info">
+                      Commencé, {n.files} fichier{n.files > 1 ? "s" : ""}
+                    </Badge>
+                  )}
                   <Reason n={n} />
                 </span>
               </td>
@@ -490,6 +461,7 @@ export function Collected({
                 <th className={HEAD}>Annonce</th>
                 <th className={HEAD}>Date limite</th>
                 <th className={HEAD}>Récupéré</th>
+                <th className={`${NUM} font-semibold`}>Fichiers</th>
                 <th className={`${NUM} font-semibold`}>Taille</th>
                 <th className={HEAD}>
                   <span className="sr-only">Actions</span>
@@ -514,11 +486,19 @@ export function Collected({
                       {!n.downloaded && <Badge tone="info">Nouveau</Badge>}
                     </span>
                   </td>
+                  <td className={NUM}>{n.files}</td>
                   <td className={NUM}>{sizeLabel(n.size_bytes ?? 0)}</td>
                   <td className={`${CELL} text-right whitespace-nowrap`}>
+                    <Link
+                      className={`${LINK} ${PLAIN} px-2.5 py-1 text-xs`}
+                      aria-label={`Voir les fichiers de « ${n.title} »`}
+                      href={`/admin/dce/${n.id}`}
+                    >
+                      Voir les fichiers
+                    </Link>{" "}
                     <Button
                       type="button"
-                      variant="secondary"
+                      variant="ghost"
                       className="px-2.5 py-1 text-xs"
                       disabled={busy}
                       aria-label={`Télécharger le DCE de « ${n.title} »`}
@@ -702,13 +682,7 @@ export function OtherNotices({
   );
 }
 
-function Folded({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function Folded({ title, children }: { title: string; children: ReactNode }) {
   return (
     <details className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
       <summary className="cursor-pointer bg-slate-100 px-5 py-3 text-sm font-bold text-slate-800">

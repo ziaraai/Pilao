@@ -162,3 +162,21 @@ jobs:
           done
           echo "::error::$SITE does not answer. The server runs the new version: check the nginx block of Plesk (infra/server/nginx-plesk.conf) and the certificate (docs/14)."
           exit 1
+
+      - name: A part of a big file gets through to the API
+        # A DCE is sent in raw parts of 2 MB (ADR-065, ADR-067). Without a session the API answers
+        # 401: anything else (403, 413, 406…) means nginx or a web firewall of Plesk
+        # (ModSecurity) stops the parts before Pilao, and no DCE could be deposited.
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          head -c 2097152 /dev/urandom > part.bin
+          part="$SITE/api/admin/dce-library/uploads/00000000-0000-4000-8000-000000000000/parts/0"
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -X PUT \
+              -H 'Content-Type: application/octet-stream' --data-binary @part.bin "$part" || echo 000)
+            if [ "$code" = 401 ]; then echo "the parts reach the API"; exit 0; fi
+            echo "attempt $i: $code"
+            sleep 10
+          done
+          echo "::error::A part of a DCE is stopped before the API ($code): check client_max_body_size and the web application firewall of Plesk for this domain (docs/14)."
+          exit 1

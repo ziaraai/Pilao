@@ -9,31 +9,20 @@ import {
   Collected,
   OtherNotices,
   RobotCard,
-  Uploading,
 } from "@/components/admin/dce-library";
+import { UploadsElsewhere } from "@/components/admin/dce-files";
 import { AdminTitle, Loaded, Tile } from "@/components/admin/ui";
 import { Alert, Loading } from "@/components/ui";
 import { useAdmin, useAdminAction, useAdminApi } from "@/lib/admin-auth";
-import { ApiError, api, apiDone, errorMessage } from "@/lib/api";
-import { sendInParts } from "@/lib/big-upload";
+import { api, apiDone } from "@/lib/api";
 import {
   TRADES,
-  type Upload,
-  type Uploads,
-  allUploads,
   askedNotice,
   handRows,
-  queue,
-  sendingCount,
+  openNotice,
   sizeLabel,
 } from "@/lib/dce-library";
-import { useLeaveWarning } from "@/lib/hooks";
-import type {
-  AdminDceLibrary,
-  AdminDceNotice,
-  AdminDceRank,
-  AdminDceTrade,
-} from "@/lib/types";
+import type { AdminDceLibrary, AdminDceRank, AdminDceTrade } from "@/lib/types";
 
 const WINDOWS = [7, 30, 90].map((d) => ({ value: d, label: `${d} jours` }));
 const REFRESH_MS = 20_000; // while the robot works
@@ -60,19 +49,19 @@ function DceLibrary() {
   const [days, setDays] = useState(30);
   const [chosen, setChosen] = useState<string | null>(null);
   const [rank, setRank] = useState<AdminDceRank | null>(null);
-  const [uploads, setUploads] = useState<Uploads>({});
+  // the last DCE given to the companies: out of the list at once, before it is read again
+  const [given, setGiven] = useState<{
+    id: string;
+    title: string;
+    files: number;
+  } | null>(null);
   const data = useAdminApi<AdminDceLibrary>(
     `/admin/dce-library?trade=${trade}&days=${days}${rank ? `&rank=${rank}` : ""}`,
   );
   const act = useAdminAction();
   const { reload } = data;
-  const read = useRef(data.data);
-  useEffect(() => {
-    read.current = data.data;
-  }, [data.data]);
-  const all = allUploads(uploads, data.data);
 
-  // From the bell: this notice, in its trade. The page stays mounted: a DCE being sent goes on.
+  // From the bell: this notice, in its trade.
   const asked = askedNotice(params);
   const [opened, setOpened] = useState<string | null>(null);
   if ((asked?.id ?? null) !== opened) {
@@ -99,19 +88,14 @@ function DceLibrary() {
   }, [askedId, shown, trade]);
 
   const collecting = data.data?.collecting ?? false;
-  const checking = Object.values(all).filter(
-    (u) => u.state === "checking",
-  ).length;
-  const every = checking > 0 ? CHECK_MS : collecting ? REFRESH_MS : null;
+  const checking =
+    data.data?.uploads.some((u) => u.status === "checking") ?? false;
+  const every = checking ? CHECK_MS : collecting ? REFRESH_MS : null;
   useEffect(() => {
     if (every === null) return;
     const timer = setInterval(reload, every);
     return () => clearInterval(timer);
   }, [every, reload]);
-  useEffect(() => {
-    reloadNotifications(); // a DCE checked: the client who waited for it leaves the bell
-  }, [checking, reloadNotifications]);
-  useLeaveWarning(sendingCount(uploads) > 0);
 
   async function run(fn: () => Promise<unknown>): Promise<boolean> {
     const done = await act.run(async () => {
@@ -125,49 +109,12 @@ function DceLibrary() {
     return done === true;
   }
 
-  function forget(id: string) {
-    const uploadId = all[id]?.uploadId;
-    setUploads((u) =>
-      Object.fromEntries(Object.entries(u).filter(([key]) => key !== id)),
-    );
-    if (uploadId && all[id].state === "error")
-      void run(() =>
-        apiDone(`/admin/dce-library/uploads/${uploadId}`, { method: "DELETE" }),
-      );
-  }
-
-  /** Sent in the background, in small parts (ADR-065): the next notice opens at once. */
-  async function send(n: AdminDceNotice, files: File[]) {
-    const line = {
-      title: n.title,
-      filename: files.length === 1 ? files[0].name : `${files.length} fichiers`,
-    };
-    const put = (now: Omit<Upload, "title" | "filename">) =>
-      setUploads((u) => ({ ...u, [n.id]: { ...line, ...now } }));
-    setChosen(null);
-    try {
-      await sendInParts({
-        start: `/admin/dce-library/${n.id}/uploads`,
-        root: "/admin/dce-library/uploads",
-        files,
-        onProgress: (progress) =>
-          put({ state: "sending", error: null, progress }),
-      });
-      put({ state: "checking", error: null, before: read.current });
-    } catch (err) {
-      put({ state: "error", error: errorMessage(err) });
-      if (err instanceof ApiError && err.status === 401) return; // reload says it
-    }
-    reload();
-    reloadNotifications();
-  }
-
   return (
     <div className="space-y-6">
       <AdminTitle
         title="Tous les DCE"
         readOnly={false}
-        subtitle="Le DCE de chaque annonce encore ouverte : le robot prend la nuit ceux qu'il peut, vous prenez les autres ici, ceux que vos clients attendent d'abord. Chaque DCE est aussitôt disponible pour toutes les entreprises."
+        subtitle="Le DCE de chaque annonce encore ouverte : le robot prend la nuit ceux qu'il peut, vous prenez les autres ici, ceux que vos clients attendent d'abord. Un DCE complet est disponible pour toutes les entreprises."
         actions={
           <Choice
             label="Période"
@@ -190,13 +137,10 @@ function DceLibrary() {
       {act.error && <Alert tone="danger">{act.error}</Alert>}
       <Loaded state={data}>
         {(d) => {
-          const rows = handRows(d, chosen);
-          const { current, rest } = queue(rows, all, chosen);
-          const sent = d.manual.filter(
-            (n) => all[n.id] && all[n.id].state !== "error",
-          ).length;
-          const left = d.counts.manual - sent;
-          const listed = (rank ? d.ranks[rank] : d.counts.manual) - sent;
+          const rows = handRows(d, chosen).filter((n) => n.id !== given?.id);
+          const { current, rest } = openNotice(rows, chosen);
+          const left = d.counts.manual;
+          const listed = rank ? d.ranks[rank] : left;
           return (
             <div className="space-y-6">
               <div className="grid gap-3 sm:grid-cols-3">
@@ -216,7 +160,7 @@ function DceLibrary() {
                   color="green"
                 />
               </div>
-              <Uploading uploads={all} onForget={forget} />
+              <UploadsElsewhere server={d.uploads} open={current?.id ?? null} />
               <ByHand
                 current={current}
                 rest={rest}
@@ -227,13 +171,36 @@ function DceLibrary() {
                   setRank(r);
                   setChosen(null);
                 }}
-                refused={current ? all[current.id]?.error : undefined}
+                note={
+                  given &&
+                  `Le DCE de « ${given.title} » est disponible pour vos clients (${given.files} fichier${given.files > 1 ? "s" : ""}). Voici l'annonce suivante.`
+                }
                 busy={act.busy}
-                onChoose={setChosen}
-                onFiles={send}
-                onSkip={(n) => {
-                  forget(n.id);
+                onChoose={(id) => {
+                  setChosen(id);
+                  setGiven(null);
+                }}
+                onStay={() => setChosen(current?.id ?? null)}
+                onChanged={() => {
+                  setChosen(current?.id ?? null);
+                  reload();
+                }}
+                onFinished={(n, files) => {
                   setChosen(null);
+                  setGiven({ id: n.id, title: n.title, files });
+                  reload();
+                  reloadNotifications();
+                  document
+                    .getElementById("a-prendre")
+                    ?.scrollIntoView({ block: "start" });
+                }}
+                onRemoved={() => {
+                  reload();
+                  reloadNotifications();
+                }}
+                onSkip={(n) => {
+                  setChosen(null);
+                  setGiven(null);
                   void run(() =>
                     apiDone(`/admin/dce-library/${n.id}/skip`, {
                       method: "POST",
@@ -254,7 +221,7 @@ function DceLibrary() {
                   })
                 }
                 onRemove={(n) => {
-                  forget(n.id);
+                  setGiven(null);
                   void run(() =>
                     apiDone(`/admin/dce-library/${n.id}`, {
                       method: "DELETE",

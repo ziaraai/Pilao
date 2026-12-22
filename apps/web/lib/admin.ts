@@ -82,6 +82,8 @@ export const AUDIT_LABELS: Record<string, string> = {
   api_key_reset: "Clé OpenRouter remise à celle du serveur",
   import_started: "Import lancé à la main",
   dce_library_deposited: "DCE d'une annonce déposé",
+  dce_library_completed: "Fichier ajouté au DCE d'une annonce",
+  dce_library_file_removed: "Fichier supprimé du DCE d'une annonce",
   dce_library_skipped: "Annonce passée (Tous les DCE)",
   dce_library_reset: "Annonce remise dans la liste (Tous les DCE)",
   dce_library_collected: "Robot des DCE lancé à la main",

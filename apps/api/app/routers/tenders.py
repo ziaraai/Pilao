@@ -9,6 +9,7 @@ from sqlalchemy import Row, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
+from app.core.net import ApiBase
 from app.db.models import Tender, TenderDce, TenderMatch
 from app.domain.tender_filter import cpv_hits
 from app.domain.trades import TRADES
@@ -150,11 +151,15 @@ def view(tender_id: uuid.UUID, db: ScopedDb) -> Response:
 
 @router.get("/{tender_id}/dce-url")
 def dce_url(
-    tender_id: uuid.UUID, db: ScopedDb, storage: Annotated[ObjectStorage, Depends(get_storage)]
+    tender_id: uuid.UUID,
+    db: ScopedDb,
+    storage: Annotated[ObjectStorage, Depends(get_storage)],
+    api: ApiBase,
 ) -> DownloadUrlOut:
     """The DCE Pilao has for this notice, available to every company (ADR-064)."""
     match, tender = svc.get_match(db, tender_id)
-    url = dce_share.download_url(dce_share.available(db, [tender.id]).get(tender.id), storage)
+    line = dce_share.available(db, [tender.id]).get(tender.id)
+    url = dce_share.download_url(db, line, storage, api)
     svc.mark_viewed(match)
     db.commit()
     return url

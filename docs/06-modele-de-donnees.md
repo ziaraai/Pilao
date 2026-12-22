@@ -137,19 +137,31 @@ tenders (
 tender_dces (                             -- « Tous les DCE » (admin, ADR-063, migration 0043) : pièces publiques, sans org_id,
                                           -- données à toutes les entreprises (ADR-064)
   id, tender_id unique references tenders(id),
-  status text check (status in ('running','done','error','skipped')),
+  status text check (status in ('running','draft','done','error','skipped')),  -- draft : des fichiers déposés, pas encore « DCE complet » (ADR-067)
   origin text check (origin in ('robot','manual')) null, outcome text null, message text null,
   site text, source_url text null, attempts smallint, tried_at timestamptz null,
-  storage_key text null, filename text null, size_bytes bigint null, sha256 text null, fetched_at timestamptz null,
+  storage_key text null, sha256 text null,  -- le ZIP gardé fermé avant l'ADR-067 (plus écrits)
+  filename text null, size_bytes bigint null, fetched_at timestamptz null,
   exported_at timestamptz null,           -- parti dans un ZIP « Tout télécharger »
   deposited_by uuid null                  -- l'administrateur qui l'a déposé
 )
 
+tender_dce_files (                        -- les fichiers de ce DCE, ZIP ouverts (ADR-067, migration 0047) ; publics, sans org_id
+  id, tender_dce_id references tender_dces(id) on delete cascade,
+  path text,                              -- avec ses dossiers : « Lot 1/CCTP.pdf »
+  size_bytes bigint, sha256 text null,
+  kind text check (kind in ('rc','cctp','ccap','ae','bpu','dpgf','dqe','annex','plan','other')),
+  storage_key text null,                  -- vide : connu par son nom seulement (mot de passe)
+  note text null,                         -- ce que la page dit à côté du nom
+  to_open bool,                           -- un ZIP gardé fermé avant l'ADR-067 : open_dces_job l'ouvre
+  created_at, updated_at
+)
+
 dce_uploads (                             -- un DCE envoyé en morceaux (ADR-065, migration 0045), effacé une fois enregistré
   id, org_id null,                        -- vide : dépôt de l'administrateur sur une annonce
-  tender_id null references tenders(id), bid_id null references bids(id),  -- un dépôt au plus pour chacun
+  tender_id null references tenders(id), bid_id null references bids(id),  -- un dépôt par fichier d'une annonce, un seul par dossier
   mode text check (mode in ('library','new','add')), auto_analysis bool,
-  files jsonb, part_bytes int, received int[],  -- [{name, size}], morceaux reçus
+  files jsonb, part_bytes int, received int[],  -- [{name, size, modified}], morceaux reçus : un envoi repris n'envoie que les autres
   status text check (status in ('receiving','checking','error')), error text null,
   user_id uuid null, admin_id uuid null, ip text null, created_at, updated_at
 )

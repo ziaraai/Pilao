@@ -7,9 +7,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import get_settings
 
-# a DCE in one request, in a company's dossier or in « Tous les DCE » (administration); the
-# pages send theirs in small parts (ADR-065), under the ordinary limit
-_DCE_UPLOAD = re.compile(r"^/(?:bids/[^/]+/dce|admin/dce-library/[^/]+/file)/?$")
+# a DCE in one request, in a company's dossier; the pages send theirs in small parts (ADR-065),
+# under the ordinary limit
+_DCE_UPLOAD = re.compile(r"^/bids/[^/]+/dce/?$")
 
 
 class _TooLarge(Exception):

@@ -21,6 +21,8 @@ from app.domain.filetypes import ZIP, detect
 CHUNK = 1024 * 1024
 JUNK_NAMES = {".ds_store", "thumbs.db", "desktop.ini"}
 JUNK_DIRS = ("__macosx/",)
+# ZIPs inside, but one document for whoever reads the DCE: never unpacked
+ONE_DOCUMENT = (".pptx", ".ppsx", ".potx", ".pptm", ".odp", ".odg", ".vsdx", ".kmz", ".ifczip")
 
 
 class ArchiveError(Exception):
@@ -138,7 +140,7 @@ def _walk(fileobj: BinaryIO, prefix: str, depth: int, budget: _Budget) -> Iterat
                 budget.skipped.append(Skipped(path, "fichier corrompu dans l'archive"))
                 continue
             kind = detect(data)
-            if kind is ZIP:
+            if kind is ZIP and not path.lower().endswith(ONE_DOCUMENT):
                 if depth + 1 > budget.limits.max_depth:
                     data.close()
                     budget.skipped.append(Skipped(path, "archive imbriquée trop profonde"))

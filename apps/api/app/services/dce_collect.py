@@ -25,16 +25,13 @@ from app.integrations.boamp import BoampUnavailable
 from app.services import dce_share
 from app.services.admin.dce_library import (
     Notice,
-    Stored,
-    discard,
     full,
     keep,
-    locked_line,
     open_notices,
-    store,
     trade_enabled,
     without_reference,
 )
+from app.services.admin.dce_pieces import Piece, discard, locked_line, received, unpack
 from app.services.dce_retrieval import ROBOT_OFF, robot_enabled
 from app.storage.antivirus import VirusScanner
 from app.storage.objects import ObjectStorage
@@ -206,7 +203,7 @@ def run_step(
     finally:
         gate.release(chosen.src.host)
     if kept:  # to the companies' dossiers that wait for it (ADR-064)
-        dce_share.to_waiting(db, chosen.tender.id, queue)
+        dce_share.to_dossiers(db, chosen.tender.id, queue)
     queue.enqueue_collect_dce(chain, until)
 
 
@@ -220,7 +217,7 @@ def _claim(db: Session, n: Notice, now: datetime) -> bool:
     if line is None:
         line = TenderDce(tender_id=n.tender.id, attempts=0)
         db.add(line)
-    elif line.status in ("done", "skipped") or (
+    elif line.status in ("done", "draft", "skipped") or (
         line.status == "running" and line.tried_at is not None and line.tried_at > now - ALIVE
     ):
         db.rollback()
@@ -240,7 +237,7 @@ def _take(
     tender_id, src = n.tender.id, n.src
     if src is None or not _claim(db, n, now):
         return False
-    stored: Stored | None = None
+    pieces: list[Piece] | None = None
     outcome, message = "ok", None
     page = src.url
     try:
@@ -250,7 +247,11 @@ def _take(
         with tempfile.TemporaryDirectory(prefix="pilao-dce-") as tmp:
             fetched = robot.fetch(src, None, Path(tmp), get_settings().max_dce_upload_bytes)
             with fetched.path.open("rb") as fileobj:
-                stored = store(fileobj, fetched.filename, storage, scanner)
+                found = unpack([(fileobj, fetched.filename)], storage, scanner)
+        if any(p.key for p in found):
+            pieces = found
+        else:  # a ZIP whose files all ask for a password
+            outcome, message = "unreadable", MESSAGES["unreadable"]
     except RobotError as exc:
         outcome, message = exc.outcome, exc.message
     except RobotUnavailable:
@@ -266,7 +267,7 @@ def _take(
         logger.exception("DCE of notice %s not collected", tender_id)
         db.rollback()
         outcome, message = "unreadable", MESSAGES["unreadable"]
-    return _record(db, tender_id, now, page, stored, outcome, message, storage)
+    return _record(db, tender_id, now, page, pieces, outcome, message, storage)
 
 
 def _record(
@@ -274,24 +275,30 @@ def _record(
     tender_id: uuid.UUID,
     claimed_at: datetime,
     page: str,
-    stored: Stored | None,
+    pieces: list[Piece] | None,
     outcome: str,
     message: str | None,
     storage: ObjectStorage,
 ) -> bool:
     line = locked_line(db, tender_id)
     if line is None or line.status != "running" or line.tried_at != claimed_at:
-        db.rollback()  # deposited, set aside or removed meanwhile: that stays
-        if stored is not None:
-            discard(storage, stored.key)
+        db.rollback()  # begun by hand, set aside or removed meanwhile: that stays
+        discard(storage, (p.key for p in pieces or []))
         return False
     line.source_url = page
-    if stored is not None:
-        keep(line, stored, datetime.now(UTC))
-    else:
+    if pieces is None:
         line.status, line.outcome, line.message = "error", outcome, message
-    db.commit()
-    return stored is not None
+        db.commit()
+        return False
+    try:
+        spare = keep(db, line, pieces, datetime.now(UTC))
+        db.commit()
+    except Exception:
+        db.rollback()
+        discard(storage, (p.key for p in pieces))
+        raise
+    discard(storage, spare)
+    return True
 
 
 # ---------- cleaning ------------------------------------------------------------------------
@@ -299,25 +306,26 @@ def _record(
 
 def purge(db: Session, storage: ObjectStorage, now: datetime | None = None) -> int:
     """Files no longer useful: 30 days after the deadline, 90 days after their retrieval for a
-    notice without one."""
+    notice without one; a DCE begun by hand and never finished too."""
     now = now or datetime.now(UTC)
     old = db.scalars(
         select(TenderDce)
         .join(Tender, Tender.id == TenderDce.tender_id)
         .where(
-            TenderDce.status == "done",
+            TenderDce.status.in_(("done", "draft")),
             or_(
                 Tender.deadline_at < now - KEPT_AFTER_DEADLINE,
                 and_(
                     Tender.deadline_at.is_(None),
-                    TenderDce.fetched_at < now - KEPT_WITHOUT_DEADLINE,
+                    func.coalesce(TenderDce.fetched_at, TenderDce.updated_at)
+                    < now - KEPT_WITHOUT_DEADLINE,
                 ),
             ),
         )
     ).all()
     for line in old:
-        key = line.storage_key
+        keys = [f.storage_key for f in received(db, line)]
         db.delete(line)
         db.commit()
-        discard(storage, key)
+        discard(storage, keys)
     return len(old)

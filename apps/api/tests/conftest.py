@@ -230,6 +230,7 @@ class FakeQueue:
         self.pending_fetches: list[tuple[uuid.UUID, int]] = []  # (fetch, delay in seconds)
         self.pending_collects: list[tuple[uuid.UUID, str, int]] = []  # (chain, until, delay)
         self.pending_shares: list[uuid.UUID] = []
+        self.delayed_shares: list[tuple[uuid.UUID, int]] = []  # (dossier, delay in seconds)
         self.pending_uploads: list[uuid.UUID] = []
         self.ocr = None  # set to an OCR engine to exercise scanned pages
         self.down = False
@@ -285,10 +286,13 @@ class FakeQueue:
             raise ConnectionError("redis down")
         self.pending_collects.append((chain_id, until, delay_seconds))
 
-    def enqueue_share_dce(self, bid_id: uuid.UUID) -> None:
+    def enqueue_share_dce(self, bid_id: uuid.UUID, delay_seconds: int = 0) -> None:
         if self.down:
             raise ConnectionError("redis down")
-        self.pending_shares.append(bid_id)
+        if delay_seconds:
+            self.delayed_shares.append((bid_id, delay_seconds))
+        else:
+            self.pending_shares.append(bid_id)
 
     def enqueue_check_upload(self, upload_id: uuid.UUID, library: bool) -> None:
         if self.down:

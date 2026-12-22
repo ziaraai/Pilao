@@ -35,11 +35,11 @@ def start(
     bid_id: uuid.UUID, data: DceUploadIn, ctx: CurrentAuth, db: ScopedDb, storage: Storage
 ) -> DceUploadStartOut:
     """``mode`` and ``analyse``: as in ``POST /bids/{id}/dce``."""
-    files = [f.model_dump() for f in data.files]
+    files = [f.announced() for f in data.files]
     upload = svc.for_dossier(
         db, ctx.user, _bid(db, bid_id), files, storage, data.mode, data.analyse
     )
-    return DceUploadStartOut(id=upload.id, part_bytes=upload.part_bytes)
+    return DceUploadStartOut(id=upload.id, part_bytes=upload.part_bytes, received=upload.received)
 
 
 @router.get("")

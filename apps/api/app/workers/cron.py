@@ -13,6 +13,8 @@ the CRM contracts get their visits of the 8 weeks to come (services/crm_visits.p
 Every evening, the robot starts collecting the DCE of the open notices for « Tous les DCE »
 (services/dce_collect.py, ADR-063), one per job; the old ones are removed at night. Every half
 hour, the dossiers that no event served get the DCE Pilao has (services/dce_share.py, ADR-064).
+The ones kept in one closed ZIP before ADR-067 are opened, a few every five minutes, by the
+worker of the big files (services/admin/dce_pieces.py).
 Every hour, the DCE whose sending was given up are removed (services/dce_upload.py, ADR-065).
 """
 
@@ -22,6 +24,7 @@ from app.workers.jobs import (
     collect_dces_job,
     daily_alerts_job,
     import_tenders_job,
+    open_dces_job,
     plan_visits_job,
     poll_dce_mail_job,
     prepare_invoices_job,
@@ -32,6 +35,7 @@ from app.workers.jobs import (
     sweep_stale_works_job,
     watch_dces_job,
 )
+from app.workers.queue import LIBRARY_QUEUE
 
 cron.register(daily_alerts_job, queue_name="default", cron="5 * * * *", job_timeout=1800)
 cron.register(import_tenders_job, queue_name="default", cron="20 */2 * * *", job_timeout=3600)
@@ -52,3 +56,4 @@ cron.register(purge_dce_uploads_job, queue_name="default", cron="47 * * * *", jo
 cron.register(
     share_dces_job, queue_name="default", cron="12,42 * * * *", job_timeout=300
 )  # ADR-064
+cron.register(open_dces_job, queue_name=LIBRARY_QUEUE, cron="*/5 * * * *", job_timeout=1700)

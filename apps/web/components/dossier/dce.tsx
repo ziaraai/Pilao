@@ -21,9 +21,10 @@ import {
   tableRow,
 } from "@/components/ui";
 import { api, apiDone } from "@/lib/api";
-import { type Progress, sendInParts, sendingLabel } from "@/lib/big-upload";
+import { sendingLabel } from "@/lib/big-upload";
 import { analysisCall, originLabel, updateBanner } from "@/lib/dce-source";
-import { useAction, useApi, useLeaveWarning } from "@/lib/hooks";
+import { useAction, useApi } from "@/lib/hooks";
+import { useSending } from "@/lib/use-sending";
 import { DCE_KINDS, JOB_STATUS } from "@/lib/labels";
 import type { Analysis, DceSource, DceUpload, DceVersion } from "@/lib/types";
 
@@ -71,8 +72,7 @@ export function DceSection({
     (a) => a.status === "pending" || a.status === "processing",
   );
   const deposit = useAction();
-  const [progress, setProgress] = useState<Progress | null>(null);
-  useLeaveWarning(progress !== null);
+  const { progress, send, cancel } = useSending();
   // after its last part, the DCE is checked by the server (ADR-065), then becomes a version
   const wasChecking = useRef(false);
   const upload = useApi<DceUpload | null>(`/bids/${bidId}/dce/uploads`, (u) => {
@@ -97,15 +97,13 @@ export function DceSection({
     // a deposit by hand waits for « Lancer l'analyse »: forgotten pieces can be added first;
     // a consultation's documents are read at once for its card (25/11)
     const sent = await deposit.run(() =>
-      sendInParts({
+      send({
         start: `/bids/${bidId}/dce/uploads`,
         root: `/bids/${bidId}/dce/uploads`,
         files,
         json: { mode: adding ? "add" : "new", analyse: consultation },
-        onProgress: setProgress,
       }),
     );
-    setProgress(null);
     if (sent) wasChecking.current = true;
     upload.reload();
   }
@@ -298,7 +296,7 @@ export function DceSection({
       </p>
       <div aria-live="polite" className="mt-3 empty:hidden">
         {progress ? (
-          <OnItsWay progress={progress}>
+          <OnItsWay progress={progress} onCancel={cancel}>
             Envoi : <span aria-hidden>{sendingLabel(progress)}</span>. Ne fermez
             pas cette page.
           </OnItsWay>

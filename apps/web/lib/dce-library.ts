@@ -1,8 +1,9 @@
 /** « Tous les DCE » (administration, ADR-063) and its order (ADR-064): the rules of the screen. */
 
-import type { Progress } from "./big-upload";
 import { formatDateTimeShort } from "./format";
 import type {
+  AdminDceFile,
+  AdminDceFileKind,
   AdminDceLibrary,
   AdminDceNotice,
   AdminDceRank,
@@ -76,58 +77,60 @@ export function askedNotice(
   return { trade: trade?.value ?? "cleaning", id };
 }
 
-/** A DCE dropped on the page, sent then checked while the next notice is already open. */
-export type Upload = {
-  title: string;
-  filename: string;
-  state: "sending" | "checking" | "error";
-  error: string | null;
-  progress?: Progress; // while it is sent
-  before?: unknown; // the page as it was when the last part went
-  uploadId?: string; // on the server
-};
-export type Uploads = Record<string, Upload>;
-
-/** What this page sends, and what the server checks or refused (ADR-065), by notice. A DCE that
- * has just gone counts as « checked » until the page is read again: the server then says. */
-export function allUploads(
-  local: Uploads,
-  d: Pick<AdminDceLibrary, "uploads"> | undefined,
-): Uploads {
-  const out: Uploads = {};
-  for (const u of d?.uploads ?? [])
-    out[u.tender_id] = {
-      title: u.title,
-      filename: u.filename,
-      state: u.status,
-      error: u.error,
-      uploadId: u.id,
-    };
-  for (const [id, u] of Object.entries(local)) {
-    if (u.state === "checking" && u.before !== d) continue;
-    if (u.state === "error" && out[id]?.state === "checking") continue;
-    out[id] = u;
-  }
-  return out;
-}
-
-/** The notice open in « À prendre à la main » and the ones that follow. A notice whose DCE is
- * being sent leaves the list at once; it comes back if the server refuses the file. */
-export function queue(
+/** The notice open in « À prendre à la main » and the ones that follow. */
+export function openNotice(
   rows: AdminDceNotice[],
-  uploads: Uploads,
   chosen: string | null,
 ): { current: AdminDceNotice | null; rest: AdminDceNotice[] } {
-  const waiting = rows.filter(
-    (r) => !uploads[r.id] || uploads[r.id].state === "error",
-  );
-  const current = waiting.find((r) => r.id === chosen) ?? waiting[0] ?? null;
-  return { current, rest: waiting.filter((r) => r !== current) };
+  const current = rows.find((r) => r.id === chosen) ?? rows[0] ?? null;
+  return { current, rest: rows.filter((r) => r !== current) };
 }
 
-export function sendingCount(uploads: Uploads): number {
-  return Object.values(uploads).filter((u) => u.state === "sending").length;
+/** The types of files, in the order they are read. */
+export const PIECES: { value: AdminDceFileKind; label: string }[] = [
+  { value: "rc", label: "Règlement de la consultation (RC)" },
+  { value: "cctp", label: "CCTP" },
+  { value: "ccap", label: "CCAP" },
+  { value: "ae", label: "Acte d'engagement" },
+  { value: "bpu", label: "Bordereau de prix (BPU)" },
+  { value: "dpgf", label: "DPGF" },
+  { value: "dqe", label: "DQE" },
+  { value: "annex", label: "Annexes" },
+  { value: "plan", label: "Plans" },
+  { value: "other", label: "Autres fichiers" },
+];
+
+export type FileGroup = {
+  kind: AdminDceFileKind;
+  label: string;
+  files: AdminDceFile[];
+};
+
+export function groupFiles(files: AdminDceFile[]): FileGroup[] {
+  return PIECES.map(({ value, label }) => ({
+    kind: value,
+    label,
+    files: files.filter((f) => f.kind === value),
+  })).filter((g) => g.files.length > 0);
 }
+
+/** The pieces nearly every DCE has, when none was recognised: something may be missing. */
+export function notSeen(files: AdminDceFile[]): string[] {
+  if (files.length === 0) return [];
+  const there = new Set(files.filter((f) => f.received).map((f) => f.kind));
+  const main: [string, AdminDceFileKind[]][] = [
+    ["RC", ["rc"]],
+    ["CCTP", ["cctp"]],
+    ["fichier de prix", ["bpu", "dpgf", "dqe"]],
+  ];
+  return main
+    .filter(([, kinds]) => !kinds.some((k) => there.has(k)))
+    .map(([label]) => label);
+}
+
+export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+export const folderOf = (path: string) =>
+  path.slice(0, Math.max(path.lastIndexOf("/"), 0));
 
 const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" });
 
@@ -162,6 +165,12 @@ export function sizeLabel(bytes: number): string {
   const [value, unit] = mo >= 1024 ? [mo / 1024, "Go"] : [mo, "Mo"];
   const shown = Math.max(value, 0.1);
   return `${shown.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${unit}`;
+}
+
+/** « 340 Ko », « 12,3 Mo »: one file, to compare with the site's list. */
+export function fileSize(bytes: number): string {
+  const ko = bytes / 1024;
+  return ko >= 1000 ? sizeLabel(bytes) : `${Math.ceil(ko)} Ko`;
 }
 
 export function downloadText(

@@ -20,10 +20,11 @@ import {
   tableRow,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { type Progress, sendInParts, sendingLabel } from "@/lib/big-upload";
+import { sendingLabel } from "@/lib/big-upload";
 import { formatDateTimeShort, fromParisInput } from "@/lib/format";
 import { KIND_LABELS } from "@/lib/consultation";
-import { useAction, useApi, useLeaveWarning } from "@/lib/hooks";
+import { useAction, useApi } from "@/lib/hooks";
+import { useSending } from "@/lib/use-sending";
 import { BID_STATUS } from "@/lib/labels";
 import type { Bid, BidKind } from "@/lib/types";
 
@@ -44,8 +45,7 @@ export default function BidsPage() {
   const [form, setForm] = useState({ title: "", buyer_name: "", deadline: "" });
   const create = useAction();
   const upload = useAction();
-  const [progress, setProgress] = useState<Progress | null>(null);
-  useLeaveWarning(progress !== null);
+  const { progress, send, cancel } = useSending();
   const consultation = kind === "consultation";
 
   /** « Nouvelle consultation » (25/11): the documents first; Pilao reads them and fills the
@@ -58,15 +58,13 @@ export default function BidsPage() {
     if (files.length) {
       // refused (too big, a virus…): the dossier's « Documents reçus » step takes them again
       await upload.run(() =>
-        sendInParts({
+        send({
           start: `/bids/${bid.id}/dce/uploads`,
           root: `/bids/${bid.id}/dce/uploads`,
           files,
           json: { mode: "new", analyse: true },
-          onProgress: setProgress,
         }),
       );
-      setProgress(null);
     }
     router.push(`/dossiers/${bid.id}${files.length ? "?onglet=dce" : ""}`);
   }
@@ -136,7 +134,7 @@ export default function BidsPage() {
               onFiles={onDocuments}
             />
             {progress && (
-              <OnItsWay progress={progress}>
+              <OnItsWay progress={progress} onCancel={cancel}>
                 Envoi : <span aria-hidden>{sendingLabel(progress)}</span>. Ne
                 fermez pas cette page.
               </OnItsWay>

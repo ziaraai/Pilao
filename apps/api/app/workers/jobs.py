@@ -142,13 +142,23 @@ def share_dce_job(bid_id: str) -> None:
 
 
 def share_dces_job() -> None:
-    """The dossiers still without the DCE Pilao has for them (ADR-064)."""
+    """The dossiers that miss what Pilao has for them (ADR-064, ADR-067)."""
     from app.services.dce_share import catch_up
 
     with get_sessionmaker()() as db:
         asked = catch_up(db, get_job_queue())
     if asked:
         logging.getLogger("pilao.dce_share").info("DCE caught up in %d dossiers", asked)
+
+
+def open_dces_job() -> None:
+    """The DCE kept in one closed ZIP before ADR-067, a few at a time."""
+    from app.services.admin.dce_pieces import open_waiting
+
+    with get_sessionmaker()() as db:
+        opened = open_waiting(db, get_storage(), get_scanner())
+    if opened:
+        logging.getLogger("pilao.dce_library").info("%d DCE opened", opened)
 
 
 def purge_dce_library_job() -> None:

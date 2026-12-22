@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-from app.domain.dce_library import Rank, State, Trade
+from app.domain.dce_library import PieceKind, Rank, State, Trade
 from app.schemas.auth import siret_ok
 from app.schemas.credits import HistoryOut
 
@@ -681,6 +681,8 @@ class DceLibraryRowOut(BaseModel):
     size_bytes: int | None
     fetched_at: datetime | None
     downloaded: bool  # already in a « Tout télécharger »
+    started: bool  # files gathered by hand, not given yet (ADR-067)
+    files: int
     rank: Rank  # which ones to work first (ADR-064), and why:
     dossiers: int  # the companies' dossiers that wait for this DCE
     viewers: int  # the companies that opened or followed the notice
@@ -688,14 +690,39 @@ class DceLibraryRowOut(BaseModel):
 
 
 class DceLibraryUploadOut(BaseModel):
-    """A deposit after its last part (ADR-065): being checked, or refused."""
+    """A file after its last part (ADR-065): being checked, or refused; or left halfway, which
+    only the notice itself shows."""
 
     id: uuid.UUID
     tender_id: uuid.UUID
     title: str
     filename: str
-    status: Literal["checking", "error"]
+    status: Literal["receiving", "checking", "error"]
     error: str | None
+    size_bytes: int
+    sent_bytes: int
+
+
+class DceLibraryFileOut(BaseModel):
+    """One file of a DCE (ADR-067)."""
+
+    id: uuid.UUID
+    kind: PieceKind
+    path: str  # with its folders
+    size_bytes: int
+    note: str | None  # what the administrator has to know (a password, an archive kept closed)
+    received: bool  # False: only its name is known
+
+
+class DceContentsOut(BaseModel):
+    """A notice opened: its DCE, file by file, in the order they are read."""
+
+    notice: DceLibraryRowOut
+    trade: Trade
+    state: State
+    status: Literal["none", "draft", "done"]
+    files: list[DceLibraryFileOut]
+    uploads: list[DceLibraryUploadOut]
 
 
 class DceLibraryOut(BaseModel):

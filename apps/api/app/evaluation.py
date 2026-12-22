@@ -210,7 +210,7 @@ class InlineQueue:
     def enqueue_check_upload(self, upload_id: uuid.UUID, library: bool) -> None:
         pass  # nor receives a DCE sent in parts
 
-    def enqueue_share_dce(self, bid_id: uuid.UUID) -> None:
+    def enqueue_share_dce(self, bid_id: uuid.UUID, delay_seconds: int = 0) -> None:
         pass  # nor gives them the library's
 
     def enqueue_fetch_dce(self, fetch_id: uuid.UUID, delay_seconds: int = 0) -> None:

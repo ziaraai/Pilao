@@ -92,8 +92,6 @@ type Options = {
   method?: string;
   json?: unknown;
   form?: FormData;
-  /** Sent as it is: a part of a big file. */
-  raw?: Blob;
   signal?: AbortSignal;
 };
 
@@ -135,7 +133,6 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     method = options.json || options.form ? "POST" : "GET",
     json,
     form,
-    raw,
     signal,
   } = options;
   let res: Response;
@@ -144,53 +141,57 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
       method,
       credentials: "include",
       headers:
-        json !== undefined
-          ? { "Content-Type": "application/json" }
-          : raw
-            ? { "Content-Type": "application/octet-stream" }
-            : undefined,
-      body: json !== undefined ? JSON.stringify(json) : (raw ?? form),
+        json !== undefined ? { "Content-Type": "application/json" } : undefined,
+      body: json !== undefined ? JSON.stringify(json) : form,
       signal,
     });
   } catch (err) {
     if ((err as Error).name === "AbortError") throw err;
-    throw new ApiError(
-      0,
-      "network",
-      "Le service est injoignable. Vérifiez votre connexion et réessayez.",
-    );
+    throw unreachable();
   }
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const body = data as {
-      error?: { code: string; message: string };
-      detail?: unknown;
-    } | null;
-    if (body?.error?.code === "account_suspended") leaveSuspendedSpace();
-    if (body?.error?.code === "module_disabled") reloadForModules();
-    if (body?.error)
-      throw new ApiError(res.status, body.error.code, body.error.message);
-    if (res.status === 422)
-      throw new ApiError(
-        422,
-        "validation",
-        validationMessage(body?.detail),
-        validationFields(body?.detail),
-      );
-    if (res.status === 413)
-      throw new ApiError(
-        413,
-        "too_large",
-        "Envoi trop volumineux pour le serveur.",
-      );
-    throw new ApiError(
-      res.status,
-      "unexpected",
-      `Erreur inattendue (${res.status}). Réessayez plus tard.`,
-    );
-  }
+  if (!res.ok) throw failure(res.status, data);
   return data as T;
+}
+
+/** A refusal of the API, from its status and its body. */
+export function failure(status: number, data: unknown): ApiError {
+  const body = data as {
+    error?: { code: string; message: string };
+    detail?: unknown;
+  } | null;
+  if (body?.error?.code === "account_suspended") leaveSuspendedSpace();
+  if (body?.error?.code === "module_disabled") reloadForModules();
+  if (body?.error)
+    return new ApiError(status, body.error.code, body.error.message);
+  if (status === 422)
+    return new ApiError(
+      422,
+      "validation",
+      validationMessage(body?.detail),
+      validationFields(body?.detail),
+    );
+  if (status === 413)
+    return new ApiError(
+      413,
+      "too_large",
+      "Envoi trop volumineux pour le serveur.",
+    );
+  return new ApiError(
+    status,
+    "unexpected",
+    `Erreur inattendue (${status}). Réessayez plus tard.`,
+  );
+}
+
+/** The connection cut before any answer. */
+export function unreachable(): ApiError {
+  return new ApiError(
+    0,
+    "network",
+    "Le service est injoignable. Vérifiez votre connexion et réessayez.",
+  );
 }
 
 /** For a call whose answer has no body (204, e.g. a DELETE): `true` once it is done, so that

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Response
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.core.errors import ApiError
+from app.core.net import ApiBase
 from app.db.models import Bid, Organization
 from app.domain.dce_sources import guide, terms_url
 from app.schemas.dce_retrieval import (
@@ -126,9 +127,12 @@ def take_from_library(bid_id: uuid.UUID, db: ScopedDb, queue: Queue) -> Response
 
 @router.get("/bids/{bid_id}/dce/library/download-url")
 def library_download_url(
-    bid_id: uuid.UUID, db: ScopedDb, storage: Annotated[ObjectStorage, Depends(get_storage)]
+    bid_id: uuid.UUID,
+    db: ScopedDb,
+    storage: Annotated[ObjectStorage, Depends(get_storage)],
+    api: ApiBase,
 ) -> DownloadUrlOut:
-    return dce_share.bid_download_url(db, _bid(db, bid_id), storage)
+    return dce_share.bid_download_url(db, _bid(db, bid_id), storage, api)
 
 
 @router.get("/profile/dce-retrieval")

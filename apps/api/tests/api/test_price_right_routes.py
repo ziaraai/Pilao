@@ -5,6 +5,7 @@ answers without any amount of the company. A route added tomorrow is in the walk
 
 import io
 import json
+import re
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -120,7 +121,21 @@ def euros(cents: int) -> set[str]:
     }
 
 
+# identifiers, prints of files and hours: their digits are not amounts, whatever they fall on
+NOT_AMOUNTS = re.compile(
+    r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{32,}|\d{4}-\d\d-\d\dT[\d:.]+"
+)
+
+
+def test_the_digits_of_an_identifier_are_not_an_amount() -> None:
+    sha = "ab2223cd" * 8
+    chance = f"d2223000-1913-4aaa-8bbb-000000001117 {sha} 2026-12-22T21:36:27.222317Z"
+    assert amounts_in(chance) == []
+    assert amounts_in(f'{chance} "price": 2223') == ["2223"]
+
+
 def amounts_in(text: str) -> list[str]:
+    text = NOT_AMOUNTS.sub("", text)
     written = [w for a in AMOUNTS for w in (str(a), *euros(a))]
     return [w for w in written if w in text]
 

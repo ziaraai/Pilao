@@ -1301,6 +1301,8 @@ export type AdminDceNotice = {
   size_bytes: number | null;
   fetched_at: string | null;
   downloaded: boolean;
+  started: boolean; // files gathered by hand, not given to the companies yet (ADR-067)
+  files: number;
   rank: AdminDceRank;
   dossiers: number; // the companies' dossiers that wait for it
   viewers: number; // the companies that opened or followed the notice
@@ -1322,11 +1324,43 @@ export type AdminDceLibrary = {
   uploads: AdminDceUpload[]; // of every trade
 } & Record<AdminDceList, AdminDceNotice[]>;
 
-/** A deposit after its last part (ADR-065): being checked, or refused. */
-export type AdminDceUpload = DceUpload & {
+/** A file after its last part (ADR-065): being checked, or refused; or left halfway. */
+export type AdminDceUpload = Omit<DceUpload, "status"> & {
+  status: "receiving" | "checking" | "error";
   tender_id: string;
   title: string;
   filename: string;
+  size_bytes: number;
+  sent_bytes: number;
+};
+export type AdminDceFileKind =
+  | "rc"
+  | "cctp"
+  | "ccap"
+  | "ae"
+  | "bpu"
+  | "dpgf"
+  | "dqe"
+  | "annex"
+  | "plan"
+  | "other";
+/** One file of a DCE (ADR-067). */
+export type AdminDceFile = {
+  id: string;
+  kind: AdminDceFileKind;
+  path: string; // with its folders
+  size_bytes: number;
+  note: string | null;
+  received: boolean; // false: only its name is known
+};
+/** A notice opened: its DCE, file by file. */
+export type AdminDceContents = {
+  notice: AdminDceNotice;
+  trade: AdminDceTrade;
+  state: AdminDceList;
+  status: "none" | "draft" | "done";
+  files: AdminDceFile[];
+  uploads: AdminDceUpload[];
 };
 export type DceUpload = {
   id: string;

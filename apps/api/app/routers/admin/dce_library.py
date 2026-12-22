@@ -7,21 +7,20 @@ from datetime import UTC, datetime
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Body, Depends, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
 from app.core.admin_deps import AdminDb, AdminReadDb, CurrentAdmin
 from app.core.errors import ApiError
-from app.core.net import client_ip
+from app.core.net import ApiBase, client_ip
 from app.domain.dce_library import Rank, Trade
-from app.routers.files import Storage, _scanner
-from app.schemas.admin import DceLibraryOut, DceTradeSwitchIn
+from app.routers.files import Storage
+from app.schemas.admin import DceContentsOut, DceLibraryOut, DceTradeSwitchIn
 from app.schemas.dce_upload import DceUploadStartOut, LibraryUploadIn
 from app.schemas.files import DownloadUrlOut
 from app.services import dce_collect, dce_upload
 from app.services.admin import audit
 from app.services.admin import dce_library as svc
-from app.storage.antivirus import VirusScanner
 from app.workers.queue import JobQueue, get_job_queue
 
 router = APIRouter(prefix="/admin/dce-library", tags=["admin"])
@@ -98,30 +97,53 @@ def archive(
     )
 
 
+@router.get("/{tender_id}")
+def contents(tender_id: uuid.UUID, db: AdminReadDb) -> DceContentsOut:
+    """A notice opened: every file of its DCE, by type (ADR-067)."""
+    return svc.contents(db, tender_id, datetime.now(UTC))
+
+
 @router.get("/{tender_id}/download-url")
-def download_url(tender_id: uuid.UUID, db: AdminReadDb, storage: Storage) -> DownloadUrlOut:
-    return svc.download_url(db, tender_id, storage)
+def download_url(
+    tender_id: uuid.UUID, db: AdminReadDb, storage: Storage, api: ApiBase
+) -> DownloadUrlOut:
+    return svc.download_url(db, tender_id, storage, api)
 
 
-@router.put("/{tender_id}/file", status_code=204)
-def deposit(
+@router.get("/{tender_id}/files/{file_id}/download-url")
+def file_url(
+    tender_id: uuid.UUID, file_id: uuid.UUID, db: AdminReadDb, storage: Storage
+) -> DownloadUrlOut:
+    return svc.file_url(db, tender_id, file_id, storage)
+
+
+@router.delete("/{tender_id}/files/{file_id}", status_code=204)
+def remove_file(
     tender_id: uuid.UUID,
-    files: list[UploadFile],
+    file_id: uuid.UUID,
     request: Request,
     ctx: CurrentAdmin,
     db: AdminDb,
     storage: Storage,
-    scanner: Annotated[VirusScanner, Depends(_scanner)],
-    queue: Annotated[JobQueue, Depends(get_job_queue)],
 ) -> Response:
-    """The DCE taken by hand; several files make one ZIP. A new deposit replaces the file. It is
-    then available to every company (ADR-064)."""
-    sent = [(f.file, f.filename) for f in files]
-    svc.deposit(db, ctx.admin, tender_id, sent, storage, scanner, queue, client_ip(request))
+    svc.remove_file(db, ctx.admin, tender_id, file_id, storage, client_ip(request))
     return Response(status_code=204)
 
 
-# The same deposit in small parts (ADR-065): what the page sends
+@router.post("/{tender_id}/finish", status_code=204)
+def finish(
+    tender_id: uuid.UUID,
+    request: Request,
+    ctx: CurrentAdmin,
+    db: AdminDb,
+    queue: Annotated[JobQueue, Depends(get_job_queue)],
+) -> Response:
+    """« DCE complet »: available to every company from now on (ADR-064)."""
+    svc.finish(db, ctx.admin, tender_id, queue, client_ip(request))
+    return Response(status_code=204)
+
+
+# The files taken by hand, each in small parts (ADR-065, ADR-067)
 
 
 @router.post("/{tender_id}/uploads", status_code=201)
@@ -133,9 +155,9 @@ def start_upload(
     db: AdminDb,
     storage: Storage,
 ) -> DceUploadStartOut:
-    files = [f.model_dump() for f in data.files]
+    files = [f.announced() for f in data.files]
     upload = dce_upload.for_notice(db, ctx.admin, tender_id, files, storage, client_ip(request))
-    return DceUploadStartOut(id=upload.id, part_bytes=upload.part_bytes)
+    return DceUploadStartOut(id=upload.id, part_bytes=upload.part_bytes, received=upload.received)
 
 
 @router.put("/uploads/{upload_id}/parts/{number}", status_code=204)
@@ -159,7 +181,7 @@ def complete_upload(
     storage: Storage,
     queue: Annotated[JobQueue, Depends(get_job_queue)],
 ) -> Response:
-    """Everything is sent: the worker checks it, then deposits it as above."""
+    """Everything is sent: the worker checks it, then puts it in the notice's DCE."""
     dce_upload.complete(db, upload_id, None, storage, queue)
     return Response(status_code=202)
 
@@ -168,7 +190,7 @@ def complete_upload(
 def cancel_upload(
     upload_id: uuid.UUID, ctx: CurrentAdmin, db: AdminDb, storage: Storage
 ) -> Response:
-    """« Fermer » on a refusal."""
+    """« Fermer » on a refusal, « Annuler » on a file being sent."""
     dce_upload.cancel(db, upload_id, None, storage)
     return Response(status_code=204)
 
