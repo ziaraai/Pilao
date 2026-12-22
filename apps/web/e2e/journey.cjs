@@ -2757,7 +2757,8 @@ let current; // the page, for a screenshot when a step fails
   // the box ticked by the administrator: at the next page, the prices are back
   current = page;
   await page.reload();
-  await page.getByLabel(`${blindEmail} voit les prix`).check();
+  // flips once the server has saved it
+  await page.getByLabel(`${blindEmail} voit les prix`).click();
   await page.getByText(`${blindEmail} voit maintenant les prix.`).waitFor();
   current = blind;
   await blind.goto(`${WEB}/crm/devis`);

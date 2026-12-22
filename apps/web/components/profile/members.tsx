@@ -88,27 +88,29 @@ export function Members() {
                 </div>
                 <Badge tone={status.tone}>{status.label}</Badge>
                 {admin && !m.is_me ? (
-                  <Select
-                    aria-label={`Rôle de ${m.email}`}
-                    value={m.role}
-                    disabled={acting.busy}
-                    onChange={(e) =>
-                      act(
-                        () =>
-                          api(`/organization/members/${m.id}`, {
-                            method: "PATCH",
-                            json: { role: e.target.value },
-                          }),
-                        `${m.email} est maintenant ${ROLES[e.target.value].toLowerCase()}.`,
-                      )
-                    }
-                  >
-                    {Object.entries(ROLES).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </Select>
+                  <div className="w-44">
+                    <Select
+                      aria-label={`Rôle de ${m.email}`}
+                      value={m.role}
+                      disabled={acting.busy}
+                      onChange={(e) =>
+                        act(
+                          () =>
+                            api(`/organization/members/${m.id}`, {
+                              method: "PATCH",
+                              json: { role: e.target.value },
+                            }),
+                          `${m.email} est maintenant ${ROLES[e.target.value].toLowerCase()}.`,
+                        )
+                      }
+                    >
+                      {Object.entries(ROLES).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
                 ) : (
                   <Badge>{ROLES[m.role]}</Badge>
                 )}
