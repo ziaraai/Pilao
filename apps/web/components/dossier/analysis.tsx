@@ -36,7 +36,8 @@ import type { Analysis, Source, Sourced } from "@/lib/types";
 const working = (a: Analysis) =>
   a.status === "pending" || a.status === "processing";
 /** A commented point being read again (ADR-068): the page follows it. */
-const reviewing = (a: Analysis) => a.comments.some((c) => c.status === "reading");
+const reviewing = (a: Analysis) =>
+  a.comments.some((c) => c.status === "reading");
 
 function Row({
   label,
@@ -115,7 +116,7 @@ function NoteList({ notes }: { notes: Note[] }) {
             {n.label}
           </span>
           <div className="col-start-2 text-slate-800 sm:col-start-3">
-            {n.text}
+            <span>{n.text}</span>
             <SourceLink source={n.source} />
             {n.point && (
               <PointComment point={n.point} item={n.item} label={n.label} />

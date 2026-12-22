@@ -2,6 +2,7 @@
  * The analysis of a DCE as short notes (ADR-053): one line per thing to know, each with its
  * source in the DCE (CLAUDE.md §5.2). The full analysis stays one click away.
  */
+import { visitSetAside } from "@/lib/analysis-comments";
 import { dayMonth, daysLeftText, euros, shortTitle } from "@/lib/dossier";
 import { formatDateTime } from "@/lib/format";
 import { VERDICT } from "@/lib/labels";
@@ -164,11 +165,7 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
     );
   else if (sv?.mandatory === false)
     add("visite", "Visite", "Facultative", sv.source, "neutral", "site_visit");
-  else if (
-    a.comments.some(
-      (c) => c.point === "site_visit" && c.set_aside && c.undoable,
-    )
-  )
+  else if (visitSetAside(a.comments))
     add(
       "visite",
       "Visite",

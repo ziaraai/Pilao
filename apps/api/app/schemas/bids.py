@@ -222,6 +222,7 @@ class AnalysisRunIn(BaseModel):
 class AnalysisCommentOut(BaseModel):
     id: uuid.UUID
     point: str
+    item: str | None
     # the item to show it under: its new text once corrected, None when it left the sheet
     shown_item: str | None
     label: str

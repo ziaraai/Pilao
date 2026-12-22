@@ -43,11 +43,13 @@ def for_prompt(db: Session, bid_id: uuid.UUID, without: uuid.UUID | None = None)
 
 
 def put_back(db: Session, analysis: DceAnalysis, data: dict[str, Any]) -> dict[str, Any]:
-    """After a new analysis: the rubrics the company stated itself, over what was read (one item
-    of a list is left to the AI, which was given the comment). Caller commits."""
+    """After a new analysis: the rubrics the company stated itself and the visit it set aside,
+    over what was read (one item of a list is left to the AI, which was given the comment).
+    Caller commits."""
     for comment in comments_of(db, analysis.bid_id):
         whole = comment.item is None and comment.point not in ("watch_points", points.ALL)
-        if comment.verdict != "company" or comment.change is None or not whole:
+        own = comment.verdict == "company" or comment.set_aside
+        if comment.change is None or not (own and whole):
             continue
         value = None if comment.set_aside else comment.change["after"]
         data, comment.change = points.apply(data, comment.point, None, value)

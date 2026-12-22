@@ -366,6 +366,9 @@ export type AnalysisComment = {
   id: string;
   /** A key of the points of the analysis, or « all ». */
   point: string;
+  /** The item of a list it was written about. */
+  item: string | null;
+  /** That item today; null once it left the analysis. */
   shown_item: string | null;
   label: string;
   text: string;

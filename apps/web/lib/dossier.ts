@@ -3,6 +3,7 @@
  * one-line summary of each analysis block (the steps themselves: lib/guide.ts, ADR-053).
  * Pure functions: the components only lay them out.
  */
+import { visitSetAside } from "@/lib/analysis-comments";
 import { VERDICT } from "@/lib/labels";
 import type { Analysis, Bid, MemoirVersion } from "@/lib/types";
 import { missingSummary } from "@/lib/missing";
@@ -155,7 +156,12 @@ export function overviewTiles(
         }
       : {
           label: "Visite du site",
-          value: sv?.mandatory === false ? "Facultative" : "Non précisée",
+          value:
+            sv?.mandatory === false
+              ? "Facultative"
+              : visitSetAside(ready.comments)
+                ? "Ne vous concerne pas"
+                : "Non précisée",
           sub: "",
           tone: "neutral",
         };

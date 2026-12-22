@@ -26,6 +26,8 @@ from app.db.models import (
     DceAnalysis,
     DceVersion,
     Job,
+    Memoir,
+    MemoirSection,
     Organization,
     Requirement,
     User,
@@ -532,12 +534,23 @@ def _sync_requirements(db: Session, analysis: DceAnalysis) -> None:
         row.category, row.importance = req["category"], req["importance"]
         row.source_file_id = uuid.UUID(source["dce_file_id"]) if source.get("dce_file_id") else None
         row.page = source.get("page")
+    if not rows:
+        return
+    for section in db.scalars(  # the chapters planned for it: the plan could not be saved
+        select(MemoirSection)
+        .join(Memoir, Memoir.id == MemoirSection.memoir_id)
+        .where(Memoir.dce_analysis_id == analysis.id)
+    ):
+        section.requirement_refs = [ref for ref in section.requirement_refs if ref not in rows]
     for gone in rows.values():
         db.delete(gone)
 
 
-def shown_item(comment: AnalysisComment) -> str | None:
-    """The item the comment is shown under, by its text of today; None once it left the sheet."""
+def shown_item(comment: AnalysisComment, analysis_id: uuid.UUID) -> str | None:
+    """The item the comment is shown under, by its text of today; None once it left the sheet,
+    or when the requirements were numbered again by a later analysis."""
+    if comment.point == "requirements" and comment.dce_analysis_id != analysis_id:
+        return None
     key = points.POINTS[comment.point].item_key if comment.point in points.POINTS else None
     if key is None or comment.change is None or comment.change["place"] is None:
         return comment.item

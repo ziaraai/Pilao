@@ -814,8 +814,8 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **« Signaler un oubli »** n'ajoute un point de vigilance que si le DCE le porte ; sinon l'entreprise peut le garder quand même.
   - **« Annuler »** remet le point comme avant et oublie le commentaire. Si le même point a été corrigé depuis, il faut annuler la correction la plus récente d'abord.
   - **Toute l'analyse** : « nous répondons seulement au lot 2 » relance l'analyse avec ce commentaire (2 crédits), un bouton par lot quand il y en a plusieurs.
-  - **Rien n'est oublié** : les commentaires sont donnés à chaque analyse suivante du dossier (`extraction_dce` 0.6.0), et une rubrique gardée sur la parole de l'entreprise est remise après la lecture.
+  - **Rien n'est oublié** : les commentaires sont donnés à chaque analyse suivante du dossier (`extraction_dce` 0.6.0), et une rubrique gardée sur la parole de l'entreprise, ou une visite mise de côté, est remise après la lecture. Une exigence mise de côté quitte aussi le plan du mémoire.
   - L'avis Go / No-Go est recalculé ; la date limite et l'acheteur du dossier suivent s'ils venaient de l'analyse, jamais sur ce que l'utilisateur a saisi. Les chapitres déjà rédigés ne changent pas tout seuls : l'écran le dit.
   - Table `analysis_comments` (migration `0048`), avec le point avant et après.
 - **Alternatives écartées** : relancer toute l'analyse à chaque commentaire (plus cher, plusieurs minutes, et les autres points changent) ; laisser modifier chaque case à la main (rien ne vérifierait le DCE) ; une discussion libre avec l'IA (c'est le rôle de l'assistant).
-- **Statut** : fait. Limites connues : sur un très gros DCE, « le DCE n'en dit rien » vaut pour les pages relues ; un élément d'une liste gardé sur la parole de l'entreprise est redonné à l'IA à l'analyse suivante, mais pas remis d'office.
+- **Statut** : fait. Limites connues : sur un très gros DCE, « le DCE n'en dit rien » vaut pour les pages relues ; un élément d'une liste gardé sur la parole de l'entreprise est redonné à l'IA à l'analyse suivante, mais pas remis d'office ; le prompt n'a pas encore été essayé avec un vrai modèle (phase 0).

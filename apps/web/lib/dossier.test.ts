@@ -8,7 +8,7 @@ import {
   shortTitle,
   todoItems,
 } from "./dossier";
-import { analysis } from "./test-fixtures";
+import { analysis, visitSetAside } from "./test-fixtures";
 import type { Bid, DossierProgress } from "./types";
 
 const NONE: DossierProgress = {
@@ -195,6 +195,12 @@ describe("overview tiles", () => {
     expect(tiles[1].value).toBe("De 80 000 € à 170 000 € HT par an");
     expect(tiles[2].sub).toBe("dans 18 jours");
     expect(tiles[3]).toMatchObject({ value: "Obligatoire", tone: "danger" });
+  });
+  it("says that a visit set aside by a comment is not theirs", () => {
+    const a = analysis({});
+    expect(overviewTiles(a, bid(), NOW)[3].value).toBe("Non précisée");
+    a.comments = [visitSetAside];
+    expect(overviewTiles(a, bid(), NOW)[3].value).toBe("Ne vous concerne pas");
   });
   it("prefers an estimated amount, says when there is none", () => {
     expect(

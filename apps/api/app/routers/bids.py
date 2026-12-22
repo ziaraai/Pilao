@@ -354,7 +354,8 @@ def _comments_out(db: ScopedDb, analysis: DceAnalysis) -> list[AnalysisCommentOu
             AnalysisCommentOut(
                 id=c.id,
                 point=c.point,
-                shown_item=comments_svc.shown_item(c),
+                item=c.item,
+                shown_item=comments_svc.shown_item(c, analysis.id),
                 label=c.label,
                 text=c.text,
                 author=people.get(c.created_by) if c.created_by else None,

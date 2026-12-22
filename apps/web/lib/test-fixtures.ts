@@ -1,5 +1,5 @@
 /** Test data shared by the tests of the dossier page (not shipped: imported by tests only). */
-import type { Analysis } from "./types";
+import type { Analysis, AnalysisComment } from "./types";
 
 export const SRC = { file: "RC.pdf", page: 1, dce_file_id: "f" };
 
@@ -102,3 +102,24 @@ export function analysis(over: {
     },
   };
 }
+
+/** ADR-068: « la visite est pour la toiture », the visit left the analysis. */
+export const visitSetAside: AnalysisComment = {
+  id: "c1",
+  point: "site_visit",
+  item: null,
+  shown_item: null,
+  label: "Visite",
+  text: "pas notre lot",
+  author: "Ali",
+  created_at: "2026-12-22T10:00:00Z",
+  status: "done",
+  error: null,
+  verdict: "fixed",
+  answer: "Corrigé.",
+  source: SRC,
+  set_aside: true,
+  wider: false,
+  undoable: true,
+  can_keep: false,
+};

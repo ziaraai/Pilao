@@ -37,7 +37,8 @@ L'IA rend un verdict, une réponse en deux phrases, la page, et le point tel que
 
 - Avis Go / No-Go recalculé ; date limite et acheteur du dossier suivis s'ils venaient de l'analyse (jamais sur ce que l'utilisateur a saisi).
 - Les chapitres rédigés ensuite partent de la fiche corrigée ; ceux déjà rédigés ne changent pas tout seuls, c'est écrit.
-- À l'analyse suivante, les commentaires sont donnés à l'IA, et une valeur gardée sur la parole de l'entreprise est remise après la lecture.
+- À l'analyse suivante, les commentaires sont donnés à l'IA, et une rubrique gardée sur la parole de l'entreprise, ou une visite mise de côté, est remise après la lecture.
+- Une exigence mise de côté quitte aussi les chapitres prévus du mémoire.
 
 ## Données
 

@@ -17,7 +17,13 @@ export function commentsAt(
   item?: string | null,
 ): AnalysisComment[] {
   const key = pointKey(point, item);
-  return comments.filter((c) => pointKey(c.point, c.shown_item) === key);
+  return comments.filter((c) => commentKey(c) === key);
+}
+
+/** The point of the screen a comment is shown under; null once its item left the analysis. */
+function commentKey(c: AnalysisComment): string | null {
+  if (c.shown_item !== null) return pointKey(c.point, c.shown_item);
+  return c.item === null ? c.point : null;
 }
 
 /** What no point on the screen carries: about the whole analysis, set aside, further down. */
@@ -25,8 +31,16 @@ export function commentsElsewhere(
   comments: AnalysisComment[],
   shown: string[],
 ): AnalysisComment[] {
-  return comments.filter(
-    (c) => !shown.includes(pointKey(c.point, c.shown_item)),
+  return comments.filter((c) => {
+    const key = commentKey(c);
+    return key === null || !shown.includes(key);
+  });
+}
+
+/** The visit left the analysis: it is for another lot than the company's. */
+export function visitSetAside(comments: AnalysisComment[]): boolean {
+  return comments.some(
+    (c) => c.point === "site_visit" && c.set_aside && c.undoable,
   );
 }
 

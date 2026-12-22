@@ -69,7 +69,7 @@ export function PointComment({
             if (!open && !text && failed) setText(failed.text); // try again
             setOpen(!open);
           }}
-          className="ml-2 inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 align-middle text-xs font-semibold text-brand-navy hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand-navy"
+          className="-my-1.5 ml-2 inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 align-middle text-xs font-semibold text-brand-navy hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand-navy"
         >
           <Icon name="comment" className="h-4 w-4" />
           {button}

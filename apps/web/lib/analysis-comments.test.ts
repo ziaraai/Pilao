@@ -6,29 +6,14 @@ import {
   lotSentence,
   outcome,
   placeholder,
-  pointKey,
 } from "@/lib/analysis-comments";
 import { analysisNotes } from "@/lib/notes";
-import { analysis, SRC } from "@/lib/test-fixtures";
+import { analysis, SRC, visitSetAside } from "@/lib/test-fixtures";
 import type { AnalysisComment } from "@/lib/types";
 
 const comment = (over: Partial<AnalysisComment>): AnalysisComment => ({
-  id: "c1",
-  point: "site_visit",
-  shown_item: null,
-  label: "Visite",
-  text: "pas notre lot",
-  author: "Ali",
-  created_at: "2026-12-22T10:00:00Z",
-  status: "done",
-  error: null,
-  verdict: "fixed",
-  answer: "Corrigé.",
-  source: SRC,
+  ...visitSetAside,
   set_aside: false,
-  wider: false,
-  undoable: true,
-  can_keep: false,
   ...over,
 });
 
@@ -36,8 +21,18 @@ describe("the comments on the analysis", () => {
   it("shows a comment under its point, by its text of today for an item", () => {
     const all = [
       comment({ id: "a" }),
-      comment({ id: "b", point: "requirements", shown_item: "CCTP-2" }),
-      comment({ id: "c", point: "requirements", shown_item: "CCTP-3" }),
+      comment({
+        id: "b",
+        point: "requirements",
+        item: "CCTP-2",
+        shown_item: "CCTP-2",
+      }),
+      comment({
+        id: "c",
+        point: "requirements",
+        item: "CCTP-3",
+        shown_item: "CCTP-3",
+      }),
     ];
     expect(commentsAt(all, "site_visit").map((c) => c.id)).toEqual(["a"]);
     expect(commentsAt(all, "requirements", "CCTP-2").map((c) => c.id)).toEqual([
@@ -50,11 +45,24 @@ describe("the comments on the analysis", () => {
     const all = [
       comment({ id: "seen" }),
       comment({ id: "whole", point: "all", verdict: "noted", undoable: false }),
-      comment({ id: "gone", point: "watch_points", set_aside: true }),
+      comment({
+        id: "gone",
+        point: "required_documents",
+        item: "Qualibat",
+        set_aside: true,
+      }),
+      comment({ id: "looked", point: "watch_points", verdict: "kept" }),
       comment({ id: "aside", set_aside: true }),
-      comment({ id: "hidden", point: "requirements", shown_item: "CCTP-2" }),
+      comment({
+        id: "hidden",
+        point: "requirements",
+        item: "CCTP-2",
+        shown_item: "CCTP-2",
+      }),
     ];
-    const shown = [pointKey("site_visit"), pointKey("watch_points", "Autre")];
+    // a document set aside is not a comment on the whole list; « Signaler un oubli » is one
+    // of the points of the screen
+    const shown = ["site_visit", "required_documents", "watch_points"];
     expect(commentsElsewhere(all, shown).map((c) => c.id)).toEqual([
       "whole",
       "gone",

@@ -487,3 +487,46 @@ def test_requires_authentication(make_client: Factory) -> None:
     assert anonymous.post(base, json={"point": "site_visit", "text": "x"}).status_code == 401
     assert anonymous.post(f"{base}/{comment}/keep").status_code == 401
     assert anonymous.delete(f"{base}/{comment}").status_code == 401
+
+
+def test_a_requirement_set_aside_leaves_the_plan_of_the_memoir(
+    analysed: tuple[TestClient, str], queue: FakeQueue, model: Reviewer
+) -> None:
+    """Else « Enregistrer le plan » refuses a requirement that no longer exists."""
+    client, bid = analysed
+    memoir = client.post(f"/bids/{bid}/memoir").json()
+    assert "CCTP-1" in {ref for s in memoir["sections"] for ref in s["requirement_refs"]}
+    model.review = {"source": P1, "set_aside": True}
+    say(client, bid, "requirements", "pas notre lot", "CCTP-1")
+    queue.drain_reviews()
+    memoir = client.get(f"/bids/{bid}/memoir").json()
+    assert "CCTP-1" not in {ref for s in memoir["sections"] for ref in s["requirement_refs"]}
+    keys = ("id", "title", "requirement_refs", "word_budget")
+    body = {"sections": [{k: s[k] for k in keys} for s in memoir["sections"]]}
+    saved = client.put(f"/memoirs/{memoir['id']}/outline", json=body)
+    assert saved.status_code == 200, saved.text
+
+
+def test_a_visit_set_aside_stays_aside_and_no_comment_moves_to_another_requirement(
+    analysed: tuple[TestClient, str], queue: FakeQueue, model: Reviewer
+) -> None:
+    client, bid = analysed
+    model.review = {"source": P1, "set_aside": True}
+    say(client, bid, "site_visit", "c'est pour la toiture")
+    queue.drain_reviews()
+    model.review = {
+        "source": {"file": SRC_CCTP, "page": 1},
+        "value": {"text": "Avant 7h", "category": "schedule", "importance": "mandatory"},
+    }
+    say(client, bid, "requirements", "c'est 7h", "CCTP-1")
+    queue.drain_reviews()
+    visit, requirement = shown(client, bid)["comments"]
+    assert (visit["verdict"], requirement["shown_item"]) == ("fixed", "CCTP-1")
+    client.post(f"/bids/{bid}/analysis", json={})
+    queue.drain_analyses()
+    body = shown(client, bid)
+    assert body["data"]["site_visit"]["mandatory"] is None  # the DCE still says « obligatoire »
+    visit, requirement = body["comments"]
+    assert (visit["undoable"], visit["set_aside"]) == (True, True)
+    # numbers are given again at each analysis: CCTP-1 may be another requirement now
+    assert (requirement["item"], requirement["shown_item"]) == ("CCTP-1", None)
