@@ -24,7 +24,8 @@ organizations (
 users (
   id, org_id, email citext unique not null, full_name text,
   role text check (role in ('org_admin','org_member')) not null,
-  password_hash text, email_verified_at timestamptz, last_login_at timestamptz
+  password_hash text, email_verified_at timestamptz, last_login_at timestamptz,
+  sees_prices boolean not null default true  -- « Voit les prix » (ADR-066, migration 0046) ; un org_admin les voit toujours
 )
 
 -- Administration de la plateforme (ADR-040) : tables globales, jamais filtrées par org_id

@@ -155,7 +155,6 @@ export default function ContractPage() {
       <ContractFollowUpCard key={round} contractId={c.id} />
       {seesPrices && (
         <>
-          {" "}
           <InvoicesCard
             query={`contract_id=${c.id}`}
             empty="Aucune facture : chaque nuit, Pilao prépare le brouillon d'une période due."

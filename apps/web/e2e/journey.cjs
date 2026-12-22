@@ -312,7 +312,7 @@ let current; // the page, for a screenshot when a step fails
   await page
     .getByRole("button", { name: "Déposer le DCE", exact: true })
     .click();
-  await page.getByText("Version 1").waitFor();
+  await page.getByText("Version 1", { exact: true }).waitFor();
   await page
     .getByRole("cell", { name: "DCE/CCTP.pdf", exact: true })
     .waitFor({ timeout: 60000 });
@@ -2605,6 +2605,168 @@ let current; // the page, for a screenshot when a step fails
   await page.goto(`${WEB}/tableau-de-bord`); // back in « Appels d'offres »
   await page.getByRole("heading", { name: /^Bonjour/ }).waitFor();
   step("the day's lists « à emporter »: Karim's bags loaded");
+
+  // 16 sexies. ADR-066: the search of the CRM (its words stay in the address), then a
+  // colleague without « Voit les prix »: not one amount on their screens, the pages made of
+  // prices closed even by their address, the box ticked again gives them back.
+  await page.goto(`${WEB}/crm`);
+  await page.getByLabel("Rechercher dans le CRM").fill("tilleuls");
+  await page
+    .getByRole("heading", { name: "Résultats pour « tilleuls »" })
+    .waitFor();
+  const crmResults = page.locator("section", {
+    has: page.getByRole("heading", { name: /^Résultats pour/ }),
+  });
+  await crmResults.getByRole("link", { name: /^Client / }).waitFor();
+  await crmResults
+    .getByRole("link", { name: /^Devis / })
+    .first()
+    .waitFor();
+  await page.waitForURL(/\/crm\?q=tilleuls$/);
+  await page.screenshot({ path: `${S}/crm-recherche.png`, fullPage: true });
+  await crmResults.getByRole("link", { name: /^Client / }).click();
+  await page.getByRole("heading", { name: clientName }).waitFor();
+  const crmClientUrl = page.url();
+  await page.goBack();
+  await crmResults.getByRole("link", { name: /^Client / }).waitFor();
+  await page.goto(`${WEB}/crm/devis`);
+  await page.getByRole("button", { name: /^Acceptés/ }).click();
+  await page.getByLabel("Rechercher un devis").fill("tilleuls");
+  await page.waitForURL(/filtre=acceptes&q=tilleuls$/);
+  await page.reload();
+  await page
+    .getByRole("button", { name: /^Acceptés/, pressed: true })
+    .waitFor();
+  await page.getByText(clientName).first().waitFor();
+  await page.getByLabel("Rechercher un devis").fill("introuvable-e2e");
+  await page.waitForURL(/q=introuvable-e2e$/);
+  await page.getByText(clientName).waitFor({ state: "detached" });
+  step(
+    "CRM search: the client and the quote found, « Précédent » gives the results back; a list's tab and words kept by a reload",
+  );
+  const blindEmail = `chef${n}@example.fr`;
+  await page.goto(`${WEB}/profil?onglet=utilisateurs`);
+  await page.getByLabel("E-mail du collaborateur").fill(blindEmail);
+  await page.getByLabel("Nom (facultatif)").fill("Nadia Chef d'équipe");
+  await page
+    .getByLabel("Voit les prix (un administrateur les voit toujours)")
+    .uncheck();
+  await page.getByRole("button", { name: "Inviter", exact: true }).click();
+  await page.getByText(`Invitation envoyée à ${blindEmail}.`).waitFor();
+  await page.screenshot({ path: `${S}/voit-les-prix.png`, fullPage: true });
+  await page.waitForTimeout(500);
+  const blindInvite = [
+    ...fs
+      .readFileSync(`${S}/api.log`, "utf8")
+      .matchAll(/(http:\/\/localhost:3000\/invitation\?token=\S+)/g),
+  ].at(-1)[1];
+  const blindContext = await browser.newContext({
+    locale: "fr-FR",
+    viewport: { width: 1280, height: 900 },
+    deviceScaleFactor: 2,
+  });
+  const blind = await blindContext.newPage();
+  current = blind;
+  await blind.goto(blindInvite);
+  await blind.getByLabel("Mot de passe").fill("correct-horse-battery");
+  await blind.getByLabel("J'accepte les", { exact: false }).check();
+  await blind.getByRole("button", { name: "Créer mon accès" }).click();
+  await blind.waitForURL(`${WEB}/tableau-de-bord`);
+  const refused = [];
+  blind.on("response", (r) => {
+    if (r.status() === 403) refused.push(r.url());
+  });
+  const readBlind = async (url, name) => {
+    await blind.goto(url);
+    await blind.locator("main h1, main h2").first().waitFor();
+    await blind.waitForLoadState("networkidle");
+    await blind.getByText("Chargement…").waitFor({ state: "detached" });
+    const text = await blind.locator("main").innerText();
+    if (/\d\s*€|undefined|NaN/.test(text))
+      throw new Error(
+        `${name}: an amount is shown: ${text.match(/.{0,60}(\d\s*€|undefined|NaN)/)[0]}`,
+      );
+    await blind.screenshot({
+      path: `${S}/sans-prix-${name}.png`,
+      fullPage: true,
+    });
+    return text;
+  };
+  await readBlind(`${WEB}/crm?q=tilleuls`, "crm");
+  for (const closed of ["Devis", "Factures", "Commandes", "Statistiques"])
+    if (await blind.getByRole("link", { name: closed, exact: true }).count())
+      throw new Error(`« ${closed} » is in the menu of a blind account`);
+  await blind
+    .getByRole("link", { name: "Contrats", exact: true })
+    .first()
+    .waitFor();
+  if (await blind.getByRole("link", { name: /^Devis / }).count())
+    throw new Error("the search gives a quote to a blind account");
+  await readBlind(`${WEB}/crm/clients`, "clients");
+  const card = await readBlind(crmClientUrl, "client");
+  if (!card.includes("Entretien des parties communes"))
+    throw new Error("the quote left the client's history");
+  await readBlind(`${WEB}/crm/contrats`, "contrats");
+  await readBlind(crmContractUrl, "contrat");
+  await readBlind(`${WEB}/crm/chantiers`, "chantiers");
+  await blind
+    .getByRole("link", { name: "Entretien des parties communes" })
+    .first()
+    .click();
+  await blind.waitForURL(/\/crm\/chantiers\/[0-9a-f-]+$/);
+  await readBlind(blind.url(), "chantier");
+  await readBlind(`${WEB}/crm/planning`, "planning");
+  await readBlind(`${WEB}/crm/a-emporter`, "a-emporter");
+  await readBlind(`${WEB}/crm/equipe`, "equipe");
+  await readBlind(`${WEB}/crm/equipe?onglet=heures`, "heures");
+  await readBlind(`${WEB}/crm/stock`, "stock");
+  // an article changed without its cost: the cost is kept for those who see it
+  await blind.getByRole("button", { name: "Modifier" }).first().click();
+  await blind.getByLabel("Rangement").fill("B7");
+  if (await blind.getByLabel(/^Coût unitaire/).count())
+    throw new Error("the article's cost is shown to a blind account");
+  await blind.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await blind.getByText("B7").first().waitFor();
+  for (const closed of [
+    crmQuoteUrl,
+    `${WEB}/crm/devis`,
+    `${WEB}/crm/factures`,
+    `${WEB}/crm/commandes`,
+    `${WEB}/crm/statistiques`,
+    `${WEB}/crm/contrats/nouveau`,
+  ]) {
+    await blind.goto(closed);
+    await blind
+      .getByText("Réservé aux comptes qui voient les prix.", { exact: false })
+      .waitFor();
+  }
+  await readBlind(`${WEB}/profil?onglet=chiffre-affaires`, "profil");
+  if (await blind.locator("#rate-labour").count())
+    throw new Error("the rates are shown to a blind account");
+  await blind.goto(bidUrl);
+  await blind.locator("#prochaine-etape").waitFor();
+  await blind.waitForLoadState("networkidle");
+  if (await blind.getByRole("button", { name: /Prix/ }).count())
+    throw new Error("the « Prix » step is shown to a blind account");
+  await blind.screenshot({
+    path: `${S}/sans-prix-dossier.png`,
+    fullPage: true,
+  });
+  if (refused.length)
+    throw new Error(`a blind screen calls a closed route: ${refused[0]}`);
+  // the box ticked by the administrator: at the next page, the prices are back
+  current = page;
+  await page.reload();
+  await page.getByLabel(`${blindEmail} voit les prix`).check();
+  await page.getByText(`${blindEmail} voit maintenant les prix.`).waitFor();
+  current = blind;
+  await blind.goto(`${WEB}/crm/devis`);
+  await blind.getByText(clientName).first().waitFor();
+  await blindContext.close();
+  current = page;
+  step(
+    "a colleague without the prices: not one amount on 13 screens, six pages closed by their address, no « Prix » step, an article changed with its cost kept; the box ticked gives the prices back",
+  );
 
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits
   // left this month, the paid buttons are greyed out; Pilao adds credits, the analysis runs.

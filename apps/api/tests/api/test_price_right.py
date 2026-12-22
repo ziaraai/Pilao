@@ -68,7 +68,7 @@ def test_an_administrator_ticks_and_unticks_the_box(
     assert admin.patch(path, json={"sees_prices": True}).json()["sees_prices"] is True
     assert me(colleague)["sees_prices"] is True
     rows = db.scalars(
-        select(AuditLog).where(AuditLog.action == "set_sees_prices").order_by(AuditLog.id)
+        select(AuditLog).where(AuditLog.action == "set_sees_prices").order_by(AuditLog.at)
     ).all()
     assert [(r.meta or {}).get("sees_prices") for r in rows] == [False, True]
     assert admin.patch(path, json={}).status_code == 422  # nothing to change

@@ -252,7 +252,8 @@ export function nextStep(
     );
 
   const current = steps.find((s) => s.state === "current");
-  if (!current && bid.kind === "consultation" && bid.status !== "submitted")
+  const waiting = !seesPrices && !current && bid.status !== "submitted";
+  if (waiting && bid.kind === "consultation")
     return {
       ...done(
         "Devis à préparer",

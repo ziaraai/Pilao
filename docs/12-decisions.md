@@ -769,3 +769,18 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Mesuré** (machine de développement, à revoir sur le serveur) : un DCE de 176 Mo déposé depuis la page, 12 plans et 4 pièces, 23 morceaux, vérifié par ClamAV en 28 s, lu en 6 s ; 757 Mo vérifiés en 233 s.
 - **Alternatives écartées** : monter la limite de nginx (réglage à la main dans Plesk, un envoi de 15 minutes recommencé à la moindre coupure) ; envoyer directement vers un stockage S3 (le pilote range les fichiers sur le disque) ; ne pas vérifier les gros fichiers (ces DCE sont donnés à toutes les entreprises).
 - **Statut** : fait. Limites connues : un plan scanné sans texte n'est pas lu ; un DCE prend environ deux fois sa taille dans un dossier (le ZIP et ses pièces) et la sauvegarde de nuit en garde 14 copies (Q30).
+
+## ADR-066 — Le droit « Voit les prix », la recherche du CRM et les filtres dans l'adresse
+
+- **Date** : 2026-12-22
+- **Contexte** : premier des quatre lots de l'assistant vocal (maquette et plan approuvés le 22/12). L'assistant répondra selon les droits du compte : il faut donc un droit sur les prix, décidé par le serveur, une recherche par nom et par date, et une adresse pour chaque liste filtrée. Les trois servent aussi sans l'assistant. Conception : `docs/superpowers/specs/2026-12-22-droit-prix-recherche-design.md`.
+- **Décision** :
+  - **Une seule case, « Voit les prix »**, par collaborateur et sur l'invitation (`users.sees_prices`, vraie au départ, migration `0046`). Un administrateur voit toujours les prix. Un changement s'applique à la requête suivante et est noté dans le journal (`set_sees_prices`).
+  - **Le serveur décide, en deux temps.** Les écrans faits de prix sont fermés (403 `prices_hidden`) : devis, factures, commandes et fournisseurs, statistiques, chiffrage, taux, liste de prix, création et modification d'un contrat. Partout ailleurs, un **masque à la sortie de l'API** vide toute clé en `_cents` ou `_bp` : une route ajoutée demain est masquée sans y penser. Un fichier fait de prix (devis, facture, bon de commande, bordereau rempli) ne se télécharge pas, même par son identifiant.
+  - **Modifier sans voir ne perd rien** : un agent ou un article modifié par ce compte garde son coût, son prix et son fournisseur.
+  - **Ce que le droit ne couvre pas** : les montants publiés par un acheteur (annonces, DCE) et ceux que l'entreprise déclare aux acheteurs (références, chiffre d'affaires du DC2). L'écran des utilisateurs le dit.
+  - **Les écrans n'affichent jamais « 0 € » ni une case vide** à la place d'un montant caché : la colonne, la tuile ou l'étape disparaît. Le dossier d'appel d'offres n'a plus d'étape « Prix » ; sa dernière étape dit que le bordereau n'est pas rempli. Une consultation s'arrête aux documents reçus.
+  - **Recherche** : chaque mot suffit, dans n'importe quel ordre, sans accent ni majuscule. `GET /crm/search` cherche partout à la fois (barre « Rechercher » du tableau de bord du CRM) ; `q`, `from` et `to` sur les listes.
+  - **Filtres dans l'adresse** (`?filtre=`, `?q=`, `?du=`, `?au=`, `?annee=`) : un rechargement, « Précédent » ou un lien gardent la liste ; l'assistant ouvrira ces adresses.
+- **Alternatives écartées** : masquer dans chaque service (un oubli montre un prix) ; fermer tout le CRM à ces comptes (la personne au planning n'aurait plus rien) ; un tableau de droits par module (à revoir si un client le demande).
+- **Statut** : fait. Limites connues : un montant écrit à la main dans un texte (une note, l'objet d'un chantier) n'est pas masqué ; les compteurs en tête de liste ne suivent ni la recherche ni les dates ; la recherche ne lit pas le texte des documents.

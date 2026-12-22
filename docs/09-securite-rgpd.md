@@ -31,6 +31,7 @@ Les mémoires techniques et les prix sont des secrets d'affaires pour nos client
 - Sauvegardes quotidiennes chiffrées, restauration testée.
 - Analyse antivirus des fichiers déposés (ClamAV ou équivalent).
 - **DCE envoyés en morceaux** (ADR-065) : un morceau n'est accepté que de l'entreprise (ou de l'administrateur) qui a commencé le dépôt, à la taille annoncée ; rien n'est lisible ni partagé avant l'antivirus ; les morceaux sont effacés après la vérification, à l'abandon (6 h), et avec le dossier ou l'entreprise.
+- **« Voit les prix »** (ADR-066) : le droit est lu par le serveur à chaque requête ; les routes de prix répondent 403, les montants (`_cents`, `_bp`) sont vidés à la sortie de toute autre réponse, les fichiers faits de prix ne se téléchargent pas. L'écran ne fait que retirer ce qui serait vide. Un test parcourt toutes les routes avec un compte sans le droit.
 - **Adresse e-mail des DCE** (ADR-055) : rien n'est exécuté ; les pièces jointes passent par l'antivirus et les formats d'un dépôt ; l'entreprise est reconnue par le code de son adresse, ou, sans code, par un utilisateur dont le domaine a été vérifié par notre serveur (en-tête `Authentication-Results` le plus haut seulement), et jamais rangé tout seul dans ce cas ; mot de passe de la boîte chiffré (comme la clé OpenRouter), code d'authentification redemandé, jamais réaffiché ; message effacé de la boîte une fois lu ; « À classer » gardé 30 jours, trace d'un e-mail 180 jours (`purge_dce_mail_job`).
 
 ## RGPD

@@ -7,7 +7,7 @@ Format : user stories avec critères d'acceptation (CA). Identifiants stables à
 | Rôle | Code | Droits |
 |---|---|---|
 | Administrateur de l'entreprise | `org_admin` | Tout sur son entreprise : profil, documents, utilisateurs, abonnement |
-| Collaborateur | `org_member` | Annonces, dossiers, analyses, génération, édition, export. Pas de gestion des utilisateurs |
+| Collaborateur | `org_member` | Annonces, dossiers, analyses, génération, édition, export. Pas de gestion des utilisateurs. Sans la case « Voit les prix » : ni prix, ni coût, ni marge (US-1.7) |
 | Administrateur plateforme | `platform_admin` | Comptes clients, coûts IA, supervision. **N'accède pas** au contenu des mémoires sauf demande de support tracée |
 
 ---
@@ -54,6 +54,15 @@ L'administrateur invite des collaborateurs par e-mail.
 - CA2 : l'administrateur voit chaque utilisateur et son statut (actif, invitation envoyée, invitation expirée), renvoie une invitation, change un rôle, retire un accès.
 - CA3 : l'entreprise garde toujours au moins un administrateur ; personne ne retire son propre accès.
 - CA4 : retirer un collaborateur ferme ses sessions ; son travail reste dans les dossiers.
+
+**US-1.7 « Voit les prix »** (ADR-066)
+En tant que gérant, je donne un compte à une personne du bureau ou à un chef d'équipe sans lui montrer mes prix, mes coûts ni mes marges.
+- CA1 : une case « Voit les prix » par collaborateur et sur l'invitation, cochée au départ ; un administrateur les voit toujours ; le changement s'applique tout de suite et est noté dans le journal.
+- CA2 : sans la case, « Devis », « Commandes », « Factures » et « Statistiques » quittent le menu ; leur adresse affiche « Réservé aux comptes qui voient les prix. Demandez à un administrateur de votre entreprise. ».
+- CA3 : clients, contrats, chantiers, planning, équipe, heures et stock restent ouverts, sans aucun montant ; un agent ou un article modifié garde son coût.
+- CA4 : le dossier d'appel d'offres n'a pas d'étape « Prix » ; la dernière étape dit si le bordereau n'est pas rempli. Une consultation montre les documents reçus.
+- CA5 : c'est le serveur qui décide : appelée à la main, l'API ne donne ni montant ni fichier de prix.
+- CA6 : restent visibles les montants publiés par un acheteur et ceux que l'entreprise déclare aux acheteurs (références, chiffre d'affaires du DC2) ; l'écran « Utilisateurs » le dit.
 
 **US-1.6 Mot de passe oublié**
 Un utilisateur qui a oublié son mot de passe le change seul.
@@ -533,6 +542,13 @@ En tant qu'agent, je signale ce qui manque chez le client pour que ce soit appor
 - CA1 Après « J'arrive » (le jour même ou le lendemain) : « Il manque… » (article, quantité 1 par défaut, note) ; « Signalé : Savon 5 l × 2 » sous le passage, « Retirer » tant que ce n'est pas chargé ; 20 au plus par passage.
 - CA2 Le manque va au premier passage prévu après celui où il est signalé (jamais ce passage-là : l'agent y est encore) de ce contrat ou chantier ; chargé, il est soldé ; un passage annulé le passe au suivant.
 - CA3 Sans passage prévu : « Manque » dans « À traiter » du tableau de bord, avec « N articles à commander », « N articles à compter » et chaque commande en retard.
+
+**US-7.19 Retrouver une fiche** (ADR-066)
+En tant qu'utilisateur du CRM, je retrouve un devis, un contrat ou un chantier par un nom, un mot ou une date.
+- CA1 « Rechercher » en haut du tableau de bord du CRM : clients, contrats, chantiers, devis, factures, commandes, dossiers, agents et articles ; 5 par sorte, puis « Voir les devis »… ; sans accent ni majuscule, les mots dans n'importe quel ordre.
+- CA2 Un champ « Rechercher » sur chaque liste, et des dates sur les devis, chantiers, commandes et factures ; « Effacer la recherche ».
+- CA3 Le filtre, les mots et les dates sont dans l'adresse : recharger, revenir en arrière ou partager le lien garde la liste.
+- CA4 Un compte sans « Voit les prix » ne trouve ni devis, ni facture, ni commande.
 
 ---
 

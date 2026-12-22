@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Error: 403 `prices_hidden`, « Réservé aux comptes qui voient les prix. Demandez à un administrateur. »
-- Default true everywhere; an `org_admin` always sees prices. Migration 0045, ADR-065.
+- Default true everywhere; an `org_admin` always sees prices. Migration 0046, ADR-066.
 - Every route tested; `org_id` scoping unchanged; French UI; nothing pushed.
 
 ## Review Focus
@@ -25,7 +25,7 @@
 - A query made of punctuation, or a date range upside down: no crash, a clear answer. (T3)
 
 ### Task 1: the right
-Files: `alembic/versions/0045_sees_prices.py`, `app/db/models/user.py`, `app/core/deps.py`, `app/routers/members.py`,
+Files: `alembic/versions/0046_sees_prices.py`, `app/db/models/user.py`, `app/core/deps.py`, `app/routers/members.py`,
 `app/routers/auth.py`, `app/schemas/{auth,members}.py`, `app/services/members.py`; test `tests/api/test_price_right.py`.
 Produces: `User.sees_prices: bool`, `User.can_see_prices -> bool`, `deps.require_prices(ctx) -> None`,
 `deps.PRICES_HIDDEN()`, `MeOut.sees_prices`, `MemberOut.sees_prices`, `InviteIn.sees_prices = True`,
@@ -55,4 +55,4 @@ Files: `lib/list-filters.ts` (+ test), `components/crm/list-filters.tsx`, the si
 Files: `lib/types.ts`, `lib/modules.ts`, `lib/guide.ts` (+ tests), `components/prices-only.tsx`, layouts of devis,
 factures, commandes, statistiques; members, dashboard, clients, contracts, projects, team, stock, payroll, dossier, profile.
 
-### Task 6: docs (ADR-065, CLAUDE.md § 6, docs 04, 06, 09, 10), browser journey, all checks, self-review, local commit.
+### Task 6: docs (ADR-066, CLAUDE.md § 6, docs 04, 06, 09, 10), browser journey, all checks, self-review, local commit.
