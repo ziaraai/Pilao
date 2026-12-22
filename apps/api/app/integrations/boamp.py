@@ -307,6 +307,18 @@ class BoampReader:
                     return
             day += timedelta(days=1)
 
+    def references(self, ids: list[str]) -> dict[str, str | None]:
+        """The buyer's reference of each notice, ``None`` when it gives none."""
+        found: dict[str, str | None] = {}
+        for record in self._client.by_ids(ids):
+            try:
+                tender = to_tender(record)
+            except ValidationError:
+                continue
+            if tender is not None:
+                found[tender.source_id] = tender.buyer_reference
+        return found
+
     def probe(self, since: date) -> dict[str, Any]:
         """For ``--essai``: the real field list and the keys of one real record."""
         first = next(iter(self._client.records(since, 1)), {})

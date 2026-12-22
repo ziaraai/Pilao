@@ -13,6 +13,8 @@ from typing import Any, Literal
 from urllib.parse import parse_qs, quote, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
+from app.domain.pricing import fold
+
 Platform = Literal["atexo", "aws", "achatpublic", "e_marchespublics", "marches_securises", "other"]
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -25,6 +27,21 @@ ATEXO_SITES: dict[str, str] = {
     "demat-ampa.fr": "AMPA",
     "plateforme.alsacemarchespublics.eu": "Alsace Marchés Publics",
     "www.mpe76.fr": "MPE 76",
+    # each one opened and a DCE retrieved on 2026-12-22 (docs/07 § 8)
+    "marchespublics596280.fr": "Marchés publics 59-62-80",
+    "marchespublics.nantesmetropole.fr": "Nantes Métropole",
+    "mpe.mairie-marseille.fr": "Ville de Marseille",
+    "marchespublics.ampmetropole.fr": "Aix-Marseille-Provence Métropole",
+    "marches.departement13.fr": "Département des Bouches-du-Rhône",
+    "webmarche.solaere.recia.fr": "Solaere (Recia)",
+    "marches.local-trust.com": "Local Trust",
+    "marches-publics.departement974.fr": "Département de La Réunion",
+    "webmarche.adullact.org": "Adullact",
+    "marchespublics.paysdelaloire.fr": "Pays de la Loire",
+    "www.eguadeloupe.com": "eGuadeloupe",
+    "marchespublics.ain.fr": "Marchés publics de l'Ain",
+    "marchespublics.eure.fr": "Marchés publics de l'Eure",
+    "marches-publics.inrap.fr": "Inrap",
 }
 # hostname suffix -> platform (captcha or no robots: guided retrieval only)
 _OTHER_PLATFORMS: tuple[tuple[str, Platform], ...] = (
@@ -46,6 +63,12 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(Ko|Mo|Go)\b", re.IGNORECASE)
 _FACTORS = {"ko": 1024, "mo": 1024**2, "go": 1024**3}
+# « PPP1ZD-87/6199/2026-10-CC »: a BOAMP form writes its own number before the buyer's reference
+_BOAMP_PREFIX = re.compile(r"^PPP[0-9A-Z]+-\d+/\d+/")
+_COMMON_WORDS = re.compile(
+    r"accord|avec|bons|cadre|commandes?|dans|fournitures?|marches?|pour|prestations?|publics?"
+    r"|services?|travaux"
+)
 _DEADLINE = re.compile(r"(\d{2})/(\d{2})/(\d{4})\s+(\d{1,2})[:h](\d{2})")
 
 
@@ -62,6 +85,11 @@ class DceSource:
     @property
     def automatic(self) -> bool:
         return self.platform == "atexo" and bool(self.consultation_id and self.org_acronym)
+
+    @property
+    def searchable(self) -> bool:
+        """An Atexo platform without the consultation: its public search may find it."""
+        return self.platform == "atexo" and not self.automatic
 
     @property
     def known(self) -> bool:
@@ -190,6 +218,45 @@ def download_url(src: DceSource) -> str:
     )
 
 
+def search_word(reference: str | None) -> str | None:
+    """The buyer's reference as its platform knows it, ``None`` when it says nothing."""
+    word = _BOAMP_PREFIX.sub("", " ".join((reference or "").split()))
+    word = re.sub(r"\s*([-_/])\s*", r"\1", word)
+    return word if len(word) >= 3 else None
+
+
+def search_url(src: DceSource, reference: str | None) -> str | None:
+    """The platform's public search on this reference (Atexo only)."""
+    word = search_word(reference)
+    if word is None or not src.searchable:
+        return None
+    return (
+        f"{src.scheme}://{src.host}/?page=Entreprise.EntrepriseAdvancedSearch&searchAnnCons"
+        f"&keyWord={quote(word, safe='')}"
+    )
+
+
+def same_reference(notice: str, found: str) -> bool:
+    """« 2026/035 » and « 2026-035 » are the same one; « 2026-10 » and « 2026-10-CC » are not."""
+    a, b = (re.sub(r"[^a-z0-9]", "", fold(r)) for r in (search_word(notice) or "", found))
+    return bool(a) and a == b
+
+
+def _subject_words(title: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]{4,}", fold(title.lower().replace("œ", "oe")))
+    return {word for word in words if not _COMMON_WORDS.fullmatch(word)}
+
+
+def same_subject(notice: str, found: str) -> bool:
+    """Two titles of the same contract share at least half of the shorter one's words, and two
+    words when it has them: two buyers may give the same reference (« 202607 »)."""
+    if fold(notice) == fold(found):
+        return True
+    a, b = _subject_words(notice), _subject_words(found)
+    shorter, common = min(len(a), len(b)), len(a & b)
+    return shorter > 0 and common >= min(2, shorter) and 2 * common >= shorter
+
+
 def terms_url(src: DceSource) -> str | None:
     """The platform's terms of use, which Pilao accepts on the company's behalf (Atexo only)."""
     if src.platform != "atexo":
@@ -230,7 +297,7 @@ def parse_deadline(text: str | None) -> datetime | None:
 _DROP = "3. Glissez le ZIP ci-dessous."
 
 
-def guide(platform: Platform, reference: str | None) -> tuple[str, ...]:
+def guide(platform: Platform, reference: str | None, home_only: bool = False) -> tuple[str, ...]:
     """The 3-line memo shown beside « Ouvrir la page du DCE » (spec § 4.1)."""
     if platform == "aws":
         return (
@@ -253,9 +320,15 @@ def guide(platform: Platform, reference: str | None) -> tuple[str, ...]:
             "2. Recopiez le code de vérification.",
             _DROP,
         )
-    if platform == "atexo":  # the robot is switched off
+    if platform == "atexo":  # the robot is switched off, or did not find it
+        word = search_word(reference)
+        find = "Trouvez la consultation" + (f" (référence : {word})" if word else "")
         return (
-            "1. Cliquez sur « Dossier de consultation ».",
+            (
+                f"1. {find}, puis cliquez sur « Dossier de consultation »."
+                if home_only
+                else "1. Cliquez sur « Dossier de consultation »."
+            ),
             (
                 "2. Choisissez le téléchargement anonyme ou identifiez-vous, acceptez les "
                 "conditions, puis « Valider » et « Télécharger le Dossier de consultation »."

@@ -5,7 +5,9 @@ DCE », § 2): consultation page (size, deadline), download request form (anonym
 terms), « Téléchargement complet » page whose link posts a form, then the ZIP.
 
 Scenarios by consultation number: 1001 ZIP, 1002 closed, 1003 captcha, 1004 « 738 Mo »,
-1005 page without a form, 1006 the identification is refused. Run it alone with
+1005 page without a form, 1006 the identification is refused, 1008 the terms are only asked with
+the identification (Marchés publics de l'Ain, seen on 2026-12-22). The search by reference answers
+like the real ones (PLACE, Maximilien, Mégalis, Ain, the same day). Run it alone with
 ``python -m tests.fixtures.fake_atexo --port 8765 [--deny-robots]``.
 """
 
@@ -22,6 +24,23 @@ from urllib.parse import parse_qs, urlsplit
 FORM = "ctl0$CONTENU_PAGE$EntrepriseFormulaireDemande$"
 FORM_ID = "ctl0_CONTENU_PAGE_EntrepriseFormulaireDemande_"
 DEADLINE = "30/11/2026 12:00"
+# (consultation, buyer's code, reference, title, subject when it says more): the public search
+# looks for the word in all of them
+CONSULTATIONS = (
+    ("1001", "t1x", "TEST-1001", "Nettoyage des locaux de la mairie et des écoles", ""),
+    ("1002", "t1x", "TEST-10011", "Entretien des espaces verts, suite du marché TEST-1001", ""),
+    ("1003", "t2y", "202607", "Travaux de voirie au centre bourg", ""),
+    ("1001", "t1x", "202607", "Nettoyage des vitres de la médiathèque", ""),
+    ("1001", "t1x", "2026-DOUBLE", "Nettoyage du gymnase municipal", ""),
+    ("1004", "t1x", "2026-DOUBLE", "Nettoyage du gymnase municipal", ""),
+    (
+        "1005",
+        "t1x",
+        "2026-08-DMO",
+        "RN21 - Contournement d'Adé",
+        "Mission d'assistance environnementale relative à la déviation de la RN21",
+    ),
+)
 
 
 def _pdf(lines: list[str]) -> bytes:
@@ -69,6 +88,27 @@ def _consultation(number: str, code: str) -> bytes:
     )
 
 
+def _search(word: str) -> bytes:
+    rows = "".join(
+        f"<div id='row-consultation-{n}' class='item_consultation list-group-item'>"
+        f"<input type='hidden' id='ctl0_CONTENU_PAGE_resultSearch_ctl{n}_refCons' value='{number}'>"
+        f"<input type='hidden' id='ctl0_CONTENU_PAGE_resultSearch_ctl{n}_orgCons' value='{code}'>"
+        f"<div class='objet-line'><div class='m-b-1 clearfix'>"
+        f"<div class='small pull-left'>\n  {html.escape(reference)}\n </div><span>|</span>"
+        f"<div class='small pull-left truncate'><span title='x'> {html.escape(title)} </span></div>"
+        f"</div></div><div id='ctl0_CONTENU_PAGE_resultSearch_ctl{n}_panelBlocObjet'>"
+        f"<strong>Objet : </strong>"
+        f"{html.escape(subject or title)}</div></div>"
+        for n, (number, code, reference, title, subject) in enumerate(CONSULTATIONS, 1)
+        if word.lower() in f"{reference} {title} {subject}".lower()
+    )
+    return _page(
+        "Recherche avancée",
+        f"<ol><li>Recherche avancée</li><li>Résultat</li></ol>"
+        f"<div>Date limite de remise des plis</div>{rows or '<p>Aucun résultat</p>'}",
+    )
+
+
 def _form(number: str, error: str = "") -> bytes:
     if number == "1005":
         return _page("Maintenance", "<p>Le service est en maintenance.</p>")
@@ -85,10 +125,16 @@ def _form(number: str, error: str = "") -> bytes:
             ("Code établissement", "siret", 5),
         )
     )
+    toggle = (
+        f"<style>#boutonAcceptationCGU{{display:none}} form:has(#{FORM_ID}choixTelechargement"
+        f":checked) #boutonAcceptationCGU{{display:block}}</style>"
+        if number == "1008"
+        else ""
+    )
     err = f"<span class='message-erreur' role='alert'>{html.escape(error)}</span>" if error else ""
     return _page(
         "PLACE - Plate-forme des achats de l'Etat",
-        f"<h1>Téléchargement du Dossier de Consultation des Entreprises</h1>{err}{captcha}"
+        f"<h1>Téléchargement du Dossier de Consultation des Entreprises</h1>{err}{captcha}{toggle}"
         f"<form method='post'>"
         f"<input type='radio' name='{FORM}RadioGroup' id='{FORM_ID}choixTelechargement'"
         f" value='choixTelechargement'><label for='{FORM_ID}choixTelechargement'>Je m'identifie"
@@ -100,9 +146,10 @@ def _form(number: str, error: str = "") -> bytes:
         f"<input type='radio' name='{FORM}RadioGroup' id='{FORM_ID}choixAnonyme'"
         f" value='choixAnonyme'><label for='{FORM_ID}choixAnonyme'>Je souhaite télécharger"
         f" anonymement le Dossier de Consultation des Entreprises</label>"
+        f"<div id='boutonAcceptationCGU'>"
         f"<input type='checkbox' name='{FORM}accepterConditions' id='{FORM_ID}accepterConditions'>"
         f"<label for='{FORM_ID}accepterConditions'>Je reconnais avoir pris connaissance des"
-        f" conditions générales d'utilisation</label>"
+        f" conditions générales d'utilisation</label></div>"
         f"<input type='submit' name='ctl0$CONTENU_PAGE$validateButton' value='Valider'>"
         f"</form>",
     )
@@ -161,6 +208,8 @@ def handler_for(state: State) -> type[BaseHTTPRequestHandler]:
                 "EntrepriseDemandeTelechargementDce"
             ):
                 self._send(_form(query.get("id", "")))
+            elif query.get("page") == "Entreprise.EntrepriseAdvancedSearch":
+                self._send(_search(query.get("keyWord", "")))
             else:
                 self.send_error(404)
 
@@ -184,7 +233,8 @@ def handler_for(state: State) -> type[BaseHTTPRequestHandler]:
                 )
                 return
             state.received = {**data, "user_agent": self.headers.get("User-Agent", "")}
-            if data.get("accepterConditions") != "on":
+            free = number == "1008" and data.get("RadioGroup") == "choixAnonyme"
+            if data.get("accepterConditions") != "on" and not free:
                 self._send(_form(number, "Vous devez accepter les conditions d'utilisation."))
             elif number == "1006" and data.get("RadioGroup") == "choixTelechargement":
                 self._send(_form(number, "Le SIRET saisi est invalide."))

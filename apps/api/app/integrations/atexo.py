@@ -12,7 +12,7 @@ import time
 import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -32,6 +32,10 @@ from app.domain.dce_sources import (
     format_size,
     parse_deadline,
     parse_size,
+    recognize,
+    same_reference,
+    same_subject,
+    search_url,
 )
 from app.integrations.robot_net import addresses_of, url_allowed
 
@@ -50,6 +54,10 @@ MESSAGES = {
     "captcha": "Cette plateforme demande une vérification humaine.",
     "robots": "Cette plateforme n'accepte pas les robots.",
     "unavailable": "La plateforme ne répond pas. Réessayez plus tard.",
+    "not_found": (
+        "Consultation introuvable sur la plateforme avec cette référence. Ouvrez la page et "
+        "cherchez-la."
+    ),
 }
 REFUSED = "La plateforme a refusé les informations de l'entreprise : {}"
 TOO_BIG = (
@@ -64,6 +72,7 @@ _DEADLINE_TEXT = re.compile(
     r"limite de remise des plis\s*:?\s*(\d{2}/\d{2}/\d{4}\s+\d{1,2}[:h]\d{2})", re.IGNORECASE
 )
 _READY = re.compile(r"dossier de consultation|remise des plis|" + _CLOSED, re.IGNORECASE)
+_RESULTS = re.compile(r"resultat")
 _SKIPPED_RESOURCES = {"image", "media", "font"}  # lighter on the platform's servers
 _ERRORS = "[role=alert], .message-erreur, .erreur, .error, .alert-danger"
 
@@ -104,6 +113,8 @@ class RobotUnavailable(Exception):
 class DceRobot(Protocol):
     def inspect(self, src: DceSource) -> PageFacts: ...
 
+    def find(self, src: DceSource, reference: str, title: str) -> DceSource: ...
+
     def fetch(
         self, src: DceSource, identity: Identity | None, dest: Path, max_bytes: int
     ) -> Fetched: ...
@@ -137,7 +148,7 @@ class AtexoRobot:
         self._hosts: dict[str, bool] = {}
         self._last_load = 0.0
 
-    # ---------- the two things it does ----------------------------------------------------
+    # ---------- what it does ------------------------------------------------------------------
 
     def inspect(self, src: DceSource) -> PageFacts:
         url = consultation_url(src)
@@ -146,6 +157,34 @@ class AtexoRobot:
             self._check_robots(page, src, url)
             self._goto(page, url)
             return self._facts(page)
+
+    def find(self, src: DceSource, reference: str, title: str) -> DceSource:
+        """The consultation of a notice that only gives the platform's home page, by the
+        platform's public search. Never a guess: this reference, the same subject, and only one
+        consultation like that."""
+        url = search_url(src, reference)
+        if url is None:
+            raise RobotError("not_found")
+        self._precheck(src, url)
+        with self._errors(), self._page() as page:
+            self._check_robots(page, src, url)
+            self._goto(page, url, _RESULTS)
+            self._check_page(page)
+            if any(marker in page.content().lower() for marker in CAPTCHA_MARKERS):
+                raise RobotError("captcha")
+            found = self._results(page)
+        same = {
+            (number, code)
+            for number, code, ref, subjects in found
+            if same_reference(reference, ref) and any(same_subject(title, s) for s in subjects)
+        }
+        if len(same) != 1:
+            raise RobotError("not_found")
+        number, code = same.pop()
+        direct = recognize(consultation_url(replace(src, consultation_id=number, org_acronym=code)))
+        if direct is None or not direct.automatic:
+            raise RobotError("not_found")
+        return direct
 
     def fetch(
         self, src: DceSource, identity: Identity | None, dest: Path, max_bytes: int
@@ -301,7 +340,7 @@ class AtexoRobot:
             logger.warning("DCE robot could not read a page: %s", str(exc)[:300])
             raise RobotError("unreadable") from exc
 
-    def _goto(self, page: Page, url: str) -> None:
+    def _goto(self, page: Page, url: str, ready: re.Pattern[str] = _READY) -> None:
         self._pause()
         response = page.goto(url, wait_until="domcontentloaded")
         if response is not None:
@@ -310,9 +349,9 @@ class AtexoRobot:
             raise RobotUnavailable(f"{url} answered {response.status}")
         if response is not None and response.status >= 400:
             raise RobotError("unreadable")
-        self._settle(page)
+        self._settle(page, ready)
 
-    def _settle(self, page: Page) -> None:
+    def _settle(self, page: Page, ready: re.Pattern[str] = _READY) -> None:
         """Pages built by script take a moment: wait for the network, then for the text."""
         try:
             page.wait_for_load_state("networkidle", timeout=SETTLE_SECONDS * 1000)
@@ -320,7 +359,7 @@ class AtexoRobot:
             pass
         deadline = time.monotonic() + SETTLE_SECONDS
         while time.monotonic() < deadline:
-            if _READY.search(_plain(page.inner_text("body"))):
+            if ready.search(_plain(page.inner_text("body"))):
                 return
             page.wait_for_timeout(500)
 
@@ -336,6 +375,26 @@ class AtexoRobot:
             deadline_at=parse_deadline(deadline.group(1)) if deadline else None,
             closed=_CLOSED in _plain(text),
         )
+
+    @staticmethod
+    def _results(page: Page) -> list[tuple[str, str, str, list[str]]]:
+        """(consultation, buyer's code, reference, title and subject) of each line found."""
+        found = []
+        for item in page.locator(".item_consultation").all():
+            number = item.locator("input[id$='refCons']")
+            code = item.locator("input[id$='orgCons']")
+            texts = item.locator(".objet-line .small").all_text_contents()
+            if number.count() and code.count() and len(texts) >= 2:
+                subjects = item.locator("[id$='panelBlocObjet']").all_text_contents()
+                found.append(
+                    (
+                        number.first.get_attribute("value") or "",
+                        code.first.get_attribute("value") or "",
+                        " ".join(texts[0].split()),
+                        [s.replace("Objet :", " ") for s in (texts[1], *subjects)],
+                    )
+                )
+        return found
 
     def _fill_form(self, page: Page, identity: Identity | None) -> None:
         choice = "choixTelechargement" if identity is not None else "choixAnonyme"
@@ -364,7 +423,9 @@ class AtexoRobot:
             established = page.locator("input[type=radio][name$='etablissementEntreprise']")
             if established.count():
                 established.first.check()
-        terms.first.check()
+        # some sites only show the terms with the identification: nothing to accept then
+        if identity is not None or terms.first.is_visible():
+            terms.first.check()
 
     @staticmethod
     def _error_text(page: Page) -> str:

@@ -2760,11 +2760,12 @@ let current; // the page, for a screenshot when a step fails
   step(
     "settings: a model tried then saved, the key replaced (never shown again), TED off and on, imported now, the support address seen by the client, the DCE robot off then on, all in the journal",
   );
-  // 18b. « Tous les DCE » (ADR-063): one notice the robot takes, two by hand, one ZIP
-  const forAll = (id, title, days, link) => ({
+  // 18b. « Tous les DCE » (ADR-063): two notices the robot takes (one only gives the platform's
+  // home page: found by its reference), two by hand, one ZIP
+  const forAll = (id, title, days, link, reference = `26-0${id}`) => ({
     ...notice(id, title, "90911200", "2A", null),
     buyer_name: "Ville d'Ajaccio",
-    buyer_reference: `26-0${id}`,
+    buyer_reference: reference,
     deadline_at: inDays(days),
     documents_url: link,
   });
@@ -2780,6 +2781,13 @@ let current; // the page, for a screenshot when a step fails
         2,
         `${ATEXO}/entreprise/consultation/1001?orgAcronyme=t1x`,
       ),
+      forAll(
+        24,
+        "Nettoyage de la mairie et des écoles",
+        3,
+        `${ATEXO}/?page=Entreprise.EntrepriseHome`,
+        "TEST-1001",
+      ),
     ]),
   );
   execFileSync(
@@ -2789,7 +2797,7 @@ let current; // the page, for a screenshot when a step fails
   );
   await admin.getByRole("link", { name: "Tous les DCE", exact: true }).click();
   await admin.waitForURL(`${WEB}/admin/dce`);
-  await admin.getByText("En attente du robot (1)", { exact: true }).waitFor();
+  await admin.getByText("En attente du robot (2)", { exact: true }).waitFor();
   await admin
     .getByRole("button", { name: "Lancer le robot maintenant" })
     .click();
@@ -2820,23 +2828,32 @@ let current; // the page, for a screenshot when a step fails
     .getByText("Passées (1)", { exact: true })
     .waitFor({ state: "detached" });
   const theatre = `Nettoyage du théâtre ${n}`;
+  const schools = `Nettoyage de la mairie et des écoles ${n}`;
   for (let i = 0; i < 60; i++) {
-    if ((await keptDce.getByText(theatre).count()) > 0) break;
+    if (
+      (await keptDce.getByText(theatre).count()) > 0 &&
+      (await keptDce.getByText(schools).count()) > 0
+    )
+      break;
     await admin.waitForTimeout(3000);
     await admin.reload();
     await keptDce.getByText(port).waitFor();
   }
-  const robotRow = keptDce.getByRole("row").filter({ hasText: theatre });
-  await robotRow.getByText("Robot", { exact: true }).waitFor();
+  for (const title of [theatre, schools])
+    await keptDce
+      .getByRole("row")
+      .filter({ hasText: title })
+      .getByText("Robot", { exact: true })
+      .waitFor();
   const [allDce] = await Promise.all([
     admin.waitForEvent("download"),
-    keptDce.getByRole("link", { name: "Télécharger 2 DCE" }).click(),
+    keptDce.getByRole("link", { name: "Télécharger 3 DCE" }).click(),
   ]);
   await allDce.saveAs(`${S}/tous-les-dce.zip`);
   const inZip = zipNames(`${S}/tous-les-dce.zip`);
   if (
     !allDce.suggestedFilename().startsWith("DCE nettoyage ") ||
-    inZip.length !== 3 ||
+    inZip.length !== 4 ||
     !inZip.includes("liste.xlsx") ||
     !inZip.some((name) => name.includes(`Ville d'Ajaccio - ${port}/`))
   )
@@ -2846,7 +2863,7 @@ let current; // the page, for a screenshot when a step fails
     .waitFor({ timeout: 15000 }); // nothing new is left
   await admin.screenshot({ path: `${S}/admin-dce-fin.png`, fullPage: true });
   step(
-    "Tous les DCE: the robot takes one, another is deposited by hand, one set aside then back, everything in one ZIP with its list",
+    "Tous les DCE: the robot takes one and finds another by its reference, a third is deposited by hand, one set aside then back, everything in one ZIP with its list",
   );
   // the account closed from the server: the next screen asks to sign in again
   execFileSync(PY, ["-m", "app.cli", "admin-access", adminEmail, "--disable"], {

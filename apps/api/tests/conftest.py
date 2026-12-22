@@ -283,13 +283,24 @@ class FakeQueue:
             raise ConnectionError("redis down")
         self.pending_collects.append((chain_id, until, delay_seconds))
 
-    def run_collect(self, robot) -> None:  # type: ignore[no-untyped-def]
-        """One step of the « Tous les DCE » chain: one DCE at most, then queued again."""
+    def run_collect(self, robot, references=None) -> None:  # type: ignore[no-untyped-def]
+        """One step of the « Tous les DCE » chain: one DCE at most, then queued again.
+        ``references``: what BOAMP answers for the notices stored without their reference."""
         from app.services.dce_collect import run_step
 
         chain_id, until, _ = self.pending_collects.pop(0)
         with _new_session(self._conn) as session:
-            run_step(session, chain_id, until, robot, self._storage, self._scanner, self, self.gate)
+            run_step(
+                session,
+                chain_id,
+                until,
+                robot,
+                self._storage,
+                self._scanner,
+                self,
+                self.gate,
+                references or (lambda ids: {}),
+            )
 
     def run_fetch(self, fetch_id: uuid.UUID, robot) -> None:  # type: ignore[no-untyped-def]
         from app.services.dce_retrieval import run_fetch
@@ -556,7 +567,8 @@ class FreeGate:
 
 class FakeRobot:
     """The DCE robot without a browser: ``result`` is the ZIP's bytes or the error to raise;
-    ``facts`` what ``inspect`` reads (or the error to raise); ``on_fetch`` runs mid-fetch."""
+    ``facts`` what ``inspect`` reads (or the error to raise); ``found`` the consultation
+    ``find`` gives (or the error to raise); ``on_fetch`` runs mid-fetch."""
 
     def __init__(
         self,
@@ -564,6 +576,7 @@ class FakeRobot:
         facts: "Any" = None,
         filename: str = "DCE.zip",
         on_fetch: "Callable[[], None] | None" = None,
+        found: "str | Exception" = "4242",
     ) -> None:
         from datetime import UTC, datetime
 
@@ -575,6 +588,7 @@ class FakeRobot:
         self.facts = facts if facts is not None else PageFacts("0,01 Mo", deadline, False)
         self.filename = filename
         self.on_fetch = on_fetch
+        self.found = found
         self.calls: list[tuple[str, Any]] = []
         self.written: list[Any] = []
 
@@ -583,6 +597,16 @@ class FakeRobot:
         if isinstance(self.facts, Exception):
             raise self.facts
         return self.facts
+
+    def find(self, src: Any, reference: str, title: str) -> Any:
+        from app.domain.dce_sources import recognize
+
+        self.calls.append(("find", (src.host, reference, title)))
+        if isinstance(self.found, Exception):
+            raise self.found
+        return recognize(
+            f"{src.scheme}://{src.host}/entreprise/consultation/{self.found}?orgAcronyme=a1b"
+        )
 
     def fetch(self, src: Any, identity: Any, dest: Any, max_bytes: int) -> Any:
         from app.integrations.atexo import Fetched

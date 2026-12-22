@@ -201,3 +201,95 @@ def test_a_redirect_to_a_refused_address_stops_the_robot(tmp_path: Path) -> None
     assert caught.value.outcome == "unreadable"
     assert "/robots.txt" not in inside_state.hits  # robots.txt is never followed elsewhere
     assert list(tmp_path.iterdir()) == []
+
+
+# ---------- real sites seen on 2026-12-22 ---------------------------------------------------
+
+
+def test_terms_only_asked_with_the_identification(
+    platform: tuple[str, State], robot: AtexoRobot, tmp_path: Path
+) -> None:
+    """On some Atexo sites (Ain) the terms are hidden once « anonymement » is chosen."""
+    base, state = platform
+    assert robot.fetch(_src(base, 1008), None, tmp_path, MAX).filename == "DCE.zip"
+    assert "accepterConditions" not in state.received
+    robot.fetch(_src(base, 1008), IDENTITY, tmp_path, MAX)
+    assert state.received["accepterConditions"] == "on"
+
+
+def _home(base: str) -> DceSource:
+    src = recognize(f"{base}/?page=Entreprise.EntrepriseHome")
+    assert src is not None and src.platform == "atexo" and not src.automatic
+    return src
+
+
+def test_find_by_reference(platform: tuple[str, State], robot: AtexoRobot) -> None:
+    base, state = platform
+    found = robot.find(_home(base), "test-1001 ", "Nettoyage des locaux de la mairie")
+    # the longer reference and the title that only quotes it are other consultations
+    assert (found.consultation_id, found.org_acronym) == ("1001", "t1x")
+    assert found.automatic and found.host == _home(base).host
+    assert found.url == f"{base}/entreprise/consultation/1001?orgAcronyme=t1x"
+    assert state.hits[-1].endswith("&searchAnnCons&keyWord=test-1001")
+
+
+def test_find_without_the_boamp_prefix(platform: tuple[str, State], robot: AtexoRobot) -> None:
+    found = robot.find(
+        _home(platform[0]), "PPP1ZD-87/6199/TEST-1001", "Nettoyage des locaux de la mairie"
+    )
+    assert found.consultation_id == "1001"
+
+
+def test_find_tells_two_buyers_apart(platform: tuple[str, State], robot: AtexoRobot) -> None:
+    found = robot.find(_home(platform[0]), "202607", "Nettoyage des vitres - Médiathèque")
+    assert (found.consultation_id, found.org_acronym) == ("1001", "t1x")
+
+
+def test_find_reads_the_whole_subject(platform: tuple[str, State], robot: AtexoRobot) -> None:
+    """The buyer shortened the title on its platform (« RN21 - Contournement d'Adé »)."""
+    found = robot.find(
+        _home(platform[0]), "2026-08 -DMO", "Mission d'assistance environnementale, déviation"
+    )
+    assert found.consultation_id == "1005"
+
+
+@pytest.mark.parametrize(
+    ("reference", "title"),
+    [
+        ("INCONNUE-9", "Nettoyage des locaux"),  # nothing there
+        ("2026-DOUBLE", "Nettoyage du gymnase municipal"),  # which one?
+        ("TEST-1001", "Fourniture de repas en liaison froide"),  # another buyer's contract
+    ],
+)
+def test_find_never_guesses(
+    platform: tuple[str, State], robot: AtexoRobot, reference: str, title: str
+) -> None:
+    with pytest.raises(RobotError) as caught:
+        robot.find(_home(platform[0]), reference, title)
+    assert caught.value.outcome == "not_found"
+    assert caught.value.message == (
+        "Consultation introuvable sur la plateforme avec cette référence. Ouvrez la page et "
+        "cherchez-la."
+    )
+
+
+def test_find_only_on_known_platforms(platform: tuple[str, State]) -> None:
+    base, state = platform
+    before = len(state.hits)
+    with pytest.raises(RobotError) as caught:
+        AtexoRobot(allow_private=False, page_gap=0).find(_home(base), "TEST-1001", "Nettoyage")
+    assert caught.value.outcome == "unreadable"
+    assert len(state.hits) == before
+
+
+def test_find_reads_robots_txt() -> None:
+    server, state = serve(deny_robots=True)
+    try:
+        with pytest.raises(RobotError) as caught:
+            AtexoRobot(allow_private=True, page_gap=0).find(
+                _home(f"http://127.0.0.1:{server.server_address[1]}"), "TEST-1001", "Nettoyage"
+            )
+    finally:
+        server.shutdown()
+    assert caught.value.outcome == "robots"
+    assert state.hits == ["/robots.txt"]

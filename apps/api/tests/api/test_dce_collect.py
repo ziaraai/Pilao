@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core import runtime
 from app.db.models import Job, PlatformSetting, Tender, TenderDce
 from app.integrations.atexo import RobotError, RobotUnavailable
+from app.integrations.boamp import BoampUnavailable
 from app.services import dce_collect as svc
 from app.services.admin import dce_library
 from tests.api.test_admin_dce_library import PLACE, notice
@@ -315,3 +316,95 @@ def test_old_files_are_removed(db: Session, storage: MemoryStorage) -> None:
     assert svc.purge(db, storage, now) == 2
     assert set(storage.objects) == {"library/dce/2", "library/dce/4"}
     assert len(db.scalars(select(TenderDce)).all()) == 2
+
+
+# ---------- the consultation found by its reference --------------------------------------------
+
+HOME = "https://www.marches-publics.gouv.fr"
+
+
+def test_a_notice_with_only_the_home_page_is_found_by_its_reference(
+    db: Session, queue: FakeQueue, storage: MemoryStorage
+) -> None:
+    tender = notice(db, 3, HOME, buyer_reference="2026-10-CC")
+    db.commit()
+    begin(db, queue)
+    robot = FakeRobot()
+    drain(queue, robot)
+    assert robot.calls == [
+        ("find", ("www.marches-publics.gouv.fr", "2026-10-CC", "Nettoyage 3")),
+        ("fetch", None),
+    ]
+    found = line(db, tender)
+    assert found is not None and (found.status, found.origin, found.site) == (
+        "done",
+        "robot",
+        "PLACE",
+    )
+    assert found.source_url == f"{HOME}/entreprise/consultation/4242?orgAcronyme=a1b"
+
+
+def test_not_found_is_left_to_the_hand(db: Session, queue: FakeQueue) -> None:
+    tender = notice(db, 3, HOME, buyer_reference="2026-10-CC")
+    db.commit()
+    begin(db, queue)
+    robot = FakeRobot(found=RobotError("not_found"))
+    drain(queue, robot)
+    assert [name for name, _ in robot.calls] == ["find"]  # never a guess
+    left = line(db, tender)
+    assert left is not None and (left.status, left.outcome) == ("error", "not_found")
+    assert left.message is not None and left.message.startswith("Consultation introuvable")
+
+
+def test_found_but_too_big_opens_the_consultation(db: Session, queue: FakeQueue) -> None:
+    """The page already found is the one to open by hand, not the search again."""
+    notice(db, 3, HOME, buyer_reference="2026-10-CC")
+    db.commit()
+    begin(db, queue)
+    drain(queue, FakeRobot(result=RobotError("too_big", "Ce DCE fait 738 Mo.")))
+    db.expire_all()
+    left = dce_library.library(db, "cleaning", 30, NOW, False, MemoryStorage()).manual
+    assert [r.page_url for r in left] == [f"{HOME}/entreprise/consultation/4242?orgAcronyme=a1b"]
+    assert left[0].message == "Ce DCE fait 738 Mo."
+
+
+def test_the_references_of_older_notices_are_asked_once(db: Session, queue: FakeQueue) -> None:
+    """Notices stored before Pilao kept the buyer's reference."""
+    known = notice(db, 3, HOME)
+    without = notice(db, 4, HOME)
+    missing = notice(db, 5, HOME)
+    notice(db, 6, HOME, cpv_codes=["45210000"])  # BTP: off
+    notice(db, 7, HOME, source="ted", source_id="7-2026")
+    notice(db, 8, HOME, deadline_at=NOW - timedelta(days=1))
+    twin = notice(db, 9, HOME, duplicate_of=notice(db, 10, HOME, source="ted").id)
+    db.commit()
+    asked: list[list[str]] = []
+
+    def references(ids: list[str]) -> dict[str, str | None]:
+        asked.append(sorted(ids))
+        return {"L-3": "2026-10-CC", "L-4": None, "L-9": "2026-TWIN"}
+
+    begin(db, queue)
+    robot = FakeRobot()
+    while queue.pending_collects:
+        queue.run_collect(robot, references)
+    assert asked == [["L-3", "L-4", "L-5", "L-9"]]  # once per evening
+    db.expire_all()
+    assert (known.buyer_reference, without.buyer_reference) == ("2026-10-CC", "")
+    assert (missing.buyer_reference, twin.buyer_reference) == ("", "2026-TWIN")
+    assert [c[1][1] for c in robot.calls if c[0] == "find"] == ["2026-10-CC", "2026-TWIN"]
+
+
+def test_boamp_down_does_not_stop_the_night(db: Session, queue: FakeQueue) -> None:
+    older, ready = notice(db, 3, HOME), notice(db, 4, PLACE)
+    db.commit()
+
+    def references(ids: list[str]) -> dict[str, str | None]:
+        raise BoampUnavailable("down")
+
+    begin(db, queue)
+    queue.run_collect(FakeRobot(), references)
+    taken = line(db, ready)
+    assert taken is not None and taken.status == "done"
+    db.expire_all()
+    assert older.buyer_reference is None  # asked again tomorrow

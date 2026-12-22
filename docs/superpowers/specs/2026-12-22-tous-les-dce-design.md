@@ -73,9 +73,13 @@ Page `/admin/dce`, « Tous les DCE », dans le menu après « Plateformes des DC
 
 ## 6. Trouver la consultation sans lien direct
 
-Sur un site Atexo connu, quand l'avis ne donne que l'accueil : recherche publique par la référence. La consultation est
-retenue seulement si le résultat est unique et porte exactement cette référence ; sinon, à la main. La forme de la
-recherche et la liste des nouveaux sites Atexo se vérifient sur les vraies pages avant d'être écrites ici.
+Sur un site Atexo connu, quand l'avis ne donne que l'accueil : recherche publique par la référence (forme de la page :
+`docs/07-integrations-api.md` § 8). La consultation est retenue seulement si elle est seule à porter cette référence
+(ponctuation à part) et le même objet (la moitié au moins des mots utiles de l'intitulé le plus court, et deux mots au
+moins) ; sinon, à la main, « Ouvrir la page » menant droit à cette recherche.
+
+Quatorze sites Atexo s'ajoutent, un vrai DCE récupéré sur chacun le 22/12. Marchés Sécurisés reste à la main : ses
+données viennent d'un autre serveur, pas encore étudié.
 
 ## 7. Métiers
 

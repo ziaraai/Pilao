@@ -453,3 +453,18 @@ def test_a_disk_almost_full_is_said(admin: TestClient, db: Session, storage: Mem
     assert page(admin)["full"] is True
     storage.free = 50 * 1024**3
     assert page(admin)["full"] is False
+
+
+def test_the_page_opened_is_the_search_when_the_notice_gives_the_home_page(
+    admin: TestClient, db: Session
+) -> None:
+    home = "https://www.marches-publics.gouv.fr"
+    notice(db, 1, home, buyer_reference="PPP1ZD-87/6199/2026-10-CC")
+    notice(db, 2, home)  # no reference: by hand, from the home page
+    db.commit()
+    body = page(admin)
+    assert (titles(body["robot"]), titles(body["manual"])) == (["Nettoyage 1"], ["Nettoyage 2"])
+    assert body["robot"][0]["page_url"] == (
+        f"{home}/?page=Entreprise.EntrepriseAdvancedSearch&searchAnnCons&keyWord=2026-10-CC"
+    )
+    assert body["manual"][0]["page_url"] == home

@@ -11,6 +11,10 @@ from app.domain.dce_sources import (
     parse_deadline,
     parse_size,
     recognize,
+    same_reference,
+    same_subject,
+    search_url,
+    search_word,
     terms_url,
     watch_change,
     watch_state,
@@ -286,3 +290,98 @@ def test_each_link_is_counted_under_its_platform() -> None:
     assert group("https://www.marches-securises.fr/x") == ("Marchés Sécurisés", "guided")
     assert group("https://acheteur.example.fr/dce") == ("acheteur.example.fr", "guided")
     assert group(None) == ("Sans lien vers le DCE", "none")
+
+
+# ---------- the search by reference (ADR-063) -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("reference", "word"),
+    [
+        ("2026114A", "2026114A"),
+        ("  26 DMG  271 ", "26 DMG 271"),
+        ("PPP1ZD-87/6199/2026-10-CC", "2026-10-CC"),  # the BOAMP form's own prefix
+        ("PPP1T0-137/6066/CAC-2026/20-AO", "CAC-2026/20-AO"),
+        ("MAPA/TVX/PLA-SPOR/2026-12", "MAPA/TVX/PLA-SPOR/2026-12"),
+        ("INRAEPACA -2026 -24", "INRAEPACA-2026-24"),  # PLACE writes it without these spaces
+        ("26", None),  # too short to find anything
+        ("", None),
+        (None, None),
+    ],
+)
+def test_search_word(reference: str | None, word: str | None) -> None:
+    assert search_word(reference) == word
+
+
+@pytest.mark.parametrize(
+    ("notice", "found", "same"),
+    [
+        ("2026/035", "2026-035", True),
+        ("test-1001 ", "TEST-1001", True),
+        ("PPP1ZD-87/6199/2026-10-CC", "2026-10-CC", True),
+        ("202607", "2026079", False),
+        ("2026-10", "2026-10-CC", False),
+        ("--", "", False),
+    ],
+)
+def test_same_reference(notice: str, found: str, same: bool) -> None:
+    assert same_reference(notice, found) is same
+
+
+def test_search_url_on_atexo_only() -> None:
+    place = recognize("https://www.marches-publics.gouv.fr")
+    assert place is not None and place.searchable
+    assert search_url(place, "PPP1ZD-87/6199/AO 2026_151") == (
+        "https://www.marches-publics.gouv.fr/?page=Entreprise.EntrepriseAdvancedSearch"
+        "&searchAnnCons&keyWord=AO%202026_151"
+    )
+    assert search_url(place, None) is None
+    direct = recognize(
+        "https://www.marches-publics.gouv.fr/entreprise/consultation/1?orgAcronyme=a"
+    )
+    assert direct is not None and not direct.searchable
+    aws = recognize("https://www.marches-publics.info")
+    assert aws is not None and not aws.searchable and search_url(aws, "2026114A") is None
+
+
+@pytest.mark.parametrize(
+    ("notice", "found", "same"),
+    [
+        ("Nettoyage des locaux", "NETTOYAGE DES LOCAUX - Ville de Lyon", True),
+        ("Maîtrise d'œuvre pour l'école des Bois", "Maitrise d'œuvre pour l'ecole des bois", True),
+        ("Travaux de voirie", "Nettoyage des vitres", False),
+        ("Marché de services", "Marché de travaux", False),  # « marché » says nothing
+        ("Mise en œuvre", "MISE EN OEUVRE DU PLAN", True),
+        ("Nettoyage des locaux", "Rénovation des locaux de la mairie", False),  # one word of two
+        ("Gardiennage", "Gardiennage du site des Alpilles", True),
+        ("AMO", "Nettoyage", False),
+    ],
+)
+def test_same_subject(notice: str, found: str, same: bool) -> None:
+    assert same_subject(notice, found) is same
+
+
+@pytest.mark.parametrize(
+    ("url", "site"),
+    [
+        ("https://marchespublics596280.fr", "Marchés publics 59-62-80"),
+        ("https://marchespublics.ain.fr/", "Marchés publics de l'Ain"),
+    ],
+)
+def test_sites_added_after_a_real_look(url: str, site: str) -> None:
+    src = recognize(url)
+    assert src is not None and src.known and src.site == site and src.url.startswith("https://")
+
+
+def test_guide_of_an_atexo_home_page() -> None:
+    home = recognize("https://www.marches-publics.gouv.fr")
+    assert home is not None
+    first = guide("atexo", "PPP1ZD-87/6199/2026-10-CC", home_only=home.home_only)[0]
+    assert first == (
+        "1. Trouvez la consultation (référence : 2026-10-CC), puis cliquez sur « Dossier de "
+        "consultation »."
+    )
+    assert guide("atexo", None, home_only=True)[0] == (
+        "1. Trouvez la consultation, puis cliquez sur « Dossier de consultation »."
+    )
+    assert guide("atexo", "2026-10-CC")[0] == "1. Cliquez sur « Dossier de consultation »."

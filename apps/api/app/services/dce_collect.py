@@ -9,6 +9,7 @@ two pages, never a captcha.
 import logging
 import tempfile
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from app.core.errors import ApiError
 from app.db.models import Job, Tender, TenderDce
 from app.domain.dce_library import TRADES, night_end
 from app.integrations.atexo import MESSAGES, DceRobot, RobotError, RobotUnavailable
+from app.integrations.boamp import BoampUnavailable
 from app.services.admin.dce_library import (
     Notice,
     Stored,
@@ -30,6 +32,7 @@ from app.services.admin.dce_library import (
     open_notices,
     store,
     trade_enabled,
+    without_reference,
 )
 from app.services.dce_retrieval import ROBOT_OFF, robot_enabled
 from app.storage.antivirus import VirusScanner
@@ -48,7 +51,11 @@ SITE_FAILURES = 3  # in a row within SITE_REST: the platform is down, the others
 SITE_REST = timedelta(hours=1)
 KEPT_AFTER_DEADLINE = timedelta(days=30)
 KEPT_WITHOUT_DEADLINE = timedelta(days=90)
+REFERENCES = 1000  # asked to BOAMP at the start of a collection, the nearest deadlines first
+REFERENCES_AT_ONCE = 100
 _LOCK = 0x5049_4C44  # one start at a time
+
+References = Callable[[list[str]], dict[str, str | None]]  # BOAMP number -> buyer's reference
 
 
 # ---------- the chain -----------------------------------------------------------------------
@@ -110,6 +117,23 @@ def finish(db: Session, chain: uuid.UUID) -> None:
         db.commit()
 
 
+def fill_references(db: Session, references: References, now: datetime) -> None:
+    """The buyer's reference finds the consultation when the notice only gives the platform's
+    home page. New notices are stored with it, the older ones are asked here, once."""
+    trades = {t for t in TRADES if trade_enabled(t)}
+    todo = without_reference(db, trades, now)[:REFERENCES] if trades else []
+    for start in range(0, len(todo), REFERENCES_AT_ONCE):
+        batch = todo[start : start + REFERENCES_AT_ONCE]
+        try:
+            found = references([t.source_id for t in batch])
+        except BoampUnavailable as exc:
+            logger.warning("references not read, BOAMP does not answer: %s", exc)
+            return
+        for tender in batch:
+            tender.buyer_reference = found.get(tender.source_id) or ""
+        db.commit()
+
+
 def _candidates(db: Session, now: datetime) -> list[Notice]:
     """What the robot may take now: the nearest deadline first."""
     trades = {t for t in TRADES if trade_enabled(t)}
@@ -143,6 +167,7 @@ def run_step(
     scanner: VirusScanner,
     queue: JobQueue,
     gate: HostGate,
+    references: References,
 ) -> None:
     """One DCE at most, then the chain queues itself again; it ends when nothing is left, at
     ``until``, when the robot is switched off, or when there is no room left."""
@@ -150,6 +175,10 @@ def run_step(
     if job is None:
         return
     going = robot_enabled() and now < datetime.fromisoformat(until) and not full(db, storage)
+    if going and job.progress == 0:  # the chain's first step
+        job.started_at, job.progress = now, 1
+        db.commit()
+        fill_references(db, references, now)
     todo = _candidates(db, now) if going else []
     if not todo:
         finish(db, chain)
@@ -192,7 +221,7 @@ def _claim(db: Session, n: Notice, now: datetime) -> bool:
         db.rollback()
         return False
     line.status, line.origin, line.outcome, line.message = "running", "robot", None, None
-    line.site, line.source_url = n.src.site, n.src.url
+    line.site, line.source_url = n.src.site, n.src.url  # the consultation, once found
     line.attempts, line.tried_at = line.attempts + 1, now
     db.commit()
     return True
@@ -207,7 +236,11 @@ def _take(
         return
     stored: Stored | None = None
     outcome, message = "ok", None
+    page = src.url
     try:
+        if src.searchable:
+            src = robot.find(src, n.reference or "", n.tender.title)
+            page = src.url
         with tempfile.TemporaryDirectory(prefix="pilao-dce-") as tmp:
             fetched = robot.fetch(src, None, Path(tmp), get_settings().max_dce_upload_bytes)
             with fetched.path.open("rb") as fileobj:
@@ -227,13 +260,14 @@ def _take(
         logger.exception("DCE of notice %s not collected", tender_id)
         db.rollback()
         outcome, message = "unreadable", MESSAGES["unreadable"]
-    _record(db, tender_id, now, stored, outcome, message, storage)
+    _record(db, tender_id, now, page, stored, outcome, message, storage)
 
 
 def _record(
     db: Session,
     tender_id: uuid.UUID,
     claimed_at: datetime,
+    page: str,
     stored: Stored | None,
     outcome: str,
     message: str | None,
@@ -245,6 +279,7 @@ def _record(
         if stored is not None:
             discard(storage, stored.key)
         return
+    line.source_url = page
     if stored is not None:
         keep(line, stored, datetime.now(UTC))
     else:

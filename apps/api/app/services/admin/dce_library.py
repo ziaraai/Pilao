@@ -23,9 +23,17 @@ from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.db.models import PlatformAdmin, PlatformSetting, Tender, TenderDce
 from app.domain.dce_library import TRADES, State, Trade, state_of, trades_of
-from app.domain.dce_sources import DceSource, guide, platform_group, recognize
+from app.domain.dce_sources import (
+    DceSource,
+    guide,
+    platform_group,
+    recognize,
+    search_url,
+    search_word,
+)
 from app.domain.filetypes import ALLOWED, RAR, SEVEN_ZIP, detect, detect_archive, label
 from app.exports.dce_library import Entry, stream
+from app.integrations.robot_net import url_allowed
 from app.platform_settings import BY_NAME, DCE_LIBRARY
 from app.schemas.admin import DceLibraryOut, DceLibraryRowOut, DceTradeOut
 from app.schemas.files import DownloadUrlOut
@@ -75,10 +83,24 @@ def trade_enabled(trade: Trade) -> bool:
     return bool(runtime.effective(f"{DCE_LIBRARY}{trade}"))
 
 
-def _best(sources: Iterable[DceSource | None]) -> DceSource | None:
+def _can_search(src: DceSource | None, reference: str | None) -> bool:
+    """The robot may look for the consultation by its reference: a known Atexo platform whose
+    link only gives the home page."""
+    private = get_settings().dce_robot_allow_private_hosts
+    return bool(
+        src is not None
+        and src.searchable
+        and (src.known or private)
+        and search_word(reference)
+        and url_allowed(src.url, private, resolve=False)
+    )
+
+
+def _best(sources: Iterable[DceSource | None], reference: str | None) -> DceSource | None:
     """The notice's own link, unless the same contract's other notice leads the robot there."""
     found = [s for s in sources if s is not None]
-    return next((s for s in found if robot_ready(s)), found[0] if found else None)
+    ways = [s for s in found if robot_ready(s)] or [s for s in found if _can_search(s, reference)]
+    return next(iter(ways or found), None)
 
 
 def open_notices(db: Session, trades: set[Trade], now: datetime, days: int | None) -> list[Notice]:
@@ -132,9 +154,10 @@ def open_notices(db: Session, trades: set[Trade], now: datetime, days: int | Non
     notices = []
     for tender, line, mine in found:
         others = twins.get(tender.id, [])
-        src = _best(recognize(url) for url in [tender.documents_url, *(u for u, _ in others)])
         reference = tender.buyer_reference or next((r for _, r in others if r), None)
-        robot_can = bool(mine & on) and robot_ready(src)
+        links = [tender.documents_url, *(url for url, _ in others)]
+        src = _best((recognize(url) for url in links), reference)
+        robot_can = bool(mine & on) and (robot_ready(src) or _can_search(src, reference))
         state = (
             state_of(line.status, line.outcome, line.attempts, robot_can)
             if line is not None
@@ -144,9 +167,34 @@ def open_notices(db: Session, trades: set[Trade], now: datetime, days: int | Non
     return notices
 
 
+def without_reference(db: Session, trades: set[Trade], now: datetime) -> list[Tender]:
+    """The open BOAMP notices stored before Pilao kept the buyer's reference. A notice that
+    gives none has « "" »: it is not asked again."""
+    rows = db.scalars(
+        select(Tender)
+        .options(load_only(Tender.id, Tender.source_id, Tender.title, Tender.cpv_codes))
+        .where(
+            Tender.source == "boamp",
+            Tender.notice_type == "contract_notice",
+            Tender.buyer_reference.is_(None),
+            or_(
+                Tender.deadline_at > now,
+                Tender.deadline_at.is_(None) & (Tender.published_at > now - OPEN_WINDOW),
+            ),
+        )
+        .order_by(Tender.deadline_at.asc().nulls_last(), Tender.id)
+    )
+    return [t for t in rows if trades_of(t.cpv_codes, t.title) & trades]
+
+
 def _row(n: Notice) -> DceLibraryRowOut:
     line, tender = n.line, n.tender
     done = line is not None and line.status == "done"
+    page = n.src.url if n.src else None
+    if n.src and n.src.home_only:  # to the consultation the robot found, else to the search
+        opened = recognize(line.source_url) if line is not None else None
+        found = opened.url if opened is not None and opened.automatic else None
+        page = found or search_url(n.src, n.reference) or page
     return DceLibraryRowOut(
         id=tender.id,
         title=tender.title,
@@ -155,9 +203,13 @@ def _row(n: Notice) -> DceLibraryRowOut:
         published_at=tender.published_at,
         deadline_at=tender.deadline_at,
         site=platform_group(n.src)[0],
-        page_url=n.src.url if n.src else None,
+        page_url=page,
         notice_url=tender.notice_url,
-        guide=list(guide(n.src.platform if n.src else "other", n.reference)),
+        guide=list(
+            guide(n.src.platform, n.reference, n.src.home_only)
+            if n.src
+            else guide("other", n.reference)
+        ),
         message=line.message if line is not None and not done else None,
         origin=line.origin if line is not None and done else None,
         filename=line.filename if line is not None and done else None,

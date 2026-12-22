@@ -91,6 +91,7 @@ def fetch_dce_job(fetch_id: str) -> None:
 
 def collect_dce_job(chain_id: str, until: str) -> None:
     """« Tous les DCE » (ADR-063): one DCE, then the chain queues itself again."""
+    from app.integrations.boamp import BoampReader
     from app.services.dce_collect import run_step
 
     with get_sessionmaker()() as db:  # unscoped: notices are global
@@ -103,6 +104,7 @@ def collect_dce_job(chain_id: str, until: str) -> None:
             get_scanner(),
             get_job_queue(),
             get_host_gate(),
+            BoampReader().references,
         )
 
 

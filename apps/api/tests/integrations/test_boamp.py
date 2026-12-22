@@ -165,3 +165,19 @@ def test_deadlines_are_kept_as_the_instant_boamp_gives() -> None:
     t = to_tender({**RECORD, "datelimitereponse": "2026-11-30T11:00:00+00:00"})
     assert t is not None and t.deadline_at is not None
     assert t.deadline_at.astimezone(PARIS) == datetime(2026, 11, 30, 12, 0, tzinfo=PARIS)
+
+
+def test_the_references_of_stored_notices() -> None:
+    """« Tous les DCE » asks them again for the notices stored before Pilao kept them."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ids = re.findall(r'idweb = "([^"]+)"', dict(request.url.params)["where"])
+        rows = [{**RECORD, "idweb": i} for i in ids if i != "26-9"]
+        given = json.loads(RECORD["donnees"])
+        given["FNSimple"]["initial"]["communication"] = {"identifiantInterne": "2026-10-CC"}
+        rows[0]["donnees"] = json.dumps(given)
+        return httpx.Response(200, json={"results": rows})
+
+    client = BoampClient("https://boamp.test", httpx.Client(transport=httpx.MockTransport(handler)))
+    got = BoampReader(client).references(["26-1", "26-2", "26-9"])
+    assert got == {"26-1": "2026-10-CC", "26-2": None}
