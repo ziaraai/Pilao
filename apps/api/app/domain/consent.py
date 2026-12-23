@@ -54,6 +54,7 @@ _YES = [
     "confirm",
     "correct",
     "si",
+    "por_favor",
     "claro",
     "vale",
     "de_acuerdo",
@@ -193,6 +194,24 @@ _NO = [
     "الغي",
     "بدل",
 ]
+# around a yes: they add nothing to it
+_FILLERS = set("""
+    alors bien bon merci beaucoup s il elle te vous plait plaint svp stp et euh heu ah eh hein
+    voila tu peux pouvez je veux j tout de suite maintenant immediatement direct directement
+    le la les l lui leur ca cela c est y a au du d un une ce cet cette mon ma chef super nickel
+    please thanks thank you it now just that the to him her them right away can is good fine
+    gracias lo ya ahora muchas obrigado obrigada agora pode por favor o
+    tesekkurler lutfen hemen simdi
+    شكرا بارك الله فيك من فضلك برك خلاص هيا يا خويا اخي الان دوكا دوك ليه ليها لهم له لها
+    انا هذا هذه هاد هذي هذاك و في الى ان شاء انشاء انشاالله نتاعه نتاعها
+    الايميل ليميل تقدر تبعثه تبعثها تبعث
+    """.split())  # noqa: SIM905
+# the same document, said in Darija: the question itself is in French
+_SAME = {
+    "devis": {"الدوفي", "دوفي", "الدوفيس"},
+    "facture": {"الفاتوره", "الفاتورة", "الفاكتور", "فاكتور"},
+    "commande": {"الكوموند", "الكموند", "الطلبيه", "الطلبية"},
+}
 _NOT_A_NO = ("pas de probleme", "pas de souci", "pas de soucis", "pourquoi pas", "no problem")
 
 
@@ -206,9 +225,25 @@ def _holds(text: str, words: list[str]) -> bool:
     return any(f" {w.replace('_', ' ')} " in f" {text} " for w in words)
 
 
-def agrees(text: str) -> bool:
-    """A plain yes, with nothing that takes it back: on a doubt, the question is asked again."""
+def _without(text: str, words: list[str]) -> list[str]:
+    """The words left once these are taken away, the longest first."""
+    left = f" {text.replace(' ', '  ')} "
+    for word in sorted(words, key=len, reverse=True):
+        left = left.replace(f" {word.replace('_', '  ')} ", " ")
+    return left.split()
+
+
+def agrees(text: str, asked: str = "") -> bool:
+    """A plain yes to what was ``asked``: nothing takes it back, and it adds nothing (another
+    address, another day, another order). On a doubt, the question is asked again."""
+    if "?" in text or "؟" in text:
+        return False
     said = _plain(text)
     for idiom in _NOT_A_NO:
         said = said.replace(idiom, "ok")
-    return _holds(said, _YES) and not _holds(said, _NO)
+    if not _holds(said, _YES) or _holds(said, _NO):
+        return False
+    question = set(_plain(asked).split())
+    known = _FILLERS | question
+    known = known.union(*(_SAME[word] for word in question if word in _SAME))
+    return all(word in known for word in _without(said, _YES))

@@ -21,6 +21,10 @@ def _code(key: tuple[object, ...]) -> str:
     return hashlib.sha256("|".join(map(str, key)).encode()).hexdigest()[:12]
 
 
+def _wording(question: AssistantEntry) -> str:
+    return str((question.facts or {}).get("a_demander", ""))
+
+
 def _said_yes(ask: Asker, code: str) -> list[AssistantEntry]:
     """The questions asked for this deed, when the person's last words are a yes to it."""
     if ask.talk is None:
@@ -44,7 +48,9 @@ def _said_yes(ask: Asker, code: str) -> list[AssistantEntry]:
         .where(mine, AssistantEntry.kind == "user", AssistantEntry.seq > questions[0].seq)
         .order_by(AssistantEntry.seq.desc())
     ).first()
-    return list(questions) if last is not None and agrees(last.text or "") else []
+    if last is None or not agrees(last.text or "", _wording(questions[0])):
+        return []
+    return list(questions)
 
 
 def first(ask: Asker, wording: str, *deed: object, **more: object) -> ToolOut | None:
@@ -73,4 +79,4 @@ def allowed(before: list[AssistantEntry], text: str) -> AssistantEntry | None:
     if last is None or last.kind != "tool" or _KEY not in (last.facts or {}):
         return None
     fresh = last.at >= datetime.now(UTC) - _FRESH
-    return last if fresh and agrees(text) else None
+    return last if fresh and agrees(text, _wording(last)) else None

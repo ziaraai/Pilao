@@ -3009,8 +3009,8 @@ function fakeMicrophone() {
     .waitFor({ timeout: 30000 }); // told by itself, without any question
   await order("ouvre le CCTP à la page 2");
   await page.waitForURL("**/fichier/*?page=2");
-  const second = page.getByRole("img", { name: "Page 2" });
-  await second.waitFor();
+  const cctpPage = page.getByRole("img", { name: "Page 2" });
+  await cctpPage.waitFor();
   await page.waitForFunction(
     () => document.querySelector('img[alt="Page 2"]')?.naturalWidth > 0,
   );
