@@ -7,7 +7,9 @@ import {
   matches,
   originLabel,
   robotSummary,
+  lastLive,
   liveSummary,
+  voiceDetail,
   voiceSummary,
 } from "./settings";
 
@@ -94,9 +96,15 @@ describe("settings", () => {
       key_source: "none" as const,
       key_last4: null,
       voice: null,
+      voice_id: null,
+      language: "fr",
+      speed: 1,
+      eagerness: "normal" as const,
+      languages: { fr: "Français" },
       tried_at: null,
       outdated: false,
       eur_per_minute: 0.07,
+      last: null,
     };
     expect(liveSummary(none)).toMatch(/clé ElevenLabs à enregistrer$/);
     const keyed = { ...none, key_source: "admin" as const, key_last4: "abcd" };
@@ -104,5 +112,17 @@ describe("settings", () => {
     const tried = { ...keyed, tried_at: "2026-12-23T09:00:00Z" };
     expect(liveSummary(tried)).toMatch(/^Essayée, coupée/);
     expect(liveSummary({ ...tried, enabled: true })).toMatch(/^Activée/);
+  });
+
+  it("tells two voices apart, and says why the last conversation did not open", () => {
+    const claire = { gender: "female", age: "middle_aged", accent: "parisian" };
+    expect(voiceDetail(claire)).toBe("femme, adulte, accent parisian");
+    expect(voiceDetail({ gender: "", age: "", accent: "" })).toBe("");
+    const at = "2026-12-23T09:00:00Z";
+    expect(lastLive({ at, ok: true, problem: null })).toMatch(/ouverte le /);
+    const cut = lastLive({ at, ok: false, problem: "webrtc : no route" });
+    expect(cut).toMatch(
+      /l'autre voix a répondu. Raison : webrtc : no route\.$/,
+    );
   });
 });

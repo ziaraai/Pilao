@@ -7,6 +7,7 @@ import { useReader } from "@/components/assistant/use-reader";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import {
   liveTalk,
+  neverWorked,
   type LiveEnd,
   type LiveState,
   type LiveTalk,
@@ -32,6 +33,8 @@ const CUT =
   "La conversation a été coupée. Touchez le micro pour reprendre, ou écrivez votre question.";
 const CLOSED =
   "La conversation ne s'ouvre pas pour le moment. Vous pouvez écrire votre question.";
+const SPARE =
+  "La conversation en temps réel ne s'est pas ouverte : la voix de secours répond.";
 const REST = 5 * 60_000; // ms: after a failure, the other voice answers at once
 const ECHO = 250; // ms: the last word leaves the loudspeaker before the microphone opens
 const LONGEST_TALK = 15 * 60_000; // ms: a television left on asks no questions all night
@@ -58,12 +61,15 @@ type View = {
   settle: () => Promise<void>;
 };
 
-const since = (at: number) => performance.now() - at;
+const clock = () => performance.now();
+const since = (at: number) => clock() - at;
 const provider = () => import("@/components/assistant/elevenlabs");
-const hangUp = ({ id }: LiveTicket) =>
+/** `problem`: why the sound never opened, for the administration's screen. */
+const hangUp = ({ id }: LiveTicket, problem?: string) =>
   void api(`/assistant/live/${id}/end`, {
     method: "POST",
     keepalive: true,
+    ...(problem && { json: { problem: problem.slice(0, 300) } }),
   }).catch(() => undefined); // the server closes it by itself after 3 minutes
 
 /**
@@ -91,6 +97,8 @@ export function useVoice(ask: Ask, view: View) {
   const around = useRef(view);
   const line = useRef<{ ticket: LiveTicket; talk: LiveTalk } | null>(null);
   const failedAt = useRef(-REST);
+  // the plain line, once this network has refused the usual way in
+  const way = useRef<LiveTicket["transport"] | null>(null);
   const quiet = useRef(false); // `muted`, for an answer that comes later
   const reader = useReader();
   const mic = useMicrophone();
@@ -101,24 +109,33 @@ export function useVoice(ask: Ask, view: View) {
     around.current = view;
   });
 
+  const { open: shown, page } = view;
   useEffect(() => {
+    // read again when the window opens, or is come back to: what the administration has just
+    // switched on speaks without loading the page again
     let left = false;
-    api<{ available: boolean; live: boolean }>("/assistant/voice")
-      .then((voice) => {
-        if (left) return;
-        quiet.current = voiceMuted();
-        setMutedState(quiet.current);
-        setReady(voice.available);
-        setRealTime(voice.live);
-      })
-      .catch(() => undefined); // no voice: the window is the written one
+    const look = () => {
+      if (document.visibilityState === "hidden") return;
+      api<{ available: boolean; live: boolean }>("/assistant/voice")
+        .then((voice) => {
+          if (left) return;
+          quiet.current = voiceMuted();
+          setMutedState(quiet.current);
+          setReady(voice.available);
+          setRealTime(voice.live);
+        })
+        .catch(() => undefined); // no voice: the window is the written one
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
     return () => {
       left = true;
-      talk.current?.abort();
+      document.removeEventListener("visibilitychange", look);
     };
-  }, []);
+  }, [shown]);
 
-  const { open: shown, page } = view;
+  useEffect(() => () => talk.current?.abort(), []);
+
   useEffect(() => {
     if (shown && realTime) void provider().catch(() => undefined);
   }, [shown, realTime]);
@@ -180,7 +197,7 @@ export function useVoice(ask: Ask, view: View) {
     const rested = since(failedAt.current) > REST;
     const ticket =
       !first && realTime && canTalk() && (rested || !ready)
-        ? openLive(around.current)
+        ? openLive(around.current, way.current)
         : null;
     try {
       const opened = await mic.open();
@@ -191,7 +208,7 @@ export function useVoice(ask: Ask, view: View) {
       }
       stayAwake(mine.signal);
       if (ticket) {
-        if (await inRealTime(await ticket, mine.signal)) return;
+        if (await inRealTime(ticket, mine.signal)) return;
         if (!still()) return;
         if (!ready) return end({ problem: CLOSED });
         if (!(await mic.open())) return still() ? end() : undefined;
@@ -203,20 +220,32 @@ export function useVoice(ask: Ask, view: View) {
     }
   }
 
-  /** From the first word to the last, in real time. False when it could not be: the voice that
-   * takes turns goes on instead. */
+  /** In real time, by the usual way in, then by a plain line that more networks let through.
+   * False when neither works: the voice that takes turns goes on instead. */
   async function inRealTime(
-    ticket: LiveTicket | null,
+    first: Promise<LiveTicket | null>,
     signal: AbortSignal,
   ): Promise<boolean> {
-    if (!ticket) {
-      failedAt.current = performance.now();
-      return false;
+    let ticket = await first;
+    while (ticket) {
+      if (signal.aborted) {
+        hangUp(ticket);
+        return true;
+      }
+      if (await oneLine(ticket, signal)) return true;
+      if (ticket.transport === "websocket") break;
+      way.current = "websocket";
+      ticket = await openLive(around.current, way.current);
     }
-    if (signal.aborted) {
-      hangUp(ticket);
-      return true;
-    }
+    failedAt.current = clock();
+    return false;
+  }
+
+  /** From the first word to the last. False when the sound did not work. */
+  async function oneLine(
+    ticket: LiveTicket,
+    signal: AbortSignal,
+  ): Promise<boolean> {
     let heard = false;
     let answered = false;
     around.current.join(ticket.conversation_id);
@@ -248,10 +277,13 @@ export function useVoice(ask: Ask, view: View) {
     line.current = null;
     setLive(false);
     setWave([]);
-    hangUp(ticket);
+    const failed = neverWorked(why, heard);
+    hangUp(
+      ticket,
+      failed ? `${ticket.transport} : ${now.trouble() || why}` : undefined,
+    );
     if (heard) void around.current.settle();
-    if (why === "unavailable" || (why === "lost" && !heard)) {
-      failedAt.current = performance.now();
+    if (failed) {
       if (!signal.aborted) setPhase("asking");
       return false;
     }
@@ -269,6 +301,7 @@ export function useVoice(ask: Ask, view: View) {
     let sound = first;
     let answered = false;
     let missed = 0;
+    if (realTime) setNote(SPARE);
     while (live()) {
       if (!sound) {
         setPhase("on");
@@ -378,13 +411,16 @@ const LAST: Partial<Record<LiveEnd, { problem?: string; note?: string }>> = {
 };
 
 /** The way into a conversation in real time, null when it does not open. */
-async function openLive({ conversation, page }: View) {
+async function openLive(
+  { conversation, page }: View,
+  transport: LiveTicket["transport"] | null,
+) {
   try {
     return await api<LiveTicket>("/assistant/live", {
-      json: { conversation_id: conversation(), page },
+      json: { conversation_id: conversation(), page, transport },
     });
   } catch {
-    return null; // the reason is of no use to the person: the other voice answers
+    return null; // the administration has the reason; here, the other voice answers
   }
 }
 

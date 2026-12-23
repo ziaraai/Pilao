@@ -1108,10 +1108,34 @@ export type AdminLive = {
   key_source: SettingOrigin | "none";
   key_last4: string | null;
   voice: string | null;
+  voice_id: string | null;
+  language: string;
+  speed: number;
+  eagerness: LiveEagerness;
+  languages: Record<string, string>; // those Pilao can speak: code, label
   tried_at: string | null;
   outdated: boolean; // tried with the settings of a former release
   eur_per_minute: number;
+  // the last conversation somebody opened, whoever it was
+  last: { at: string; ok: boolean; problem: string | null } | null;
 };
+
+export type LiveEagerness = "patient" | "normal" | "eager";
+
+/** A voice of the account, or of ElevenLabs' library (`owner`). */
+export type AdminLiveVoice = {
+  id: string;
+  owner: string;
+  name: string;
+  gender: string;
+  age: string;
+  accent: string;
+  about: string;
+  sample: string | null;
+  mine: boolean;
+};
+
+export type AdminLiveVoices = { voices: AdminLiveVoice[]; more: boolean };
 
 export type AdminLiveTest = {
   ok: boolean;

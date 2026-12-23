@@ -7,8 +7,10 @@ import type {
   AdminDceMail,
   AdminDceRobot,
   AdminLive,
+  AdminLiveVoice,
   AdminVoice,
 } from "./types";
+import { formatDateTimeShort } from "./format";
 
 /** A price in euros per million tokens, e.g. « 0,086 € »; « — » when unknown. */
 export function eur(n: number | null): string {
@@ -70,6 +72,37 @@ export function liveSummary(live: AdminLive): string {
   return live.enabled
     ? "Activée : on parle à Pilao en temps réel"
     : "Essayée, coupée : le micro répond tour après tour";
+}
+
+const SAID: Record<string, string> = {
+  male: "homme",
+  female: "femme",
+  neutral: "voix neutre",
+  young: "jeune",
+  middle_aged: "adulte",
+  "middle-aged": "adulte",
+  old: "âgée",
+};
+
+/** « femme, adulte, accent parisian »: what tells two voices apart before one listens. */
+export function voiceDetail(
+  voice: Pick<AdminLiveVoice, "gender" | "age" | "accent">,
+): string {
+  return [
+    SAID[voice.gender] ?? voice.gender,
+    SAID[voice.age] ?? voice.age,
+    voice.accent && `accent ${voice.accent}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** The last conversation somebody opened: whether ElevenLabs' voice did speak. */
+export function lastLive(last: NonNullable<AdminLive["last"]>): string {
+  const at = formatDateTimeShort(last.at);
+  return last.ok
+    ? `Dernière conversation en temps réel ouverte le ${at}.`
+    : `Le ${at}, la conversation ne s'est pas ouverte : l'autre voix a répondu. Raison : ${last.problem ?? "inconnue"}.`;
 }
 
 export function robotSummary(robot: AdminDceRobot): string {

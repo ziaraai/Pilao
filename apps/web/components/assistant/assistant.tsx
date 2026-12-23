@@ -373,8 +373,8 @@ export function Assistant({
             {voice.note ??
               (talking
                 ? voice.live
-                  ? "Parlez quand vous voulez, même pendant sa réponse. Le son n'est pas gardé."
-                  : "Parlez : Pilao répond tout seul. Le son n'est pas gardé."
+                  ? "En temps réel. Parlez quand vous voulez, même pendant sa réponse. Le son n'est pas gardé."
+                  : `${voice.realTime ? "Voix de secours, chacun son tour. " : ""}Parlez : Pilao répond tout seul. Le son n'est pas gardé.`
                 : "L'assistant prépare des brouillons. Rien n'est envoyé sans vous." +
                   (voice.realTime && voice.canListen
                     ? " À la voix, c'est une IA : le son passe par ElevenLabs, sans être gardé."

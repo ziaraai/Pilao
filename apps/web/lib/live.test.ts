@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { liveTalk, type LiveState, type Line, type Told } from "./live";
+import {
+  liveTalk,
+  neverWorked,
+  type LiveState,
+  type Line,
+  type Told,
+} from "./live";
 
 const NOTHING: LiveState = {
   turn: 0,
@@ -238,11 +244,12 @@ describe("une conversation en temps réel", () => {
     const refused = conversation();
     refused.about.open(null);
     await refused.pass(0);
-    expect(refused.end()).toBe("unavailable");
+    expect([refused.end(), refused.trouble()]).toEqual(["unavailable", "no"]);
 
     const slow = conversation();
-    await slow.pass(12_100);
+    await slow.pass(8_100);
     expect([slow.end(), slow.seen]).toEqual(["unavailable", []]);
+    expect(slow.trouble()).toBe("rien après 8 secondes");
     slow.about.open(slow.line);
     await slow.pass(0);
     expect(slow.about.ends).toBe(1);
@@ -253,6 +260,21 @@ describe("une conversation en temps réel", () => {
     left.about.open(left.line);
     await left.pass(0);
     expect([left.end(), left.about.ends]).toEqual(["left", 1]);
+  });
+
+  it("coupée avant le premier mot compris : le son n'a pas marché", async () => {
+    const t = conversation();
+    await t.start();
+    t.about.told.over(false, "quota exceeded");
+    await t.pass(0);
+    expect([t.end(), t.trouble()]).toEqual(["hung up", "quota exceeded"]);
+    expect(neverWorked("hung up", false)).toBe(true);
+    expect(neverWorked("lost", false)).toBe(true);
+    expect(neverWorked("unavailable", false)).toBe(true);
+    // said goodbye by Pilao, or lost in the middle: it did work
+    expect(neverWorked("hung up", true)).toBe(false);
+    expect(neverWorked("lost", true)).toBe(false);
+    expect(neverWorked("nobody", false)).toBe(false);
   });
 
   it("la voix coupée, et une réponse interrompue par le bouton", async () => {

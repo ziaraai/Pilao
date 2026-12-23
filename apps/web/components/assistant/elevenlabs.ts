@@ -18,7 +18,15 @@ export async function connect(ticket: LiveTicket, told: Told): Promise<Line> {
     },
     onModeChange: ({ mode }) => told.speaks(mode === "speaking"),
     onVadScore: ({ vadScore }) => told.voice(vadScore > 0.5),
-    onDisconnect: ({ reason }) => told.over(reason === "error"),
+    onDisconnect: (end) =>
+      told.over(
+        end.reason === "error",
+        end.reason === "error"
+          ? end.message
+          : end.reason === "agent"
+            ? end.closeReason
+            : undefined,
+      ),
   });
   return {
     level: () => talk.getInputVolume(),

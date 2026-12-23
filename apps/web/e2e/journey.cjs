@@ -3221,8 +3221,18 @@ function fakeMicrophone() {
   await live.getByText("À essayer avant de l'activer").waitFor();
   if ((await admin.content()).includes(LABS_KEY))
     throw new Error("the key of ElevenLabs is shown again");
+  // the voice is chosen in ElevenLabs' library, then kept by the trial (ADR-076)
+  await live
+    .getByRole("button", { name: "Écouter et choisir une voix" })
+    .click();
+  await live.getByRole("button", { name: "Écouter Anne" }).waitFor();
+  await live.getByLabel("Anne").first().check();
+  await live.getByLabel("Vitesse").selectOption("1.1");
+  await live.getByText("rien ne change pour vos clients").waitFor();
+  await live.screenshot({ path: `${S}/admin-choix-voix.png` });
   await live.getByRole("button", { name: "Essayer la conversation" }).click();
   await live.getByText("La conversation marche.").waitFor({ timeout: 40_000 });
+  await live.getByText(/Dernier essai réussi.*Anne/).waitFor();
   await live.getByLabel("Conversation en temps réel active").click();
   await live.getByText("Activée : on parle à Pilao en temps réel").waitFor();
   await live.screenshot({ path: `${S}/admin-temps-reel.png` });
@@ -3241,8 +3251,9 @@ function fakeMicrophone() {
   if (!(await mic.isVisible()))
     await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
   await mic.click();
-  await turnOf("Je vous écoute").waitFor();
-  await page.getByText("Parlez quand vous voulez").waitFor();
+  // the usual way in (WebRTC) is out of reach here: the page takes the plain line by itself
+  await turnOf("Je vous écoute").waitFor({ timeout: 45_000 });
+  await page.getByText("En temps réel. Parlez quand vous voulez").waitFor();
   const already = await said.count();
   await page.evaluate(() => window.say(1.5));
   await page.waitForURL("**/crm/clients/*");
@@ -3258,7 +3269,7 @@ function fakeMicrophone() {
     throw new Error("the microphone stays open after « au revoir »");
   await page.getByRole("button", { name: "Fermer", exact: true }).click();
   step(
-    "the conversation in real time: ElevenLabs' key with a code, a trial that comes back to Pilao, switched on; a record opened by voice, Pilao interrupted by speaking, « merci » ends it",
+    "the conversation in real time: ElevenLabs' key with a code, a trial that comes back to Pilao, a voice chosen in the library, switched on; the second way in when the first is blocked; a record opened by voice, Pilao interrupted by speaking, « merci » ends it",
   );
 
   // 18b. « Tous les DCE » (ADR-063): two notices the robot takes (one only gives the platform's

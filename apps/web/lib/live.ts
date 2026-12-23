@@ -14,6 +14,14 @@ export type LiveTicket = {
   ticket: string;
 };
 
+/** Opened, then over before a word was understood: the page never does that by itself, so the
+ * sound did not work (a network, the account of the operator). */
+export function neverWorked(why: LiveEnd, heard: boolean): boolean {
+  return (
+    why === "unavailable" || (!heard && (why === "lost" || why === "hung up"))
+  );
+}
+
 /** The conversation as Pilao wrote it down: this is what the window shows. */
 export type LiveState = {
   turn: number; // how many times something was asked
@@ -34,7 +42,7 @@ export type Told = {
   heard: (text: string) => void; // the person has finished a sentence
   speaks: (yes: boolean) => void; // Pilao's voice
   voice: (yes: boolean) => void; // somebody is speaking to the microphone, or not
-  over: (lost: boolean) => void; // hung up, or the connection is lost
+  over: (lost: boolean, why?: string) => void; // hung up, or the connection is lost
 };
 
 export type LivePhase = "on" | "thinking" | "reading";
@@ -60,7 +68,7 @@ const FOLLOW = 4000; // ms: after a word, on either side, something may have bee
 const NOTHING_ASKED = 10_000; // ms: what was heard was no question (a cough, a noise)
 const NO_ANSWER = 60_000; // ms: asked, and dropped on the way
 const BREATH = 500; // ms: a silence between two sentences of Pilao is not the end of its turn
-const CONNECTING = 12_000; // ms
+const CONNECTING = 8_000; // ms: there may be a second way in to try
 const PATIENCE = 20_000; // ms without a word: nobody is there, and every minute is paid
 // a little before the provider hangs up by itself (15 minutes)
 const LONGEST = 14.8 * 60_000;
@@ -70,6 +78,7 @@ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 /** What can be done to a conversation that goes on. */
 export type LiveTalk = {
   over: Promise<LiveEnd>;
+  trouble: () => string; // why it did not open or was cut: for the operator, never on the page
   hush: () => void; // Pilao stops talking; the person speaks when they like
   mute: (muted: boolean) => void;
 };
@@ -88,6 +97,7 @@ export function liveTalk(
 ): LiveTalk {
   let line: Line | null = null;
   let ended = false;
+  let trouble = "";
   let finish: (why: LiveEnd) => void = () => undefined;
   const over = new Promise<LiveEnd>((done) => (finish = done));
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -177,7 +187,8 @@ export function liveTalk(
       someone = yes;
       if (yes) quiet = 0;
     },
-    over(lost) {
+    over(lost, why) {
+      trouble = why ?? "";
       end(lost ? "lost" : "hung up");
     },
   };
@@ -192,8 +203,14 @@ export function liveTalk(
       () => undefined,
     );
     const opened = await Promise.race([
-      opening.catch(() => null),
-      wait(CONNECTING).then(() => null),
+      opening.catch((err: unknown) => {
+        trouble = err instanceof Error ? err.message : String(err);
+        return null;
+      }),
+      wait(CONNECTING).then(() => {
+        trouble ||= `rien après ${CONNECTING / 1000} secondes`;
+        return null;
+      }),
     ]);
     if (ended) return;
     if (!opened) return end("unavailable");
@@ -220,6 +237,7 @@ export function liveTalk(
 
   return {
     over,
+    trouble: () => trouble,
     hush() {
       hushed = speaking;
       loud();

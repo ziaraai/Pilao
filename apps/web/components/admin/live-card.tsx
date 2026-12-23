@@ -2,11 +2,16 @@
 
 import { useState } from "react";
 
+import {
+  choiceOf,
+  LiveVoices,
+  type LiveChoice,
+} from "@/components/admin/live-voices";
 import { Alert, Button, Card, Field, Input } from "@/components/ui";
 import { useAdminAction } from "@/lib/admin-auth";
 import { api } from "@/lib/api";
 import { formatDateTimeShort } from "@/lib/format";
-import { liveSummary } from "@/lib/settings";
+import { lastLive, liveSummary } from "@/lib/settings";
 import type { AdminLive, AdminLiveTest } from "@/lib/types";
 
 type Run = (fn: () => Promise<unknown>) => Promise<boolean>;
@@ -25,6 +30,7 @@ export function LiveCard({
   const [typed, setTyped] = useState("");
   const [code, setCode] = useState("");
   const [noTraining, setNoTraining] = useState(false);
+  const [wanted, setWanted] = useState<LiveChoice | null>(null); // not tried yet
   const [result, setResult] = useState<AdminLiveTest | null>(null);
   const save = useAdminAction();
   const trial = useAdminAction();
@@ -154,6 +160,29 @@ export function LiveCard({
           </Button>
         </form>
         {save.error && <Alert tone="danger">{save.error}</Alert>}
+        {hasKey && (
+          <LiveVoices
+            live={live}
+            choice={wanted ?? choiceOf(live)}
+            onChange={(choice) => {
+              setResult(null);
+              setWanted(choice);
+            }}
+          />
+        )}
+        {wanted && (
+          <p role="status" className="text-sm text-amber-900">
+            Essayez la conversation pour garder ces réglages. En attendant, rien
+            ne change pour vos clients.
+          </p>
+        )}
+        {live.last && (
+          <p
+            className={`text-xs ${live.last.ok ? "text-slate-600" : "text-red-700"}`}
+          >
+            {lastLive(live.last)}
+          </p>
+        )}
         {tried && (
           <p className="text-xs text-slate-600">
             Dernier essai réussi le {formatDateTimeShort(live.tried_at)} — voix
@@ -163,7 +192,9 @@ export function LiveCard({
         <div className="flex flex-wrap gap-2">
           <Button
             variant={
-              hasKey && (!tried || live.outdated) ? "primary" : "secondary"
+              hasKey && (!tried || live.outdated || wanted)
+                ? "primary"
+                : "secondary"
             }
             busy={trial.busy}
             disabled={!hasKey}
@@ -171,11 +202,12 @@ export function LiveCard({
               setResult(null);
               const r = await trial.run(() =>
                 api<AdminLiveTest>("/admin/settings/live/test", {
-                  method: "POST",
+                  json: wanted ?? choiceOf(live),
                 }),
               );
               if (!r) return;
               setResult(r);
+              if (r.ok) setWanted(null);
               onChanged();
             }}
           >
@@ -200,7 +232,10 @@ export function LiveCard({
         {result?.ok && (
           <Alert tone="ok">
             La conversation marche. ElevenLabs a posé une question à Pilao, et
-            sa voix a répondu : « {result.said} »
+            sa voix a répondu : « {result.said} »{" "}
+            {live.enabled
+              ? "Vos clients l'entendent dès maintenant."
+              : "Cochez « Active » pour la donner à vos clients."}
           </Alert>
         )}
         {result?.sound && (
