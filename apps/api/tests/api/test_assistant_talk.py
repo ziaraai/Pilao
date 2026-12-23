@@ -125,7 +125,11 @@ def test_said_this_one_and_never_its_name(c: TestClient, model: Model) -> None:
     model.steps = [*find]  # another screen since, that is no record
     again = say(c, "et ce chantier ?", page="/fichier/x", conversation_id=first["conversation_id"])
     assert again["open"] == screen
-    model.steps = [*find]
+    model.steps = [*find]  # the client's screen: the project they were talking about
+    talk = first["conversation_id"]
+    other = say(c, "ce chantier", page=f"/crm/clients/{client}", conversation_id=talk)
+    assert other["open"] == screen
+    model.steps = [*find]  # nothing said before: asked
     assert say(c, "ce chantier", page=f"/crm/clients/{client}")["open"] is None
 
 
@@ -306,6 +310,22 @@ def test_the_yes_does_the_deed_that_was_asked_word_for_word(
     assert "supprimé" in model.last and not c.get("/crm/quotes").json()["items"]
     tools = [e.tool for e in db.scalars(select(AssistantEntry).order_by(AssistantEntry.seq))]
     assert tools.count("change_quote") == 2
+
+
+def test_the_yes_is_for_the_record_of_the_question_not_of_the_new_screen(
+    c: TestClient, model: Model
+) -> None:
+    client = new_client(c, "Dupont SA")
+    asked_for = new_quote(c, client, lump(93_600), title="Vitres")
+    other = new_quote(c, client, lump(50_000), title="Bardage")
+    model.steps = [{"tool": "change_quote", "args": {"what": "ce devis", "step": "delete"}}]
+    asked = say(c, "supprime ce devis", page=f"/crm/devis/{asked_for['id']}")
+    assert "« Vitres »" in asked["text"]
+    model.steps = [{"answer": "C'est fait."}]
+    talk = asked["conversation_id"]
+    done = say(c, "oui", conversation_id=talk, page=f"/crm/devis/{other['id']}")
+    assert done["text"] == "C'est fait."
+    assert [q["title"] for q in c.get("/crm/quotes").json()["items"]] == ["Bardage"]
 
 
 def test_a_yes_with_a_change_or_too_late_does_nothing(

@@ -211,9 +211,9 @@ def _think(
     used: list[tuple[str, ToolOut]] = []
     corrected = False
 
-    def run(tool: str, args: dict[str, Any]) -> str | None:
+    def run(tool: str, args: dict[str, Any], who: Asker = ask) -> str | None:
         ask.before("tool")
-        out = tools.used(ask, tool, args)
+        out = tools.used(who, tool, args)
         used.append((tool, out))
         result = _data({"ok": out.ok, **out.facts})
         words.append(result)
@@ -225,7 +225,8 @@ def _think(
         return _asks(ask, used)
 
     if allowed is not None and allowed.tool:  # « oui »: done at once, then told by the model
-        asked = run(allowed.tool, dict(allowed.args or {}))
+        # « ce devis » is the one shown under the question, whatever screen is open since
+        asked = run(allowed.tool, dict(allowed.args or {}), replace(ask, page=None))
         if asked is not None:
             return asked, False, used
     while True:

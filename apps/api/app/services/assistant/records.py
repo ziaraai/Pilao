@@ -59,8 +59,8 @@ def _looked_at(ask: Asker, kinds: Sequence[SearchKind]) -> SearchItemOut | None:
     """« ce dossier »: the record of the screen, else the only one of these kinds under the last
     answer that showed any (the CCTP just opened has left the screen of its dossier)."""
     seen = screen_of(ask.page)
-    if seen is not None:
-        same = [k for k in kinds if k == seen[0]]
+    same = [k for k in kinds if seen is not None and k == seen[0]]
+    if seen is not None and same:
         return next((i for i in _all(ask, same, "") if str(i.id) == seen[1]), None)
     if ask.talk is None:
         return None
