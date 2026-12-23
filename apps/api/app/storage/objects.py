@@ -36,11 +36,17 @@ class ObjectStorage(Protocol):
     def get(self, key: str) -> BinaryIO: ...
     def delete(self, key: str) -> None: ...
     def signed_download_url(self, key: str, filename: str, ttl_seconds: int) -> str: ...
+    def signed_view_url(self, key: str, filename: str, mime: str, ttl_seconds: int) -> str: ...
     def free_bytes(self) -> int | None: ...  # None: no limit of its own (S3)
 
 
 def _ascii_fallback(filename: str) -> str:
     return filename.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
+
+
+def _disposition(how: str, filename: str) -> str:
+    ascii_name, name = _ascii_fallback(filename), quote(filename)
+    return f"{how}; filename=\"{ascii_name}\"; filename*=UTF-8''{name}"
 
 
 class _NonClosing(io.RawIOBase):
@@ -110,13 +116,25 @@ class S3Storage:
         self._s3.delete_object(Bucket=self._bucket, Key=key)
 
     def signed_download_url(self, key: str, filename: str, ttl_seconds: int) -> str:
-        disposition = (
-            f'attachment; filename="{_ascii_fallback(filename)}"; '
-            f"filename*=UTF-8''{quote(filename)}"
-        )
         return self._s3.generate_presigned_url(
             "get_object",
-            Params={"Bucket": self._bucket, "Key": key, "ResponseContentDisposition": disposition},
+            Params={
+                "Bucket": self._bucket,
+                "Key": key,
+                "ResponseContentDisposition": _disposition("attachment", filename),
+            },
+            ExpiresIn=ttl_seconds,
+        )
+
+    def signed_view_url(self, key: str, filename: str, mime: str, ttl_seconds: int) -> str:
+        return self._s3.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": self._bucket,
+                "Key": key,
+                "ResponseContentDisposition": _disposition("inline", filename),
+                "ResponseContentType": mime,
+            },
             ExpiresIn=ttl_seconds,
         )
 
@@ -171,22 +189,30 @@ class DiskStorage:
         self._root.mkdir(parents=True, exist_ok=True)
         return shutil.disk_usage(self._root).free
 
-    def _signature(self, key: str, expires: int, filename: str) -> str:
-        mac = hmac.new(self._secret, f"{key}\n{expires}\n{filename}".encode(), hashlib.sha256)
+    def _signature(self, key: str, expires: int, filename: str, view: bool) -> str:
+        text = f"{key}\n{expires}\n{filename}" + ("\nview" if view else "")
+        mac = hmac.new(self._secret, text.encode(), hashlib.sha256)
         return base64.urlsafe_b64encode(mac.digest()).decode().rstrip("=")
 
-    def signed_download_url(self, key: str, filename: str, ttl_seconds: int) -> str:
+    def _link(self, key: str, filename: str, ttl_seconds: int, view: bool) -> str:
         self._path(key)
         expires = int(time.time()) + ttl_seconds
-        query = urlencode(
-            {"k": key, "e": expires, "n": filename, "s": self._signature(key, expires, filename)}
-        )
-        return f"{self._base}/files/download?{query}"
+        signature = self._signature(key, expires, filename, view)
+        query = {"k": key, "e": expires, "n": filename, "s": signature}
+        return f"{self._base}/files/download?{urlencode(query | ({'v': 1} if view else {}))}"
 
-    def open_signed(self, key: str, expires: int, filename: str, signature: str) -> Path:
+    def signed_download_url(self, key: str, filename: str, ttl_seconds: int) -> str:
+        return self._link(key, filename, ttl_seconds, view=False)
+
+    def signed_view_url(self, key: str, filename: str, mime: str, ttl_seconds: int) -> str:
+        return self._link(key, filename, ttl_seconds, view=True)
+
+    def open_signed(
+        self, key: str, expires: int, filename: str, signature: str, view: bool = False
+    ) -> Path:
         """The file a link points to, if the link is intact and still valid."""
         if not _KEY.fullmatch(key) or not hmac.compare_digest(
-            signature, self._signature(key, expires, filename)
+            signature, self._signature(key, expires, filename, view)
         ):
             raise InvalidLink("altered")
         if expires < time.time():

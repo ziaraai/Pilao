@@ -1,0 +1,220 @@
+"""A file opened on the screen for the person (ADR-077): a piece of the DCE at its page, the PDF
+of a quote, an invoice or an order, the memoir or a form Pilao made, a paper of the vault."""
+
+import uuid
+from typing import Any, cast
+
+from sqlalchemy import select
+
+from app.db.models import (
+    Bid,
+    ComplianceDocument,
+    CrmInvoice,
+    CrmOrder,
+    DceFile,
+    DcePage,
+    File,
+    GeneratedDocument,
+    Quote,
+)
+from app.domain.assistant import kind_said
+from app.domain.dce import normalize
+from app.domain.page_search import stems
+from app.exports.dc_forms import PROOF_LABELS
+from app.schemas.assistant import ToolOut
+from app.schemas.crm_search import SearchItemOut, SearchKind
+from app.services.assistant import arguments as arg
+from app.services.assistant.asker import Asker
+from app.services.assistant.dossier import cards_of, file_name, files_of, pieces_named
+from app.services.assistant.facts import said
+from app.services.assistant.records import card, doubt, pick
+
+# what Pilao makes for a dossier: its name, and the words that name it
+_MADE = {
+    "memoir_pdf": ("le mémoire technique", "memoire"),
+    "memoir_frame_docx": ("le mémoire dans le cadre de l'acheteur", "cadre"),
+    "memoir_docx": ("le mémoire technique (Word)", "word"),
+    "dc1": ("le DC1", "dc1"),
+    "dc2": ("le DC2", "dc2"),
+    "staff_list": ("la liste du personnel", "personnel"),
+    "equipment_list": ("la liste du matériel", "materiel"),
+    "references_list": ("la liste des références", "references"),
+    "planning": ("le planning", "planning"),
+}
+_MEMOIR = ["memoir_pdf", "memoir_frame_docx", "memoir_docx"]
+_PRICED: tuple[SearchKind, ...] = ("quote", "invoice", "order")
+SHOWN = 20
+
+
+def page_of(file_id: uuid.UUID, page: int | None = None) -> str:
+    return f"/fichier/{file_id}" + (f"?page={page}" if page else "")
+
+
+def _none(problem: str, cards: list[Any] | None = None, **more: Any) -> ToolOut:
+    return ToolOut(ok=False, facts={"probleme": problem, **more}, cards=cards or [])
+
+
+def _ask_which(question: str, names: list[str], cards: list[Any] | None = None) -> ToolOut:
+    facts = {"a_demander": question, "choix": names[:SHOWN]}
+    return ToolOut(ok=False, facts=facts, cards=cards or [])
+
+
+# ---------- a quote, an invoice, an order --------------------------------------------------
+
+
+def _made_of_prices(ask: Asker, item: SearchItemOut) -> ToolOut:
+    file_id: uuid.UUID | None
+    if item.kind == "quote":
+        quote = ask.db.get_one(Quote, item.id)
+        file_id, making = quote.file_id, quote.status == "drafting"
+    elif item.kind == "invoice":
+        invoice = ask.db.get_one(CrmInvoice, item.id)
+        if invoice.status == "draft":
+            return _none(
+                "Cette facture est un brouillon : son PDF se fait quand elle est émise.",
+                [card(item)],
+                page_ouverte="la page de la facture",
+            ).model_copy(update={"open": item.href})
+        file_id, making = invoice.pdf_file_id, invoice.file_status == "making"
+    else:
+        order = ask.db.get_one(CrmOrder, item.id)
+        file_id, making = order.pdf_file_id, order.file_status == "making"
+    if making:
+        return _none("Son PDF se prépare : redemandez dans une minute.", [card(item)])
+    if file_id is None:
+        return _none("Il n'a pas encore de PDF : il se fait depuis sa page.", [card(item)])
+    facts = said(fichier_ouvert=item.title, detail=item.detail)
+    return ToolOut(ok=True, facts=facts, open=page_of(file_id), cards=[card(item)])
+
+
+# ---------- a dossier: the pieces of the DCE, what Pilao made ------------------------------
+
+
+def _generated(ask: Asker, bid: Bid, piece: str) -> tuple[bool, ToolOut | None]:
+    """Whether the words name something Pilao makes (« le mémoire », « le DC1 »), and the last
+    one made, opened."""
+    heard = normalize(piece).split()
+    kinds = [k for k, (_, word) in _MADE.items() if word in heard]
+    if not kinds:
+        return False, None
+    if any(k in _MEMOIR for k in kinds):  # « le mémoire »: whichever was made, the PDF first
+        kinds = [*kinds, *_MEMOIR]
+    made = ask.db.scalars(
+        select(GeneratedDocument)
+        .where(
+            GeneratedDocument.bid_id == bid.id,
+            GeneratedDocument.kind.in_(kinds),
+            GeneratedDocument.status == "ready",
+            GeneratedDocument.file_id.is_not(None),
+        )
+        .order_by(GeneratedDocument.created_at.desc())
+    ).all()
+    if not made:
+        return True, None
+    best = min(made, key=lambda d: kinds.index(d.kind))
+    facts = said(fichier_ouvert=_MADE[best.kind][0], dossier=bid.title)
+    where = page_of(cast(uuid.UUID, best.file_id))
+    return True, ToolOut(ok=True, facts=facts, open=where, cards=cards_of(ask, bid))
+
+
+def _first_page(ask: Asker, piece: DceFile, words: str) -> int | None:
+    """The first page of the piece that holds every word."""
+    wanted = stems(words)
+    if not wanted:
+        return None
+    pages = ask.db.scalars(
+        select(DcePage).where(DcePage.dce_file_id == piece.id).order_by(DcePage.page)
+    )
+    return next((p.page for p in pages if all(w in normalize(p.text) for w in wanted)), None)
+
+
+def _of_dossier(ask: Asker, bid: Bid, args: arg.FileToOpen) -> ToolOut:
+    cards, files = cards_of(ask, bid), files_of(ask, bid)
+    names = [file_name(f.path) for f in files]
+    if args.piece is None:
+        if not files:
+            return _none("Ce dossier n'a pas encore de DCE : il est à déposer.", cards)
+        return _ask_which("Demandez quelle pièce ouvrir.", names, cards)
+    ours, made = _generated(ask, bid, args.piece)
+    if made is not None:
+        return made
+    chosen = pieces_named(files, args.piece)
+    if len(chosen) > 1 and args.words:  # « le CCTP, là où on parle des vitres »
+        chosen = [f for f in chosen if _first_page(ask, f, args.words)] or chosen
+    if len(chosen) > 1:
+        return _ask_which(
+            "Plusieurs pièces portent ce nom : demandez laquelle.",
+            [file_name(f.path) for f in chosen],
+            cards,
+        )
+    if chosen:
+        piece = chosen[0]
+        page = args.page or (_first_page(ask, piece, args.words) if args.words else None)
+        return ToolOut(
+            ok=True,
+            facts=said(
+                fichier_ouvert=file_name(piece.path),
+                page=page,
+                pages=piece.page_count,
+                dossier=bid.title,
+                mots_absents=True if args.words and page is None else None,
+            ),
+            open=page_of(piece.file_id, page),
+            cards=cards,
+        )
+    if ours:
+        return _none(
+            "Ce document n'est pas encore préparé : il se fait dans l'étape Export du dossier.",
+            cards,
+        )
+    return _ask_which("Aucune pièce de ce nom : demandez laquelle.", names, cards)
+
+
+# ---------- the vault ----------------------------------------------------------------------
+
+
+def _paper(ask: Asker, words: str) -> ToolOut | None:
+    """« le Kbis », « l'attestation URSSAF »: the last one of that kind."""
+    if not ask.bids:  # the vault goes with the tenders
+        return None
+    wanted = stems(words)
+    rows = ask.db.execute(
+        select(ComplianceDocument, File)
+        .join(File, File.id == ComplianceDocument.file_id)
+        .order_by(ComplianceDocument.created_at.desc())
+    ).all()
+    found = [
+        (paper, file)
+        for paper, file in rows
+        if wanted
+        and all(
+            w in normalize(f"{PROOF_LABELS.get(paper.kind, '')} {file.filename}") for w in wanted
+        )
+    ]
+    if not found:
+        return None
+    paper, file = found[0]
+    if len({p.kind for p, _ in found}) > 1:
+        choices = [PROOF_LABELS.get(p.kind, f.filename) for p, f in found]
+        return _ask_which("Plusieurs papiers correspondent : demandez lequel.", choices)
+    name = PROOF_LABELS.get(paper.kind, file.filename)
+    return ToolOut(ok=True, facts={"fichier_ouvert": name}, open=page_of(file.id))
+
+
+def open_file(ask: Asker, args: arg.FileToOpen) -> ToolOut:
+    if args.kind == "paper":
+        paper = _paper(ask, args.piece or args.what)
+        return paper or _none("Ce papier n'est pas dans le coffre-fort : il est à y déposer.")
+    kinds: list[SearchKind] = [args.kind] if args.kind else [*_PRICED, "bid"]
+    if args.piece is not None and args.kind is None:  # a piece: only a dossier has some
+        kinds = ["bid"]
+    if not ask.prices and (args.kind in _PRICED or kind_said(args.what) in _PRICED):
+        return _none("Ce compte n'ouvre pas les documents avec des prix.")
+    kinds = [k for k in kinds if k in ask.kinds]
+    picked = pick(ask, args.what, kinds)
+    if picked.one is None:
+        paper = _paper(ask, args.what) if args.kind is None and args.piece is None else None
+        return paper or doubt(args.what, picked)
+    if picked.one.kind == "bid":
+        return _of_dossier(ask, ask.db.get_one(Bid, picked.one.id), args)
+    return _made_of_prices(ask, picked.one)

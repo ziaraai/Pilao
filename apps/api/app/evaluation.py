@@ -121,6 +121,9 @@ class LocalStorage:
     def signed_download_url(self, key: str, filename: str, ttl_seconds: int) -> str:
         return self._path(key).as_uri()
 
+    def signed_view_url(self, key: str, filename: str, mime: str, ttl_seconds: int) -> str:
+        return self._path(key).as_uri()
+
     def free_bytes(self) -> int | None:
         return None
 

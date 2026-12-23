@@ -128,6 +128,9 @@ class MemoryStorage:
     def signed_download_url(self, key: str, filename: str, ttl_seconds: int) -> str:
         return f"https://storage.test/{key}?name={filename}&expires={ttl_seconds}&sig=abc"
 
+    def signed_view_url(self, key: str, filename: str, mime: str, ttl_seconds: int) -> str:
+        return f"https://storage.test/{key}?name={filename}&view={mime}&sig=abc"
+
     def free_bytes(self) -> int | None:
         return self.free
 

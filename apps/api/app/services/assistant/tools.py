@@ -33,7 +33,16 @@ from app.services import (
     pricing,
 )
 from app.services.assistant import arguments as arg
-from app.services.assistant import clients, comments, company, dossier, drafts, journal, sending
+from app.services.assistant import (
+    clients,
+    comments,
+    company,
+    dossier,
+    drafts,
+    files,
+    journal,
+    sending,
+)
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import (
     INVOICE_STATES,
@@ -760,6 +769,14 @@ TOOLS: dict[str, Tool] = {
         sending.send_document,
         _money,
     ),
+    "open_file": Tool(
+        "Ouvrir un fichier à l'écran pour que la personne le voie : une pièce du DCE (CCTP, RC, "
+        "bordereau…) à la bonne page, le PDF d'un devis, d'une facture ou d'une commande, le "
+        "mémoire, un papier du coffre-fort.",
+        arg.FileToOpen,
+        files.open_file,
+        _records,
+    ),
     "open_page": Tool("Ouvrir un écran de Pilao.", arg.Screen, open_page, lambda _: True),
 }
 
@@ -769,6 +786,9 @@ def _narrowed(ask: Asker, name: str, schema: dict[str, Any]) -> dict[str, Any]:
     fields = schema["properties"]
     if name in ("find", "read", "list"):
         fields["kind"]["enum"] = [k for k in fields["kind"]["enum"] if k in ask.kinds]
+    if name == "open_file":
+        seen = [*ask.kinds, *(["paper"] if ask.bids else [])]
+        fields["kind"]["enum"] = [k for k in fields["kind"]["enum"] if k in seen]
     if name == "list":
         states = "; ".join(
             f"{NAMES[k]} : " + ", ".join(f"{s} ({n})" for s, (_, n) in _LISTS[k].states.items())

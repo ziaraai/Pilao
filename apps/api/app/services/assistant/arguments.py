@@ -262,6 +262,26 @@ class Sending(Arguments):
     )
 
 
+class FileToOpen(Arguments):
+    what: Words = Field(
+        description="Le devis, la facture, la commande ou le dossier dont on veut voir un "
+        "fichier (" + WHAT + ") ; ou le papier de l'entreprise : Kbis, attestation URSSAF…"
+    )
+    kind: Literal["quote", "invoice", "order", "bid", "paper"] | None = Field(
+        default=None,
+        description="quote : devis ; invoice : facture ; order : bon de commande ; bid : une "
+        "pièce d'un dossier ; paper : un papier du coffre-fort.",
+    )
+    piece: Words | None = Field(
+        default=None,
+        description="Pour un dossier, la pièce : CCTP, RC, bordereau, annexe 2, mémoire, DC1…",
+    )
+    page: int | None = Field(default=None, ge=1, description="La page à montrer.")
+    words: Words | None = Field(
+        default=None, description="Sinon, un ou deux mots à trouver : ouvre à leur page."
+    )
+
+
 class NewClient(Arguments):
     name: Words | None = Field(
         default=None, description="Le nom du client ou de l'entreprise, en lettres latines."

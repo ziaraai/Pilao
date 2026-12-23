@@ -2,7 +2,7 @@ import mimetypes
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, Path, Query, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import any_, select
 from sqlalchemy.orm import Session
@@ -23,8 +23,8 @@ from app.db.models import (
 )
 from app.db.session import get_db
 from app.exports.dce_library import package
-from app.schemas.files import DownloadUrlOut, FileOut
-from app.services import dce_share
+from app.schemas.files import DownloadUrlOut, FileOut, FileViewOut
+from app.services import dce_share, file_view
 from app.services import files as svc
 from app.services.admin import dce_pieces
 from app.storage.antivirus import ScannerUnavailable, VirusScanner, get_scanner
@@ -41,21 +41,24 @@ def download(
     e: Annotated[int, Query()],
     n: Annotated[str, Query(max_length=300)],
     s: Annotated[str, Query(max_length=100)],
+    v: Annotated[bool, Query()] = False,
 ) -> FileResponse:
     """A link signed by ``DiskStorage`` (the S3 equivalent of a presigned URL): no session,
     the signature and its expiry are the authorization. Declared before ``/{file_id}``."""
     if not isinstance(storage, DiskStorage):
         raise ApiError(404, "not_found", "Lien inconnu.")
     try:
-        path = storage.open_signed(k, e, n, s)
+        path = storage.open_signed(k, e, n, s, v)
     except InvalidLink as exc:
         raise ApiError(410, "link_invalid", "Lien expiré : relancez le téléchargement.") from exc
     except FileNotFoundError as exc:
         raise ApiError(404, "not_found", "Fichier introuvable.") from exc
+    mime = mimetypes.guess_type(n)[0] or "application/octet-stream"
     return FileResponse(
         path,
-        filename=n,  # attachment, with the UTF-8 name (filename*)
-        media_type=mimetypes.guess_type(n)[0] or "application/octet-stream",
+        filename=n,  # with the UTF-8 name (filename*)
+        content_disposition_type="inline" if v and mime in file_view.VIEWED else "attachment",
+        media_type=mime,
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
 
@@ -143,6 +146,31 @@ def download_url(
     ttl = get_settings().signed_url_ttl_seconds
     return DownloadUrlOut(
         url=storage.signed_download_url(record.storage_key, record.filename, ttl), expires_in=ttl
+    )
+
+
+@router.get("/{file_id}/view")
+def view_file(file_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, storage: Storage) -> FileViewOut:
+    """How it opens on the screen: its pages, the picture, or the text read in it."""
+    return file_view.view(db, _get(db, ctx.user, file_id), storage)
+
+
+@router.get("/{file_id}/pages/{page}", responses={200: {"content": {"image/webp": {}}}})
+def file_page(
+    file_id: uuid.UUID,
+    page: Annotated[int, Path(ge=1, le=100_000)],
+    ctx: CurrentAuth,
+    db: ScopedDb,
+    storage: Storage,
+) -> Response:
+    """One page of a PDF as a picture."""
+    record = _get(db, ctx.user, file_id)
+    db.expunge(record)
+    db.commit()  # no transaction held while the page is drawn
+    return Response(
+        file_view.page(record, page, storage),
+        media_type="image/webp",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
 
 
