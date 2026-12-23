@@ -88,6 +88,12 @@ def entries(db: Session, talk: AssistantConversation) -> list[AssistantEntry]:
     return list(db.scalars(query.order_by(AssistantEntry.seq)))
 
 
+def unanswered(before: list[AssistantEntry]) -> AssistantEntry | None:
+    """The last question, when no answer came: the service failed, or the person went on."""
+    last = next((e for e in reversed(before) if e.kind != "tool"), None)
+    return last if last is not None and last.kind == "user" else None
+
+
 def readable(user: User, text: str) -> bool:
     """An account that lost the prices since does not get again what gave some."""
     return user.can_see_prices or not _MONEY.search(text)

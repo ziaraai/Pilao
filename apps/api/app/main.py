@@ -53,6 +53,7 @@ from app.routers import (
     surfaces,
     tenders,
     vault,
+    voice,
 )
 from app.storage.antivirus import get_scanner
 
@@ -102,6 +103,7 @@ app.include_router(quotes.router)
 app.include_router(crm_clients.router)
 app.include_router(crm_search.router)
 app.include_router(assistant.router)
+app.include_router(voice.router)
 app.include_router(crm_quotes.router)
 app.include_router(crm_contracts.router)
 app.include_router(crm_team.router)

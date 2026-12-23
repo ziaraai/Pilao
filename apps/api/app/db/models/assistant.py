@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Index,
+    Integer,
     Text,
     func,
 )
@@ -64,3 +65,38 @@ class AssistantEntry(IdMixin, OrgScoped, Base):
     at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class AssistantCall(IdMixin, TimestampMixin, OrgScoped, Base):
+    """A live conversation (ADR-073): whose it is. ElevenLabs only gives its number when it asks
+    a question; everything else is read again here, at each question. Goes with its
+    ``AssistantConversation``."""
+
+    __tablename__ = "assistant_calls"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # signed out, or closed by a suspension: nothing is answered any more
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user_sessions.id", ondelete="SET NULL"), index=True
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("assistant_conversations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    number: Mapped[str] = mapped_column(Text, nullable=False, unique=True)  # at ElevenLabs
+    page: Mapped[str | None] = mapped_column(Text)  # the open screen: « ce chantier »
+    last_at: Mapped[datetime] = mapped_column(  # the last sign of life
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    turn: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # The last question: its words (erased at the end), how often Pilao had spoken before it,
+    # its answer; or why there is none
+    heard: Mapped[str | None] = mapped_column(Text)
+    replies: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    answer_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    problem: Mapped[str | None] = mapped_column(Text)

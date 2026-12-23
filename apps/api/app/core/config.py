@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -129,6 +130,14 @@ class Settings(BaseSettings):
     # when the provider reports no cost: the prices of these models
     voice_listen_usd_per_minute: float = 0.004
     voice_speak_usd_per_million_chars: float = 13.0
+    # The live conversation (ADR-073): ElevenLabs listens and speaks, Pilao answers. Its key is
+    # set in the administration; this one is for a server without it, and the local journey.
+    elevenlabs_api_key: str = ""
+    elevenlabs_api_url: str = "https://api.elevenlabs.io"
+    live_transport: Literal["webrtc", "websocket"] = "webrtc"
+    live_speak_model: str = ""  # empty: ElevenLabs' own choice
+    live_voice_id: str = ""  # empty: a French voice of the account, else of their library
+    live_usd_per_minute: float = 0.08
     # DCE retrieval (spec « Récupération des DCE »): the robot on PLACE and Atexo platforms
     dce_robot_enabled: bool = True  # the administration's switch wins (dce_robot.enabled)
     dce_robot_allow_private_hosts: bool = False  # tests and the local journey only

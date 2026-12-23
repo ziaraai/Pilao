@@ -246,6 +246,7 @@ def same_words(said: str, heard: str) -> bool:
 # a client's name and a word of the trade: what the assistant says and hears all day
 TRIAL = "Bonjour, ici Pilao. Le devis de la résidence des Tilleuls est prêt."
 TRIAL_SECONDS = 6
+LIVE_TRIAL = "Bonjour, ici Pilao. La conversation en temps réel fonctionne."  # ADR-073
 
 
 def _is_french(voice: str) -> bool:

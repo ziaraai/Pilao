@@ -22,6 +22,10 @@ from app.schemas.admin import (
     GeneralValueIn,
     ImportSettingOut,
     ImportSwitchIn,
+    LiveKeyIn,
+    LiveSettingOut,
+    LiveSwitchIn,
+    LiveTestOut,
     ModelChoiceIn,
     ModelSettingOut,
     SettingsOut,
@@ -29,6 +33,7 @@ from app.schemas.admin import (
     VoiceSwitchIn,
     VoiceTestOut,
 )
+from app.services.admin import live as live_svc
 from app.services.admin import settings as svc
 from app.services.admin import voice as voice_svc
 from app.workers.queue import JobQueue, get_job_queue
@@ -40,7 +45,7 @@ Mailboxes = Annotated[Opener, Depends(get_mailbox_opener)]
 
 @router.get("")
 def settings_state(db: AdminReadDb, client: Client) -> SettingsOut:
-    return svc.state(db, client, voice_svc.voice_out())
+    return svc.state(db, client, voice_svc.voice_out(), live_svc.live_out())
 
 
 @router.get("/catalogue")
@@ -164,3 +169,30 @@ def switch_voice(
 def try_voice(request: Request, ctx: CurrentAdmin, db: AdminDb, client: Client) -> VoiceTestOut:
     """A French sentence said, then written down again: what works is kept."""
     return voice_svc.try_voice(db, ctx.admin, client, client_ip(request))
+
+
+@router.put("/live")
+def switch_live(
+    data: LiveSwitchIn, request: Request, ctx: CurrentAdmin, db: AdminDb
+) -> LiveSettingOut:
+    """The live conversation on or off for every company (ADR-073)."""
+    return live_svc.set_live(db, ctx.admin, data.enabled, client_ip(request))
+
+
+@router.put("/live/key")
+def replace_live_key(
+    data: LiveKeyIn, request: Request, ctx: CurrentAdmin, db: AdminDb
+) -> LiveSettingOut:
+    return live_svc.set_key(db, ctx, data.key.strip(), data.code, client_ip(request))
+
+
+@router.delete("/live/key", status_code=204)
+def remove_live_key(request: Request, ctx: CurrentAdmin, db: AdminDb) -> Response:
+    live_svc.remove_key(db, ctx.admin, client_ip(request))
+    return Response(status_code=204)
+
+
+@router.post("/live/test")
+def try_live(request: Request, ctx: CurrentAdmin, db: AdminDb) -> LiveTestOut:
+    """A real conversation of one sentence at ElevenLabs, answered by Pilao."""
+    return live_svc.try_live(db, ctx.admin, client_ip(request))

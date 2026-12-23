@@ -1,8 +1,10 @@
 """Who asks, and what this account may see (the same rights as the screens: ADR-066)."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
@@ -11,6 +13,14 @@ from app.domain.assistant import number_said
 from app.modules import has_module
 from app.schemas.crm_search import SearchKind
 from app.workers.queue import JobQueue
+
+# What comes next: the model is asked, a tool runs, the answer is kept
+Next = Literal["think", "tool", "answer"]
+
+
+def _go_on(_: Next) -> None:
+    """In writing, nothing comes in between."""
+
 
 PRICED: frozenset[str] = frozenset({"quote", "invoice", "order"})  # made of prices
 
@@ -24,6 +34,8 @@ class Asker:
     talk: AssistantConversation | None  # None: only what is offered is asked
     today: date  # in Paris
     said: tuple[str, ...] = ()  # in writing: the person's own words, to check a dictated price
+    # told before each step; live, it raises when the person has gone on speaking
+    before: Callable[[Next], None] = _go_on
 
     @property
     def crm(self) -> bool:

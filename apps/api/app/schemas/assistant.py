@@ -79,7 +79,43 @@ class HistoryOut(BaseModel):
 
 
 class VoiceOut(BaseModel):
-    available: bool  # False: no microphone on the screen
+    available: bool  # a question said, then an answer read, turn after turn (ADR-072)
+    live: bool  # a live conversation (ADR-073); neither: no microphone on the screen
+
+
+Page = Annotated[str, StringConstraints(max_length=500)]
+
+
+class LiveIn(BaseModel):
+    conversation_id: uuid.UUID | None = None  # None, or erased since: a new conversation
+    page: Page | None = None
+
+
+class LiveOut(BaseModel):
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    transport: Literal["webrtc", "websocket"]
+    ticket: str  # opens this conversation at ElevenLabs, once
+
+
+class LivePageIn(BaseModel):
+    page: Page | None
+
+
+class LiveAnswerOut(BaseModel):
+    id: uuid.UUID  # of the entry
+    open: str | None  # the screen to open
+
+
+class LiveStateOut(BaseModel):
+    """A live conversation as Pilao knows it: what the page shows is this, never what the voice
+    provider sends."""
+
+    turn: int  # how many times something was asked
+    entries: list[EntryOut]
+    answer: LiveAnswerOut | None  # to the last question
+    problem: str | None  # why there is none
+    ended: bool
 
 
 class HeardOut(BaseModel):

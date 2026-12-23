@@ -98,6 +98,12 @@ SETTINGS: tuple[SettingDef, ...] = (
     # the operator tried with success ({"listen", "speak", "voice"})
     SettingDef("voice.enabled", "Voix de l'assistant", "bool", lambda s: False),
     SettingDef("voice.setup", "Voix de l'assistant : modèles", "voice", lambda s: None),
+    # The live conversation (ADR-073): the switch, ElevenLabs' key, the key Pilao gave them to
+    # ask their questions, then what the trial made there ({"agent", "secret", "voice", …})
+    SettingDef("live.enabled", "Conversation en temps réel", "bool", lambda s: False),
+    SettingDef("live.key", "Clé ElevenLabs", "secret", _attr("elevenlabs_api_key")),
+    SettingDef("live.answers_key", "Clé des questions d'ElevenLabs", "secret", lambda s: ""),
+    SettingDef("live.setup", "Conversation en temps réel : agent", "voice", lambda s: None),
 )
 BY_NAME: dict[str, SettingDef] = {s.name: s for s in SETTINGS}
 GENERAL = ("ai_monthly_budget_eur_per_org", "support_email", "feedback_email")
@@ -108,3 +114,7 @@ DCE_MAIL = "dce_mail.enabled"
 DCE_MAIL_PASSWORD = "dce_mail.password"
 VOICE = "voice.enabled"
 VOICE_SETUP = "voice.setup"
+LIVE = "live.enabled"
+LIVE_KEY = "live.key"
+LIVE_ANSWERS_KEY = "live.answers_key"
+LIVE_SETUP = "live.setup"

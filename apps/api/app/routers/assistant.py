@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, Response
 
-from app.ai import speech
+from app.ai import realtime, speech
 from app.core.deps import AuthContext, CurrentAuth, ScopedDb, require_module
 from app.core.ratelimit import SlidingWindowLimiter
 from app.db.models import AssistantConversation
@@ -16,13 +16,17 @@ from app.schemas.assistant import (
     ConversationOut,
     HeardOut,
     HistoryOut,
+    LiveIn,
+    LiveOut,
+    LivePageIn,
+    LiveStateOut,
     MessageIn,
     ToolDeclarationOut,
     ToolIn,
     ToolOut,
     VoiceOut,
 )
-from app.services.assistant import journal, talk, tools, voice
+from app.services.assistant import journal, live, talk, tools, voice
 from app.services.assistant.asker import Asker
 from app.services.documents import today_paris
 from app.workers.queue import JobQueue, get_job_queue
@@ -34,6 +38,7 @@ Queue = Annotated[JobQueue, Depends(get_job_queue)]
 _tools_limiter = SlidingWindowLimiter(max_calls=60, window_seconds=60)
 _questions_limiter = SlidingWindowLimiter(max_calls=20, window_seconds=60)
 _voice_limiter = SlidingWindowLimiter(max_calls=40, window_seconds=60)  # said, then read
+_live_limiter = SlidingWindowLimiter(max_calls=10, window_seconds=60)
 Sound = Annotated[bytes, Body(media_type="audio/wav")]
 
 
@@ -79,7 +84,7 @@ def ask(body: MessageIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue) -> Answer
 @router.get("/voice")
 def voice_state(ctx: CurrentAuth) -> VoiceOut:
     """Whether the screen shows a microphone (switched on in the administration)."""
-    return VoiceOut(available=speech.available())
+    return VoiceOut(available=speech.available(), live=realtime.available())
 
 
 @router.post("/listen")
@@ -100,3 +105,26 @@ def read_aloud(entry_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> Response:
         media_type="audio/mpeg",
         headers={"Cache-Control": "private, no-store"},
     )
+
+
+@router.post("/live", status_code=201)
+def open_live(body: LiveIn, ctx: CurrentAuth, db: ScopedDb) -> LiveOut:
+    """A live conversation (ADR-073): what the page needs to open the sound at ElevenLabs."""
+    _live_limiter.check(str(ctx.user.id))
+    return live.start(db, ctx.user, ctx.session, body.conversation_id, body.page)
+
+
+@router.get("/live/{call_id}")
+def live_state(call_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> LiveStateOut:
+    """What was said and answered, as Pilao wrote it down."""
+    return live.state(db, ctx.user, live.get(db, ctx.user, call_id))
+
+
+@router.put("/live/{call_id}/page", status_code=204)
+def live_page(call_id: uuid.UUID, body: LivePageIn, ctx: CurrentAuth, db: ScopedDb) -> None:
+    live.moved(db, live.get(db, ctx.user, call_id), body.page)
+
+
+@router.post("/live/{call_id}/end", status_code=204)
+def end_live(call_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> None:
+    live.close(db, live.get(db, ctx.user, call_id))

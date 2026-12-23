@@ -619,6 +619,36 @@ class VoiceTestOut(BaseModel):
     voice: VoiceSettingOut
 
 
+class LiveSettingOut(BaseModel):
+    """The live conversation (ADR-073): the switch, ElevenLabs' key, what the last good trial
+    kept there."""
+
+    enabled: bool
+    key_source: Literal["admin", "server", "none"]
+    key_last4: str | None  # never the key itself
+    voice: str | None  # its name
+    tried_at: datetime | None  # None: to be tried before it is switched on
+    outdated: bool  # tried with the settings of a former release: to be tried again
+    eur_per_minute: float
+
+
+class LiveSwitchIn(BaseModel):
+    enabled: bool
+
+
+class LiveKeyIn(BaseModel):
+    key: str = Field(min_length=10, max_length=200)
+    code: str = Field(min_length=1, max_length=40)  # asked again: they hear every company
+
+
+class LiveTestOut(BaseModel):
+    ok: bool
+    said: str | None  # what the voice answered
+    sound: str | None  # to be heard: WAV in base64
+    error: str | None
+    live: LiveSettingOut
+
+
 class SettingsOut(BaseModel):
     models: list[ModelSettingOut]
     embedding_model: str
@@ -628,6 +658,7 @@ class SettingsOut(BaseModel):
     dce_robot: DceRobotSettingOut
     dce_mail: DceMailSettingOut
     voice: VoiceSettingOut
+    live: LiveSettingOut
 
 
 class CatalogueModelOut(BaseModel):

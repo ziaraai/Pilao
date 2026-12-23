@@ -48,6 +48,7 @@ from app.schemas.admin import (
     GeneralSettingOut,
     ImportSettingOut,
     LastPassOut,
+    LiveSettingOut,
     ModelSettingOut,
     SettingsOut,
     VoiceSettingOut,
@@ -358,7 +359,9 @@ def general_out(name: str) -> GeneralSettingOut:
     )
 
 
-def state(db: Session, client: OpenRouter, voice: VoiceSettingOut) -> SettingsOut:
+def state(
+    db: Session, client: OpenRouter, voice: VoiceSettingOut, live: LiveSettingOut
+) -> SettingsOut:
     try:
         by_id: dict[str, CatalogueModel] | None = {m.id: m for m in read_catalogue(client)}
     except OpenRouterUnavailable:
@@ -373,6 +376,7 @@ def state(db: Session, client: OpenRouter, voice: VoiceSettingOut) -> SettingsOu
         dce_robot=dce_robot_out(db),
         dce_mail=dce_mail_out(db),
         voice=voice,
+        live=live,
     )
 
 

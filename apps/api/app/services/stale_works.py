@@ -32,6 +32,7 @@ from app.services import pricing as pricing_svc
 from app.services import profile_prefill as prefill
 from app.services import quotes as quotes_svc
 from app.services import surfaces as surfaces_svc
+from app.services.assistant import live as live_svc
 from app.workers.queue import JobQueue
 
 
@@ -118,6 +119,7 @@ def sweep_stale_works(db: Session, queue: JobQueue, now: datetime | None = None)
     for review in reviews:
         comments_svc.close_stale(db, review)
     db.commit()
+    calls = live_svc.close_quiet(db, now)  # a live conversation whose page is gone (ADR-073)
     for memoir_id in {s.memoir_id for s in sections}:
         drafting.maybe_finish(db, memoir_id, queue)  # the memoir may have nothing left to draft
     return (
@@ -131,4 +133,5 @@ def sweep_stale_works(db: Session, queue: JobQueue, now: datetime | None = None)
         + len(consultation_reads)
         + len(surface_reads)
         + len(reviews)
+        + calls
     )

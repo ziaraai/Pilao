@@ -161,6 +161,7 @@ def _think(
     used: list[tuple[str, ToolOut]] = []
     corrected = False
     while True:
+        ask.before("think")
         try:
             step = llm.complete(
                 ask.db,
@@ -181,6 +182,7 @@ def _think(
         if step.tool is not None:
             if len(used) == MAX_TOOLS:
                 return _plain(used), False, used
+            ask.before("tool")
             out = tools.used(ask, step.tool, step.args)
             used.append((step.tool, out))
             result = _data({"ok": out.ok, **out.facts})
@@ -213,9 +215,11 @@ def answer(ask: Asker, text: str, conversation_id: uuid.UUID | None, page: str |
         else journal.start(ask.db, ask.user, "text")
     )
     before = journal.entries(ask.db, talk)
-    again = bool(before) and before[-1].kind == "user" and before[-1].text == text
-    if again:  # « Réessayer » after a failure: the question is in the journal already
-        before = before[:-1]
+    pending = journal.unanswered(before)
+    again = pending is not None and pending.text == text
+    if again:  # « Réessayer » after a failure: the question is in the journal already. What its
+        # tools did before the failure stays: a draft is not made twice
+        before = [e for e in before if e is not pending]
     said = [e.text or "" for e in before if e.kind == "user"]
     ask = replace(ask, talk=talk, said=(*said, text))
     messages, version = _messages(ask, text, page, before)
@@ -223,6 +227,7 @@ def answer(ask: Asker, text: str, conversation_id: uuid.UUID | None, page: str |
     if not again:
         journal.asked(ask.db, talk, text)
     sentence, wanted, used = _think(ask, messages, version, [history])
+    ask.before("answer")
     screen = _screen(used, wanted)
     cards = _shown(used)
     entry = journal.answered(ask.db, talk, sentence, cards, screen)
