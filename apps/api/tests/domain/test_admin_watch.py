@@ -107,6 +107,7 @@ def test_labels() -> None:
         "profile_extraction",
         "compliance_reading",
         "point_review",
+        "assistant",
         "marker_fill",
         "price_read",
         "surface_read",

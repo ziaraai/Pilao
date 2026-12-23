@@ -17,9 +17,10 @@ from openpyxl import load_workbook
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import CrmOrder, CrmProduct, PriceSheet, Quote
+from app.db.models import AssistantEntry, CrmOrder, CrmProduct, PriceSheet, Quote
 from app.main import app
 from tests.api.crm_helpers import (
+    ALL,
     ArchiveFake,
     Factory,
     PdfFake,
@@ -167,6 +168,8 @@ class Company:
         billing_ready(c)
         rates = {"hourly_rate_cents": ARTICLE_PRICE, "labour_cost_cents": AGENT_COST}
         assert c.put("/profile/rates", json=rates).status_code == 200
+        listed = [{"name": "Remise en état", "unit": "forfait", "price_cents": LUMP}]
+        assert c.put("/profile/services", json={"services": listed}).status_code == 200
         self.agent = new_agent(c, "Karim", hourly_cost_cents=AGENT_COST)
         self.product = new_product(
             c, "Détergent", "litre", cost_cents=ARTICLE_COST, price_cents=ARTICLE_PRICE
@@ -209,6 +212,27 @@ class Company:
         )
         self.dce_file = str(c.get(f"/bids/{self.bid}/dce").json()[0]["files"][0]["id"])
         self.blind = colleague_of(c, make_client, outbox, sees_prices=False)
+        # a conversation with the assistant (ADR-069) from when this account saw the prices
+        self.talk = str(
+            self.blind.post("/assistant/conversations", json={"channel": "text"}).json()["id"]
+        )
+        asked = AssistantEntry(
+            org_id=db.get_one(Quote, uuid.UUID(self.quote)).org_id,
+            conversation_id=uuid.UUID(self.talk),
+            kind="assistant",
+            text="Le devis est à 9 876,54 € HT.",
+            cards=[
+                {
+                    "kind": "quote",
+                    "id": self.quote,
+                    "title": "Remise en état",
+                    "detail": "9 876,54 € HT",
+                    "href": f"/crm/devis/{self.quote}",
+                }
+            ],
+        )
+        db.add(asked)
+        db.commit()
 
     def url(self, path: str) -> str:
         """The route's address, with the company's own things in it."""
@@ -226,6 +250,7 @@ class Company:
             "bid_id": self.bid,
             "sheet_id": self.sheet,
             "dce_file_id": self.dce_file,
+            "conversation_id": self.talk,
             "version": "1",
         }
         for name in [p[1:].split("}")[0] for p in path.split("/") if p.startswith("{")]:
@@ -242,7 +267,8 @@ def company(
     storage: MemoryStorage,
     reader: PriceModel,  # noqa: F811
 ) -> Company:
-    return Company(crm_company(make_client, outbox, db), db, queue, make_client, outbox)
+    c = crm_company(make_client, outbox, db, modules=(*ALL, "assistant"))
+    return Company(c, db, queue, make_client, outbox)
 
 
 def routes() -> list[tuple[str, str]]:
@@ -303,6 +329,65 @@ def test_an_account_without_the_prices_gets_no_amount_anywhere(company: Company)
     assert len(empty) <= 21, sorted(empty)
     # what stays forbidden is the administrators' part, never the prices
     assert {p for _, p, _ in unread} <= {"/organization/data-requests"}
+
+
+def test_the_assistant_gives_no_amount_without_the_prices(company: Company) -> None:
+    """Every tool, on every record of the company (ADR-069): the model of an account without the
+    prices is given none, so it cannot say any."""
+    records = {
+        "client": company.client,
+        "contract": company.contract,
+        "project": company.project,
+        "quote": company.quote,
+        "invoice": company.invoice,
+        "order": company.order,
+        "bid": company.bid,
+        "agent": company.agent,
+        "product": company.product,
+    }
+    calls: list[tuple[str, dict[str, Any]]] = [
+        ("read", {"what": f"r-{uuid.UUID(i).hex[:8]}", "kind": kind}) for kind, i in records.items()
+    ]
+    calls += [("list", {"kind": k}) for k in records if k not in ("agent", "product")]
+    calls += [
+        ("find", {"what": "Remise en état"}),
+        ("planning", {}),
+        ("to_do", {}),
+        ("figures", {}),
+        ("hours", {}),
+        ("stock", {}),
+        ("price_list", {}),
+        ("draft_invoice", {"what": "Remise en état", "basis": "time"}),
+    ]
+
+    def priced(c: TestClient, talk: str) -> set[str]:
+        """The calls that answer with an amount: one of the company's, or a total in euros."""
+        out = set()
+        for name, args in calls:
+            res = c.post(
+                f"/assistant/conversations/{talk}/tools", json={"name": name, "args": args}
+            )
+            assert res.status_code == 200, res.text
+            if amounts_in(res.text) or "€" in res.text:
+                out.add(f"{name} {args.get('kind', '')}".strip())
+        return out
+
+    assert priced(company.blind, company.talk) == set()
+    own = str(company.admin.post("/assistant/conversations", json={"channel": "text"}).json()["id"])
+    # the same calls do answer with amounts for an account that sees them
+    assert {
+        "read contract",
+        "read project",
+        "read quote",
+        "read invoice",
+        "read order",
+        "list contract",
+        "list quote",
+        "list invoice",
+        "list order",
+        "figures",
+        "price_list",
+    } - priced(company.admin, own) == set()
 
 
 def test_no_open_route_changes_a_price(company: Company) -> None:

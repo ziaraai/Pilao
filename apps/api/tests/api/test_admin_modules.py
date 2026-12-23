@@ -104,10 +104,11 @@ def test_catalogue_and_counts(make_client: Factory, outbox: Outbox, db: Session)
 
     res = client.get("/admin/modules")
     assert res.status_code == 200, res.text
-    veille, reponse, crm = res.json()
+    veille, reponse, crm, assistant = res.json()
     assert (veille["key"], veille["name"]) == ("veille", "Veille des annonces")
     assert (reponse["key"], reponse["name"]) == ("reponse", "Réponse aux appels d'offres")
     assert (crm["key"], crm["name"]) == ("crm", "CRM")  # ADR-058, never given by default
+    assert (assistant["key"], assistant["nav"]) == ("assistant", [])  # ADR-069, no menu entry
     assert veille["nav"] == ["Annonces"]
     assert reponse["nav"] == ["Dossiers", "Coffre-fort", "Base documentaire"]
     assert crm["nav"] == [
