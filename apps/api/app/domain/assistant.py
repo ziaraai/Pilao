@@ -56,6 +56,12 @@ def long_day(day: date | None) -> str | None:
     return f"{DAYS[day.weekday()]} {number} {MONTHS[day.month - 1]} {day.year}"
 
 
+def long_month(month: str) -> str:
+    """« 2026-12 » as « décembre 2026 »."""
+    year, number = month.split("-")
+    return f"{MONTHS[int(number) - 1]} {year}"
+
+
 def duration(minutes: int) -> str:
     hours, rest = divmod(minutes, 60)
     if not hours:

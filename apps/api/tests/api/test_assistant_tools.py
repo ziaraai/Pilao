@@ -174,6 +174,7 @@ def test_the_stock_the_hours_the_figures_and_the_day(c: TestClient) -> None:
     assert [r["article"] for r in out["facts"]["articles"]] == ["Sac poubelle 90 l"]
     assert out["open"] == "/crm/stock?filtre=commander"
     assert use(c, "hours")["open"] == "/crm/equipe?onglet=heures"
+    assert use(c, "hours", month="2026-08")["facts"]["mois"] == "août 2026"
     assert use(c, "figures")["facts"]["chiffre_affaires_ht"] == "0,00 €"
     todo = use(c, "to_do")
     assert todo["open"] == "/crm" and todo["facts"]["nombre"] >= 1

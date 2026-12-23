@@ -136,3 +136,7 @@ def test_a_number_the_person_said() -> None:
         assert assistant.number_said(Decimal(value), said), value
     assert not assistant.number_said(Decimal(48), said)
     assert not assistant.number_said(Decimal("200.5"), said)
+
+
+def test_a_month_is_told_in_french() -> None:
+    assert assistant.long_month("2026-12") == "décembre 2026"

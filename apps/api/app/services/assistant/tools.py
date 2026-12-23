@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from app.core.errors import ApiError
 from app.db.models import Bid
-from app.domain.assistant import duration, euros, long_day, percent, said_words
+from app.domain.assistant import duration, euros, long_day, long_month, percent, said_words
 from app.domain.crm import matches, within
 from app.schemas.assistant import CardOut, ToolDeclarationOut, ToolOut
 from app.schemas.crm_search import SearchItemOut, SearchKind
@@ -435,7 +435,11 @@ def hours(ask: Asker, args: arg.Hours) -> ToolOut:
         )
         for a in agents
     ]
-    facts = {"mois": month, "total": duration(sum(a.minutes for a in agents)), "agents": rows}
+    facts = {
+        "mois": long_month(month),
+        "total": duration(sum(a.minutes for a in agents)),
+        "agents": rows,
+    }
     return ToolOut(ok=True, facts=facts, open="/crm/equipe?onglet=heures")
 
 
