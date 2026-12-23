@@ -13,11 +13,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Connection, select
 from sqlalchemy.orm import Session
 
-from app.ai import realtime
+from app.ai import llm, realtime
 from app.core import crypto, runtime
 from app.core.config import get_settings
 from app.db.models import AiCall, PlatformSetting
-from app.domain.speech import LIVE_TRIAL
+from app.domain.live import TONGUES
 from app.routers.voice import get_sessions
 from tests.ai.test_realtime import line as line_of
 from tests.api.crm_helpers import Factory
@@ -31,9 +31,15 @@ OFF = {
     "key_source": "none",
     "key_last4": None,
     "voice": None,
+    "voice_id": None,
+    "language": "fr",
+    "speed": 1.0,
+    "eagerness": "normal",
+    "languages": {code: tongue.label for code, tongue in TONGUES.items()},
     "tried_at": None,
     "outdated": False,
     "eur_per_minute": 0.0688,
+    "last": None,
 }
 
 
@@ -119,7 +125,7 @@ def test_a_conversation_is_held_then_it_can_be_switched_on(
     res = client.post(f"{URL}/test")
     assert res.status_code == 200, res.text
     out = res.json()
-    assert (out["ok"], out["said"], out["error"]) == (True, LIVE_TRIAL, None)
+    assert (out["ok"], out["said"], out["error"]) == (True, TONGUES["fr"].trial, None)
     assert base64.b64decode(out["sound"])[:4] == b"RIFF"
     assert (out["live"]["enabled"], out["live"]["voice"]) == (False, "Claire")
     assert out["live"]["tried_at"] is not None
@@ -127,7 +133,9 @@ def test_a_conversation_is_held_then_it_can_be_switched_on(
     assert len(answers) > 30 and answers in line.secrets.values() and answers not in res.text
     [cost] = db.scalars(select(AiCall).where(AiCall.task == realtime.CHECK)).all()
     assert cost.org_id is None and cost.success
-    assert [e.meta for e in journal(db, "live_tried")] == [{"voice": "Claire"}]
+    assert [e.meta for e in journal(db, "live_tried")] == [
+        {"voice": "Claire", "language": "Français"}
+    ]
 
     on = client.put(URL, json={"enabled": True})
     assert on.status_code == 200 and on.json()["enabled"] is True and realtime.available()
@@ -163,6 +171,55 @@ def test_a_failed_trial_says_why(
     assert out["ok"] is False and out["live"]["tried_at"] is not None  # what worked is kept
 
 
+def test_the_voice_is_chosen_heard_then_kept(
+    operator: tuple[TestClient, list[str]], line: ElevenLabs, db: Session
+) -> None:
+    client, _ = operator
+    assert client.get(f"{URL}/voices").json()["error"]["code"] == "no_key"
+    client = with_key(operator)
+    out = client.get(f"{URL}/voices", params={"language": "fr", "gender": "female"}).json()
+    assert [v["name"] for v in out["voices"]] == ["Claire", "Anne"] and out["more"] is False
+    anne = out["voices"][1]
+    assert anne["sample"].startswith("https://") and (anne["mine"], anne["owner"]) == (
+        False,
+        "own2",
+    )
+    picked = {k: anne[k] for k in ("id", "owner", "name")}
+    wanted = {"voice": picked, "language": "ar", "speed": 1.1, "eagerness": "patient"}
+    out = client.post(f"{URL}/test", json=wanted).json()
+    assert (out["ok"], out["said"]) == (True, TONGUES["ar"].trial)
+    kept = {"voice": "Anne", "voice_id": "mine-lib2", "language": "ar", "speed": 1.1}
+    assert {k: out["live"][k] for k in kept} == kept and out["live"]["eagerness"] == "patient"
+    assert client.put(URL, json={"enabled": True}).status_code == 200
+
+    # another one that cannot speak: the former goes on, and says so
+    mute = {**wanted, "voice": {"id": "muette", "owner": "", "name": "Muette"}, "language": "fr"}
+    line.voices.append({"voice_id": "muette", "name": "Muette", "category": "premade"})
+    out = client.post(f"{URL}/test", json=mute).json()
+    assert out["ok"] is False and "This voice cannot be used" in out["error"]
+    assert {k: out["live"][k] for k in kept} == kept and out["live"]["enabled"] is True
+
+    async def another(*_: Any) -> AsyncIterator[str]:
+        yield f"data: {json.dumps({'choices': [{'delta': {'content': 'Hello there.'}}]})}"
+
+    line.ask = another
+    paul = {"id": "lib1", "owner": "own1", "name": "Paul"}
+    assert client.post(f"{URL}/test", json={**wanted, "voice": paul}).json()["ok"] is False
+    [agent] = line.agents.values()
+    assert agent["conversation_config"]["tts"]["voice_id"] == "mine-lib2"  # put back
+    for wrong in ({"language": "xx"}, {"speed": 3}, {"voice": {"id": "../x", "name": "X"}}):
+        assert client.post(f"{URL}/test", json={**wanted, **wrong}).status_code == 422
+
+
+def test_the_last_conversation_is_told_to_the_operator(
+    operator: tuple[TestClient, list[str]], labs: ElevenLabs, db: Session
+) -> None:
+    client, _ = operator
+    llm.journal(db, None, None, realtime.TASK, realtime.MODEL, None, 0, 0, 0.0, 0.0, "coupé")
+    last = state(client)["last"]
+    assert (last["ok"], last["problem"]) == (False, "coupé") and last["at"]
+
+
 def test_another_key_asks_for_another_trial(
     operator: tuple[TestClient, list[str]], line: ElevenLabs, db: Session
 ) -> None:
@@ -175,7 +232,9 @@ def test_another_key_asks_for_another_trial(
     client.post(f"{URL}/test")
     client.put(URL, json={"enabled": True})
     assert client.delete(f"{URL}/key").status_code == 204
-    assert state(client) == OFF and not realtime.available()
+    # the voice stays chosen, for the next key
+    assert state(client) == {**OFF, "voice": "Claire", "voice_id": "mine-lib3"}
+    assert not realtime.available()
     assert client.delete(f"{URL}/key").status_code == 204
     assert len(journal(db, "live_key_removed")) == 1
 
@@ -183,6 +242,7 @@ def test_another_key_asks_for_another_trial(
 def test_the_administration_only(make_client: Factory, labs: ElevenLabs) -> None:
     client: TestClient = make_client()
     assert client.post(f"{URL}/test").status_code == 401
+    assert client.get(f"{URL}/voices").status_code == 401
     assert client.put(URL, json={"enabled": True}).status_code == 401
     assert client.put(f"{URL}/key", json={"key": KEY, "code": "1"}).status_code == 401
     assert client.delete(f"{URL}/key").status_code == 401

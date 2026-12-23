@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import AssistantConversation, Organization, User
 from app.domain.assistant import number_said
+from app.domain.live import OWN_TONGUE
 from app.modules import has_module
 from app.schemas.crm_search import SearchKind
 from app.workers.queue import JobQueue
@@ -36,6 +37,7 @@ class Asker:
     said: tuple[str, ...] = ()  # in writing: the person's own words, to check a dictated price
     # told before each step; live, it raises when the person has gone on speaking
     before: Callable[[Next], None] = _go_on
+    tongue: str = OWN_TONGUE  # the language of the answers: the operator's choice, aloud only
 
     @property
     def crm(self) -> bool:

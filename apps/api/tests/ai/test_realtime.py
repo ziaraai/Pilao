@@ -14,6 +14,7 @@ import uvicorn
 from sqlalchemy.orm import Session
 
 from app.ai import realtime
+from app.ai.realtime import Choice, Voice
 from app.core import crypto
 from app.core.config import get_settings
 from tests.core.test_runtime import put
@@ -33,11 +34,11 @@ def labs(monkeypatch: pytest.MonkeyPatch) -> ElevenLabs:
     return fake
 
 
-def prepared() -> dict[str, str]:
+def prepared(wanted: Choice | None = None) -> dict[str, str]:
     """What a trial that works keeps."""
     kept: dict[str, str] = {}
-    realtime.prepare(ANSWERS, kept.update)
-    return {**kept, "settings": realtime.settings_now()}
+    _, wanted = realtime.prepare(ANSWERS, kept.update, wanted or Choice())
+    return {**kept, **wanted.kept(), "settings": realtime.settings_now(wanted)}
 
 
 def switched_on(db: Session, setup: dict[str, str]) -> None:
@@ -83,22 +84,22 @@ def test_a_french_voice_is_found(db: Session, labs: ElevenLabs) -> None:
         {"voice_id": "boss", "category": "cloned", "labels": {"language": "fr"}},
         {"voice_id": "fr", "name": "Léa", "category": "professional", "labels": {"language": "fr"}},
     ]
-    assert realtime.french_voice() == realtime.Voice("fr", "Léa")  # never somebody's clone
+    assert realtime.voice_in("fr") == Voice("fr", "Léa")  # never somebody's clone
     get_settings().live_voice_id = "boss"
     try:
-        assert realtime.french_voice().id == "boss"  # unless the server names it
+        assert realtime.voice_in("fr").id == "boss"  # unless the server names it
     finally:
         get_settings().live_voice_id = ""
     labs.voices, labs.shared = [], []
-    with pytest.raises(realtime.RealtimeError, match="Aucune voix française"):
-        realtime.french_voice()
+    with pytest.raises(realtime.RealtimeError, match="Aucune voix n'a été trouvée"):
+        realtime.voice_in("fr")
 
 
 def test_the_same_agent_is_updated(db: Session, labs: ElevenLabs) -> None:
     first = prepared()
     put(db, "live.setup", value=first)
     again: dict[str, str] = {}
-    assert realtime.prepare("une-autre-cle", again.update) == first["agent"]
+    assert realtime.prepare("une-autre-cle", again.update, Choice())[0] == first["agent"]
     assert (again["agent"], again["secret"]) == (first["agent"], first["secret"])
     assert labs.secrets == {"sec_1": "une-autre-cle"} and len(labs.agents) == 1
     labs.agents.clear()  # another account, or deleted by hand
@@ -113,7 +114,7 @@ def test_what_is_made_there_is_known_even_when_the_rest_fails(
     labs.shared = []
     kept: list[dict[str, str]] = []
     with pytest.raises(realtime.RealtimeError):
-        realtime.prepare(ANSWERS, lambda made: kept.append(dict(made)))
+        realtime.prepare(ANSWERS, lambda made: kept.append(dict(made)), Choice())
     assert kept == [{"secret": "sec_1"}]
 
 
@@ -139,6 +140,76 @@ def test_a_ticket_opens_one_conversation(
     ticket = realtime.ticket()
     assert ticket.transport == "websocket" and ticket.value.startswith("ws://")
     assert ticket.number == labs.numbers[-1]
+    assert realtime.ticket("webrtc").transport == "webrtc"  # the page asks for the other one
+
+
+def test_the_operator_s_choice_is_the_agent_s(db: Session, labs: ElevenLabs) -> None:
+    wanted = Choice(Voice("lib2", "Anne", "own2", "lib2"), "ar", 1.1, "eager")
+    kept = prepared(wanted)
+    assert kept["voice"] == "mine-lib2"  # added to the account
+    talk = labs.agents[kept["agent"]]["conversation_config"]
+    assert (talk["tts"]["voice_id"], talk["tts"]["speed"]) == ("mine-lib2", 1.1)
+    assert talk["agent"]["language"] == "ar" and talk["turn"]["turn_eagerness"] == "eager"
+    switched_on(db, kept)
+    assert realtime.outdated() is False
+    now = realtime.chosen()
+    assert now == Choice(Voice("mine-lib2", "Anne", "own2", "lib2"), "ar", 1.1, "eager")
+    added = [path for _, path, _ in labs.asked if "voices/add" in path]
+    prepared(now)  # the same again: it is in the account
+    prepared(wanted)
+    assert added == [path for _, path, _ in labs.asked if "voices/add" in path]
+    labs.voices.clear()  # another account: taken from the library again
+    assert prepared(now)["voice"] == "mine-lib2" and len(labs.voices) == 1
+    with pytest.raises(realtime.RealtimeError, match="Léa » n'est plus dans le compte"):
+        prepared(Choice(Voice("gone", "Léa")))
+
+
+def test_a_former_setup_speaks_french_as_before(db: Session, labs: ElevenLabs) -> None:
+    kept = prepared()
+    switched_on(db, {k: kept[k] for k in ("agent", "secret", "voice", "voice_name", "settings")})
+    assert realtime.chosen() == Choice(Voice("mine-lib3", "Claire"))
+    assert realtime.available() and realtime.outdated() is False
+
+
+def test_the_voices_to_choose_from(db: Session, labs: ElevenLabs) -> None:
+    labs.voices = [
+        {"voice_id": "boss", "name": "Chef", "category": "cloned", "labels": {"language": "fr"}},
+        {
+            "voice_id": "sarah",
+            "name": "Sarah",
+            "category": "premade",
+            "labels": {"language": "en", "gender": "female"},
+            "preview_url": "https://voix/sarah-en.mp3",
+            "verified_languages": [
+                {"language": "fr", "accent": "standard", "preview_url": "https://voix/sarah.mp3"}
+            ],
+        },
+        {"voice_id": "bill", "name": "Bill", "category": "premade", "labels": {"language": "en"}},
+        {
+            "voice_id": "mine-lib3",
+            "name": "Claire",
+            "category": "professional",
+            "labels": {"language": "fr"},
+            "sharing": {"original_voice_id": "lib3"},
+            "preview_url": "javascript:alert(1)",
+        },
+    ]
+    found, more = realtime.offered("fr", "", "", 0)
+    assert [(v.voice.name, v.mine) for v in found] == [
+        ("Sarah", True),
+        ("Claire", True),
+        ("Paul", False),
+        ("Anne", False),
+    ]  # never somebody's clone, nor twice the same
+    assert (found[0].sample, found[1].sample, more) == ("https://voix/sarah.mp3", None, False)
+    assert found[2].voice == Voice("lib1", "Paul", "own1", "lib1")
+    assert [v.voice.name for v in realtime.offered("fr", "male", "", 0)[0]] == ["Paul"]
+    assert [v.voice.name for v in realtime.offered("fr", "", "clai", 0)[0]] == ["Claire"]
+    assert realtime.offered("tr", "", "", 0) == ([], False)
+    labs.shared = [{**labs.shared[1], "voice_id": f"v{n}"} for n in range(25)]
+    assert realtime.offered("fr", "", "", 0)[1] is True
+    second, more = realtime.offered("fr", "", "", 1)
+    assert (len(second), more) == (5, False)  # the account's are on the first page only
 
 
 def test_a_refusal_is_said_without_the_key(
@@ -155,7 +226,7 @@ def test_a_refusal_is_said_without_the_key(
     client = httpx.Client(transport=httpx.MockTransport(refuse))
     monkeypatch.setattr(realtime, "_http", lambda: client)
     with pytest.raises(realtime.RealtimeError) as said:
-        realtime.prepare(ANSWERS, lambda _: None)
+        realtime.prepare(ANSWERS, lambda _: None, Choice())
     assert str(said.value) == "ElevenLabs a répondu : bad ••• (body.tts)"
 
     def cut(_: httpx.Request) -> httpx.Response:

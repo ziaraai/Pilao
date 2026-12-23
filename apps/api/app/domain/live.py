@@ -34,6 +34,57 @@ LAST_WORDS = frozenset(
 
 
 @dataclass(frozen=True)
+class Tongue:
+    """A language Pilao can be spoken to in: chosen by the operator, for every company."""
+
+    label: str
+    spoken: str  # what the assistant is asked to speak
+    looking: str  # said when the answer takes more than a moment
+    trial: str  # the sentence of the administration's trial
+
+
+TONGUES = {
+    "fr": Tongue(
+        "Français",
+        "français, avec « vous »",
+        "Je regarde. ",
+        "Bonjour, ici Pilao. La conversation en temps réel fonctionne.",
+    ),
+    "ar": Tongue(
+        "Arabe",
+        "arabe, celui que l'on parle au Maghreb, simple, écrit en lettres arabes",
+        "لحظة، راني نشوف. ",
+        "السلام عليكم، معاكم بيلاو. المحادثة المباشرة راهي تخدم.",
+    ),
+    "en": Tongue(
+        "Anglais",
+        "anglais, simple et poli",
+        "Let me check. ",
+        "Hello, this is Pilao. The live conversation works.",
+    ),
+    "es": Tongue(
+        "Espagnol",
+        "espagnol, avec « usted »",
+        "Lo miro. ",
+        "Hola, soy Pilao. La conversación en directo funciona.",
+    ),
+    "pt": Tongue(
+        "Portugais",
+        "portugais, simple et poli",
+        "Vou ver. ",
+        "Olá, daqui fala a Pilao. A conversa em direto funciona.",
+    ),
+    "tr": Tongue(
+        "Turc",
+        "turc, avec « siz »",
+        "Bakıyorum. ",
+        "Merhaba, ben Pilao. Canlı görüşme çalışıyor.",
+    ),
+}
+OWN_TONGUE = "fr"
+
+
+@dataclass(frozen=True)
 class Heard:
     text: str  # what the person said since Pilao last spoke, in one piece
     replies: int  # how many times Pilao had spoken before
@@ -84,11 +135,19 @@ def goodbye(text: str) -> bool:
     return " ".join(re.sub(r"[^a-z]+", " ", plain).split()) in LAST_WORDS
 
 
-def trial_words(key: str, conversation: str) -> str:
+def trial_words(key: str, conversation: str, tongue: str = OWN_TONGUE) -> str:
     """The question of the administration's trial: only Pilao can ask it, and only for this
     conversation. It comes back with the conversation's number, which is what is checked."""
-    proof = hmac.new(key.encode(), conversation.encode(), hashlib.sha256).hexdigest()[:24]
-    return f"Essai {proof}"
+    about = f"{conversation} {tongue}".encode()
+    return f"Essai {hmac.new(key.encode(), about, hashlib.sha256).hexdigest()[:24]}"
+
+
+def trial_answer(key: str, conversation: str, asked: str) -> str | None:
+    """What Pilao says to that question, in the language tried; None when it is not one."""
+    for code, tongue in TONGUES.items():
+        if hmac.compare_digest(trial_words(key, conversation, code).encode(), asked.encode()):
+            return tongue.trial
+    return None
 
 
 def minutes_cost(seconds: float, usd_per_minute: float) -> float:

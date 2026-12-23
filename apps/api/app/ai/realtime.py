@@ -13,7 +13,7 @@ import json
 import time
 import wave
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from secrets import token_hex
 from typing import Any, Literal
@@ -26,7 +26,7 @@ from websockets.typing import Subprotocol
 
 from app.core import runtime
 from app.core.config import get_settings
-from app.domain.live import fingerprint
+from app.domain.live import OWN_TONGUE, TONGUES, fingerprint
 from app.platform_settings import LIVE, LIVE_ANSWERS_KEY, LIVE_KEY, LIVE_SETUP
 
 TASK = "assistant_live"
@@ -39,6 +39,10 @@ TRIAL_SECONDS = 40  # for a whole trial: the operator is waiting
 SILENCE_SECONDS = 1.5  # after the last piece of sound of the trial
 # words of the trade the transcription would not guess
 KEYWORDS = ["Pilao", "DCE", "BPU", "DPGF", "DQE", "CCTP", "BOAMP", "vitrerie", "autolaveuse"]
+
+
+Transport = Literal["webrtc", "websocket"]
+Eagerness = Literal["patient", "normal", "eager"]
 
 
 class RealtimeError(Exception):
@@ -57,15 +61,52 @@ class Gone(RealtimeError):
 class Ticket:
     """What the page needs to open one conversation, once."""
 
-    transport: Literal["webrtc", "websocket"]
+    transport: Transport
     value: str
     number: str  # of the conversation at ElevenLabs
 
 
 @dataclass(frozen=True)
 class Voice:
-    id: str
+    id: str  # in the account; in their library while it has not been added
     name: str
+    owner: str = ""  # of a voice of their library: it is added to the account once
+    source: str = ""  # its number in the library
+
+
+@dataclass(frozen=True)
+class Choice:
+    """How Pilao speaks, as the operator wants it."""
+
+    voice: Voice | None = None  # None: found by Pilao
+    language: str = OWN_TONGUE
+    speed: float = 1.0
+    eagerness: Eagerness = "normal"
+
+    def kept(self) -> dict[str, str]:
+        voice = self.voice or Voice("", "")
+        return {
+            "voice": voice.id,
+            "voice_name": voice.name,
+            "voice_owner": voice.owner,
+            "voice_source": voice.source,
+            "language": self.language,
+            "speed": str(self.speed),
+            "eagerness": self.eagerness,
+        }
+
+
+@dataclass(frozen=True)
+class Offered:
+    """A voice the operator can listen to, then choose."""
+
+    voice: Voice
+    gender: str
+    age: str
+    accent: str
+    about: str
+    sample: str | None  # the address of a sentence it says
+    mine: bool  # in the account already
 
 
 @dataclass(frozen=True)
@@ -138,6 +179,30 @@ def setup() -> dict[str, str] | None:
     return kept if all(kept.get(k) for k in ("agent", "secret", "voice", "settings")) else None
 
 
+def chosen() -> Choice:
+    """How Pilao speaks now, or spoke before the key was replaced."""
+    kept = made()
+    voice = Voice(
+        kept.get("voice", ""),
+        kept.get("voice_name", ""),
+        kept.get("voice_owner", ""),
+        kept.get("voice_source", ""),
+    )
+    language, eagerness = kept.get("language", ""), kept.get("eagerness")
+    try:
+        speed = float(kept.get("speed", ""))
+    except ValueError:
+        speed = 1.0
+    return Choice(
+        voice=voice if voice.id else None,
+        language=language if language in TONGUES else OWN_TONGUE,
+        speed=speed,
+        eagerness=(
+            "patient" if eagerness == "patient" else "eager" if eagerness == "eager" else "normal"
+        ),
+    )
+
+
 def available() -> bool:
     return bool(
         runtime.effective(LIVE)
@@ -161,8 +226,12 @@ def _tool(name: str, **params: Any) -> dict[str, Any]:
     }
 
 
-def agent_settings(secret_id: str, voice_id: str) -> dict[str, Any]:
-    speak: dict[str, Any] = {"voice_id": voice_id, "agent_output_audio_format": "pcm_16000"}
+def agent_settings(secret_id: str, choice: Choice) -> dict[str, Any]:
+    speak: dict[str, Any] = {
+        "voice_id": choice.voice.id if choice.voice else "",
+        "agent_output_audio_format": "pcm_16000",
+        "speed": choice.speed,
+    }
     if get_settings().live_speak_model:
         speak["model_id"] = get_settings().live_speak_model
     return {
@@ -170,7 +239,7 @@ def agent_settings(secret_id: str, voice_id: str) -> dict[str, Any]:
         "conversation_config": {
             "agent": {
                 "first_message": "",  # Pilao speaks when spoken to
-                "language": "fr",
+                "language": choice.language,
                 "prompt": {
                     "prompt": "Les réponses viennent de Pilao.",
                     "ignore_default_personality": True,
@@ -199,7 +268,7 @@ def agent_settings(secret_id: str, voice_id: str) -> dict[str, Any]:
             "turn": {
                 "turn_timeout": 30,
                 "silence_end_call_timeout": 120,
-                "turn_eagerness": "normal",
+                "turn_eagerness": choice.eagerness,
                 "speculative_turn": False,
             },
             "tts": speak,
@@ -231,8 +300,8 @@ def agent_settings(secret_id: str, voice_id: str) -> dict[str, Any]:
     }
 
 
-def settings_now() -> str:
-    return fingerprint(agent_settings("", ""))
+def settings_now(choice: Choice | None = None) -> str:
+    return fingerprint(agent_settings("", replace(choice or chosen(), voice=None)))
 
 
 def outdated() -> bool:
@@ -248,47 +317,143 @@ def check_key(key: str) -> None:
     _call("GET", "/v1/convai/agents", key=key, params={"page_size": 1})
 
 
-def _voices(path: str, **params: Any) -> list[dict[str, Any]]:
-    found = _call("GET", path, params=params).get("voices")
-    return [v for v in found if isinstance(v, dict)] if isinstance(found, list) else []
+def _listed(path: str, **params: Any) -> tuple[list[dict[str, Any]], bool]:
+    body = _call("GET", path, params={k: v for k, v in params.items() if v not in (None, "")})
+    found = body.get("voices")
+    voices = [v for v in found if isinstance(v, dict)] if isinstance(found, list) else []
+    return voices, bool(body.get("has_more"))
 
 
-def french_voice() -> Voice:
-    """The server's voice, else the first French one of the account, else the most used of their
-    library. Never a voice someone cloned: it may be somebody's."""
+def _account() -> list[dict[str, Any]]:
+    return _listed("/v1/voices")[0]
+
+
+def _library(language: str, **params: Any) -> tuple[list[dict[str, Any]], bool]:
+    """Those of their library that cost nothing more, and that anybody may add."""
+    found, more = _listed(
+        "/v1/shared-voices",
+        language=language,
+        include_custom_rates="false",
+        **params,
+    )
+    return [
+        v
+        for v in found
+        if v.get("voice_id") and v.get("public_owner_id") and v.get("category") != "famous"
+    ], more
+
+
+def _ours(voice: dict[str, Any]) -> bool:
+    """Never a voice someone cloned: it may be somebody's."""
+    return voice.get("category") in ("premade", "professional", "high_quality")
+
+
+def _word(about: dict[str, Any], name: str) -> str:
+    value = about.get(name)
+    return " ".join(value.split())[:300] if isinstance(value, str) else ""
+
+
+def _speaks(voice: dict[str, Any], language: str) -> tuple[bool, dict[str, Any] | None]:
+    """Whether it is its own language, and what ElevenLabs checked when it only speaks it."""
+    if _word(voice.get("labels") or {}, "language").lower().startswith(language):
+        return True, None
+    checked = [v for v in voice.get("verified_languages") or [] if isinstance(v, dict)]
+    return False, next((v for v in checked if v.get("language") == language), None)
+
+
+def voice_in(language: str) -> Voice:
+    """When the operator chose none: the server's, else the first of the account in that
+    language, else the most used of their library."""
     wanted = get_settings().live_voice_id
-    mine = _voices("/v1/voices")
-    for voice in mine:
-        labels = voice.get("labels") or {}
-        ours = voice.get("category") in ("premade", "professional", "high_quality")
+    for voice in _account():
         if voice.get("voice_id") == wanted or (
-            not wanted and ours and str(labels.get("language", "")).lower().startswith("fr")
+            not wanted and _ours(voice) and _speaks(voice, language)[0]
         ):
-            return Voice(_text(voice, "voice_id"), str(voice.get("name") or "Voix française"))
+            return Voice(_text(voice, "voice_id"), _word(voice, "name") or "Voix du compte")
     if wanted:
         return Voice(wanted, "Voix choisie sur le serveur")
-    shared = [
-        v
-        for v in _voices(
-            "/v1/shared-voices",
-            page_size=50,
-            language="fr",
-            use_cases="conversational",
-            include_custom_rates="false",
-        )
-        or _voices("/v1/shared-voices", page_size=50, language="fr", include_custom_rates="false")
-        if v.get("voice_id") and v.get("public_owner_id")
-    ]
-    if not shared:
-        raise RealtimeError("Aucune voix française n'a été trouvée chez ElevenLabs.")
-    best = max(shared, key=lambda v: v.get("usage_character_count_7d") or 0)
-    name = str(best.get("name") or "Voix française")
-    added = _call(
-        "POST",
-        f"/v1/voices/add/{best['public_owner_id']}/{best['voice_id']}",
-        json={"new_name": name},
+    shared = (
+        _library(language, page_size=50, use_cases="conversational")[0]
+        or _library(language, page_size=50)[0]
     )
-    return Voice(_text(added, "voice_id"), name)
+    if not shared:
+        raise RealtimeError("Aucune voix n'a été trouvée chez ElevenLabs dans cette langue.")
+    best = max(shared, key=lambda v: v.get("usage_character_count_7d") or 0)
+    return _added(_shared(best))
+
+
+def _shared(voice: dict[str, Any]) -> Voice:
+    number = _text(voice, "voice_id")
+    return Voice(number, _word(voice, "name") or "Voix", _text(voice, "public_owner_id"), number)
+
+
+def _added(voice: Voice) -> Voice:
+    """The same in the account, where a voice of the library has to be before it speaks."""
+    for mine in _account():
+        original = (mine.get("sharing") or {}).get("original_voice_id")
+        if mine.get("voice_id") == voice.id or (voice.source and original == voice.source):
+            return replace(voice, id=_text(mine, "voice_id"))
+    if not voice.owner:
+        raise RealtimeError(
+            f"La voix « {voice.name} » n'est plus dans le compte ElevenLabs. Choisissez-en une autre."
+        )
+    body = _call(
+        "POST", f"/v1/voices/add/{voice.owner}/{voice.source}", json={"new_name": voice.name}
+    )
+    return replace(voice, id=_text(body, "voice_id"))
+
+
+def _sample(address: object) -> str | None:
+    return address if isinstance(address, str) and address.startswith("https://") else None
+
+
+def offered(language: str, gender: str, words: str, page: int) -> tuple[list[Offered], bool]:
+    """The voices to choose from: the account's on the first page, then their library's."""
+    out: list[Offered] = []
+    here = _account()
+    if page == 0:
+        for voice in filter(_ours, here):
+            own, checked = _speaks(voice, language)
+            labels = voice.get("labels") or {}
+            text = f"{_word(voice, 'name')} {_word(voice, 'description')}".casefold()
+            if (
+                not (own or checked)
+                or (gender and _word(labels, "gender") != gender)
+                or words.casefold() not in text
+            ):
+                continue
+            about = checked or labels
+            out.append(
+                Offered(
+                    voice=Voice(_text(voice, "voice_id"), _word(voice, "name") or "Voix"),
+                    gender=_word(labels, "gender"),
+                    age=_word(labels, "age"),
+                    accent=_word(about, "accent"),
+                    about=_word(voice, "description"),
+                    sample=_sample((checked or {}).get("preview_url") or voice.get("preview_url")),
+                    mine=True,
+                )
+            )
+        out.sort(key=lambda o: not o.accent)
+    known = {v.get("voice_id") for v in here}
+    known |= {(v.get("sharing") or {}).get("original_voice_id") for v in here}
+    shared, more = _library(
+        language, page_size=20, page=page or None, sort="trending", gender=gender, search=words
+    )
+    out += [
+        Offered(
+            voice=_shared(v),
+            gender=_word(v, "gender"),
+            age=_word(v, "age"),
+            accent=_word(v, "accent"),
+            about=_word(v, "description"),
+            sample=_sample(v.get("preview_url")),
+            mine=False,
+        )
+        for v in shared
+        if v["voice_id"] not in known
+    ]
+    return out, more
 
 
 def _secret(kept: str | None, value: str) -> str:
@@ -304,24 +469,38 @@ def _secret(kept: str | None, value: str) -> str:
     return _text(made, "secret_id")
 
 
-def prepare(answers_key: str, keep: Callable[[dict[str, str]], None]) -> str:
-    """The agent as this version of Pilao wants it: updated when it exists, made otherwise.
-    ``keep`` is given what exists there after each step: a failure leaves nothing behind."""
-    kept = made()
-    kept["secret"] = _secret(kept.get("secret"), answers_key)
-    keep(kept)
-    voice = french_voice()
-    settings = agent_settings(kept["secret"], voice.id)
+def _agent(kept: dict[str, str], choice: Choice) -> str:
+    settings = agent_settings(kept["secret"], choice)
     agent = kept.get("agent")
     if agent:
         try:
             _call("PATCH", f"/v1/convai/agents/{agent}", json=settings)
+            return agent
         except Gone:
-            agent = None
-    if not agent:
-        agent = _text(_call("POST", "/v1/convai/agents/create", json=settings), "agent_id")
-    keep({**kept, "agent": agent, "voice": voice.id, "voice_name": voice.name})
-    return agent
+            pass
+    return _text(_call("POST", "/v1/convai/agents/create", json=settings), "agent_id")
+
+
+def prepare(
+    answers_key: str, keep: Callable[[dict[str, str]], None], wanted: Choice
+) -> tuple[str, Choice]:
+    """The agent as this version of Pilao and the operator want it: updated when it exists, made
+    otherwise. ``keep`` is given what exists there after each step: a failure leaves nothing
+    behind. What the operator wants is kept by the caller, once the agent has spoken."""
+    kept = made()
+    kept["secret"] = _secret(kept.get("secret"), answers_key)
+    keep(kept)
+    voice = _added(wanted.voice) if wanted.voice else voice_in(wanted.language)
+    wanted = replace(wanted, voice=voice)
+    kept["agent"] = _agent(kept, wanted)
+    keep(kept)
+    return kept["agent"], wanted
+
+
+def restore() -> None:
+    """After a trial that failed: the agent speaks again as it did when it worked."""
+    if (kept := setup()) is not None:
+        _agent(kept, chosen())
 
 
 # ---------- a conversation ----------------------------------------------------------------------
@@ -336,11 +515,12 @@ def _signed_url(agent: str, *, numbered: bool) -> str:
     )
 
 
-def ticket() -> Ticket:
+def ticket(transport: Transport | None = None) -> Ticket:
+    """``transport``: the page asks for the other way in when a network blocks the first."""
     kept = setup()
     if kept is None:
         raise RealtimeError("La conversation en temps réel n'a pas été essayée.")
-    if get_settings().live_transport == "websocket":
+    if (transport or get_settings().live_transport) == "websocket":
         url = _signed_url(kept["agent"], numbered=True)
         number = parse_qs(urlsplit(url).query).get("conversation_id", [""])[0]
         if not number:

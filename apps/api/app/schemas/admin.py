@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.domain.dce_library import PieceKind, Rank, State, Trade
+from app.domain.live import TONGUES
 from app.schemas.auth import siret_ok
 from app.schemas.credits import HistoryOut
 
@@ -619,6 +620,15 @@ class VoiceTestOut(BaseModel):
     voice: VoiceSettingOut
 
 
+Eagerness = Literal["patient", "normal", "eager"]
+
+
+class LiveLastOut(BaseModel):
+    at: datetime
+    ok: bool
+    problem: str | None  # why it did not open
+
+
 class LiveSettingOut(BaseModel):
     """The live conversation (ADR-073): the switch, ElevenLabs' key, what the last good trial
     kept there."""
@@ -627,9 +637,53 @@ class LiveSettingOut(BaseModel):
     key_source: Literal["admin", "server", "none"]
     key_last4: str | None  # never the key itself
     voice: str | None  # its name
+    voice_id: str | None
+    language: str
+    speed: float
+    eagerness: Eagerness
+    languages: dict[str, str]  # those Pilao can speak: code, label
     tried_at: datetime | None  # None: to be tried before it is switched on
     outdated: bool  # tried with the settings of a former release: to be tried again
     eur_per_minute: float
+    last: LiveLastOut | None  # the last conversation somebody opened, whoever it was
+
+
+class LiveVoiceIn(BaseModel):
+    """A voice of the list below; ``owner``: of ElevenLabs' library, added to the account."""
+
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    owner: str = Field(default="", pattern=r"^[A-Za-z0-9_-]{0,128}$")
+    name: str = Field(min_length=1, max_length=200)
+
+
+class LiveChoiceIn(BaseModel):
+    """What is tried, and kept when it works."""
+
+    voice: LiveVoiceIn | None = None  # None: Pilao finds one in that language
+    language: str
+    speed: float = Field(ge=0.7, le=1.2)  # ElevenLabs' own limits
+    eagerness: Eagerness
+
+    @field_validator("language")
+    @classmethod
+    def _spoken(cls, value: str) -> str:
+        if value not in TONGUES:
+            raise ValueError("langue inconnue")
+        return value
+
+
+class LiveVoiceOut(LiveVoiceIn):
+    gender: str
+    age: str
+    accent: str
+    about: str
+    sample: str | None  # the address of a sentence it says
+    mine: bool  # in the account already
+
+
+class LiveVoicesOut(BaseModel):
+    voices: list[LiveVoiceOut]
+    more: bool
 
 
 class LiveSwitchIn(BaseModel):

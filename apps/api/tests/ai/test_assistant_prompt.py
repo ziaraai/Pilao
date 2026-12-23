@@ -12,6 +12,7 @@ from app.services.assistant.talk import Step
 
 def rendered() -> tuple[str, str]:
     return load_prompt("assistant").render(
+        language="français, avec « vous »",
         company="ACME",
         person="Amel",
         today="mercredi 23 décembre 2026",
@@ -33,6 +34,8 @@ def test_the_prompt_renders_with_its_guards() -> None:
     assert "n'envoies rien" in system
     assert "avant d'avoir cherché dans les pièces" in system  # a tender: look inside (ADR-075)
     assert "`read_tender`" in system and "`search_tender`" in system
+    assert "Tu parles français, avec « vous », comme" in system  # the operator's choice, aloud
+    assert "Les arguments des outils sont en français" in system
     assert "« dix-huit euros » : 18" in system  # a question may have been said aloud
     assert "<question>\nouvre le devis Dupont\n</question>" in user
     assert "{{" not in system + user

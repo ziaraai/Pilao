@@ -60,6 +60,13 @@ class ElevenLabs:
                 "public_owner_id": f"own{n}",
                 "name": name,
                 "usage_character_count_7d": n,
+                "gender": "male" if name == "Paul" else "female",
+                "age": "middle_aged",
+                "accent": "parisian",
+                "description": "Une voix posée.",
+                "category": "professional",
+                "language": "fr",
+                "preview_url": f"https://storage.googleapis.com/voix/{name}.mp3",
             }
             for n, name in ((1, "Paul"), (3, "Claire"), (2, "Anne"))
         ]
@@ -94,10 +101,29 @@ class ElevenLabs:
         if what == "voices":
             return 200, {"voices": self.voices}
         if what == "shared-voices":
-            wide = "use_cases" not in params
-            return 200, {"voices": self.shared if wide else [], "has_more": False}
+            found = [
+                v
+                for v in self.shared
+                if v["language"] == params["language"]
+                and params.get("gender") in (None, v["gender"])
+                and params.get("search", "").lower() in v["name"].lower()
+                and "use_cases" not in params  # none is « conversational » here
+            ]
+            size, page = int(params.get("page_size", 30)), int(params.get("page", 0))
+            more = len(found) > size * (page + 1)
+            return 200, {"voices": found[size * page : size * (page + 1)], "has_more": more}
         if what.startswith("voices/add/"):
-            return 200, {"voice_id": f"mine-{what.rsplit('/', 1)[1]}"}
+            source = what.rsplit("/", 1)[1]
+            self.voices.append(
+                {
+                    "voice_id": f"mine-{source}",
+                    "name": body["new_name"],
+                    "category": "professional",
+                    "labels": {"language": "fr", "accent": "parisian", "gender": "female"},
+                    "sharing": {"original_voice_id": source},
+                }
+            )
+            return 200, {"voice_id": f"mine-{source}"}
         if what == "convai/secrets":
             made = f"sec_{len(self.secrets) + 1}"
             self.secrets[made] = body["value"]
@@ -116,6 +142,8 @@ class ElevenLabs:
             agent = what.rsplit("/", 1)[1]
             if agent not in self.agents:
                 return self._missing()
+            if body["conversation_config"]["tts"]["voice_id"] == "muette":
+                return 422, {"detail": {"message": "This voice cannot be used."}}
             self.agents[agent] = body
             return 200, {"agent_id": agent}
         if what.startswith("convai/conversation/"):

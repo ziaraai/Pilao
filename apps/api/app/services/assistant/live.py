@@ -29,8 +29,8 @@ from app.db.models import (
     User,
     UserSession,
 )
-from app.domain.live import Heard, goodbye, heard, minutes_cost, news, trial_words
-from app.domain.speech import LIVE_TRIAL, aloud
+from app.domain.live import OWN_TONGUE, Heard, goodbye, heard, minutes_cost, news, trial_answer
+from app.domain.speech import aloud
 from app.modules import has_module
 from app.platform_settings import LIVE_ANSWERS_KEY
 from app.schemas.assistant import LiveAnswerOut, LiveOut, LiveStateOut
@@ -73,6 +73,7 @@ def start(
     session: UserSession,
     conversation_id: uuid.UUID | None,
     page: str | None,
+    transport: realtime.Transport | None = None,
 ) -> LiveOut:
     if not realtime.available():
         raise ApiError(503, "live_unavailable", UNAVAILABLE)
@@ -83,9 +84,10 @@ def start(
     for other in db.scalars(select(AssistantCall).where(_open(), AssistantCall.user_id == user.id)):
         close(db, other)  # one at a time for each person
     try:
-        ticket = realtime.ticket()
+        ticket = realtime.ticket(transport)
     except realtime.RealtimeError as exc:
         logger.warning("live conversation refused: %s", exc)
+        _paid(db, user.org_id, 0, str(exc))  # read by the operator (admin/live.py)
         raise ApiError(503, "live_unavailable", UNAVAILABLE) from exc
     call = AssistantCall(
         org_id=user.org_id,
@@ -147,8 +149,18 @@ def _open() -> ColumnElement[bool]:
     return AssistantCall.ended_at.is_(None)
 
 
-def close(db: Session, call: AssistantCall, at: datetime | None = None) -> None:
-    """Once: the minutes go to the company's AI costs, the words kept to compare are erased."""
+def _paid(db: Session, org_id: uuid.UUID, seconds: float, problem: str | None) -> None:
+    s = get_settings()
+    cost = minutes_cost(seconds, s.live_usd_per_minute) * s.usd_eur_rate
+    began = time.monotonic() - max(0.0, seconds)
+    llm.journal(db, org_id, None, realtime.TASK, realtime.MODEL, None, 0, 0, cost, began, problem)
+
+
+def close(
+    db: Session, call: AssistantCall, at: datetime | None = None, problem: str | None = None
+) -> None:
+    """Once: the minutes go to the company's AI costs, the words kept to compare are erased.
+    ``problem``: the sound never opened, nothing is owed."""
     at = at or datetime.now(UTC)
     ended = db.scalar(
         update(AssistantCall)
@@ -160,11 +172,12 @@ def close(db: Session, call: AssistantCall, at: datetime | None = None) -> None:
     db.commit()
     if ended is None:
         return
-    s = get_settings()
     seconds = min((at - call.created_at).total_seconds(), realtime.LONGEST_SECONDS)
-    cost = minutes_cost(seconds, s.live_usd_per_minute) * s.usd_eur_rate
-    began = time.monotonic() - max(0.0, seconds)
-    llm.journal(db, call.org_id, None, realtime.TASK, realtime.MODEL, None, 0, 0, cost, began, None)
+    why = " ".join((problem or "").split()) or None
+    if why is not None and call.turn == 0:
+        logger.warning("live conversation never opened: %s", why)
+        seconds = 0
+    _paid(db, call.org_id, seconds, why if call.turn == 0 else None)
     db.refresh(call)
 
 
@@ -179,6 +192,11 @@ def close_quiet(db: Session, now: datetime) -> int:
 
 
 # ---------- a question from ElevenLabs --------------------------------------------------------------
+
+
+def tongue() -> str:
+    """The language the operator chose for every conversation."""
+    return realtime.chosen().language
 
 
 def known(authorization: str | None, *, fresh: bool = False) -> bool:
@@ -222,8 +240,8 @@ def reply(
     with sessions() as db:
         call = db.scalar(select(AssistantCall).where(AssistantCall.number == number))
         if call is None:
-            asked = trial_words(runtime.secret(LIVE_ANSWERS_KEY), number)
-            return Reply(LIVE_TRIAL) if said.text == asked else Reply(OVER, "end")
+            trial = trial_answer(runtime.secret(LIVE_ANSWERS_KEY), number, said.text)
+            return Reply(trial) if trial else Reply(OVER, "end")
         account = _account(db, call)
         if account is None:
             close(db, call)
@@ -251,7 +269,7 @@ def reply(
         with _alone(sessions, number, lambda: still("think")):
             db.refresh(call)
             org, user = account
-            ask = Asker(db, org, user, queue, None, today_paris(), before=still)
+            ask = Asker(db, org, user, queue, None, today_paris(), before=still, tongue=tongue())
             out = _answer(ask, call, said)
             db.commit()  # nothing held once the next question may start
             return out
@@ -287,7 +305,7 @@ def _answer(ask: Asker, call: AssistantCall, said: Heard) -> Reply:
     last = Heard(call.heard, call.replies) if call.heard is not None else None
     question = news(last, said, answered=call.answer_id is not None)
     if not question and call.answer_id is not None:
-        return Reply(aloud(journal.answer_text(db, ask.user, call.answer_id)))
+        return Reply(_said(ask, journal.answer_text(db, ask.user, call.answer_id)))
     if last is not None and call.answer_id is None and last.replies == said.replies:
         _completed(ask, call, last.text, question)
     call.heard, call.replies = said.text, said.replies
@@ -302,7 +320,12 @@ def _answer(ask: Asker, call: AssistantCall, said: Heard) -> Reply:
         return Reply(exc.message)
     call.answer_id, call.last_at = out.id, datetime.now(UTC)
     db.commit()
-    return Reply(aloud(out.text))
+    return Reply(_said(ask, out.text))
+
+
+def _said(ask: Asker, text: str) -> str:
+    """« 936,00 € HT » is « 936 euros hors taxes » in French; the voice reads the others."""
+    return aloud(text) if ask.tongue == OWN_TONGUE else " ".join(text.split())
 
 
 def _completed(ask: Asker, call: AssistantCall, before: str, now: str) -> None:

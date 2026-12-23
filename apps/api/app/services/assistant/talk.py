@@ -28,6 +28,7 @@ from app.domain.assistant import (
     storable,
     unknown_figures,
 )
+from app.domain.live import TONGUES
 from app.schemas.assistant import AnswerOut, CardOut, ToolOut
 from app.services.assistant import journal, tools
 from app.services.assistant.asker import Asker
@@ -43,7 +44,7 @@ FOUND = "Voici ce que j'ai trouvé."
 NOT_FOUND = "Je n'ai pas trouvé. Pouvez-vous le dire autrement ?"
 UNAVAILABLE = "L'assistant est momentanément indisponible. Réessayez dans un instant."
 # these are asked to be seen; the others open their screen only when the person wants it
-_OPENS = frozenset({"find", "open_page", "draft_quote", "draft_invoice"})
+_OPENS = frozenset({"find", "open_page", "draft_quote", "draft_invoice", "note_on_tender"})
 
 
 class Step(BaseModel):
@@ -114,6 +115,7 @@ def _messages(
     prompt = load_prompt(TASK)
     declared = [t.model_dump() for t in tools.declarations(ask)]
     system, user = prompt.render(
+        language=TONGUES[ask.tongue].spoken,
         company=tagless(ask.org.name),
         person=tagless(ask.user.full_name or ""),
         today=long_day(ask.today) or "",

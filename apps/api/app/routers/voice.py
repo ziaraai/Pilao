@@ -23,6 +23,7 @@ from app.ai.realtime import NUMBER_HEADER
 from app.core.errors import ApiError
 from app.core.ratelimit import SlidingWindowLimiter
 from app.db.session import get_sessionmaker
+from app.domain.live import TONGUES
 from app.services.assistant import live
 from app.services.assistant.asker import Next
 from app.workers.queue import JobQueue, get_job_queue
@@ -31,7 +32,6 @@ logger = logging.getLogger("pilao.live")
 router = APIRouter(prefix="/voice", tags=["voice"])
 _limiter = SlidingWindowLimiter(max_calls=60, window_seconds=60)  # for one conversation
 _strangers = SlidingWindowLimiter(max_calls=60, window_seconds=60)  # each re-reads the settings
-LOOKING = "Je regarde. "
 PATIENCE = 2.5  # seconds without a word before « Je regarde. »
 PULSE = 1.0  # seconds between two empty lines: a listener who left is noticed
 
@@ -78,7 +78,7 @@ def _tool(tools: list[Any] | None, name: str) -> dict[str, Any] | None:
 
 
 async def _spoken(
-    work: Callable[[Callable[[Next], None]], live.Reply], tools: list[Any] | None
+    work: Callable[[Callable[[Next], None]], live.Reply], tools: list[Any] | None, looking: str
 ) -> AsyncIterator[str]:
     loop = asyncio.get_running_loop()
     steps: asyncio.Queue[Next | live.Reply] = asyncio.Queue()
@@ -101,7 +101,7 @@ async def _spoken(
             loop.call_soon_threadsafe(steps.put_nowait, out)
 
     threading.Thread(target=run, name="live-answer", daemon=True).start()
-    began, looking = time.monotonic(), False
+    began, waited = time.monotonic(), False
     out: live.Reply | None = None
     try:
         yield _chunk({"role": "assistant", "content": ""})
@@ -113,9 +113,9 @@ async def _spoken(
                 yield ": \n\n"
             if isinstance(step, live.Reply):
                 out = step
-            elif not looking and (step == "tool" or time.monotonic() - began > PATIENCE):
-                looking = True
-                yield _chunk({"content": LOOKING})
+            elif not waited and (step == "tool" or time.monotonic() - began > PATIENCE):
+                waited = True
+                yield _chunk({"content": looking})
         if out.text:
             yield _chunk({"content": out.text})
         wanted = "end_call" if out.then == "end" else None if out.text else "skip_turn"
@@ -146,7 +146,7 @@ def answer(
         return live.reply(sessions, queue, number, body.messages, told)
 
     return StreamingResponse(
-        _spoken(work, body.tools),
+        _spoken(work, body.tools, TONGUES[live.tongue()].looking),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},  # nginx: line by line
     )

@@ -16,6 +16,7 @@ from app.schemas.assistant import (
     ConversationOut,
     HeardOut,
     HistoryOut,
+    LiveEndIn,
     LiveIn,
     LiveOut,
     LivePageIn,
@@ -111,7 +112,7 @@ def read_aloud(entry_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> Response:
 def open_live(body: LiveIn, ctx: CurrentAuth, db: ScopedDb) -> LiveOut:
     """A live conversation (ADR-073): what the page needs to open the sound at ElevenLabs."""
     _live_limiter.check(str(ctx.user.id))
-    return live.start(db, ctx.user, ctx.session, body.conversation_id, body.page)
+    return live.start(db, ctx.user, ctx.session, body.conversation_id, body.page, body.transport)
 
 
 @router.get("/live/{call_id}")
@@ -126,5 +127,7 @@ def live_page(call_id: uuid.UUID, body: LivePageIn, ctx: CurrentAuth, db: Scoped
 
 
 @router.post("/live/{call_id}/end", status_code=204)
-def end_live(call_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> None:
-    live.close(db, live.get(db, ctx.user, call_id))
+def end_live(
+    call_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, body: LiveEndIn | None = None
+) -> None:
+    live.close(db, live.get(db, ctx.user, call_id), problem=body.problem if body else None)

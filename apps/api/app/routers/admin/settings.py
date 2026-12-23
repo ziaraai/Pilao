@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.ai.openrouter import OpenRouter, get_openrouter
 from app.core.admin_deps import AdminDb, AdminReadDb, CurrentAdmin
@@ -22,10 +22,12 @@ from app.schemas.admin import (
     GeneralValueIn,
     ImportSettingOut,
     ImportSwitchIn,
+    LiveChoiceIn,
     LiveKeyIn,
     LiveSettingOut,
     LiveSwitchIn,
     LiveTestOut,
+    LiveVoicesOut,
     ModelChoiceIn,
     ModelSettingOut,
     SettingsOut,
@@ -45,7 +47,7 @@ Mailboxes = Annotated[Opener, Depends(get_mailbox_opener)]
 
 @router.get("")
 def settings_state(db: AdminReadDb, client: Client) -> SettingsOut:
-    return svc.state(db, client, voice_svc.voice_out(), live_svc.live_out())
+    return svc.state(db, client, voice_svc.voice_out(), live_svc.live_out(db))
 
 
 @router.get("/catalogue")
@@ -193,6 +195,21 @@ def remove_live_key(request: Request, ctx: CurrentAdmin, db: AdminDb) -> Respons
 
 
 @router.post("/live/test")
-def try_live(request: Request, ctx: CurrentAdmin, db: AdminDb) -> LiveTestOut:
-    """A real conversation of one sentence at ElevenLabs, answered by Pilao."""
-    return live_svc.try_live(db, ctx.admin, client_ip(request))
+def try_live(
+    request: Request, ctx: CurrentAdmin, db: AdminDb, choice: LiveChoiceIn | None = None
+) -> LiveTestOut:
+    """A real conversation of one sentence at ElevenLabs, answered by Pilao, with the voice and
+    the settings of the screen: kept when it works."""
+    return live_svc.try_live(db, ctx.admin, choice, client_ip(request))
+
+
+@router.get("/live/voices")
+def live_voices(
+    ctx: CurrentAdmin,
+    language: Annotated[str, Query(pattern="^[a-z]{2}$")] = "fr",
+    gender: Annotated[str, Query(pattern="^(male|female)?$")] = "",
+    q: Annotated[str, Query(max_length=80)] = "",
+    page: Annotated[int, Query(ge=0, le=50)] = 0,
+) -> LiveVoicesOut:
+    """The voices to choose from (ADR-076): the account's, then ElevenLabs' library."""
+    return live_svc.voices(language, gender, q, page)

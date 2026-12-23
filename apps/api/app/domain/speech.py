@@ -238,7 +238,7 @@ def same_words(said: str, heard: str) -> bool:
     """The trial's sentence came back, but for a letter: the voice and the ear both work."""
     a, b = normalize_name(said).split(), normalize_name(heard).split()
     close = sum(1 for word in a if any(SequenceMatcher(None, word, o).ratio() >= 0.75 for o in b))
-    return bool(b) and close >= 0.8 * len(a)
+    return bool(a and b) and close >= 0.8 * len(a)
 
 
 # ---------- the trial from the administration ----------------------------------------------
@@ -246,7 +246,6 @@ def same_words(said: str, heard: str) -> bool:
 # a client's name and a word of the trade: what the assistant says and hears all day
 TRIAL = "Bonjour, ici Pilao. Le devis de la résidence des Tilleuls est prêt."
 TRIAL_SECONDS = 6
-LIVE_TRIAL = "Bonjour, ici Pilao. La conversation en temps réel fonctionne."  # ADR-073
 
 
 def _is_french(voice: str) -> bool:

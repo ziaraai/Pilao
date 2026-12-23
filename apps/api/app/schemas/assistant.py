@@ -89,6 +89,7 @@ Page = Annotated[str, StringConstraints(max_length=500)]
 class LiveIn(BaseModel):
     conversation_id: uuid.UUID | None = None  # None, or erased since: a new conversation
     page: Page | None = None
+    transport: Literal["webrtc", "websocket"] | None = None  # the other way in, after a failure
 
 
 class LiveOut(BaseModel):
@@ -96,6 +97,12 @@ class LiveOut(BaseModel):
     conversation_id: uuid.UUID
     transport: Literal["webrtc", "websocket"]
     ticket: str  # opens this conversation at ElevenLabs, once
+
+
+class LiveEndIn(BaseModel):
+    """``problem``: why the sound never opened, for the operator's screen."""
+
+    problem: Annotated[str, StringConstraints(max_length=300)] | None = None
 
 
 class LivePageIn(BaseModel):

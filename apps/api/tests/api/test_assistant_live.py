@@ -24,8 +24,7 @@ from app.db.models import (
     User,
     UserSession,
 )
-from app.domain.live import trial_words
-from app.domain.speech import LIVE_TRIAL
+from app.domain.live import TONGUES, trial_words
 from app.routers.voice import get_sessions
 from app.services.assistant import live
 from app.services.stale_works import sweep_stale_works
@@ -153,6 +152,9 @@ def test_it_cannot_open_without_the_provider_nor_the_budget(
 ) -> None:
     on.down = True
     assert c.post("/assistant/live", json={}).status_code == 503
+    [refused] = db.scalars(select(AiCall).where(AiCall.task == realtime.TASK)).all()
+    assert (refused.success, float(refused.cost_eur)) == (False, 0)  # shown to the operator
+    assert "Try again later" in (refused.error or "")
     on.down = False
 
     def spent(*_: object) -> None:
@@ -162,6 +164,25 @@ def test_it_cannot_open_without_the_provider_nor_the_budget(
     res = c.post("/assistant/live", json={})
     assert res.json()["error"]["message"] == "Le budget d'IA du mois est atteint."
     assert db.scalars(select(AssistantCall)).all() == []
+
+
+def test_the_page_asks_for_the_other_way_in_and_says_why(
+    c: TestClient, on: ElevenLabs, db: Session
+) -> None:
+    """A network that blocks the sound of the first one (WebRTC): the page tries a plain line."""
+    first = opened(c)
+    why = {"problem": "webrtc : could not establish  pc connection"}
+    assert c.post(f"/assistant/live/{first['id']}/end", json=why).status_code == 204
+    [failed] = db.scalars(select(AiCall).where(AiCall.task == realtime.TASK)).all()
+    assert (failed.success, failed.error) == (False, "webrtc : could not establish pc connection")
+    assert float(failed.cost_eur) == 0
+    second = opened(c, conversation_id=first["conversation_id"], transport="websocket")
+    assert second["transport"] == "websocket" and second["ticket"].startswith("ws")
+    too_long = {"problem": "x" * 301}
+    assert c.post(f"/assistant/live/{second['id']}/end", json=too_long).status_code == 422
+    assert c.post(f"/assistant/live/{second['id']}/end").status_code == 204
+    db.expire_all()
+    assert sum(a.success for a in db.scalars(select(AiCall))) == 1
 
 
 # ---------- the questions ------------------------------------------------------------------------
@@ -191,6 +212,26 @@ def test_a_question_is_answered_aloud_and_written_down(
     }
     assert (shown["turn"], shown["problem"]) == (1, None)
     assert shown["entries"][1]["cards"][0]["title"] == "Vitres"
+
+
+def test_it_answers_in_the_language_the_operator_chose(
+    c: TestClient, labs: ElevenLabs, ears: Ears, model: Model, db: Session
+) -> None:
+    labs.shared[0]["language"] = "ar"
+    switched_on(db, prepared(realtime.Choice(language="ar")))
+    new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
+    opened(c)
+    answer = "هاو الدوفي تاع Dupont SA، 936,00 € HT."
+    model.steps = [
+        {"tool": "find", "args": {"what": "Dupont", "kind": "quote"}},
+        {"answer": answer},
+    ]
+    said, _, _ = ears.ask(labs.numbers[-1], "حل الدوفي تاع Dupont")
+    assert said == TONGUES["ar"].looking + answer  # the voice reads the figures itself
+    assert "Tu parles arabe" in str(model.given[0][0]["content"])
+    model.steps = [{"answer": "Oui."}]
+    c.post("/assistant/messages", json={"text": "bonjour"})  # in writing: French, as the screens
+    assert "Tu parles français" in str(model.given[-1][0]["content"])
 
 
 def test_the_open_screen_is_the_one_of_now(
@@ -285,7 +326,7 @@ def test_only_elevenlabs_may_ask(
 
 def test_the_trial_is_answered_without_an_account(on: ElevenLabs, ears: Ears) -> None:
     words = trial_words(ANSWERS, "conv_essai")
-    assert ears.ask("conv_essai", words)[:2] == (LIVE_TRIAL, None)
+    assert ears.ask("conv_essai", words)[:2] == (TONGUES["fr"].trial, None)
     ears.said.pop()
     said, tool, _ = ears.ask("conv_autre", words)  # those words are for one conversation
     assert (said, tool) == (live.OVER, "end_call")
