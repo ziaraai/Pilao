@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Icon, type IconName } from "@/components/icon";
 import type { Reading } from "@/components/assistant/use-reader";
+import type { Phase } from "@/components/assistant/use-voice";
 import { Spinner } from "@/components/ui";
 import { ApiError, apiDone, errorMessage } from "@/lib/api";
 import {
@@ -340,75 +341,82 @@ const BAR =
 const GO =
   "grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-navy text-white hover:bg-[#0a2a63] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:bg-slate-200 disabled:text-slate-500";
 
-/** The bar while a question is said: what the microphone hears, then the words on their way. */
-export function Listening({
-  state,
+const WORDS: Record<Exclude<Phase, "off">, string> = {
+  asking: "J'ouvre le micro…",
+  on: "Je vous écoute",
+  writing: "J'écris votre question…",
+  thinking: "Je cherche…",
+  reading: "Je vous réponds…",
+};
+
+/** The bar of a spoken conversation: whose turn it is. Nothing to press between two questions. */
+export function Talking({
+  phase,
   seconds,
   wave,
-  onCancel,
+  onEnd,
   onSend,
+  onInterrupt,
 }: {
-  state: "asking" | "on" | "writing";
+  phase: Exclude<Phase, "off">;
   seconds: number;
   wave: number[];
-  onCancel: () => void;
+  onEnd: () => void;
   onSend: () => void;
+  onInterrupt: () => void;
 }) {
-  const go = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (state === "on") go.current?.focus();
-  }, [state]);
-  const words = {
-    asking: "J'ouvre le micro…",
-    on: "Je vous écoute",
-    writing: "J'écris votre question…",
-  }[state];
+  const words = WORDS[phase];
+  const reading = phase === "reading";
   return (
     <div className={`${BAR} pl-1.5`}>
-      <RoundButton icon="close" label="Annuler" onClick={onCancel} />
+      <RoundButton
+        icon="close"
+        label="Terminer la conversation"
+        onClick={onEnd}
+      />
       <p role="status" className="sr-only">
-        {words}
+        {phase === "on" ? words : ""}
       </p>
-      {state === "on" ? (
-        <div
-          aria-hidden="true"
-          className="flex h-11 min-w-0 flex-1 items-center gap-3 px-1"
-        >
-          <span className="flex h-7 min-w-0 flex-1 items-center justify-between">
-            {(wave.length ? wave : Array<number>(BARS).fill(0)).map(
-              (level, i) => (
-                <span
-                  key={i}
-                  className="w-[3px] rounded-full bg-brand-navy"
-                  style={{ height: `${Math.max(12, level * 100)}%` }}
-                />
-              ),
+      <div
+        aria-hidden="true"
+        className="flex h-11 min-w-0 flex-1 items-center gap-3 px-1 text-[15px] text-slate-600"
+      >
+        {phase === "on" ? (
+          <>
+            <span className="shrink-0">{words}</span>
+            <span className="flex h-7 min-w-0 flex-1 items-center justify-end gap-[3px] overflow-hidden">
+              {(wave.length ? wave : Array<number>(BARS).fill(0)).map(
+                (level, i) => (
+                  <span
+                    key={i}
+                    className="w-[3px] shrink-0 rounded-full bg-brand-navy"
+                    style={{ height: `${Math.max(12, level * 100)}%` }}
+                  />
+                ),
+              )}
+            </span>
+            {seconds > LONGEST - 10 && (
+              <span className="font-semibold text-amber-800 tabular-nums">
+                {clock(seconds)}
+              </span>
             )}
-          </span>
-          <span
-            className={`text-sm tabular-nums ${seconds > LONGEST - 10 ? "font-semibold text-amber-800" : "text-slate-600"}`}
-          >
-            {clock(seconds)}
-          </span>
-        </div>
-      ) : (
-        <p
-          aria-hidden="true"
-          className="flex h-11 min-w-0 flex-1 items-center gap-2.5 px-1 text-[15px] text-slate-600"
-        >
-          <span className="h-3 w-3 shrink-0 rounded-full bg-brand-navy motion-safe:animate-pulse" />
-          {words}
-        </p>
-      )}
+          </>
+        ) : (
+          <>
+            <span className="h-3 w-3 shrink-0 rounded-full bg-brand-navy motion-safe:animate-pulse" />
+            {words}
+          </>
+        )}
+      </div>
       <button
-        ref={go}
         type="button"
-        aria-label="Envoyer ma question"
-        disabled={state !== "on"}
-        onClick={onSend}
+        aria-label={reading ? "Interrompre Pilao" : "Envoyer tout de suite"}
+        title={reading ? "Interrompre" : "Envoyer tout de suite"}
+        disabled={!reading && phase !== "on"}
+        onClick={reading ? onInterrupt : onSend}
         className={GO}
       >
-        <Icon name="send" />
+        <Icon name={reading ? "stop" : "send"} />
       </button>
     </div>
   );
@@ -467,7 +475,7 @@ export function Composer({
       {onListen && (
         <RoundButton
           icon="mic"
-          label="Poser la question à voix haute"
+          label="Parler à Pilao"
           onClick={onListen}
           disabled={busy}
         />

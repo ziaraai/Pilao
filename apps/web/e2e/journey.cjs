@@ -88,13 +88,45 @@ function totp(secret, offsetSteps = 0) {
 let current; // the page, for a screenshot when a step fails
 const consoleErrors = [];
 
+/** In the page: a microphone that speaks when told, `say(seconds)`, over the hiss of a room. */
+function fakeMicrophone() {
+  navigator.mediaDevices.getUserMedia = async () => {
+    const context = new AudioContext();
+    const out = context.createMediaStreamDestination();
+    const hiss = context.createBufferSource();
+    hiss.buffer = context.createBuffer(
+      1,
+      context.sampleRate,
+      context.sampleRate,
+    );
+    const noise = hiss.buffer.getChannelData(0);
+    noise.forEach((_, i) => (noise[i] = (Math.random() - 0.5) * 0.004));
+    hiss.loop = true;
+    hiss.connect(out);
+    hiss.start();
+    const voice = context.createOscillator();
+    const loud = context.createGain();
+    voice.type = "sawtooth";
+    voice.frequency.value = 150;
+    loud.gain.value = 0;
+    voice.connect(loud).connect(out);
+    voice.start();
+    window.say = (seconds) => {
+      const now = context.currentTime;
+      for (let at = 0; at < seconds; at += 0.25) {
+        loud.gain.setValueAtTime(0.25, now + at); // a syllable
+        loud.gain.setValueAtTime(0, now + at + 0.18);
+      }
+      loud.gain.setValueAtTime(0, now + seconds);
+    };
+    window.microphone = out.stream.getTracks()[0];
+    return out.stream;
+  };
+}
+
 (async () => {
   const browser = await chromium.launch({
-    args: [
-      "--no-proxy-server",
-      "--use-fake-device-for-media-stream", // a microphone that beeps, allowed at once
-      "--use-fake-ui-for-media-stream",
-    ],
+    args: ["--no-proxy-server"],
   });
   const page = await browser.newPage({
     viewport: { width: 1280, height: 900 },
@@ -3089,7 +3121,7 @@ const consoleErrors = [];
   }
   await page.goto(`${WEB}/crm`);
   const mic = page.getByRole("button", {
-    name: "Poser la question à voix haute",
+    name: "Parler à Pilao",
   });
   await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
   await page.getByLabel("Votre demande").waitFor();
@@ -3105,29 +3137,34 @@ const consoleErrors = [];
   await admin.getByText("Activée : le micro est dans la fenêtre").waitFor();
   await admin.locator("#voix").scrollIntoViewIfNeeded();
   await admin.screenshot({ path: `${S}/admin-voix.png` });
+  await page.addInitScript(fakeMicrophone);
   await page.goto(`${WEB}/crm`);
-  await mic.click();
-  await page.getByText("0:02").waitFor();
+  const turnOf = (words) => page.locator("section").getByText(words).last();
+  const said = talk.getByText("Je veux voir la fiche de Tilleuls", {
+    exact: true,
+  });
+  await mic.click(); // once for the whole conversation
+  await turnOf("Je vous écoute").waitFor();
+  const before = await said.count(); // written on the phone above
+  await page.evaluate(() => window.say(1.5));
+  await page.waitForTimeout(900);
   await page.screenshot({ path: `${S}/assistant-ecoute.png` });
-  await page.getByRole("button", { name: "Annuler", exact: true }).click();
-  await mic.click();
-  await page.getByText("0:02").waitFor();
-  await page.getByRole("button", { name: "Envoyer ma question" }).click();
   await page.waitForURL("**/crm/clients/*");
-  await page.getByRole("button", { name: "Arrêter la lecture" }).waitFor();
-  await page
-    .getByRole("button", { name: "Écouter la réponse" })
-    .last()
-    .waitFor();
-  if (
-    (await talk
-      .getByText("Je veux voir la fiche de Tilleuls", { exact: true })
-      .count()) !== 2 // written on the phone above, then said
-  )
-    throw new Error("the question said is not in the conversation once");
+  await turnOf("Je vous réponds…").waitFor();
+  if (await page.evaluate(() => window.microphone.enabled))
+    throw new Error("the microphone listens while the answer is read");
+  await turnOf("Je vous écoute").waitFor(); // again, by itself
+  await page.evaluate(() => window.say(1.5));
+  await turnOf("Je vous réponds…").waitFor();
+  if ((await said.count()) !== before + 2)
+    throw new Error("the two questions said are not in the conversation");
+  await page.getByRole("button", { name: "Terminer la conversation" }).click();
+  await mic.waitFor();
+  if (await page.evaluate(() => window.microphone.readyState !== "ended"))
+    throw new Error("the microphone stays open after the conversation");
   await page.getByRole("button", { name: "Fermer", exact: true }).click();
   step(
-    "the assistant's voice: refused until tried, tried and switched on by Pilao; a question said and given up, then said, written down, its record opened and its answer read",
+    "the assistant's voice: refused until tried, tried and switched on by Pilao; one tap, two questions said and answered aloud, each end found by itself, the microphone given back",
   );
 
   // 18b. « Tous les DCE » (ADR-063): two notices the robot takes (one only gives the platform's

@@ -127,6 +127,7 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [x] VOC-3a La bulle et la fenêtre, à l'écrit : conversation à côté de la page, brouillons à relire ou à supprimer, téléphone, pannes (US-8.4, US-8.5, ADR-070)
 - [ ] Essai avec un vrai modèle : l'exploitant active l'assistant pour sa seule entreprise et pose de vraies questions ; corrections avant de l'ouvrir à un client
 - [x] VOC-3b La voix : micro dans la barre, question écrite, réponse lue, « Écouter », « Essayer la voix » dans l'administration (US-8.6, US-8.7, ADR-071). Éteinte au départ ; premier essai réel par l'exploitant
+- [x] VOC-3c La conversation directe : un seul toucher, la fin de la phrase trouvée par la page, la réponse lue, puis de nouveau l'écoute (US-8.6, ADR-072)
 - [ ] VOC-4 Trente questions types, limite de minutes, voix d'homme ou de femme au choix, liste des anciennes conversations
 
 ## V2 (après validation)

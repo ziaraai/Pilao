@@ -3,8 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   audible,
   clock,
+  ending,
+  goodbye,
+  hears,
   levels,
   microphoneProblem,
+  NOT_YET,
   setVoiceMuted,
   toWav,
   voiceMuted,
@@ -55,6 +59,85 @@ describe("the sound of a question", () => {
     expect(audible(tone(3, 0.002))).toBe(false); // the hiss of a room
     expect(audible(joined(tone(0.05, 0.9), tone(2, 0)))).toBe(false); // a finger on the case
     expect(audible(new Float32Array(0))).toBe(false);
+  });
+});
+
+/** What the microphone gives, ten times a second: [seconds, level] one after the other. */
+function listened(...sounds: [number, number][]) {
+  const room = Math.min(...sounds.map(([, level]) => level), 0.02);
+  let ear = NOT_YET;
+  let at = 0;
+  for (const [seconds, level] of sounds)
+    for (let i = 0; i < Math.round(seconds * 10); i++) {
+      // a voice goes up and down: one moment in five is a breath between two words
+      const breath = level > 0.03 && i % 5 === 4;
+      ear = hears(ear, breath ? room : level, 0.1);
+      at += 0.1;
+      const end = ending(ear);
+      if (end) return { end, at: Math.round(at * 10) / 10 };
+    }
+  return { end: null, at: Math.round(at * 10) / 10 };
+}
+
+describe("the end of a turn, without any button", () => {
+  it("is the silence that follows the words", () => {
+    const { end, at } = listened([1, 0.002], [2, 0.1], [5, 0.002]);
+    expect(end).toBe("said");
+    expect(at).toBeGreaterThan(4);
+    expect(at).toBeLessThan(4.6);
+  });
+
+  it("is not a pause to think", () => {
+    expect(
+      listened([0.5, 0.002], [1, 0.1], [0.9, 0.002], [1, 0.1]).end,
+    ).toBeNull();
+  });
+
+  it("is found for a low voice, and beside a fan", () => {
+    expect(listened([0.5, 0.001], [1.5, 0.02], [2, 0.001]).end).toBe("said");
+    expect(listened([1, 0.015], [2, 0.12], [2, 0.015]).end).toBe("said");
+  });
+
+  it("is found when the words come at once", () => {
+    expect(listened([2, 0.1], [2, 0.002]).end).toBe("said");
+  });
+
+  it("does not cut a low voice that never breathes", () => {
+    const { end } = listened([0.3, 0.002], [3.8, 0.029], [0.4, 0.002]);
+    expect(end).toBeNull();
+  });
+
+  it("comes after eight seconds when nobody speaks", () => {
+    expect(listened([20, 0.002])).toEqual({ end: "nobody", at: 8 });
+    // a door, then nothing
+    expect(listened([1, 0.002], [0.1, 0.5], [20, 0.002])).toEqual({
+      end: "nobody",
+      at: 8,
+    });
+  });
+
+  it("does not come from a long speech", () => {
+    expect(listened([0.5, 0.002], [40, 0.1]).end).toBeNull();
+  });
+});
+
+describe("the last words of a conversation", () => {
+  it("end it, alone in the sentence", () => {
+    for (const said of [
+      "Stop.",
+      "Au revoir !",
+      "Merci, c'est tout.",
+      "C’est bon, merci",
+      "Arrête",
+    ])
+      expect(goodbye(said), said).toBe(true);
+    for (const said of [
+      "Arrête le contrat de Tilleuls",
+      "Non merci",
+      "Merci de préparer un devis",
+      "",
+    ])
+      expect(goodbye(said), said).toBe(false);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
- * The voice of the assistant (ADR-071): the sound of a question brought to what the server
- * reads, and what is said when the microphone does not answer. The sound leaves the device only
- * when the person sends it; it is kept nowhere.
+ * The voice of the assistant (ADR-071, ADR-072): the end of what a person says, the sound of a
+ * question brought to what the server reads, and what is shown when the microphone does not
+ * answer. The sound leaves the device once something was said; it is kept nowhere.
  */
 
 export const RATE = 16_000; // samples per second, one channel: enough for a voice
@@ -78,6 +78,74 @@ export function microphoneProblem(err: unknown): string {
     return "Le micro est bloqué. Autorisez-le pour ce site dans votre navigateur, puis réessayez.";
   if (name === "NotFoundError") return "Aucun micro trouvé sur cet appareil.";
   return "Le micro ne répond pas : une autre application l'utilise peut-être.";
+}
+
+// ---------- the end of a turn ------------------------------------------------------------------
+
+const PAUSE = 1.2; // seconds of silence after the words: it is the assistant's turn
+const PATIENCE = 8; // seconds without a word: nobody is there
+const SPOKEN = 0.25; // seconds: less is a door, a cough
+const ROOM = 40; // the last levels kept: the quietest is the sound of the room
+const NOISIEST = 0.02; // a room louder than that is somebody talking since the first moment
+
+/** What was heard since the microphone opened for this turn. */
+export type Ear = {
+  room: number[];
+  spoken: number; // seconds of voice
+  quiet: number; // seconds since the last word
+  past: number;
+};
+export const NOT_YET: Ear = { room: [], spoken: 0, quiet: 0, past: 0 };
+
+/** The ear after a new level (0 to 1) that lasted `seconds`. */
+export function hears(ear: Ear, level: number, seconds: number): Ear {
+  const room = [...ear.room, level].slice(-ROOM);
+  const floor = Math.min(NOISIEST, ...room);
+  // the end of a word is lower than its start
+  const voice =
+    Math.max(LOUD, floor * 3) * (ear.spoken && !ear.quiet ? 0.7 : 1);
+  const loud = level >= voice;
+  return {
+    room,
+    spoken: ear.spoken + (loud ? seconds : 0),
+    quiet: loud ? 0 : ear.quiet + seconds,
+    past: ear.past + seconds,
+  };
+}
+
+/** The person has finished, or nobody spoke; null while it goes on. */
+export function ending(ear: Ear): "said" | "nobody" | null {
+  const close = 1e-6;
+  if (ear.spoken >= SPOKEN - close)
+    return ear.quiet >= PAUSE - close ? "said" : null;
+  return ear.past >= PATIENCE - close ? "nobody" : null;
+}
+
+const LAST_WORDS = new Set([
+  "stop",
+  "arrete",
+  "arrete toi",
+  "termine",
+  "merci",
+  "merci au revoir",
+  "au revoir",
+  "c est tout",
+  "merci c est tout",
+  "non c est tout",
+  "non merci c est tout",
+  "c est tout merci",
+  "c est bon merci",
+]);
+
+/** The conversation is over: nothing to ask the assistant. */
+export function goodbye(text: string): boolean {
+  const words = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+  return LAST_WORDS.has(words);
 }
 
 // ---------- while listening --------------------------------------------------------------------

@@ -613,14 +613,14 @@ En tant qu'utilisateur, j'ouvre l'assistant d'un clic et je lui écris comme dan
 - CA4 Un devis en brouillon se supprime aussi sur sa page, sauf s'il est dans un dossier, ou si un contrat, un chantier ou une facture en vient.
 
 **US-8.6 Parler à l'assistant**
-En tant qu'utilisateur, je touche le micro, je pose ma question, et j'entends la réponse.
+En tant qu'utilisateur, je touche le micro une fois, et je parle avec Pilao comme au téléphone.
 - CA1 Le micro est dans la barre, à côté d'« Envoyer », seulement si la voix est activée dans l'administration et si l'appareil sait enregistrer.
-- CA2 Pendant l'écoute : l'onde, le temps, « Annuler » (ou « Échap ») et « Envoyer ». 60 secondes au plus, puis la question part.
-- CA3 La question s'écrit dans la conversation, après ce qui était déjà dans la barre ; la réponse s'écrit et se lit. Une question écrite n'a jamais de réponse lue toute seule.
-- CA4 Toucher le micro, « Arrêter la lecture » ou « Couper la voix » (retenu sur l'appareil) arrête la lecture. « Écouter » est sous chaque réponse.
-- CA5 Sur téléphone, la réponse pliée en note se lit aussi, avec un micro pour poser la question suivante.
-- CA6 Jamais d'écoute permanente : fermer la fenêtre, changer d'onglet ou verrouiller le téléphone éteint le micro, et rien n'est envoyé.
-- CA7 Rien n'a été dit : c'est dit, rien n'est envoyé. Le service ne répond pas : « Réessayer » renvoie le même son, sans redire la question.
+- CA2 Un seul toucher ouvre la conversation. Pilao comprend seul que la personne a fini (1,2 seconde de silence après des mots), écrit la question, répond à voix haute, puis réécoute sans qu'on touche rien.
+- CA3 La barre dit à qui est le tour : « Je vous écoute » avec l'onde, « J'écris votre question… », « Je cherche… », « Je vous réponds… ». La croix (ou « Échap ») termine. La flèche envoie tout de suite, pour un lieu bruyant ; 60 secondes au plus par question.
+- CA4 Pendant la réponse, « Interrompre Pilao » rend la parole. « Couper la voix » (retenu sur l'appareil) garde les réponses écrites, et la conversation continue. Une question écrite n'a jamais de réponse lue toute seule ; « Écouter » est sous chaque réponse.
+- CA5 Sur téléphone, quand une fiche s'ouvre, la conversation continue dans la note au-dessus de la bulle, avec la même barre.
+- CA6 Jamais d'écoute permanente : la conversation se termine sur « merci », « stop », « au revoir » ou « c'est tout », après 8 secondes sans personne (c'est dit), quand la fenêtre se ferme, la page est quittée ou le téléphone verrouillé, et après 15 minutes.
+- CA7 Mal entendu : « Vous pouvez répéter ? », une fois ; la deuxième, la conversation s'arrête. Le service ne répond pas : « Réessayer » renvoie le même son, sans redire la question, et la conversation reprend.
 - CA8 Un prix dit en lettres (« quinze euros ») vaut un prix écrit. Le son n'est gardé nulle part ; la phrase est dans la conversation (90 jours).
 
 **US-8.7 Activer la voix** (administration, Réglages, carte « Voix de l'assistant »)

@@ -856,7 +856,7 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Contexte** : le cahier des charges du 22/12 retenait Gemini Live de Google (une conversation parlée, directe). Vérification faite : il demande une nouvelle clé payante, Google garde les échanges 55 jours, contre notre politique de confidentialité, et le modèle parle seul : la garde des chiffres (ADR-069) ne lit pas ce qu'il dit. Conception : `docs/superpowers/specs/2026-12-23-assistant-voix-design.md`.
 - **Décision** :
   - **Deux appels autour de l'assistant écrit** : la question dite devient du texte, l'assistant répond comme à l'écrit (mêmes outils, mêmes droits, mêmes chiffres vérifiés), la réponse devient un son. Par OpenRouter (`app/ai/speech.py`), avec la clé, le budget et l'option « aucune conservation » de tous nos appels ; Voxtral, de Mistral, d'abord.
-  - **On touche pour parler**, jamais d'écoute permanente. 60 secondes au plus. Le son est préparé dans le navigateur (WAV 16 kHz) ; un silence n'est pas envoyé (une transcription de silence invente des phrases).
+  - **On touche pour parler**, jamais d'écoute permanente (une fois par conversation depuis l'ADR-072). 60 secondes au plus. Le son est préparé dans le navigateur (WAV 16 kHz) ; un silence n'est pas envoyé (une transcription de silence invente des phrases).
   - **Une réponse n'est lue que si la question a été dite** ; « Écouter » sous chaque réponse ; « Couper la voix » est retenu sur l'appareil.
   - **Le son n'est gardé nulle part.** Il reste dans la page le temps d'être écrit : « Réessayer » ne fait pas répéter.
   - **Essayer avant d'activer** : l'administration fait dire une phrase, la fait réécrire et compare. Le nom exact des modèles et des voix chez OpenRouter n'a pas pu être vérifié d'ici : l'essai prend le premier qui marche parmi ceux du serveur, et l'interrupteur ne s'allume qu'après.
@@ -864,3 +864,16 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : Gemini Live (ci-dessus ; reste possible, `POST /assistant/conversations/{id}/tools` ne change pas) ; la dictée du navigateur (absente ou inégale selon l'appareil, et le son part chez Google ou Apple hors de notre contrat) ; un modèle sur notre serveur (trop lent sans carte graphique).
 - **Coût** : environ 0,004 $ par question (10 secondes dites, 200 signes lus), en plus de la réponse elle-même.
 - **Statut** : fait, éteint au départ. Limites connues : 2 à 4 secondes avant d'entendre la réponse ; voix françaises de femme seulement ; pas encore essayé avec un vrai fournisseur, ni sur un iPhone ou un Android réels ; la politique de confidentialité a été complétée sans nouvelle version des conditions (même sous-traitant, mêmes règles), comme pour l'ADR-055.
+
+## ADR-072 — La conversation directe : un seul toucher
+
+- **Date** : 2026-12-23
+- **Contexte** : premier essai réel de la voix (ADR-071) par l'exploitant : elle marche, mais il faut toucher le micro puis envoyer à chaque phrase. « Je veux une voix directe. »
+- **Décision** :
+  - **Un toucher ouvre la conversation**, puis chacun parle à son tour : la page trouve la fin de la phrase, la question est écrite, la réponse lue, et le micro réécoute. Rien ne change sur le serveur.
+  - **La fin de la phrase est trouvée dans le navigateur** (`lib/voice.ts`, `hears` et `ending`) : un quart de seconde de voix au moins, puis 1,2 seconde de silence. Le seuil suit le bruit de la pièce (le moment le plus calme des 3 dernières secondes). La flèche d'envoi reste, pour un lieu trop bruyant.
+  - **Le micro est coupé pendant que Pilao cherche et répond** : il ne s'entend pas lui-même, et rien n'est écouté. On l'interrompt en touchant, pas en parlant.
+  - **La conversation se termine seule** : « merci », « stop », « au revoir », « c'est tout » (reconnus dans la page, sans appel à l'assistant), 8 secondes sans personne, deux tours mal entendus, page quittée, ou 15 minutes.
+  - **Elle suit la personne sur téléphone** : quand une fiche s'ouvre, la même barre est dans la note au-dessus de la bulle. L'écran reste allumé pendant la conversation.
+- **Alternatives écartées** : Gemini Live, qu'on coupe en parlant (Google garde les échanges 55 jours, et la garde des chiffres ne lit pas ce qu'il dit, ADR-071) ; laisser le micro ouvert pendant la réponse (sur un téléphone, Pilao se répondrait à lui-même) ; un détecteur de voix par modèle dans la page (plusieurs mégaoctets à charger pour un gain faible dans un bureau).
+- **Statut** : fait. Limites connues : 2 à 4 secondes entre la fin de la phrase et la réponse ; une télévision ou des voix proches empêchent de trouver la fin de la phrase (la flèche envoie) ; essayé dans Chromium avec un micro simulé, pas encore sur un iPhone ou un Android réels.

@@ -2,80 +2,57 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { levels, LONGEST, microphoneProblem } from "@/lib/voice";
+import { ending, hears, levels, LONGEST, NOT_YET } from "@/lib/voice";
 
 const EVERY = 80; // ms between two bars of the wave
 
-type Recording = {
+type Device = {
   stream: MediaStream;
-  recorder: MediaRecorder;
-  parts: Blob[];
   context: AudioContext | null;
-  timer: number;
+  level: () => number | null; // between 0 and 1; null: this browser cannot tell
+};
+
+/** What was heard in one turn, and why it stopped. */
+export type Heard = { sound: Blob; end: "said" | "nobody" | "long" | "sent" };
+
+type Take = {
+  finish: (end: Heard["end"]) => void;
+  giveUp: (lost: boolean) => void;
 };
 
 /**
- * The microphone, for one question at a time (ADR-071): opened by a tap, closed by the next
- * one, after a minute, or as soon as the page is left. Nothing is ever listened to in between.
+ * The microphone of a conversation (ADR-072): opened by one tap, it listens turn after turn, and
+ * tells by itself when the person has finished. Between two turns the page receives no sound;
+ * `close` gives the microphone back to the device.
  */
-export function useMicrophone(onLimit: () => void) {
-  const [state, setState] = useState<"off" | "asking" | "on">("off");
+export function useMicrophone() {
   const [seconds, setSeconds] = useState(0);
   const [wave, setWave] = useState<number[]>([]);
-  const [problem, setProblem] = useState<string | null>(null);
-  const now = useRef<Recording | null>(null);
-  const turn = useRef(0); // a permission given after « Annuler » opens nothing
-  const limit = useRef(onLimit);
-  useEffect(() => {
-    limit.current = onLimit;
-  }, [onLimit]);
+  const device = useRef<Device | null>(null);
+  const take = useRef<Take | null>(null);
+  const opening = useRef(0); // a permission given after the end opens nothing
 
-  /** The red light of the device goes off at once. */
-  const release = useCallback(() => {
-    const was = now.current;
-    now.current = null;
-    turn.current += 1;
-    if (was) {
-      window.clearInterval(was.timer);
-      was.stream.getTracks().forEach((track) => track.stop());
-      void was.context?.close().catch(() => undefined);
-    }
-    setState("off");
-    return was;
+  const drop = useCallback((lost: boolean) => {
+    opening.current += 1;
+    take.current?.giveUp(lost);
+    if (device.current) release(device.current);
+    device.current = null;
   }, []);
 
-  const cancel = useCallback(() => {
-    const was = now.current;
-    if (was && was.recorder.state !== "inactive") was.recorder.stop();
-    release();
-    setProblem(null);
-  }, [release]);
+  /** The red light of the device goes off at once. */
+  const close = useCallback(() => drop(false), [drop]);
 
-  useEffect(() => {
-    const leave = () => {
-      if (now.current && document.visibilityState === "hidden") cancel();
-    };
-    document.addEventListener("visibilitychange", leave);
-    window.addEventListener("pagehide", cancel);
-    return () => {
-      document.removeEventListener("visibilitychange", leave);
-      window.removeEventListener("pagehide", cancel);
-      cancel();
-    };
-  }, [cancel]);
+  useEffect(() => close, [close]);
 
-  async function start() {
-    if (now.current || state === "asking") return;
-    const mine = ++turn.current;
-    setProblem(null);
-    setSeconds(0);
-    setWave([]);
-    setState("asking");
+  /** In the tap itself. False when it is no longer needed; throws when there is no microphone. */
+  const open = useCallback(async (): Promise<boolean> => {
+    close();
+    const mine = opening.current;
     let context: AudioContext | null = null;
     try {
       context = new AudioContext(); // in the tap itself: iPhone wants it there
     } catch {
-      // no wave: the question is recorded all the same
+      // no wave and no end found by itself: the question is sent by the button
     }
     let stream: MediaStream | null = null;
     try {
@@ -87,78 +64,107 @@ export function useMicrophone(onLimit: () => void) {
           autoGainControl: true,
         },
       });
-      if (turn.current === mine && document.visibilityState === "hidden")
-        cancel();
-      if (turn.current !== mine) {
-        stream.getTracks().forEach((track) => track.stop());
-        void context?.close().catch(() => undefined);
-        return;
+      const now = { stream, context, level: meter(stream, context) };
+      if (opening.current !== mine || document.visibilityState === "hidden") {
+        release(now);
+        return false;
       }
-      const recorder = new MediaRecorder(stream);
-      const parts: Blob[] = [];
-      recorder.ondataavailable = (e) => {
-        if (e.data.size) parts.push(e.data);
-      };
-      recorder.start();
-      now.current = {
-        stream,
-        recorder,
-        parts,
-        context,
-        timer: watch(stream, context),
-      };
-      setState("on");
+      device.current = now;
+      for (const track of stream.getAudioTracks()) {
+        track.enabled = false; // until it is the person's turn
+        track.onended = () => {
+          // unplugged, or taken by a call
+          if (device.current === now) drop(true);
+        };
+      }
+      return true;
     } catch (err) {
       stream?.getTracks().forEach((track) => track.stop());
       void context?.close().catch(() => undefined);
-      if (turn.current !== mine) return;
-      setState("off");
-      setProblem(microphoneProblem(err));
+      if (opening.current === mine) throw err;
+      return false;
     }
-  }
+  }, [close, drop]);
 
-  /** The time and the wave, until the limit. */
-  function watch(stream: MediaStream, context: AudioContext | null): number {
-    const began = performance.now();
-    let read = () => 0;
-    if (context) {
-      void context.resume().catch(() => undefined);
-      const analyser = context.createAnalyser();
-      analyser.fftSize = 1024;
-      context.createMediaStreamSource(stream).connect(analyser);
-      const heard = new Float32Array(analyser.fftSize);
-      read = () => {
-        analyser.getFloatTimeDomainData(heard);
-        const sum = heard.reduce((total, s) => total + s * s, 0);
-        return Math.min(1, Math.sqrt(sum / heard.length) * 6);
+  /** One turn: until the person has finished, or null once closed. Throws when it is lost. */
+  const hear = useCallback((): Promise<Heard | null> => {
+    const now = device.current;
+    if (!now) return Promise.reject(new Error("microphone lost"));
+    const tracks = now.stream.getAudioTracks();
+    void now.context?.resume().catch(() => undefined); // a phone may have paused it
+    setSeconds(0);
+    setWave([]);
+    return new Promise((done, failed) => {
+      const parts: Blob[] = [];
+      let timer = 0;
+      let recorder: MediaRecorder;
+      const stop = () => {
+        window.clearInterval(timer);
+        take.current = null;
+        if (recorder.state !== "inactive") recorder.stop();
+        tracks.forEach((track) => (track.enabled = false));
       };
-    }
-    let done = false;
-    return window.setInterval(() => {
-      const past = (performance.now() - began) / 1000;
-      const level = read();
-      setSeconds(past);
-      setWave((before) => levels(before, level));
-      if (past >= LONGEST && !done) {
-        done = true;
-        limit.current();
+      const giveUp = (lost: boolean) => {
+        recorder.onstop = null;
+        stop();
+        if (lost) failed(new Error("microphone lost"));
+        else done(null);
+      };
+      const finish = (end: Heard["end"]) => {
+        recorder.onstop = () =>
+          done({ sound: new Blob(parts, { type: recorder.mimeType }), end });
+        stop();
+      };
+      try {
+        tracks.forEach((track) => (track.enabled = true));
+        recorder = new MediaRecorder(now.stream);
+        recorder.ondataavailable = (e) => {
+          if (e.data.size) parts.push(e.data);
+        };
+        recorder.start();
+      } catch (err) {
+        failed(err);
+        return;
       }
-    }, EVERY);
-  }
+      take.current = { finish, giveUp };
+      const began = performance.now();
+      let before = began;
+      let ear = NOT_YET;
+      timer = window.setInterval(() => {
+        const at = performance.now();
+        const level = now.level();
+        setSeconds((at - began) / 1000);
+        setWave((bars) => levels(bars, Math.min(1, (level ?? 0) * 6)));
+        if (level !== null) ear = hears(ear, level, (at - before) / 1000);
+        before = at;
+        const end = ending(ear) ?? (at - began >= LONGEST * 1000 && "long");
+        if (end) finish(end);
+      }, EVERY);
+    });
+  }, []);
 
-  /** The question, in the browser's own format; null when nothing was being recorded. */
-  async function stop(): Promise<Blob | null> {
-    const was = now.current;
-    if (!was) return null;
-    const { recorder, parts } = was;
-    if (recorder.state !== "inactive")
-      await new Promise<void>((done) => {
-        recorder.onstop = () => done();
-        recorder.stop();
-      });
-    release();
-    return new Blob(parts, { type: recorder.mimeType });
-  }
+  /** The turn ended by hand, in a place too noisy for a silence to be found. */
+  const send = useCallback(() => take.current?.finish("sent"), []);
 
-  return { state, seconds, wave, problem, start, stop, cancel };
+  return { seconds, wave, open, hear, send, close };
+}
+
+function release({ stream, context }: Pick<Device, "stream" | "context">) {
+  stream.getTracks().forEach((track) => track.stop());
+  void context?.close().catch(() => undefined);
+}
+
+/** How loud it is right now. */
+function meter(stream: MediaStream, context: AudioContext | null) {
+  if (!context) return () => null;
+  void context.resume().catch(() => undefined);
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 4096; // about the time between two bars: no word falls in between
+  context.createMediaStreamSource(stream).connect(analyser);
+  const heard = new Float32Array(analyser.fftSize);
+  return () => {
+    if (context.state !== "running") return null;
+    analyser.getFloatTimeDomainData(heard);
+    return Math.sqrt(heard.reduce((sum, s) => sum + s * s, 0) / heard.length);
+  };
 }

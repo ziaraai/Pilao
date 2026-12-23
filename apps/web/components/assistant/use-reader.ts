@@ -16,16 +16,19 @@ export function useReader() {
   const player = useRef<HTMLAudioElement | null>(null);
   const turn = useRef(0); // a sound that comes after « stop » says nothing
   const last = useRef<{ id: string; sound: Blob } | null>(null); // heard again for free
+  const over = useRef<() => void>(() => undefined); // tells whoever waits for the end
 
   const stop = useCallback(() => {
     turn.current += 1;
     const audio = player.current;
     if (audio?.src) {
+      audio.onended = audio.onerror = null;
       audio.pause();
       URL.revokeObjectURL(audio.src);
       audio.removeAttribute("src");
     }
     setReading(null);
+    over.current();
   }, []);
 
   useEffect(() => stop, [stop]);
@@ -40,12 +43,12 @@ export function useReader() {
     audio.play().catch(() => undefined);
   }, []);
 
-  /** Reads one answer aloud. When it cannot, the answer stays written. */
-  async function read(id: string, onFailed?: (err: unknown) => void) {
-    stop();
-    const mine = turn.current;
+  async function play(
+    id: string,
+    mine: number,
+    onFailed?: (err: unknown) => void,
+  ) {
     const audio = (player.current ??= new Audio());
-    setReading({ id, playing: false });
     try {
       const sound =
         last.current?.id === id
@@ -56,7 +59,7 @@ export function useReader() {
       last.current = { id, sound };
       if (turn.current !== mine) return;
       audio.src = URL.createObjectURL(sound);
-      audio.onended = stop;
+      audio.onended = audio.onerror = stop;
       await audio.play();
       if (turn.current === mine) setReading({ id, playing: true });
     } catch (err) {
@@ -64,6 +67,16 @@ export function useReader() {
       stop();
       onFailed?.(err);
     }
+  }
+
+  /** Reads one answer aloud, to its end or until `stop`. When it cannot, it stays written. */
+  function read(id: string, onFailed?: (err: unknown) => void): Promise<void> {
+    stop();
+    setReading({ id, playing: false });
+    return new Promise((done) => {
+      over.current = done;
+      void play(id, turn.current, onFailed);
+    });
   }
 
   return { reading, read, stop, unlock };

@@ -99,10 +99,13 @@ export default function Privacy() {
           <li>
             <strong>L&apos;assistant et sa voix</strong> : vos questions, et ce
             que Pilao trouve pour y répondre, sont envoyés à ces modèles. Le
-            micro ne s&apos;ouvre que lorsque vous le touchez et se ferme dès
-            que votre question est envoyée, au plus tard après une minute. Le
-            son est transformé en texte, et la réponse en voix, par un modèle
-            choisi avec la même option ; Pilao ne garde aucun son.
+            micro ne s&apos;ouvre que lorsque vous le touchez, le temps
+            d&apos;une conversation : Pilao n&apos;écoute pas pendant qu&apos;il
+            cherche et qu&apos;il répond, et le micro se ferme quand vous
+            terminez, quand plus personne ne parle ou quand vous quittez la
+            page. Ce que vous dites est transformé en texte, et la réponse en
+            voix, par un modèle choisi avec la même option ; Pilao ne garde
+            aucun son.
           </li>
           <li>
             <strong>
