@@ -15,6 +15,7 @@ CHAPTER_VARS = {
     "section_title": "2. Méthodologie",
     "word_budget": "600",
     "requirements": "- [CCTP-1] Nettoyage avant 8h (source : DCE/CCTP.pdf p. 1)",
+    "company_comments": "C1 · Lot : « nous répondons au lot 2 »",
     "company_structured_json": '{"identity": {"name": "ACME"}}',
     "company_excerpts": '<excerpt id="e1" source="Mémoire 2024">Produits écolabellisés</excerpt>',
     "references_json": "[]",
@@ -24,7 +25,7 @@ CHAPTER_VARS = {
 
 def test_chapter_prompt_renders_with_its_guards() -> None:
     prompt = load_prompt("generation_memoire_chapitre")
-    assert prompt.version == "0.6.1"
+    assert prompt.version == "0.7.0"
     system, user = prompt.render(**CHAPTER_VARS)
     assert "N'invente aucune information sur l'entreprise" in system
     assert "Ne demande jamais par un `[À COMPLÉTER]` une information qui figure" in system
@@ -36,6 +37,8 @@ def test_chapter_prompt_renders_with_its_guards() -> None:
     assert "`### Nos engagements`" in system and "**tableau**" in system  # a professional layout
     assert "Chapitre à rédiger : **2. Méthodologie**" in user and "600 mots" in user
     assert '"markdown": "## 2. Méthodologie' in user
+    assert "<company_comments>\nC1 · Lot : « nous répondons au lot 2 »\n" in user  # ADR-075
+    assert "Ne cite jamais ces commentaires" in system
     assert "{{" not in system + user  # every variable substituted
 
 

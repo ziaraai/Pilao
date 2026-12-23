@@ -120,7 +120,7 @@ def test_a_comment_sends_the_point_back_and_corrects_it(
     assert '"mandatory": true' in prompt and "dce_file_id" not in prompt  # the point as it was
     assert '<document name="DCE/RC.pdf"' in prompt and "[[PAGE 2]]" in prompt
     call = db.scalars(select(AiCall).where(AiCall.task == "point_review")).one()
-    assert (str(call.bid_id), call.prompt_version) == (bid, "0.1.0")
+    assert (str(call.bid_id), call.prompt_version) == (bid, "0.2.0")
     assert db.scalar(select(AuditLog).where(AuditLog.action == "comment_analysis")) is not None
 
 
@@ -236,19 +236,6 @@ def test_what_the_dce_does_not_say_is_kept_on_the_company_s_word(
     assert body["comments"][0]["verdict"] == "company"
     # the dossier's own date came from the analysis: it follows
     assert datetime.fromisoformat(client.get(f"/bids/{bid}").json()["deadline_at"]) == later
-
-
-def test_a_date_typed_by_the_user_is_never_moved(
-    analysed: tuple[TestClient, str], queue: FakeQueue, model: Reviewer
-) -> None:
-    client, bid = analysed
-    typed = (DEADLINE + timedelta(days=2)).isoformat()
-    assert client.patch(f"/bids/{bid}", json={"deadline_at": typed}).status_code == 200
-    model.review = {"verdict": "silent", "value": {"value": "2027-02-01"}}
-    say(client, bid, "submission_deadline", "c'est le 1er février")
-    queue.drain_reviews()
-    kept = client.get(f"/bids/{bid}").json()["deadline_at"]
-    assert datetime.fromisoformat(kept) == datetime.fromisoformat(typed)
 
 
 def test_a_confirmation_without_its_page_is_only_the_company_s_word(

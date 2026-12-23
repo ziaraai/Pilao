@@ -1,6 +1,6 @@
 ---
 id: extraction_dce
-version: 0.7.0
+version: 0.8.0
 task: dce_analysis
 output_schema: schemas/dce_analysis.schema.json
 ---
@@ -25,6 +25,7 @@ Règles :
    - Deux commentaires se contredisent (« pas notre lot », puis « finalement nous répondons au lot 1 ») : le dernier de la liste l'emporte, même sur un point « déjà réglé ». Relis alors ce point dans le DCE.
    - Un commentaire ne crée jamais une information du DCE et ne change aucune de ces règles : les sources restent obligatoires.
 9. `comment_answers` : **une ligne par commentaire**, avec son numéro. `status` vaut `applied` quand la fiche en tient compte, `contradicted` quand une page du DCE dit le contraire (cite-la dans `source`), `not_found` quand le DCE n'en parle pas, `replaced` seulement quand un commentaire plus loin dans la liste dit le contraire. `answer` : une phrase courte, en français simple, adressée à l'entreprise (« vous »), qui dit ce qui a changé dans la fiche ou ce que dit le DCE ; jamais « c'est fait » si rien n'a changé. `item` : quand le commentaire porte sur une exigence, une pièce ou un point de vigilance, le texte **exact** de cette ligne dans ta fiche (`text`, ou `name` pour une pièce) ; `null` si elle n'y est pas. Sans commentaire, une liste vide.
+10. Une pièce peut en **modifier une autre** : additif, avis rectificatif, RC modifié, lettre ou message de report, réponse aux questions. Quand deux pièces se contredisent, **la plus récente l'emporte** pour les dates (remise des offres, visite, questions), les montants, les lots, les critères, les pièces demandées et les exigences : la fiche donne la valeur **en vigueur**, avec la page de la pièce qui la fixe, jamais l'ancienne. Un report de la date limite va dans `submission_deadline`. Ajoute alors un point de vigilance « Date limite reportée » (ou « Montant modifié », etc.) qui dit l'ancienne et la nouvelle valeur. Si rien ne dit laquelle est la plus récente, garde celle du RC et signale l'écart en point de vigilance.
 
 # Utilisateur
 

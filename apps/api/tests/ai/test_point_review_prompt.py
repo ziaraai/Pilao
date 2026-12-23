@@ -29,7 +29,7 @@ def rendered(**changed: str) -> tuple[str, str]:
 
 def test_the_prompt_renders_with_its_guards() -> None:
     prompt = load_prompt("relecture_point")
-    assert (prompt.id, prompt.version) == ("relecture_point", "0.1.0")
+    assert (prompt.id, prompt.version) == ("relecture_point", "0.2.0")
     system, user = rendered()
     assert "N'invente jamais" in system
     assert "Obligatoire pour `confirmed` et `contradicted`" in system  # a page, or nothing

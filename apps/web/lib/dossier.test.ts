@@ -217,6 +217,20 @@ describe("overview tiles", () => {
       tone: "danger",
     });
   });
+  it("says that the deadline was postponed", () => {
+    const later = bid({
+      deadline: {
+        state: "moved",
+        by: "dce",
+        former: "2026-11-24T11:00:00Z",
+        read: null,
+        source: null,
+      },
+    });
+    expect(overviewTiles(analysis({}), later, NOW)[2].sub).toBe(
+      "dans 18 jours · reportée",
+    );
+  });
   it("waits for the analysis without failing", () => {
     const tiles = overviewTiles(null, bid(), NOW);
     expect(tiles[0].value).toBe("Analyse en cours");

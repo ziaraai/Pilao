@@ -42,6 +42,7 @@ from app.domain.tender_filter import (
 from app.domain.trades import TRADES
 from app.modules import has_module
 from app.schemas.tenders import TenderIn, TenderScoreOut
+from app.services import bid_facts
 from app.services.documents import paris
 from app.workers.queue import JobQueue
 
@@ -293,9 +294,8 @@ def _apply_correction(db: Session, target: Tender, item: TenderIn, mailer: Maile
     for match in tracked:
         if "deadline_at" in changes and match.bid_id is not None:
             bid = db.get(Bid, match.bid_id)
-            old = changes["deadline_at"][0]
-            if bid is not None and bid.deadline_at in (None, old):
-                bid.deadline_at = target.deadline_at  # the user's own date is kept
+            if bid is not None:  # the user's own date is kept
+                bid_facts.follow_notice(bid, changes["deadline_at"][0], target.deadline_at)
         active = modules.get(match.org_id) or []
         answering = match.bid_id is not None and "reponse" in active
         if "veille" not in active and not answering:

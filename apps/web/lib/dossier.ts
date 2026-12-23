@@ -4,6 +4,7 @@
  * Pure functions: the components only lay them out.
  */
 import { visitSetAside } from "@/lib/analysis-comments";
+import { movedLater } from "@/lib/deadline";
 import { VERDICT } from "@/lib/labels";
 import type { Analysis, Bid, MemoirVersion } from "@/lib/types";
 import { missingSummary } from "@/lib/missing";
@@ -137,7 +138,7 @@ export function overviewTiles(
           minute: "2-digit",
           timeZone: PARIS,
         }).format(new Date(bid.deadline_at)),
-        sub: inDays(days ?? 0),
+        sub: `${inDays(days ?? 0)}${bid.deadline && movedLater(bid, bid.deadline) ? " · reportée" : ""}`,
         tone: days != null && days < 3 ? "danger" : "neutral",
       }
     : { label: "Date limite", value: "À préciser", sub: "", tone: "neutral" };

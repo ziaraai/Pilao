@@ -33,6 +33,7 @@ from app.domain.dce_sources import (
 from app.integrations.atexo import MESSAGES, DceRobot, Identity, RobotError, RobotUnavailable
 from app.integrations.robot_net import url_allowed
 from app.platform_settings import DCE_ROBOT
+from app.services import bid_facts
 from app.services.jobs import set_job_status
 from app.storage.antivirus import VirusScanner
 from app.storage.objects import ObjectStorage
@@ -426,6 +427,8 @@ def run_fetch(
         live = db.get_one(Bid, fetch.bid_id)
         facts = PageFacts(fetched.size_label, fetched.deadline_at, False)
         live.dce_watch = watch_state(facts, datetime.now(UTC))
+        if facts.deadline_at is not None:  # postponed since the notice (ADR-075)
+            bid_facts.follow_platform(live, facts.deadline_at)
         _close(db, fetch, "ok", None, status="done")
     finally:
         gate.release(src.host)
@@ -581,7 +584,7 @@ def _check_one(
     seen = previous.get("deadline_at")  # the date the platform showed last time
     old_deadline = datetime.fromisoformat(seen) if seen else bid.deadline_at
     if change.deadline_changed and change.new_deadline is not None:
-        bid.deadline_at = change.new_deadline  # the platform is the authority
+        bid_facts.follow_platform(bid, change.new_deadline, even_typed=True)
     # the size seen stays the old one until the update brings the new files
     known = PageFacts(
         (

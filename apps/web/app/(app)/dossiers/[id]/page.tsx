@@ -8,6 +8,7 @@ import { TabPanel } from "@/components/blocks";
 import { AnalysisSection } from "@/components/dossier/analysis";
 import { ConsultationOverview } from "@/components/dossier/consultation-overview";
 import { DceSection } from "@/components/dossier/dce";
+import { DeadlineNoteCard } from "@/components/dossier/deadline-note";
 import { DocumentsSection } from "@/components/dossier/documents";
 import { ExportTab } from "@/components/dossier/export";
 import { KeyFacts, NextStepCard, StepBar } from "@/components/dossier/guide";
@@ -15,6 +16,7 @@ import { PricesTab } from "@/components/dossier/prices";
 import { MemoirSection } from "@/components/dossier/memoir";
 import { QuoteTab } from "@/components/dossier/quote";
 import { ResultSection } from "@/components/dossier/result";
+import { SourceViewer } from "@/components/dossier/source";
 import { TimeSpent } from "@/components/dossier/time-spent";
 import { useSeesPrices } from "@/components/prices-only";
 import {
@@ -231,9 +233,20 @@ function Dossier() {
           }}
         />
       ) : (
-        b.progress?.dce_ready &&
-        // shown once there is an analysis to read them from
-        facts.data && <KeyFacts tiles={overviewTiles(analysis, b, now)} />
+        <>
+          {b.progress?.dce_ready &&
+            // shown once there is an analysis to read them from
+            facts.data && <KeyFacts tiles={overviewTiles(analysis, b, now)} />}
+          <SourceViewer>
+            <DeadlineNoteCard
+              bid={b}
+              onSaved={(updated) => {
+                bid.setData(updated);
+                facts.reload(); // the opinion counts the days left
+              }}
+            />
+          </SourceViewer>
+        </>
       )}
       <StepBar steps={steps} open={step} onSelect={show} />
       <NextStepCard

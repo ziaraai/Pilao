@@ -22,6 +22,7 @@ from app.db.models import (
 from app.domain.consultation import placeholder_title
 from app.modules import has_module
 from app.schemas.bids import BidIn, BidPatch, BidProgressOut
+from app.services import bid_facts
 from app.services import files as files_svc
 from app.services import pricing as pricing_svc
 from app.services.crm_clients import ensure_bid_client
@@ -49,14 +50,12 @@ def update_bid(db: Session, user: User, bid: Bid, data: BidPatch) -> Bid:
     changes: dict[str, Any] = data.model_dump(exclude_unset=True)
     if not user.can_see_prices:
         changes.pop("submitted_amount_cents", None)  # the offer keeps its amount (ADR-066)
-    sources = dict(bid.facts_sources or {})
     for key, value in changes.items():
         if value is None and key in ("title", "status"):
             continue  # mandatory fields cannot be cleared
         if getattr(bid, key) != value:
-            sources.pop(key, None)  # the user's own words now: a new reading keeps them
-        setattr(bid, key, value)
-    bid.facts_sources = sources
+            setattr(bid, key, value)
+            bid_facts.typed(bid, key)  # the user's own words now: a new reading keeps them
     if changes.get("status") == "won" and has_module(db.get_one(Organization, bid.org_id), "crm"):
         ensure_bid_client(db, bid)  # the buyer won becomes a client of the CRM (ADR-058)
     db.add(

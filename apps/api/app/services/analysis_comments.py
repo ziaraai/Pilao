@@ -36,7 +36,7 @@ from app.domain import analysis_points as points
 from app.domain.dce import normalize
 from app.schemas.bids import AnalysisCommentIn
 from app.schemas.dce_analysis import DceAnalysisData, PointReview, Source
-from app.services import credits
+from app.services import bid_facts, credits
 from app.services import dce_analysis as analysis_svc
 from app.services.company_word import bare, comments_of, said, tagless
 from app.services.dce_analysis import Doc
@@ -491,34 +491,28 @@ def _put(
     new, change = points.apply(analysis.data, comment.point, comment.item, value)
     comment.change, comment.proposed = change, None
     comment.dce_analysis_id = analysis.id
-    _save(db, bid, analysis, new, comment.point)
+    _save(db, bid, analysis, new, comment)
 
 
-def _save(db: Session, bid: Bid, analysis: DceAnalysis, new: dict[str, Any], point: str) -> None:
+def _save(
+    db: Session,
+    bid: Bid,
+    analysis: DceAnalysis,
+    new: dict[str, Any],
+    comment: AnalysisComment,
+    undone: bool = False,
+) -> None:
+    """The sheet corrected, and the dossier with it (ADR-075)."""
     old = analysis.data or {}
     analysis.data = new
-    _follow(bid, old, new)
-    if point == "requirements":
+    if undone:
+        bid_facts.forget_comment(bid, comment, old, new)
+    else:
+        bid_facts.follow_comment(bid, comment, new)
+    if comment.point == "requirements":
         _sync_requirements(db, analysis)
     org = db.get_one(Organization, analysis.org_id)
     analysis.go_no_go_score = analysis_svc.review(db, org, bid, new)[1].score
-
-
-def _follow(bid: Bid, old: dict[str, Any], new: dict[str, Any]) -> None:
-    """The dossier's buyer and deadline, when they came from the analysis: they follow it. What
-    the user typed never moves."""
-
-    def said(data: dict[str, Any], key: str) -> Any:
-        return ((data.get("key_info") or {}).get(key) or {}).get("value")
-
-    buyer = said(new, "buyer_name")
-    if buyer and bid.buyer_name in (None, "", said(old, "buyer_name")):
-        bid.buyer_name = str(buyer)[:300]
-    parse = analysis_svc.parse_datetime
-    before = parse(said(old, "submission_deadline"))
-    after = parse(said(new, "submission_deadline"))
-    if after is not None and bid.deadline_at in (None, before):
-        bid.deadline_at = after
 
 
 def _sync_requirements(db: Session, analysis: DceAnalysis) -> None:
@@ -617,7 +611,7 @@ def remove(db: Session, user: User, bid: Bid, comment_id: uuid.UUID) -> None:
             back = points.undo(analysis.data, comment.point, comment.change)
         except points.Moved:
             raise ApiError(409, "changed_since", CHANGED_SINCE) from None
-        _save(db, bid, analysis, back, comment.point)
+        _save(db, bid, analysis, back, comment, undone=True)
     _audit(db, user, "remove_comment", comment)
     db.delete(comment)
     db.commit()

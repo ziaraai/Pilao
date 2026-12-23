@@ -4,10 +4,9 @@ import logging
 import uuid
 from collections.abc import Collection
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -32,9 +31,11 @@ from app.db.models import (
 from app.domain import framework_amounts
 from app.domain import go_no_go as gng
 from app.domain import vault as vault_rules
+from app.domain.dce import amends
+from app.domain.deadlines import parse_datetime
 from app.domain.trades import TRADES
 from app.schemas.dce_analysis import CommentAnswer, DceAnalysisData, DceExtraction, Source
-from app.services import comment_carry, company_word, credits
+from app.services import bid_facts, comment_carry, company_word, credits
 from app.services import vault as vault_svc
 from app.services.jobs import set_job_status
 from app.workers.queue import ANALYSIS_JOB_TIMEOUT_SECONDS, JobQueue
@@ -81,6 +82,11 @@ class Doc:
     def size(self) -> int:
         return sum(len(t) for _, t in self.pages)
 
+    @property
+    def amends(self) -> bool:
+        """It changes the other pieces: a postponement letter, a corrective notice."""
+        return amends(self.name, "\n".join(t for _, t in self.pages))
+
 
 def _neutralize(text: str) -> str:
     """A document must not be able to close its own <document> tag (prompt injection)."""
@@ -123,7 +129,8 @@ def load_docs(db: Session, version: DceVersion) -> tuple[list[Doc], list[str]]:
         )
         if doc.pages:
             docs.append(doc)
-    docs.sort(key=lambda d: (PRIORITY.get(d.kind, 4), d.name))
+    order = {d.name: 0 if d.amends else 1 + PRIORITY.get(d.kind, 4) for d in docs}
+    docs.sort(key=lambda d: (order[d.name], d.name))
     return docs, warnings
 
 
@@ -621,7 +628,7 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
             )
         )
     bid = db.get_one(Bid, fresh.bid_id)
-    prefill_bid(bid, data, warnings)
+    bid_facts.follow_dce(bid, data)
     _, opinion = review(db, org, bid, data)
     fresh.go_no_go_score = opinion.score
     fresh.data, fresh.warnings, fresh.calls = data, warnings, len(calls)
@@ -641,23 +648,6 @@ def _fail(db: Session, analysis_id: uuid.UUID, message: str, retrying: bool = Fa
 
 
 # ---------- review: vault cross-check (CA5), Go / No-Go (US-3.3), bid pre-fill -------------
-
-PARIS = ZoneInfo("Europe/Paris")
-
-
-def parse_datetime(value: str | None) -> datetime | None:
-    """ISO 8601 from the model; a date without time means end of day, Paris time."""
-    if not value:
-        return None
-    text = value.strip()
-    try:
-        if len(text) == 10:  # "2026-12-15": a whole day, not midnight
-            parsed = datetime.combine(date.fromisoformat(text), time(23, 59))
-        else:
-            parsed = datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=PARIS)
 
 
 def _value(data: dict[str, Any], *path: str) -> Any:
@@ -723,20 +713,3 @@ def review(
         )
     )
     return documents, opinion
-
-
-def prefill_bid(bid: Bid, data: dict[str, Any], warnings: list[str]) -> None:
-    """Fill what the user left empty; never overwrite what they typed (only warn)."""
-    buyer = _value(data, "key_info", "buyer_name", "value")
-    if buyer and not bid.buyer_name:
-        bid.buyer_name = str(buyer)[:300]
-    deadline = parse_datetime(_value(data, "key_info", "submission_deadline", "value"))
-    if deadline is None:
-        return
-    if bid.deadline_at is None:
-        bid.deadline_at = deadline
-    elif abs((bid.deadline_at - deadline).total_seconds()) > 60:
-        warnings.append(
-            f"La date limite du DCE ({deadline.astimezone(PARIS):%d/%m/%Y %H:%M}) diffère de celle "
-            f"du dossier ({bid.deadline_at.astimezone(PARIS):%d/%m/%Y %H:%M}) : vérifiez-la."
-        )

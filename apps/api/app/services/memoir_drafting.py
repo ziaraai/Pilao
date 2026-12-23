@@ -38,7 +38,7 @@ from app.domain import framework_amounts
 from app.domain.memoir_checks import check_chapter, flag_dicts, force_title, marker_key
 from app.domain.trades import TRADES
 from app.schemas.drafting import ChapterOut, MatrixOut
-from app.services import credits
+from app.services import company_word, credits
 from app.services.jobs import set_job_status
 from app.services.knowledge import search_chunks
 from app.services.memoir_editing import add_revision
@@ -349,6 +349,7 @@ def run_draft_section(
             f"{_tag_safe(section.instruction or 'améliorer le chapitre')}\n<previous>\n{_tag_safe(section.content_md or '')}\n</previous>"
         )
 
+    comments = _tag_safe(company_word.said(db, bid.id).text)  # ADR-075
     prompt = load_prompt(CHAPTER_PROMPT)
     title_value = (key_info.get("title") or {}).get("value") or bid.title
     system, user = prompt.render(
@@ -357,6 +358,7 @@ def run_draft_section(
         duration=_tag_safe(str((key_info.get("duration") or {}).get("value") or "non précisée")),
         amount=_amount((key_info.get("estimated_amount_eur_ht") or {}).get("value"), data),
         site_facts=_site_facts(db, memoir, section.requirement_refs),
+        company_comments=comments,
         criterion=section.criterion_ref or "non précisé",
         weight=str(section.criterion_weight) if section.criterion_weight is not None else "?",
         section_title=section.title,
@@ -406,6 +408,7 @@ def run_draft_section(
             bid.buyer_name or "",
             section.title,
             section.instruction or "",
+            comments,
         ]
     )
     flags = check_chapter(markdown, context, out.commitments, section.word_budget)

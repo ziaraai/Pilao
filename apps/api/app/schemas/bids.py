@@ -70,6 +70,24 @@ class BidProgressOut(BaseModel):
     prices_ready: bool = False  # every price file read, no line left without a price
 
 
+DeadlineTake = Literal["dce", "former", "current"]
+
+
+class DeadlineNoteOut(BaseModel):
+    """What to say of a dossier's date (ADR-075): it moved, or the DCE gives another one."""
+
+    state: Literal["moved", "differs"]
+    # who set the date of today; None: the notice, or the user when they opened the dossier
+    by: Literal["dce", "comment", "platform", "notice", "user"] | None
+    former: datetime | None  # moved: the date before
+    read: datetime | None  # differs: the date of the DCE
+    source: "SourceOut | None"
+
+
+class DeadlineIn(BaseModel):
+    take: DeadlineTake
+
+
 class BidOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
@@ -93,6 +111,7 @@ class BidOut(BaseModel):
     minutes_usual: int | None = None
     created_at: datetime
     progress: BidProgressOut | None = None  # the dossier page only, not the list
+    deadline: DeadlineNoteOut | None = None  # the dossier page only too
 
 
 class DceFileOut(BaseModel):

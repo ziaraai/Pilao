@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from app.domain.deadlines import parse_datetime
 from app.domain.go_no_go import (
     DocumentCheck,
     Inputs,
@@ -10,7 +11,6 @@ from app.domain.go_no_go import (
     compliance_kind_for,
     opinion,
 )
-from app.services.dce_analysis import parse_datetime
 
 NOW = datetime(2026, 11, 4, 10, 0, tzinfo=UTC)
 DEADLINE = NOW + timedelta(days=30)

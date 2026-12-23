@@ -164,7 +164,7 @@ def test_deposit_triggers_an_analysis_with_clickable_sources(
 ) -> None:
     c = signed_in_client(make_client, outbox)
     bid, a = analyzed(c, queue, DCE)
-    assert a["status"] == "ready" and a["dce_version"] == 1 and a["prompt_version"] == "0.7.0"
+    assert a["status"] == "ready" and a["dce_version"] == 1 and a["prompt_version"] == "0.8.0"
     buyer = a["data"]["key_info"]["buyer_name"]
     assert buyer["value"] == "Ville de Lyon" and buyer["source"]["page"] == 1
     # The source is clickable: it opens the cited page of the cited file.
@@ -181,7 +181,7 @@ def test_deposit_triggers_an_analysis_with_clickable_sources(
     assert any("BPU" in w for w in a["warnings"])  # pricing piece not sent to the model
     assert "BPU" not in model.prompts[0]
     call = db.scalars(select(AiCall).where(AiCall.task == "dce_extraction")).one()
-    assert call.success and str(call.bid_id) == bid and call.prompt_version == "0.7.0"
+    assert call.success and str(call.bid_id) == bid and call.prompt_version == "0.8.0"
 
 
 def test_large_dce_is_analyzed_in_several_calls(
@@ -387,7 +387,7 @@ def test_bid_is_prefilled_but_user_values_win(
     kept = c.get(f"/bids/{mine}").json()
     assert kept["buyer_name"] == "Métropole"  # never overwritten
     assert datetime.fromisoformat(kept["deadline_at"]) == DEADLINE + timedelta(days=2)
-    assert any("diffère" in w for w in c.get(f"/bids/{mine}/analysis").json()["warnings"])
+    assert kept["deadline"]["state"] == "differs"  # said on the dossier, with one click to take it
 
 
 def test_an_accord_cadre_range_is_shown_and_judged(

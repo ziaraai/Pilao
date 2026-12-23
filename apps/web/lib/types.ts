@@ -186,6 +186,16 @@ export type Bid = {
   facts_sources?: Record<string, FactSource>;
   /** The dossier page only (the marks of its tabs); null in the list. */
   progress?: DossierProgress | null;
+  /** The dossier page only: what to say of its date (ADR-075). */
+  deadline?: DeadlineNote | null;
+};
+export type DeadlineNote = {
+  /** « moved »: Pilao applied a postponement; « differs »: the DCE gives another date. */
+  state: "moved" | "differs";
+  by: "dce" | "comment" | "platform" | "notice" | "user" | null;
+  former: string | null;
+  read: string | null;
+  source: Source | null;
 };
 export type FactSource = { file?: string; page?: number; auto?: boolean };
 export type DossierProgress = {
