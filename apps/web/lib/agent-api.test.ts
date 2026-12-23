@@ -50,4 +50,17 @@ describe("agentApi", () => {
     const err = await agentApi("t", "").catch((e: unknown) => e);
     expect((err as ApiError).status).toBe(0);
   });
+
+  it("an answer cut on a bad network is a lost network, never an empty page", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: () => Promise.reject(new TypeError("network error")),
+      })),
+    );
+    const err = await agentApi("t", "").catch((e: unknown) => e);
+    expect((err as ApiError).status).toBe(0);
+  });
 });

@@ -21,7 +21,7 @@ export async function agentApi<T>(
       body: json !== undefined ? JSON.stringify(json) : undefined,
     });
   } catch {
-    throw new ApiError(0, "network", "Pas de réseau pour le moment.");
+    throw noNetwork();
   }
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
@@ -39,5 +39,10 @@ export async function agentApi<T>(
       "Une erreur est survenue. Réessayez dans un instant.",
     );
   }
+  if (data === null) throw noNetwork(); // cut on the way: every answer has a body
   return data as T;
+}
+
+function noNetwork(): ApiError {
+  return new ApiError(0, "network", "Pas de réseau pour le moment.");
 }

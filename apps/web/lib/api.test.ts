@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiDone, validationFields } from "./api";
+import { api, ApiError, apiDone, validationFields } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -31,6 +31,58 @@ describe("apiDone", () => {
     await expect(
       apiDone("/crm/notes/1", { method: "DELETE" }),
     ).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("an answer cut while it is read", () => {
+  const cut = (error: Error, status = 200) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: status < 400,
+        status,
+        text: () => Promise.reject(error),
+      })),
+    );
+
+  it("asked again meanwhile: aborted, never an empty answer", async () => {
+    cut(new DOMException("aborted", "AbortError"));
+    await expect(api("/admin/audit")).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  });
+
+  it("the connection lost: said, never an empty answer", async () => {
+    cut(new TypeError("network error"));
+    await expect(api("/admin/audit")).rejects.toMatchObject({
+      code: "network",
+    });
+  });
+
+  it("a refusal without a body keeps its status", async () => {
+    cut(new TypeError("network error"), 502);
+    await expect(api("/admin/audit")).rejects.toMatchObject({
+      status: 502,
+      code: "unexpected",
+    });
+  });
+});
+
+describe("an answer without a body", () => {
+  it("accepted (202): nothing to read, and no failure", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status: 202 })),
+    );
+    await expect(apiDone("/dce-uploads/1/finish")).resolves.toBe(true);
+  });
+
+  it("not JSON: a failure, never an empty answer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("<html>", { status: 200 })),
+    );
+    await expect(api("/me")).rejects.toMatchObject({ code: "unexpected" });
   });
 });
 

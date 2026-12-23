@@ -152,9 +152,27 @@ async function call(path: string, options: Options): Promise<Response> {
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const res = await call(path, options);
   if (res.status === 204) return undefined as T;
-  const data: unknown = await res.json().catch(() => null);
+  const text = await read(res);
+  let data: unknown = null;
+  try {
+    if (text) data = JSON.parse(text);
+  } catch {
+    throw failure(res.status, null); // a page of the server in front, not the API
+  }
   if (!res.ok) throw failure(res.status, data);
   return data as T;
+}
+
+/** The body as text. Asked again meanwhile (aborted) or cut on the way: thrown, never taken
+ * for an empty answer. */
+async function read(res: Response): Promise<string> {
+  try {
+    return await res.text();
+  } catch (err) {
+    if ((err as Error).name === "AbortError") throw err;
+    if (res.ok) throw unreachable();
+    return "";
+  }
 }
 
 /** For an answer that is a file or a sound, not JSON. */
