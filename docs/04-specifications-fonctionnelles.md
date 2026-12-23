@@ -143,6 +143,13 @@ Le système produit une fiche d'analyse structurée (`schemas/dce_analysis.schem
 - CA7 : **chaque élément porte sa source** (fichier + page), cliquable.
 - CA8 : temps de traitement cible : moins de 5 minutes pour un DCE de 300 pages.
 
+**US-3.2 ter La date limite suit le DCE** (ADR-075)
+En tant qu'utilisateur, je vois dans mon dossier la date qui compte, même quand elle a été reportée.
+- CA1 : une pièce du DCE reporte la date : le dossier prend la nouvelle et le dit (« Date limite reportée au 15 janvier 2027 », la page, l'ancienne date, un bouton pour la reprendre).
+- CA2 : le DCE donne une date plus proche : rien ne change, le dossier la propose avec sa page.
+- CA3 : une date saisie à la main ou donnée par la plateforme de l'acheteur n'est jamais changée par une lecture du DCE ; un commentaire de l'entreprise sur la date l'emporte toujours.
+- CA4 : les alertes, « À traiter », le tableau de bord et l'assistant suivent la même date.
+
 **US-3.2 bis Commenter l'analyse** (ADR-068)
 En tant qu'utilisateur, quand un point de l'analyse est faux ou ne me concerne pas, j'écris un commentaire dessous et l'IA le relit.
 - CA1 : « Commenter » sous chaque note et chaque point de l'analyse complète ; « Valider » (1 crédit) envoie ce point à l'IA, qui relit le DCE ; le point est corrigé sur place, sans relancer l'analyse.
@@ -156,6 +163,7 @@ En tant qu'utilisateur, quand un point de l'analyse est faux ou ne me concerne p
 - CA9 (ADR-074) : une nouvelle analyse reprend **tous** les commentaires : ce qui était corrigé, mis de côté ou ajouté le reste, même si l'IA l'oublie ; « Annuler la correction » marche encore.
 - CA10 (ADR-074) : chaque commentaire dit ce qu'il est devenu (pris en compte, pas trouvé dans le DCE, contredit avec la page, remplacé par un plus récent, à vérifier), et l'analyse le résume : « Cette analyse a relu vos 3 commentaires : 1 est à vérifier. »
 - CA11 (ADR-074) : si une page arrivée depuis dit autre chose, la correction lue dans l'ancien DCE cède (« Garder ma version » reste proposé) ; la parole de l'entreprise reste, avec un avertissement et la page.
+- CA12 (ADR-075) : un commentaire qui corrige la date limite, l'acheteur ou l'objet change aussi le dossier (en-tête, listes, alertes) ; « Annuler la correction » remet l'ancien. Le mémoire est rédigé en tenant compte des commentaires.
 
 **Page du dossier — le dossier guidé** (ADR-053, remplace la page en onglets de l'ADR-047)
 
@@ -577,7 +585,7 @@ En tant qu'utilisateur du CRM, je retrouve un devis, un contrat ou un chantier p
 
 ---
 
-## Module 8 — Assistant (ADR-069 à ADR-073)
+## Module 8 — Assistant (ADR-069 à ADR-076)
 
 L'assistant répond à une demande écrite ou dite en français, dans une fenêtre ouverte depuis toutes les pages.
 
@@ -588,6 +596,14 @@ En tant qu'utilisateur, je demande « je veux voir le devis Dupont » et la bonn
 - CA3 « ce chantier », « ce devis » : la fiche de l'écran ouvert.
 - CA4 Un compte sans « Voit les prix » n'obtient aucun prix, ni devis, ni facture, ni commande, quelle que soit la question.
 - CA5 L'IA est indisponible ou le budget du mois est atteint : c'est dit ; ce que Pilao a déjà trouvé reste affiché.
+
+**US-8.1 bis Interroger un dossier d'appel d'offres** (ADR-075)
+En tant qu'utilisateur, je demande dans mon dossier « qu'est-ce qu'il y a dans l'analyse ? », « quelle est la date limite ? », « que dit le CCTP sur les vitres ? », et j'ai la réponse.
+- CA1 « Ce dossier », ou une question sans nom depuis la page d'un dossier : c'est celui de l'écran.
+- CA2 L'assistant lit l'analyse, les critères, les pièces à fournir, les points de vigilance, les commentaires, le mémoire et ses chapitres, les manques et le chiffrage (avec « Voit les prix »).
+- CA3 Ce que l'analyse ne dit pas est cherché dans les pièces du DCE ; la réponse cite la pièce et la page. Rien trouvé : c'est dit.
+- CA4 « Note que nous répondons seulement au lot 2 » : le commentaire est gardé, gratuitement, pour la prochaine analyse. L'assistant ne lance rien qui coûte un crédit.
+- CA5 Il connaît aussi les annonces de la veille, les échéances, les documents du coffre-fort et le profil. Sur la page d'un dossier, ses quatre idées parlent de ce dossier.
 
 **US-8.2 Faire préparer un devis ou une facture**
 - CA1 Devis : un client qui existe, des prestations et leurs quantités ; les prix viennent de « Ma liste de prix ». Un prix dicté est accepté et signalé « prix dicté : à vérifier ». Un prix que la personne n'a pas écrit est redemandé.
@@ -639,13 +655,15 @@ En tant qu'utilisateur, je touche le micro une fois et je parle avec Pilao comme
 - CA3 Une recherche longue : Pilao dit « Je regarde. », une fois. Je complète ma phrase pendant qu'il cherche : il répond à la phrase entière, et rien n'est préparé deux fois.
 - CA4 « Merci », « au revoir », la croix, « Échap », la page quittée ou cachée, 20 secondes sans personne ou 15 minutes terminent la conversation ; le micro est rendu aussitôt.
 - CA5 Sur téléphone, elle continue dans la note quand une fiche s'ouvre. « Couper la voix » garde les réponses écrites.
-- CA6 Elle ne s'ouvre pas : la voix directe (US-8.6) répond dans le même geste, sans message ; si elle n'est pas activée, c'est dit. Coupée en route : c'est dit, et une question restée sans réponse a « Réessayer ».
+- CA6 Elle ne s'ouvre pas : un second chemin est essayé, puis la voix directe (US-8.6) répond dans le même geste, et l'écran dit que c'est la voix de secours (ADR-076) ; si elle n'est pas activée, c'est dit. Coupée en route : c'est dit, et une question restée sans réponse a « Réessayer ».
 
 **US-8.9 Activer la conversation en temps réel** (administration, Réglages, carte « Conversation en temps réel »)
 - CA1 La clé ElevenLabs est vérifiée, demande le code de l'application d'authentification et la confirmation que l'entraînement des modèles est coupé dans le compte ; elle n'est jamais réaffichée (4 derniers caractères). « Retirer la clé » coupe la conversation.
 - CA2 « Essayer la conversation » pose une vraie question par ElevenLabs et fait entendre la réponse de Pilao. L'interrupteur ne s'allume qu'après un essai réussi ; il est éteint au départ.
 - CA3 Un essai raté dit pourquoi (clé refusée, droit manquant, Pilao non joint). Une nouvelle version qui change les réglages demande un nouvel essai.
 - CA4 Le coût de la minute est affiché ; les conversations sont dans les coûts d'IA de chaque entreprise.
+- CA5 (ADR-076) La langue, la voix (femme ou homme, recherche, extrait à écouter), la vitesse et la réactivité se choisissent dans la carte. Elles sont gardées quand l'essai réussit ; sinon la voix d'avant reste.
+- CA6 (ADR-076) La carte dit quand la dernière conversation s'est ouverte, ou pourquoi elle ne s'est pas ouverte, sans nommer l'entreprise.
 
 ## Hors périmètre V1
 

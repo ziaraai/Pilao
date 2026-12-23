@@ -76,12 +76,17 @@ def test_the_agent_has_no_model_of_its_own_and_keeps_nothing(db: Session, labs: 
     }
 
 
+# the voice of the account's owner, cloned with ElevenLabs' best quality
+CLONED = {"name": "Moi", "category": "professional", "is_owner": True, "labels": {"language": "fr"}}
+
+
 def test_a_french_voice_is_found(db: Session, labs: ElevenLabs) -> None:
     kept = prepared()  # none in the account: the most used of the library
     assert (kept["voice"], kept["voice_name"]) == ("mine-lib3", "Claire")
     labs.voices = [
         {"voice_id": "en", "category": "premade", "labels": {"language": "en"}},
         {"voice_id": "boss", "category": "cloned", "labels": {"language": "fr"}},
+        {**CLONED, "voice_id": "boss2"},
         {"voice_id": "fr", "name": "Léa", "category": "professional", "labels": {"language": "fr"}},
     ]
     assert realtime.voice_in("fr") == Voice("fr", "Léa")  # never somebody's clone
@@ -194,15 +199,27 @@ def test_the_voices_to_choose_from(db: Session, labs: ElevenLabs) -> None:
             "preview_url": "javascript:alert(1)",
         },
     ]
+    labs.voices += [
+        {**CLONED, "voice_id": "boss2"},
+        {
+            "voice_id": "mine-lib1",
+            "name": "Paul",
+            "category": "generated",  # as some of their library are
+            "labels": {"language": "fr", "gender": "male", "accent": "parisian"},
+            "sharing": {"original_voice_id": "lib1"},
+        },
+    ]
     found, more = realtime.offered("fr", "", "", 0)
     assert [(v.voice.name, v.mine) for v in found] == [
         ("Sarah", True),
+        ("Paul", True),
         ("Claire", True),
-        ("Paul", False),
         ("Anne", False),
     ]  # never somebody's clone, nor twice the same
-    assert (found[0].sample, found[1].sample, more) == ("https://voix/sarah.mp3", None, False)
-    assert found[2].voice == Voice("lib1", "Paul", "own1", "lib1")
+    assert (found[0].sample, found[2].sample, more) == ("https://voix/sarah.mp3", None, False)
+    assert found[3].voice.owner and found[3].voice.id == found[3].voice.source
+    with pytest.raises(realtime.RealtimeError, match="voix clonée"):
+        realtime.prepare(ANSWERS, lambda _: None, Choice(Voice("boss2", "Moi")))
     assert [v.voice.name for v in realtime.offered("fr", "male", "", 0)[0]] == ["Paul"]
     assert [v.voice.name for v in realtime.offered("fr", "", "clai", 0)[0]] == ["Claire"]
     assert realtime.offered("tr", "", "", 0) == ([], False)

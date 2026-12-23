@@ -343,9 +343,11 @@ def _library(language: str, **params: Any) -> tuple[list[dict[str, Any]], bool]:
     ], more
 
 
-def _ours(voice: dict[str, Any]) -> bool:
-    """Never a voice someone cloned: it may be somebody's."""
-    return voice.get("category") in ("premade", "professional", "high_quality")
+def _cloned(voice: dict[str, Any]) -> bool:
+    """A voice the account's owner made from a person's: never used, it may be somebody's. One
+    of their library is « professional » too, but the account does not own it."""
+    kind = voice.get("category")
+    return kind == "cloned" or (kind == "professional" and voice.get("is_owner") is True)
 
 
 def _word(about: dict[str, Any], name: str) -> str:
@@ -367,7 +369,10 @@ def voice_in(language: str) -> Voice:
     wanted = get_settings().live_voice_id
     for voice in _account():
         if voice.get("voice_id") == wanted or (
-            not wanted and _ours(voice) and _speaks(voice, language)[0]
+            not wanted
+            and not _cloned(voice)
+            and voice.get("category") != "generated"
+            and _speaks(voice, language)[0]
         ):
             return Voice(_text(voice, "voice_id"), _word(voice, "name") or "Voix du compte")
     if wanted:
@@ -392,6 +397,10 @@ def _added(voice: Voice) -> Voice:
     for mine in _account():
         original = (mine.get("sharing") or {}).get("original_voice_id")
         if mine.get("voice_id") == voice.id or (voice.source and original == voice.source):
+            if _cloned(mine):
+                raise RealtimeError(
+                    "Pilao ne parle pas avec une voix clonée. Choisissez-en une autre."
+                )
             return replace(voice, id=_text(mine, "voice_id"))
     if not voice.owner:
         raise RealtimeError(
@@ -410,9 +419,9 @@ def _sample(address: object) -> str | None:
 def offered(language: str, gender: str, words: str, page: int) -> tuple[list[Offered], bool]:
     """The voices to choose from: the account's on the first page, then their library's."""
     out: list[Offered] = []
-    here = _account()
+    here = [v for v in _account() if not _cloned(v)]
     if page == 0:
-        for voice in filter(_ours, here):
+        for voice in here:
             own, checked = _speaks(voice, language)
             labels = voice.get("labels") or {}
             text = f"{_word(voice, 'name')} {_word(voice, 'description')}".casefold()

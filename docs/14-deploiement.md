@@ -167,7 +167,7 @@ Rien à changer sur le serveur ni dans nginx (Pilao demande lui-même une répon
 
 1. Un compte payant sur elevenlabs.io, ouvert avec l'adresse e-mail de l'entreprise (leur accord de traitement des données s'applique alors) ; y couper l'entraînement : « Terms and Privacy », « Data use », « Improve the models for everyone ».
 2. « Developers », « API Keys » : une clé avec l'accès en écriture aux agents (« ElevenAgents ») et aux voix.
-3. `/admin`, « Réglages », « Conversation en temps réel » : coller la clé, le code de l'application d'authentification, puis « Essayer la conversation », écouter, et allumer. Jamais la clé dans une discussion, ni dans GitHub.
+3. `/admin`, « Réglages », « Conversation en temps réel » : coller la clé, le code de l'application d'authentification, choisir la langue et la voix (« Écouter et choisir une voix »), puis « Essayer la conversation », écouter, et allumer. La carte dit ensuite si la dernière conversation s'est ouverte, et sinon pourquoi. Jamais la clé dans une discussion, ni dans GitHub.
 
 Si l'essai dit qu'ElevenLabs n'a pas obtenu de réponse de Pilao, le pare-feu web de Plesk (ModSecurity) arrête sans doute ses questions : l'étape « ElevenLabs can ask its questions to the API » du dernier déploiement le dit aussi.
 

@@ -909,3 +909,32 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - Migration `0051` : `subject`, `confirmed_at`, `follow_up` sur `analysis_comments`.
 - **Alternatives écartées** : relancer une relecture payante par commentaire après chaque analyse (coût et durée multipliés, et la même ligne à retrouver) ; faire confiance à la consigne seule (c'est ce qui perdait les corrections) ; retrouver les lignes par embeddings (un appel de plus, un seuil opaque, pour quelques dizaines de lignes).
 - **Statut** : fait. Limites connues : une ligne réécrite avec d'autres mots, et que l'IA ne désigne pas, peut rester à côté de la correction (doublon visible, à mettre de côté) ; le prompt n'a pas encore été essayé avec un vrai modèle (phase 0).
+
+## ADR-075 — Le dossier suit ce que le DCE et l'entreprise disent, et l'assistant lit tout le dossier
+
+- **Date** : 2026-12-23
+- **Contexte** : un marché d'hôpital, limite au 24 décembre, reportée au 15 janvier par une pièce du DCE : l'analyse le disait, le dossier affichait toujours le 24. Un commentaire sur la date corrigeait l'analyse, pas le dossier. Et l'assistant, interrogé dans un dossier, ne savait dire que son titre et sa date. Demande de l'exploitant : « ce qui change doit être appliqué dans le projet », et l'agent « doit tout toucher ». Conception : `docs/superpowers/specs/2026-12-23-dossier-a-jour-et-voix-design.md`.
+- **Décision** :
+  - **La date, l'acheteur et l'objet du dossier suivent** (`app/services/bid_facts.py`, règles dans `app/domain/deadlines.py`). Un report lu dans le DCE est appliqué, avec sa page, l'ancienne date et un clic pour la reprendre. Une date **plus proche** n'est que proposée : se tromper là ferait courir pour rien, ou douter d'une bonne date.
+  - **Qui l'emporte** : un commentaire de l'entreprise (le mot le plus récent) toujours ; la date saisie à la main et celle de la plateforme de l'acheteur ne sont jamais changées par une lecture du DCE ; la plateforme décide dans les deux sens, sauf contre une date saisie à la main depuis.
+  - **Le report est lu d'abord** : une lettre de report, un additif ou un avis rectificatif passe en tête du DCE donné à l'IA, et l'emporte sur une pièce plus ancienne (`extraction_dce` 0.8.0, `relecture_point` 0.2.0).
+  - **Le mémoire connaît les commentaires** (`generation_memoire_chapitre` 0.7.0).
+  - **Les dossiers déjà analysés sont corrigés** par la migration `0052` (données seulement), sans nouvelle analyse ni crédit.
+  - **L'assistant lit tout ce que la page montre** : l'analyse par parties, les commentaires, le mémoire et ses chapitres, les manques, le chiffrage, les pièces du dossier, les annonces, le coffre-fort, le profil. Quand l'analyse ne répond pas, il cherche les mots dans les pièces du DCE et cite la pièce et la page.
+  - **Il peut noter un commentaire** (« Noter pour plus tard », gratuit, effaçable), jamais lancer une analyse, une rédaction ou une relecture : ce sont des crédits, donc un clic de l'utilisateur.
+- **Alternatives écartées** : avertir sans changer (c'était le cas, et la date fausse restait) ; appliquer aussi une date plus proche sans demander ; une recherche par embeddings dans le DCE (un appel de plus à chaque question, pour des pages déjà lues) ; donner tout le DCE au modèle à chaque question (lent et cher à la voix).
+- **Statut** : fait. À essayer avec un vrai modèle sur le dossier de l'hôpital.
+
+## ADR-076 — La voix en temps réel se choisit, et l'écran dit laquelle parle
+
+- **Date** : 2026-12-23
+- **Contexte** : premier essai de l'exploitant avec sa clé : « j'ai la sensation que c'est l'ancien système qui parle ». L'ADR-073 passait à la voix de secours **sans rien dire** : ni l'utilisateur ni l'exploitant ne pouvaient savoir si le temps réel avait parlé, ni pourquoi il ne s'était pas ouvert. Et la voix était prise d'office. Demande : choisir la voix, « la langue et tout », dans l'administration.
+- **Décision** :
+  - **L'écran dit quelle voix parle** : « En temps réel » ou « Voix de secours », et que la conversation ne s'est pas ouverte. La raison technique va dans l'administration (dernière conversation, ouverte ou non, et pourquoi), jamais le nom de l'entreprise.
+  - **Un second chemin** : si le son WebRTC est bloqué par un réseau (8 secondes), la page essaie une simple WebSocket, dans le même geste, avant la voix de secours. Une conversation raccrochée avant le premier mot compte comme une panne.
+  - **Sans recharger la page** : l'interrupteur est relu quand la fenêtre de l'assistant s'ouvre ou qu'on y revient.
+  - **La voix, la langue, la vitesse et la réactivité** se règlent dans l'administration : voix du compte et bibliothèque d'ElevenLabs, écoutées avant de choisir. Les réglages ne sont gardés que si l'essai réussit ; sinon l'ancienne voix est remise.
+  - **Une langue pour toute la plateforme** (français, arabe du Maghreb, anglais, espagnol, portugais, turc) : on parle et Pilao répond dans cette langue à la voix ; par écrit, il reste en français, comme les écrans et les documents.
+  - **Jamais une voix clonée** du compte : elle peut être celle de quelqu'un. Les voix de la bibliothèque à tarif majoré ne sont pas proposées.
+- **Alternatives écartées** : la langue détectée à chaque phrase (une phrase courte bascule par erreur) ; un choix par entreprise ou par utilisateur (un agent ElevenLabs par choix ; à voir si des clients le demandent) ; passer l'extrait sonore par notre serveur (une adresse donnée par un tiers à aller chercher).
+- **Statut** : fait. Essayé contre le faux ElevenLabs, second chemin compris ; la bibliothèque de voix réelle reste à essayer avec la clé de l'exploitant.

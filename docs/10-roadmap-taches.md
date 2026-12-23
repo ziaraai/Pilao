@@ -109,6 +109,7 @@ Reste à faire :
 - [x] P4-23 Le DCE d'une annonce fichier par fichier dans l'administration : avancement de chaque fichier, reprise après une coupure, ZIP ouverts et rangés par type, ajouter, supprimer, « DCE complet » (US-6.23, ADR-067)
 - [x] P4-24 Commenter l'analyse : un point relu par l'IA et corrigé sur place, annuler, garder sa version, toute l'analyse relancée avec le commentaire (US-3.2 bis, ADR-068)
 - [x] P4-25 Les commentaires repris à chaque nouvelle analyse : corrections remises par Pilao, réponse à chaque commentaire, « Noter pour plus tard », DCE qui change, dernier commentaire qui l'emporte (US-3.2 bis, ADR-074)
+- [x] P4-26 Le dossier suit le DCE et les commentaires : date limite reportée appliquée avec sa page et reprise en un clic, acheteur et objet, mémoire rédigé avec les commentaires, dossiers déjà analysés corrigés (US-3.2 ter, ADR-075)
 
 ## Module CRM (ADR-058)
 
@@ -130,7 +131,9 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [x] VOC-3b La voix : micro dans la barre, question écrite, réponse lue, « Écouter », « Essayer la voix » dans l'administration (US-8.6, US-8.7, ADR-071). Éteinte au départ ; premier essai réel par l'exploitant
 - [x] VOC-3c La conversation directe : un seul toucher, la fin de la phrase trouvée par la page, la réponse lue, puis de nouveau l'écoute (US-8.6, ADR-072)
 - [x] VOC-3d La conversation en temps réel : ElevenLabs écoute et parle, Pilao répond ; on lui coupe la parole en parlant ; la voix directe en secours (US-8.8, US-8.9, ADR-073). Éteinte au départ, à essayer avec une vraie clé
-- [ ] VOC-4 Trente questions types, limite de minutes, voix d'homme ou de femme au choix, liste des anciennes conversations
+- [x] VOC-3e L'assistant lit tout le dossier et cherche dans les pièces du DCE, avec la page (US-8.1 bis, ADR-075)
+- [x] VOC-3f La voix en temps réel choisie dans l'administration (voix, langue, vitesse, réactivité), l'écran dit laquelle parle, second chemin quand un réseau bloque (US-8.8, US-8.9, ADR-076)
+- [ ] VOC-4 Trente questions types, limite de minutes, liste des anciennes conversations
 
 ## V2 (après validation)
 
