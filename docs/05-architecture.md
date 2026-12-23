@@ -34,7 +34,7 @@ pilao/
 │   ├── web/                               # Next.js
 │   │   ├── app/(auth)/ app/(app)/ app/(admin)/   # (admin) : l'administration de la plateforme (ADR-040)
 │   │   │   ├── dashboard/  tenders/  bids/[id]/  profile/  vault/  settings/
-│   │   ├── components/ (admin/ : coquille et blocs de l'administration ; assistant/ : la fenêtre de l'assistant ; module-gate.tsx)  lib/api.ts  lib/admin.ts  lib/modules.ts  lib/assistant.ts
+│   │   ├── components/ (admin/ : coquille et blocs de l'administration ; assistant/ : la fenêtre de l'assistant ; module-gate.tsx)  lib/api.ts  lib/admin.ts  lib/modules.ts  lib/assistant.ts  lib/voice.ts
 │   └── api/                               # FastAPI + worker
 │       ├── app/
 │       │   ├── main.py
@@ -101,6 +101,7 @@ USD_EUR_RATE=0.86                  # prix des fournisseurs en dollars → coûts
 LLM_REASONING_TOKENS=8000          # marge pour le raisonnement caché des modèles, en plus de la réponse
 LLM_DENY_DATA_COLLECTION=true      # OpenRouter : écarte les fournisseurs qui conservent les requêtes
 LLM_ZERO_DATA_RETENTION=false      # true : uniquement les fournisseurs qui ne gardent rien (plus strict)
+VOICE_LISTEN_MODELS=… VOICE_SPEAK_MODELS=… VOICE_NAMES=…  # ce que « Essayer la voix » essaie, dans l'ordre (ADR-071)
 LOGIN_ATTEMPTS_RETENTION_DAYS=30   # puis effacées (tâche horaire)
 INVITATION_TTL_HOURS=168           # lien d'invitation d'un collaborateur (7 jours)
 MAX_USERS_PER_ORG=25               # garde-fou en attendant les formules

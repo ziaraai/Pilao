@@ -97,6 +97,14 @@ export default function Privacy() {
             appliquée par le code de Pilao à chaque appel.
           </li>
           <li>
+            <strong>L&apos;assistant et sa voix</strong> : vos questions, et ce
+            que Pilao trouve pour y répondre, sont envoyés à ces modèles. Le
+            micro ne s&apos;ouvre que lorsque vous le touchez et se ferme dès
+            que votre question est envoyée, au plus tard après une minute. Le
+            son est transformé en texte, et la réponse en voix, par un modèle
+            choisi avec la même option ; Pilao ne garde aucun son.
+          </li>
+          <li>
             <strong>
               Les données d&apos;une entreprise ne servent jamais pour une autre
             </strong>{" "}
@@ -181,6 +189,11 @@ export default function Privacy() {
             : {RETENTION.unsortedMailDays} jours, puis leurs pièces sont
             effacées ; la trace d&apos;un e-mail (expéditeur, objet), qui évite
             de le lire deux fois : {RETENTION.mailTraceDays} jours.
+          </li>
+          <li>
+            Vos conversations écrites ou parlées avec l&apos;assistant (le texte
+            seulement) : {RETENTION.assistantDays} jours après le dernier
+            échange. Pilao ne les montre qu&apos;à vous.
           </li>
           <li>
             Les sauvegardes :{" "}

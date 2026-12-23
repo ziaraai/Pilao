@@ -162,7 +162,7 @@ export type Aloud = {
 };
 
 const SMALL =
-  "grid h-9 w-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-navy";
+  "grid h-9 w-9 place-items-center rounded-full hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-navy";
 
 function Listen({ id, aloud }: { id: string; aloud: Aloud }) {
   const reading = aloud.reading?.id === id ? aloud.reading : null;
@@ -173,7 +173,7 @@ function Listen({ id, aloud }: { id: string; aloud: Aloud }) {
       aria-label={label}
       title={reading ? "Arrêter" : "Écouter"}
       onClick={() => (reading ? aloud.onStop() : aloud.onRead(id))}
-      className={`${SMALL} ${reading ? "text-brand-navy" : ""}`}
+      className={`${SMALL} ${reading ? "text-brand-navy" : "text-slate-500"}`}
     >
       {reading && !reading.playing ? (
         <Spinner />
@@ -205,7 +205,7 @@ function Copy({ text }: { text: string }) {
           () => undefined, // refused by the browser: the text can still be selected
         );
       }}
-      className={SMALL}
+      className={`${SMALL} text-slate-500`}
     >
       <Icon name={done ? "check" : "copy"} className="h-[18px] w-[18px]" />
     </button>

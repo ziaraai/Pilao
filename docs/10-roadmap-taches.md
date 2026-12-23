@@ -126,8 +126,8 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [x] VOC-2 Les outils de l'assistant côté serveur (lire, ouvrir, préparer un devis ou une facture en brouillon), la question écrite et le journal ; module « Assistant » éteint au départ (US-8.1 à US-8.3, ADR-069)
 - [x] VOC-3a La bulle et la fenêtre, à l'écrit : conversation à côté de la page, brouillons à relire ou à supprimer, téléphone, pannes (US-8.4, US-8.5, ADR-070)
 - [ ] Essai avec un vrai modèle : l'exploitant active l'assistant pour sa seule entreprise et pose de vraies questions ; corrections avant de l'ouvrir à un client
-- [ ] VOC-3b La voix (à confirmer avant : prix, qualité du français, traitement en Europe ; clé payante saisie dans l'admin)
-- [ ] VOC-4 Trente questions types, limite de minutes, réglages, liste des anciennes conversations, confidentialité
+- [x] VOC-3b La voix : micro dans la barre, question écrite, réponse lue, « Écouter », « Essayer la voix » dans l'administration (US-8.6, US-8.7, ADR-071). Éteinte au départ ; premier essai réel par l'exploitant
+- [ ] VOC-4 Trente questions types, limite de minutes, voix d'homme ou de femme au choix, liste des anciennes conversations
 
 ## V2 (après validation)
 

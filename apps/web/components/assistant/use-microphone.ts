@@ -48,6 +48,7 @@ export function useMicrophone(onLimit: () => void) {
     const was = now.current;
     if (was && was.recorder.state !== "inactive") was.recorder.stop();
     release();
+    setProblem(null);
   }, [release]);
 
   useEffect(() => {

@@ -331,7 +331,8 @@ analysis_comments (        -- ce que l'entreprise dit d'un point de l'analyse (A
 )
 
 assistant_conversations (  -- l'assistant (ADR-069, migration 0049) : lue par la seule personne qui l'a eue, effacée après 90 jours
-  id, org_id, user_id, channel ('text' | 'voice'), created_at, updated_at
+  id, org_id, user_id, channel ('text' | 'voice'), -- commencée à l'écrit ou au micro
+  created_at, updated_at
 )
 
 assistant_entries (

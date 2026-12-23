@@ -108,6 +108,7 @@ export function Assistant({
   }
 
   async function send(text: string) {
+    voice.cancel(); // written after all: nothing more to say about the microphone
     voice.stopReading();
     setDraft("");
     act(await talk.ask(text, pathname), pathname);
@@ -212,11 +213,7 @@ export function Assistant({
           {voice.ready && (
             <RoundButton
               icon={voice.muted ? "mute" : "listen"}
-              label={
-                voice.muted
-                  ? "Lire à voix haute les réponses à mes questions parlées"
-                  : "Couper la voix"
-              }
+              label={voice.muted ? "Remettre la voix" : "Couper la voix"}
               onClick={() => voice.setMuted(!voice.muted)}
             />
           )}
@@ -314,8 +311,9 @@ export function Assistant({
             />
           )}
           <p className="mt-2.5 text-center text-xs text-slate-600">
-            L&apos;assistant prépare des brouillons. Rien n&apos;est envoyé sans
-            vous.
+            {voice.state === "off"
+              ? "L'assistant prépare des brouillons. Rien n'est envoyé sans vous."
+              : "Le son sert à écrire votre question. Pilao ne le garde pas."}
           </p>
         </div>
       </section>

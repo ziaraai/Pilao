@@ -834,7 +834,7 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **Journal** par conversation (question, outil et ce qu'il a rendu, réponse), lu par la seule personne, effacé après 90 jours.
   - **Module « Assistant »**, éteint au départ, activé par entreprise ; tâche d'IA « Assistant » dans les réglages ; aucun crédit compté pour l'instant (le budget d'IA mensuel de l'entreprise le borne).
 - **Alternatives écartées** : donner l'API au modèle (identifiants, centimes, droits à refaire) ; tout faire dans le moteur vocal d'un fournisseur (rien à l'écrit, et rien sans lui) ; laisser l'assistant créer un client (un nom mal entendu ferait un mauvais client).
-- **Statut** : fait côté serveur ; la fenêtre est faite (ADR-070), la voix est la suite (VOC-3b). Limites connues : la garde des chiffres lit les montants en euros et les pourcentages, pas les nombres ni les dates ; à la voix, le prix dicté ne peut pas être vérifié (il est signalé) ; le prompt n'a pas encore été essayé avec un vrai modèle.
+- **Statut** : fait côté serveur ; la fenêtre est faite (ADR-070), la voix aussi (ADR-071). Limites connues : la garde des chiffres lit les montants en euros et les pourcentages, pas les nombres ni les dates ; le prompt n'a pas encore été essayé avec un vrai modèle.
 
 ## ADR-070 — La fenêtre de l'assistant : à côté de la page, et les tableaux selon la place de la page
 
@@ -849,3 +849,18 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **L'onglet ne retient que le numéro de la conversation** (`sessionStorage`), oublié à la déconnexion ; les échanges restent sur le serveur.
 - **Alternatives écartées** : une petite fenêtre flottante (elle cache la fiche ouverte, illisible sur téléphone) ; une page « Assistant » à part (on perd la fiche dont on parle) ; replier le menu quand l'assistant est ouvert (les listes restaient trop serrées à 1 280 px) ; des boutons « Valider » ou « Envoyer » dans la conversation (rien ne part sans relecture).
 - **Statut** : fait, module éteint au départ. Limites connues : quand l'assistant demande « quel client ? », toucher une fiche l'ouvre au lieu de répondre à la question ; pas encore de liste des anciennes conversations (VOC-4) ; la fenêtre n'a pas encore servi avec un vrai modèle.
+
+## ADR-071 — La voix de l'assistant : écouter, puis lire
+
+- **Date** : 2026-12-23
+- **Contexte** : le cahier des charges du 22/12 retenait Gemini Live de Google (une conversation parlée, directe). Vérification faite : il demande une nouvelle clé payante, Google garde les échanges 55 jours, contre notre politique de confidentialité, et le modèle parle seul : la garde des chiffres (ADR-069) ne lit pas ce qu'il dit. Conception : `docs/superpowers/specs/2026-12-23-assistant-voix-design.md`.
+- **Décision** :
+  - **Deux appels autour de l'assistant écrit** : la question dite devient du texte, l'assistant répond comme à l'écrit (mêmes outils, mêmes droits, mêmes chiffres vérifiés), la réponse devient un son. Par OpenRouter (`app/ai/speech.py`), avec la clé, le budget et l'option « aucune conservation » de tous nos appels ; Voxtral, de Mistral, d'abord.
+  - **On touche pour parler**, jamais d'écoute permanente. 60 secondes au plus. Le son est préparé dans le navigateur (WAV 16 kHz) ; un silence n'est pas envoyé (une transcription de silence invente des phrases).
+  - **Une réponse n'est lue que si la question a été dite** ; « Écouter » sous chaque réponse ; « Couper la voix » est retenu sur l'appareil.
+  - **Le son n'est gardé nulle part.** Il reste dans la page le temps d'être écrit : « Réessayer » ne fait pas répéter.
+  - **Essayer avant d'activer** : l'administration fait dire une phrase, la fait réécrire et compare. Le nom exact des modèles et des voix chez OpenRouter n'a pas pu être vérifié d'ici : l'essai prend le premier qui marche parmi ceux du serveur, et l'interrupteur ne s'allume qu'après.
+  - **Les nombres dits en lettres** (« quinze euros ») valent ceux écrits en chiffres, dans la garde des chiffres et dans un brouillon.
+- **Alternatives écartées** : Gemini Live (ci-dessus ; reste possible, `POST /assistant/conversations/{id}/tools` ne change pas) ; la dictée du navigateur (absente ou inégale selon l'appareil, et le son part chez Google ou Apple hors de notre contrat) ; un modèle sur notre serveur (trop lent sans carte graphique).
+- **Coût** : environ 0,004 $ par question (10 secondes dites, 200 signes lus), en plus de la réponse elle-même.
+- **Statut** : fait, éteint au départ. Limites connues : 2 à 4 secondes avant d'entendre la réponse ; voix françaises de femme seulement ; pas encore essayé avec un vrai fournisseur, ni sur un iPhone ou un Android réels ; la politique de confidentialité a été complétée sans nouvelle version des conditions (même sous-traitant, mêmes règles), comme pour l'ADR-055.

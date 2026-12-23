@@ -573,9 +573,9 @@ En tant qu'utilisateur du CRM, je retrouve un devis, un contrat ou un chantier p
 
 ---
 
-## Module 8 — Assistant (ADR-069, ADR-070)
+## Module 8 — Assistant (ADR-069, ADR-070, ADR-071)
 
-L'assistant répond à une demande écrite en français, dans une fenêtre ouverte depuis toutes les pages. La voix arrive ensuite (VOC-3b), avec les mêmes outils.
+L'assistant répond à une demande écrite ou dite en français, dans une fenêtre ouverte depuis toutes les pages.
 
 **US-8.1 Demander une fiche ou un chiffre**
 En tant qu'utilisateur, je demande « je veux voir le devis Dupont » et la bonne fiche s'ouvre.
@@ -611,6 +611,22 @@ En tant qu'utilisateur, j'ouvre l'assistant d'un clic et je lui écris comme dan
 - CA2 L'IA ne répond pas : le message le dit, « Réessayer » repose la question, écrite une seule fois.
 - CA3 La connexion est coupée pendant la réponse : Pilao cherche d'abord si la réponse existe déjà, et ne prépare jamais deux fois le même brouillon.
 - CA4 Un devis en brouillon se supprime aussi sur sa page, sauf s'il est dans un dossier, ou si un contrat, un chantier ou une facture en vient.
+
+**US-8.6 Parler à l'assistant**
+En tant qu'utilisateur, je touche le micro, je pose ma question, et j'entends la réponse.
+- CA1 Le micro est dans la barre, à côté d'« Envoyer », seulement si la voix est activée dans l'administration et si l'appareil sait enregistrer.
+- CA2 Pendant l'écoute : l'onde, le temps, « Annuler » (ou « Échap ») et « Envoyer ». 60 secondes au plus, puis la question part.
+- CA3 La question s'écrit dans la conversation, après ce qui était déjà dans la barre ; la réponse s'écrit et se lit. Une question écrite n'a jamais de réponse lue toute seule.
+- CA4 Toucher le micro, « Arrêter la lecture » ou « Couper la voix » (retenu sur l'appareil) arrête la lecture. « Écouter » est sous chaque réponse.
+- CA5 Sur téléphone, la réponse pliée en note se lit aussi, avec un micro pour poser la question suivante.
+- CA6 Jamais d'écoute permanente : fermer la fenêtre, changer d'onglet ou verrouiller le téléphone éteint le micro, et rien n'est envoyé.
+- CA7 Rien n'a été dit : c'est dit, rien n'est envoyé. Le service ne répond pas : « Réessayer » renvoie le même son, sans redire la question.
+- CA8 Un prix dit en lettres (« quinze euros ») vaut un prix écrit. Le son n'est gardé nulle part ; la phrase est dans la conversation (90 jours).
+
+**US-8.7 Activer la voix** (administration, Réglages, carte « Voix de l'assistant »)
+- CA1 « Essayer la voix » fait dire une phrase, la fait réécrire et la compare : l'exploitant entend la voix et lit la phrase comprise. Les premiers modèles qui réussissent sont gardés.
+- CA2 L'interrupteur ne s'allume qu'après un essai réussi ; il est éteint au départ et vaut pour toutes les entreprises qui ont le module « Assistant ».
+- CA3 Un essai raté dit pourquoi, et garde le réglage d'avant.
 
 ## Hors périmètre V1
 

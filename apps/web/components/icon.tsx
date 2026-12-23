@@ -215,7 +215,9 @@ const PATHS: Record<IconName, React.ReactNode> = {
   mute: (
     <path d="M4.5 9.5v5h3.2L12.5 19V5L7.7 9.5ZM16.5 9.8l4.4 4.4M20.9 9.8l-4.4 4.4" />
   ),
-  stop: <rect x="7" y="7" width="10" height="10" rx="2" />,
+  stop: (
+    <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
+  ),
   comment: (
     <path d="M5.5 5h13a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 4v-4h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5Z" />
   ),

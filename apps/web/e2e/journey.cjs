@@ -88,7 +88,13 @@ function totp(secret, offsetSteps = 0) {
 let current; // the page, for a screenshot when a step fails
 
 (async () => {
-  const browser = await chromium.launch({ args: ["--no-proxy-server"] });
+  const browser = await chromium.launch({
+    args: [
+      "--no-proxy-server",
+      "--use-fake-device-for-media-stream", // a microphone that beeps, allowed at once
+      "--use-fake-ui-for-media-stream",
+    ],
+  });
   const page = await browser.newPage({
     viewport: { width: 1280, height: 900 },
     deviceScaleFactor: 2, // screenshots are meant for people
@@ -2904,6 +2910,50 @@ let current; // the page, for a screenshot when a step fails
   await page.setViewportSize({ width: 1280, height: 900 });
   step(
     "the assistant's window: the AI down then asked again, one draft opened beside the talk, kept by a reload, deleted from its card; on a phone the answer stays above the bubble",
+  );
+
+  // 16 octies. ADR-071: the voice, tried then switched on by Pilao. A question said to the
+  // microphone is written down, opens the record, and its answer is read aloud.
+  const mic = page.getByRole("button", {
+    name: "Poser la question à voix haute",
+  });
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  await page.getByLabel("Votre demande").waitFor();
+  if (await mic.count()) throw new Error("a microphone before the voice is on");
+  await admin.getByRole("link", { name: "Réglages", exact: true }).click();
+  await admin.getByText("À essayer avant de l'activer").waitFor();
+  const voiceSwitch = admin.getByLabel("Voix de l'assistant active");
+  if (await voiceSwitch.isEnabled())
+    throw new Error("a voice never tried can be switched on");
+  await admin.getByRole("button", { name: "Essayer la voix" }).click();
+  await admin.getByText("La voix marche.").waitFor();
+  await voiceSwitch.click();
+  await admin.getByText("Activée : le micro est dans la fenêtre").waitFor();
+  await admin.locator("#voix").scrollIntoViewIfNeeded();
+  await admin.screenshot({ path: `${S}/admin-voix.png` });
+  await page.goto(`${WEB}/crm`);
+  await mic.click();
+  await page.getByText("0:02").waitFor();
+  await page.screenshot({ path: `${S}/assistant-ecoute.png` });
+  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  await mic.click();
+  await page.getByText("0:02").waitFor();
+  await page.getByRole("button", { name: "Envoyer ma question" }).click();
+  await page.waitForURL("**/crm/clients/*");
+  await page.getByRole("button", { name: "Arrêter la lecture" }).waitFor();
+  await page
+    .getByRole("button", { name: "Écouter la réponse" })
+    .last()
+    .waitFor();
+  if (
+    (await talk
+      .getByText("Je veux voir la fiche de Tilleuls", { exact: true })
+      .count()) !== 2 // written on the phone above, then said
+  )
+    throw new Error("the question said is not in the conversation once");
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  step(
+    "the assistant's voice: refused until tried, tried and switched on by Pilao; a question said and given up, then said, written down, its record opened and its answer read",
   );
 
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits

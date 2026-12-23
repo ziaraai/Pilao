@@ -88,6 +88,13 @@ Les appels d'IA passent par LiteLLM (`app/ai/llm.py`). L'administration (lot 5, 
 - `GET /key` avec `Authorization: Bearer <clé>` : 200 et `data.usage`, `data.limit`… ; 401 pour une clé refusée. Sert à vérifier une clé avant de l'enregistrer.
 - `GET /credits` avec la clé : `data.total_credits` et `data.total_usage`, en dollars (le crédit du compte).
 
+**La voix de l'assistant** (ADR-071, `app/ai/speech.py` ; LiteLLM ne sait pas le faire avec OpenRouter). Formats lus dans la bibliothèque officielle le 2026-12-23, **à vérifier au premier vrai essai** (« Essayer la voix » dans l'administration le fait) :
+- `POST /audio/transcriptions` : `{model, input_audio: {data (base64), format}, language, response_format: "json", provider}` → `{text, usage: {cost}}`, le coût en dollars.
+- `POST /audio/speech` : `{model, input, voice, response_format: "mp3", provider}` → le son, sans le coût (calculé : `VOICE_SPEAK_USD_PER_MILLION_CHARS`).
+- `GET /audio/transcriptions/models` et `GET /audio/speech/models` : les modèles ; pour la voix, `data[].endpoints[].output_modalities[]` donne les noms de voix quand le fournisseur les déclare.
+- Prix relevés le 2026-12-23 : environ 0,004 $ la minute écoutée et 13 $ le million de signes lus (Voxtral, de Mistral). Voix françaises de Voxtral 3 : Marie (`voice_592`), Manon, Léa, Camille ; pas de voix d'homme en français parmi les voix prêtes.
+- `provider.data_collection: "deny"` est envoyé aussi : si aucun fournisseur ne l'accepte, l'essai échoue et la voix reste éteinte.
+
 ## 8. Plateformes des acheteurs (DCE) — vérifié le 2026-11-13
 
 Essai réel depuis GitHub (ADR-045), 250 avis TED récents :

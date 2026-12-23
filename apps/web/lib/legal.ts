@@ -57,6 +57,7 @@ export const RETENTION = {
   loginAttemptsDays: 30, // LOGIN_ATTEMPTS_RETENTION_DAYS
   unsortedMailDays: 30, // DCE_MAIL_RETENTION_DAYS (« À classer »)
   mailTraceDays: 180, // services/inbound_mail.py purge()
+  assistantDays: 90, // ASSISTANT_RETENTION_DAYS
 };
 
 /** The value, or the placeholder the product uses everywhere for a missing fact. */

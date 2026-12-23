@@ -36,6 +36,7 @@ export function useReader() {
     if (audio.src) return;
     const silence = [toWav(new Float32Array(400))];
     audio.src = URL.createObjectURL(new Blob(silence, { type: "audio/wav" }));
+    audio.onended = null;
     audio.play().catch(() => undefined);
   }, []);
 
