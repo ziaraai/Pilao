@@ -60,7 +60,7 @@ export function ProjectForm({
   return (
     <form onSubmit={submit} className="space-y-5">
       {save.error && <Alert tone="danger">{save.error}</Alert>}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 @2xl/page:grid-cols-2">
         <Field label="Client" htmlFor="project-client">
           <Select
             id="project-client"

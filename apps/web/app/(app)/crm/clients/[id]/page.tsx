@@ -62,7 +62,7 @@ function LineForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-3 rounded-lg bg-slate-50 p-4">
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 @2xl/page:grid-cols-2">
         {fields.map((f) => (
           <Field key={f.key} label={f.label} htmlFor={`${idPrefix}-${f.key}`}>
             <Input
@@ -434,7 +434,7 @@ export default function ClientPage() {
             onCancel={() => setEditing(false)}
           />
         ) : (
-          <dl className="grid gap-x-6 gap-y-3 text-sm md:grid-cols-2">
+          <dl className="grid gap-x-6 gap-y-3 text-sm @2xl/page:grid-cols-2">
             <div>
               <dt className="text-slate-600">Type</dt>
               <dd className="text-slate-900">
@@ -476,7 +476,7 @@ export default function ClientPage() {
               </dd>
             </div>
             {c.notes && (
-              <div className="md:col-span-2">
+              <div className="@2xl/page:col-span-2">
                 <dt className="text-slate-600">Remarques</dt>
                 <dd className="whitespace-pre-line text-slate-900">
                   {c.notes}

@@ -96,7 +96,7 @@ export function QuoteEditor({
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5">
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 @2xl/page:grid-cols-2">
         <Field label="Client" htmlFor="quote-client">
           <Select
             id="quote-client"

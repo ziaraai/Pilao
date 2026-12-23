@@ -28,7 +28,7 @@ export function PlanCredits() {
     : "contactez Pilao.";
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 @[45rem]/page:grid-cols-2">
         <Card title="Votre formule" color="brand">
           <p className="text-lg font-bold text-brand-navy">{c.plan.name}</p>
           {c.plan.description && (

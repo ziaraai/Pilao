@@ -2839,18 +2839,71 @@ let current; // the page, for a screenshot when a step fails
     .click();
   await admin.getByRole("button", { name: "Activer Assistant" }).click();
   await admin.getByText("« Assistant » activé.").waitFor();
-  const said = await askAssistant(
-    `un devis pour Tilleuls : Lavage des halls à 480 euros le forfait`,
+  step("the assistant turned on by Pilao for one company");
+
+  // the window (ADR-070): beside the page on a computer. The AI down first, then the same
+  // question asked again: written once, one draft.
+  const question =
+    "un devis pour Tilleuls : Lavage des halls à 480 euros le forfait";
+  const messages = "**/assistant/messages";
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${WEB}/crm`);
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  await page.getByText("Que puis-je faire pour vous ?").waitFor();
+  await page.screenshot({ path: `${S}/assistant-accueil.png` });
+  await page.route(messages, (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      headers: {
+        "access-control-allow-origin": WEB,
+        "access-control-allow-credentials": "true",
+      },
+      body: JSON.stringify({
+        error: {
+          code: "assistant_unavailable",
+          message: "L'IA ne répond pas.",
+        },
+      }),
+    }),
   );
-  const reply = await said.json();
-  if (!said.ok() || !/480,00 €/.test(reply.text) || !reply.cards[0]?.draft)
-    throw new Error(`the assistant: ${JSON.stringify(reply)}`);
-  await page.goto(`${WEB}${reply.open}`);
+  await page.getByLabel("Votre demande").fill(question);
+  await page.keyboard.press("Enter");
+  await page.getByText("L'IA ne répond pas.").waitFor();
+  await page.unroute(messages);
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await page.waitForURL("**/crm/devis/*");
   await page.getByText("Brouillon créé par l'assistant.").waitFor();
   await page.getByText("Lavage des halls").first().waitFor();
-  await page.screenshot({ path: `${S}/assistant-devis.png`, fullPage: true });
+  const talk = page.getByRole("log");
+  if ((await talk.getByText(question).count()) !== 1)
+    throw new Error("the question is written twice in the conversation");
+  await talk.getByText(/480,00 €/).waitFor();
+  await page.screenshot({ path: `${S}/assistant-devis.png` });
+  // kept through a reload; the draft deleted from its card
+  await page.reload();
+  await talk.getByRole("link", { name: "Relire" }).waitFor();
+  await talk.getByRole("button", { name: "Supprimer" }).click();
+  await talk.getByRole("button", { name: "Oui, supprimer" }).click();
+  await page.waitForURL("**/crm/devis");
+  await talk
+    .getByRole("link", { name: "Relire" })
+    .waitFor({ state: "detached" });
+  // on a phone: the whole screen, then the answer above the bubble when a record opens
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  await page
+    .getByLabel("Votre demande")
+    .fill("Je veux voir la fiche de Tilleuls");
+  await page.keyboard.press("Enter");
+  await page.waitForURL("**/crm/clients/*");
+  await page.getByText("Continuer la conversation").waitFor();
+  await page.screenshot({ path: `${S}/assistant-telephone.png` });
+  await page.getByRole("button", { name: "Fermer la réponse" }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
   step(
-    "the assistant turned on for one company: a written request makes a draft quote with the dictated price, marked on its page",
+    "the assistant's window: the AI down then asked again, one draft opened beside the talk, kept by a reload, deleted from its card; on a phone the answer stays above the bubble",
   );
 
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits

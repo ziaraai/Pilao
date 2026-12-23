@@ -53,7 +53,7 @@ export function AgentForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       {save.error && <Alert tone="danger">{save.error}</Alert>}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 @2xl/page:grid-cols-2">
         <Field label="Nom" htmlFor={`${id}-name`}>
           <Input
             id={`${id}-name`}

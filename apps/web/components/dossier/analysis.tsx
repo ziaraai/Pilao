@@ -563,7 +563,7 @@ export function AnalysisSection({
           </Disclosure>
 
           <Disclosure {...block("memoir", "Mémoire attendu")}>
-            <div className="grid gap-4 text-sm md:grid-cols-2">
+            <div className="grid gap-4 text-sm @2xl/page:grid-cols-2">
               <div>
                 <p className="mb-1 font-semibold text-slate-700">
                   Plan imposé par le RC{" "}

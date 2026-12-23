@@ -124,8 +124,10 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 
 - [x] VOC-1 Le droit « Voit les prix », la recherche du CRM, les filtres dans l'adresse (US-1.7, US-7.19, ADR-066)
 - [x] VOC-2 Les outils de l'assistant côté serveur (lire, ouvrir, préparer un devis ou une facture en brouillon), la question écrite et le journal ; module « Assistant » éteint au départ (US-8.1 à US-8.3, ADR-069)
-- [ ] VOC-3 La bulle, la fenêtre et la voix (à confirmer avant : prix, qualité du français, traitement en Europe ; clé payante saisie dans l'admin)
-- [ ] VOC-4 Trente questions types, limite de minutes, réglages, confidentialité
+- [x] VOC-3a La bulle et la fenêtre, à l'écrit : conversation à côté de la page, brouillons à relire ou à supprimer, téléphone, pannes (US-8.4, US-8.5, ADR-070)
+- [ ] Essai avec un vrai modèle : l'exploitant active l'assistant pour sa seule entreprise et pose de vraies questions ; corrections avant de l'ouvrir à un client
+- [ ] VOC-3b La voix (à confirmer avant : prix, qualité du français, traitement en Europe ; clé payante saisie dans l'admin)
+- [ ] VOC-4 Trente questions types, limite de minutes, réglages, liste des anciennes conversations, confidentialité
 
 ## V2 (après validation)
 

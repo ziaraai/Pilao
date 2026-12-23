@@ -245,7 +245,7 @@ function ChapterEditor({
           </Button>
         ))}
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-3 @[45rem]/page:grid-cols-2">
         <div>
           <label htmlFor={id} className="sr-only">
             Texte du chapitre {section.title}

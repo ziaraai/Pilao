@@ -57,7 +57,7 @@ export function SupplierForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       {save.error && <Alert tone="danger">{save.error}</Alert>}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 @2xl/page:grid-cols-3">
         <Field label="Fournisseur" htmlFor={`${id}-name`}>
           <Input
             id={`${id}-name`}

@@ -573,9 +573,9 @@ En tant qu'utilisateur du CRM, je retrouve un devis, un contrat ou un chantier p
 
 ---
 
-## Module 8 — Assistant (ADR-069)
+## Module 8 — Assistant (ADR-069, ADR-070)
 
-L'assistant répond à une demande en français, écrite ou parlée. La fenêtre et la voix arrivent au lot suivant (VOC-3) ; ce qui suit est fait côté serveur.
+L'assistant répond à une demande écrite en français, dans une fenêtre ouverte depuis toutes les pages. La voix arrive ensuite (VOC-3b), avec les mêmes outils.
 
 **US-8.1 Demander une fiche ou un chiffre**
 En tant qu'utilisateur, je demande « je veux voir le devis Dupont » et la bonne fiche s'ouvre.
@@ -596,6 +596,21 @@ En tant qu'utilisateur, je demande « je veux voir le devis Dupont » et la bonn
 - CA1 Une conversation n'est lue que par la personne qui l'a eue ; elle est effacée après 90 jours.
 - CA2 Un compte qui a perdu les prix ne relit plus les réponses qui en donnaient.
 - CA3 Le module « Assistant » s'active entreprise par entreprise dans l'administration ; il est éteint au départ.
+
+**US-8.4 La fenêtre de l'assistant**
+En tant qu'utilisateur, j'ouvre l'assistant d'un clic et je lui écris comme dans ChatGPT, sans quitter ma page.
+- CA1 Une bulle « Assistant » en bas à droite de chaque page, seulement avec le module. La fenêtre vide dit « Que puis-je faire pour vous ? » et propose quatre demandes, selon les modules et le droit « Voit les prix ».
+- CA2 Sur un ordinateur, la conversation est à côté de la page : la fiche demandée s'ouvre à gauche et la conversation reste. « Agrandir » lui donne toute la place. Les tableaux suivent la place qui reste à la page.
+- CA3 Sur un téléphone, la conversation prend tout l'écran ; quand une fiche s'ouvre, la réponse reste au-dessus de la bulle, avec « Continuer la conversation ».
+- CA4 « Entrée » envoie, « Maj + Entrée » va à la ligne, « Échap » ferme. « Je cherche… » pendant la recherche, « Copier » sous chaque réponse, « Nouvelle conversation ».
+- CA5 La conversation reste d'une page à l'autre et après un rechargement de l'onglet ; elle est oubliée à la déconnexion.
+- CA6 Fenêtre fermée ou page changée pendant la recherche : aucune page ne s'ouvre toute seule.
+
+**US-8.5 Un brouillon et une panne dans la conversation**
+- CA1 Un brouillon préparé a sa carte : « Relire » ouvre sa page, « Supprimer » l'efface après confirmation. Envoyer un devis ou émettre une facture se fait sur leur page.
+- CA2 L'IA ne répond pas : le message le dit, « Réessayer » repose la question, écrite une seule fois.
+- CA3 La connexion est coupée pendant la réponse : Pilao cherche d'abord si la réponse existe déjà, et ne prépare jamais deux fois le même brouillon.
+- CA4 Un devis en brouillon se supprime aussi sur sa page, sauf s'il est dans un dossier, ou si un contrat, un chantier ou une facture en vient.
 
 ## Hors périmètre V1
 
