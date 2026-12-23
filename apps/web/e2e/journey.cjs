@@ -3083,9 +3083,9 @@ const consoleErrors = [];
     .getByRole("link", { name: "Nettoyage E2E", exact: true })
     .first()
     .click();
-  for (const module of ["CRM", "Assistant"]) {
-    await admin.getByRole("button", { name: `Activer ${module}` }).click();
-    await admin.getByText(`« ${module} » activé.`).waitFor();
+  for (const name of ["CRM", "Assistant"]) {
+    await admin.getByRole("button", { name: `Activer ${name}` }).click();
+    await admin.getByText(`« ${name} » activé.`).waitFor();
   }
   await page.goto(`${WEB}/crm`);
   const mic = page.getByRole("button", {
