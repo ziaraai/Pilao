@@ -213,6 +213,7 @@ def agent_settings(secret_id: str, voice_id: str) -> dict[str, Any]:
                     "user_transcript",
                     "agent_response",
                     "agent_response_correction",
+                    "vad_score",  # somebody is speaking: the page never cuts a long sentence
                     "client_error",
                 ],
             },

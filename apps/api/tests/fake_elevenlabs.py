@@ -217,11 +217,13 @@ class Talk:
         if level > LOUD:
             if not self.speaking:
                 await self.interrupt()
+                await self.send("vad_score", vad_score=0.9)
             self.speaking, self.quiet = True, 0.0
         elif self.speaking:
             self.quiet += len(samples) / RATE
             if self.quiet >= PAUSE:
                 self.speaking = False
+                await self.send("vad_score", vad_score=0.0)
                 if self.labs.script:
                     await self.heard(self.labs.script.pop(0))
 
@@ -258,6 +260,7 @@ def create_app(labs: ElevenLabs) -> FastAPI:
             user_input_audio_format="pcm_16000",
         )
         await about.send("ping", event_id=1, ping_ms=10)
+        await about.send("vad_score", vad_score=0.0)
         try:
             while True:
                 message = json.loads(await line.receive_text())

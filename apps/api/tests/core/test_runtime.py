@@ -84,7 +84,7 @@ def test_registry() -> None:
     robot = BY_NAME["dce_robot.enabled"]
     assert (robot.kind, robot.label) == ("bool", "Robot de récupération des DCE")
     secret = {n for n in names if BY_NAME[n].kind == "secret"}
-    assert secret == {"dce_mail.password", "live.key", "live.answers_key"}
+    assert secret == {"openrouter_api_key", "dce_mail.password", "live.key", "live.answers_key"}
     assert {n for n in names if n.startswith("dce_library.")} == {
         "dce_library.cleaning",
         "dce_library.works",

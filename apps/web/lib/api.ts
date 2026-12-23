@@ -94,6 +94,7 @@ type Options = {
   form?: FormData;
   body?: Blob; // sent as it is, under its own type
   signal?: AbortSignal;
+  keepalive?: boolean; // sent even while the page is being left
 };
 
 /** The company was suspended while a page was open: back to the sign-in page, which says so.
@@ -130,7 +131,7 @@ function reloadForModules(): void {
 }
 
 async function call(path: string, options: Options): Promise<Response> {
-  const { json, form, body, signal } = options;
+  const { json, form, body, signal, keepalive } = options;
   const { method = json || form || body ? "POST" : "GET" } = options;
   try {
     return await fetch(`${API_URL}${path}`, {
@@ -140,6 +141,7 @@ async function call(path: string, options: Options): Promise<Response> {
         json !== undefined ? { "Content-Type": "application/json" } : undefined,
       body: json !== undefined ? JSON.stringify(json) : (form ?? body),
       signal,
+      keepalive,
     });
   } catch (err) {
     if ((err as Error).name === "AbortError") throw err;

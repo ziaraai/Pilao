@@ -7,6 +7,7 @@ import {
   matches,
   originLabel,
   robotSummary,
+  liveSummary,
   voiceSummary,
 } from "./settings";
 
@@ -85,5 +86,23 @@ describe("settings", () => {
     const tried = { ...none, tried_at: "2026-12-23T09:00:00Z" };
     expect(voiceSummary(tried)).toMatch(/^Essayée, coupée/);
     expect(voiceSummary({ ...tried, enabled: true })).toMatch(/^Activée/);
+  });
+
+  it("asks for the key of the real-time conversation, then a trial, then the switch", () => {
+    const none = {
+      enabled: false,
+      key_source: "none" as const,
+      key_last4: null,
+      voice: null,
+      tried_at: null,
+      outdated: false,
+      eur_per_minute: 0.07,
+    };
+    expect(liveSummary(none)).toMatch(/clé ElevenLabs à enregistrer$/);
+    const keyed = { ...none, key_source: "admin" as const, key_last4: "abcd" };
+    expect(liveSummary(keyed)).toBe("À essayer avant de l'activer");
+    const tried = { ...keyed, tried_at: "2026-12-23T09:00:00Z" };
+    expect(liveSummary(tried)).toMatch(/^Essayée, coupée/);
+    expect(liveSummary({ ...tried, enabled: true })).toMatch(/^Activée/);
   });
 });

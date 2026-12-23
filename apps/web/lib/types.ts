@@ -1075,6 +1075,26 @@ export type AdminSettings = {
   dce_robot: AdminDceRobot;
   dce_mail: AdminDceMail;
   voice: AdminVoice;
+  live: AdminLive;
+};
+
+/** The conversation in real time (ADR-073): never any part of the key but its end. */
+export type AdminLive = {
+  enabled: boolean;
+  key_source: SettingOrigin | "none";
+  key_last4: string | null;
+  voice: string | null;
+  tried_at: string | null;
+  outdated: boolean; // tried with the settings of a former release
+  eur_per_minute: number;
+};
+
+export type AdminLiveTest = {
+  ok: boolean;
+  said: string | null;
+  sound: string | null; // WAV in base64
+  error: string | null;
+  live: AdminLive;
 };
 
 /** The assistant's voice (ADR-071): the switch, and what the last good trial kept. */

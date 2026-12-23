@@ -178,6 +178,35 @@ export function useConversation(user: string) {
     }
   }
 
+  /** Said aloud in the live conversation, which Pilao writes down by itself. */
+  function heard(text: string) {
+    setFailed(null);
+    setTurns((before) => [...before, { kind: "user", text, cards: [] }]);
+  }
+
+  /** What Pilao wrote down of it. */
+  function written(entries: Turn[], problem: string | null) {
+    setTurns(entries);
+    setFailed(problem);
+  }
+
+  /** The conversation this one goes on in. */
+  function join(conversation: string) {
+    id.current = conversation;
+    remember(user, { conversation, open: recall(user).open });
+  }
+
+  /** The live conversation is over: a question may have been left without its answer. */
+  async function settle() {
+    if (!id.current) return;
+    try {
+      const { entries } = await read(id.current);
+      written(entries, entries.at(-1)?.kind === "user" ? LOST : null);
+    } catch {
+      // what is on the screen stays
+    }
+  }
+
   function restart() {
     id.current = null;
     setTurns([]);
@@ -204,6 +233,11 @@ export function useConversation(user: string) {
     failed,
     ask,
     retry,
+    conversation: () => id.current,
+    join,
+    heard,
+    written,
+    settle,
     restart,
     removed,
   };

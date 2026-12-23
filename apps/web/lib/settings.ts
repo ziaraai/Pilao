@@ -3,7 +3,12 @@
  * decides (catalogue, trial, key check).
  */
 
-import type { AdminDceMail, AdminDceRobot, AdminVoice } from "./types";
+import type {
+  AdminDceMail,
+  AdminDceRobot,
+  AdminLive,
+  AdminVoice,
+} from "./types";
 
 /** A price in euros per million tokens, e.g. « 0,086 € »; « — » when unknown. */
 export function eur(n: number | null): string {
@@ -55,6 +60,16 @@ export function voiceSummary(voice: AdminVoice): string {
   return voice.enabled
     ? "Activée : le micro est dans la fenêtre de l'assistant"
     : "Essayée, coupée : l'assistant répond à l'écrit";
+}
+
+/** The conversation in real time in one line (ADR-073). */
+export function liveSummary(live: AdminLive): string {
+  if (live.key_source === "none")
+    return "Coupée — clé ElevenLabs à enregistrer";
+  if (!live.tried_at) return "À essayer avant de l'activer";
+  return live.enabled
+    ? "Activée : on parle à Pilao en temps réel"
+    : "Essayée, coupée : le micro répond tour après tour";
 }
 
 export function robotSummary(robot: AdminDceRobot): string {

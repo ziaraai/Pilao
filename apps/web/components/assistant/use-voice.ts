@@ -6,8 +6,17 @@ import { useMicrophone } from "@/components/assistant/use-microphone";
 import { useReader } from "@/components/assistant/use-reader";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import {
+  liveTalk,
+  type LiveEnd,
+  type LiveState,
+  type LiveTalk,
+  type LiveTicket,
+} from "@/lib/live";
+import {
   canRecord,
+  canTalk,
   goodbye,
+  levels,
   microphoneProblem,
   question,
   setVoiceMuted,
@@ -19,6 +28,11 @@ const AGAIN = "Je n'ai pas bien entendu. Vous pouvez répéter ?";
 const OVER =
   "Je n'entends plus rien : j'ai fermé le micro. Touchez-le pour reprendre.";
 const LONG = "J'ai fermé le micro après 15 minutes. Touchez-le pour reprendre.";
+const CUT =
+  "La conversation a été coupée. Touchez le micro pour reprendre, ou écrivez votre question.";
+const CLOSED =
+  "La conversation ne s'ouvre pas pour le moment. Vous pouvez écrire votre question.";
+const REST = 5 * 60_000; // ms: after a failure, the other voice answers at once
 const ECHO = 250; // ms: the last word leaves the loudspeaker before the microphone opens
 const LONGEST_TALK = 15 * 60_000; // ms: a television left on asks no questions all night
 
@@ -33,15 +47,40 @@ export type Phase =
 /** Asks the assistant; gives the answer to read, or null when none came. */
 type Ask = (text: string, live: () => boolean) => Promise<string | null>;
 
+/** The window, for the conversation in real time. */
+type View = {
+  open: boolean;
+  page: string;
+  conversation: () => string | null;
+  join: (conversation: string) => void;
+  heard: (text: string) => void;
+  answered: (state: LiveState) => void;
+  settle: () => Promise<void>;
+};
+
+const since = (at: number) => performance.now() - at;
+const provider = () => import("@/components/assistant/elevenlabs");
+const hangUp = ({ id }: LiveTicket) =>
+  void api(`/assistant/live/${id}/end`, {
+    method: "POST",
+    keepalive: true,
+  }).catch(() => undefined); // the server closes it by itself after 3 minutes
+
 /**
- * The spoken conversation of the window (ADR-071, ADR-072). One tap opens it; then each question
- * ends by itself, is written down by the server, asked, its answer read aloud, and the
- * microphone listens again, until the person ends it, says goodbye, says nothing more or leaves
- * the page. The sound of a question stays in the page until it is written down, so that
- * « Réessayer » asks nobody to repeat.
+ * The spoken conversation of the window. One tap opens it, until the person ends it, says
+ * goodbye, says nothing more or leaves the page.
+ *
+ * In real time (ADR-073) when the administration switched it on: one may speak at any moment,
+ * over Pilao's voice too. Otherwise, or when it does not open, turn after turn (ADR-071,
+ * ADR-072): each question ends by itself, is written down by the server, asked, its answer read
+ * aloud, and the microphone listens again. The sound of a question stays in the page until it is
+ * written down, so that « Réessayer » asks nobody to repeat.
  */
-export function useVoice(ask: Ask) {
+export function useVoice(ask: Ask, view: View) {
   const [ready, setReady] = useState(false); // switched on in the administration
+  const [realTime, setRealTime] = useState(false); // so is the conversation in real time
+  const [live, setLive] = useState(false); // the one going on is in real time
+  const [wave, setWave] = useState<number[]>([]);
   const [muted, setMutedState] = useState(false);
   const [phase, setPhase] = useState<Phase>("off");
   const [problem, setProblem] = useState<string | null>(null);
@@ -49,22 +88,28 @@ export function useVoice(ask: Ask) {
   const [kept, setKept] = useState<Blob | null>(null); // to send again
   const talk = useRef<AbortController | null>(null); // the conversation going on
   const asked = useRef(ask);
+  const around = useRef(view);
+  const line = useRef<{ ticket: LiveTicket; talk: LiveTalk } | null>(null);
+  const failedAt = useRef(-REST);
   const quiet = useRef(false); // `muted`, for an answer that comes later
   const reader = useReader();
   const mic = useMicrophone();
 
   useEffect(() => {
-    asked.current = ask; // the one of the last render: it knows the page and the questions
+    // those of the last render: they know the page and the questions
+    asked.current = ask;
+    around.current = view;
   });
 
   useEffect(() => {
     let left = false;
-    api<{ available: boolean }>("/assistant/voice")
+    api<{ available: boolean; live: boolean }>("/assistant/voice")
       .then((voice) => {
         if (left) return;
         quiet.current = voiceMuted();
         setMutedState(quiet.current);
         setReady(voice.available);
+        setRealTime(voice.live);
       })
       .catch(() => undefined); // no voice: the window is the written one
     return () => {
@@ -72,6 +117,19 @@ export function useVoice(ask: Ask) {
       talk.current?.abort();
     };
   }, []);
+
+  const { open: shown, page } = view;
+  useEffect(() => {
+    if (shown && realTime) void provider().catch(() => undefined);
+  }, [shown, realTime]);
+
+  useEffect(() => {
+    if (!line.current) return;
+    api(`/assistant/live/${line.current.ticket.id}/page`, {
+      method: "PUT",
+      json: { page },
+    }).catch(() => undefined); // « ce chantier » is asked back
+  }, [page]);
 
   const { close: closeMicrophone } = mic;
   const { stop: stopReading } = reader;
@@ -112,21 +170,93 @@ export function useVoice(ask: Ask) {
     talk.current?.abort();
     const mine = new AbortController();
     talk.current = mine;
-    const live = () => !mine.signal.aborted;
+    const still = () => !mine.signal.aborted;
     reader.stop();
     reader.unlock();
     setProblem(null);
     setNote(null);
     setKept(null);
     setPhase("asking");
+    const rested = since(failedAt.current) > REST;
+    const ticket =
+      !first && realTime && canTalk() && (rested || !ready)
+        ? openLive(around.current)
+        : null;
     try {
-      if (await mic.open()) {
-        stayAwake(mine.signal);
-        await turns(first, live, mine.signal);
-      } else if (live()) end();
+      const opened = await mic.open();
+      if (!still()) return hangUpLate(ticket);
+      if (!opened) {
+        hangUpLate(ticket);
+        return end();
+      }
+      stayAwake(mine.signal);
+      if (ticket) {
+        if (await inRealTime(await ticket, mine.signal)) return;
+        if (!still()) return;
+        if (!ready) return end({ problem: CLOSED });
+        if (!(await mic.open())) return still() ? end() : undefined;
+      }
+      await turns(first, still, mine.signal);
     } catch (err) {
-      if (live()) end({ problem: microphoneProblem(err) });
+      hangUpLate(ticket);
+      if (still()) end({ problem: microphoneProblem(err) });
     }
+  }
+
+  /** From the first word to the last, in real time. False when it could not be: the voice that
+   * takes turns goes on instead. */
+  async function inRealTime(
+    ticket: LiveTicket | null,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    if (!ticket) {
+      failedAt.current = performance.now();
+      return false;
+    }
+    if (signal.aborted) {
+      hangUp(ticket);
+      return true;
+    }
+    let heard = false;
+    let answered = false;
+    around.current.join(ticket.conversation_id);
+    const now = liveTalk(
+      async (told) => (await provider()).connect(ticket, told),
+      () => api<LiveState>(`/assistant/live/${ticket.id}`),
+      {
+        phase(next) {
+          closeMicrophone(); // the conversation has its own
+          setLive(true);
+          setPhase(next);
+        },
+        level: (level) =>
+          setWave((bars) => levels(bars, Math.min(1, level * 2.5))),
+        heard(text) {
+          heard = true;
+          around.current.heard(text);
+        },
+        answered(state) {
+          answered = true;
+          around.current.answered(state);
+        },
+      },
+      signal,
+      quiet.current,
+    );
+    line.current = { ticket, talk: now };
+    const why = await now.over;
+    line.current = null;
+    setLive(false);
+    setWave([]);
+    hangUp(ticket);
+    if (heard) void around.current.settle();
+    if (why === "unavailable" || (why === "lost" && !heard)) {
+      failedAt.current = performance.now();
+      if (!signal.aborted) setPhase("asking");
+      return false;
+    }
+    if (why !== "left") end(LAST[why] ?? (answered ? OVER_NOW : UNHEARD));
+    return true;
   }
 
   /** The person, then the assistant, and again. Throws when the microphone is lost. */
@@ -188,6 +318,7 @@ export function useVoice(ask: Ask) {
 
   function setMuted(next: boolean) {
     if (next) reader.stop();
+    line.current?.talk.mute(next);
     quiet.current = next;
     setVoiceMuted(next);
     setMutedState(next);
@@ -206,17 +337,26 @@ export function useVoice(ask: Ask) {
     );
   }
 
+  /** Pilao stops talking, and the person has the floor. */
+  function interrupt() {
+    if (line.current) line.current.talk.hush();
+    else reader.stop();
+  }
+
   return {
     ready,
-    canListen: ready && canRecord(),
+    speaks: ready || realTime,
+    canListen: (ready && canRecord()) || (realTime && canTalk()),
     phase,
-    seconds: mic.seconds,
-    wave: mic.wave,
+    live,
+    seconds: live ? 0 : mic.seconds,
+    wave: live ? wave : mic.wave,
     problem,
     note,
     retry: kept ? () => void converse(kept) : null,
     start: () => void converse(null),
     send: mic.send,
+    interrupt,
     cancel,
     reading: reader.reading,
     read,
@@ -224,6 +364,31 @@ export function useVoice(ask: Ask) {
     muted,
     setMuted,
   };
+}
+
+const OVER_NOW = { note: OVER };
+const UNHEARD = { problem: NOTHING };
+/** What is said of an end; the others: nobody spoke any more. */
+const LAST: Partial<Record<LiveEnd, { problem?: string; note?: string }>> = {
+  goodbye: {},
+  "hung up": {},
+  long: { note: LONG },
+  lost: { problem: CUT },
+};
+
+/** The way into a conversation in real time, null when it does not open. */
+async function openLive({ conversation, page }: View) {
+  try {
+    return await api<LiveTicket>("/assistant/live", {
+      json: { conversation_id: conversation(), page },
+    });
+  } catch {
+    return null; // the reason is of no use to the person: the other voice answers
+  }
+}
+
+function hangUpLate(ticket: Promise<LiveTicket | null> | null) {
+  void ticket?.then((late) => late && hangUp(late));
 }
 
 /** The words of a sound, null when there were none. */

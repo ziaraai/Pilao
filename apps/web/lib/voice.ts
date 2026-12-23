@@ -1,7 +1,8 @@
 /**
  * The voice of the assistant (ADR-071, ADR-072): the end of what a person says, the sound of a
  * question brought to what the server reads, and what is shown when the microphone does not
- * answer. The sound leaves the device once something was said; it is kept nowhere.
+ * answer. The sound leaves the device once something was said; it is kept nowhere. In real time
+ * (ADR-073, lib/live.ts) it leaves as it is said, until the conversation is over.
  */
 
 export const RATE = 16_000; // samples per second, one channel: enough for a voice
@@ -69,6 +70,15 @@ export function canRecord(): boolean {
     !!navigator.mediaDevices?.getUserMedia &&
     typeof MediaRecorder !== "undefined" &&
     typeof OfflineAudioContext !== "undefined"
+  );
+}
+
+/** This browser can hold a conversation in real time (ADR-073). */
+export function canTalk(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    !!navigator.mediaDevices?.getUserMedia &&
+    typeof RTCPeerConnection !== "undefined"
   );
 }
 

@@ -21,6 +21,7 @@ import {
   type AssistantAnswer,
   type AssistantCard,
 } from "@/lib/assistant";
+import type { LiveState } from "@/lib/live";
 
 /** Room for the page and the conversation side by side (Tailwind's `xl`). */
 const beside = () => window.matchMedia("(min-width: 1280px)").matches;
@@ -53,7 +54,19 @@ export function Assistant({
   const bubble = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLElement>(null);
   const now = useRef({ open, pathname });
-  const voice = useVoice(say);
+  const askedFrom = useRef(pathname); // the screen of the last question said in real time
+  const voice = useVoice(say, {
+    open,
+    page: pathname,
+    conversation: talk.conversation,
+    join: talk.join,
+    heard(text) {
+      askedFrom.current = now.current.pathname;
+      talk.heard(text);
+    },
+    answered,
+    settle: talk.settle,
+  });
   useEffect(() => {
     now.current = { open, pathname };
   }, [open, pathname]);
@@ -97,7 +110,11 @@ export function Assistant({
   }
 
   /** `live`: a spoken conversation goes on, even folded above the bubble. */
-  function act(answer: AssistantAnswer | null, from: string, live = false) {
+  function act(
+    answer: Pick<AssistantAnswer, "text" | "open"> | null,
+    from: string,
+    live = false,
+  ) {
     if (!answer) return;
     // closed while it was looking: nothing moves under the person
     if (!now.current.open) setNote(answer.text);
@@ -129,6 +146,15 @@ export function Assistant({
     act(answer, from, live());
     if (!answer && live() && !now.current.open) show(); // the window says why
     return answer?.id ?? null;
+  }
+
+  /** The same, in real time: Pilao has written its answer down, and is about to say it. */
+  function answered({ entries, answer, problem }: LiveState) {
+    talk.written(entries, problem);
+    const said = entries.findLast((entry) => entry.id === answer?.id);
+    if (answer && said)
+      act({ ...said, open: answer.open }, askedFrom.current, true);
+    else if (!now.current.open) setNote(problem);
   }
 
   function removed(card: AssistantCard, list: string) {
@@ -191,8 +217,8 @@ export function Assistant({
                     seconds={voice.seconds}
                     wave={voice.wave}
                     onEnd={voice.cancel}
-                    onSend={voice.send}
-                    onInterrupt={voice.stopReading}
+                    onSend={voice.live ? null : voice.send}
+                    onInterrupt={voice.interrupt}
                   />
                 </div>
               ) : (
@@ -237,7 +263,7 @@ export function Assistant({
           <h2 className="mr-auto text-base font-semibold text-slate-900">
             Assistant
           </h2>
-          {voice.ready && (
+          {voice.speaks && (
             <RoundButton
               icon={voice.muted ? "mute" : "listen"}
               label={voice.muted ? "Remettre la voix" : "Couper la voix"}
@@ -300,12 +326,14 @@ export function Assistant({
                 }
               />
             ))}
-            {busy && <Thinking />}
+            {(busy || (voice.live && voice.phase === "thinking")) && (
+              <Thinking />
+            )}
             {failed && !busy && (
               <Failed
                 message={failed}
                 onRetry={
-                  turns.at(-1)?.kind === "user"
+                  turns.at(-1)?.kind === "user" && !voice.live
                     ? async () => act(await talk.retry(pathname), pathname)
                     : null
                 }
@@ -334,8 +362,8 @@ export function Assistant({
               seconds={voice.seconds}
               wave={voice.wave}
               onEnd={voice.cancel}
-              onSend={voice.send}
-              onInterrupt={voice.stopReading}
+              onSend={voice.live ? null : voice.send}
+              onInterrupt={voice.interrupt}
             />
           )}
           <p
@@ -344,7 +372,9 @@ export function Assistant({
           >
             {voice.note ??
               (talking
-                ? "Parlez : Pilao répond tout seul. Le son n'est pas gardé."
+                ? voice.live
+                  ? "Parlez quand vous voulez, même pendant sa réponse. Le son n'est pas gardé."
+                  : "Parlez : Pilao répond tout seul. Le son n'est pas gardé."
                 : "L'assistant prépare des brouillons. Rien n'est envoyé sans vous.")}
           </p>
         </div>

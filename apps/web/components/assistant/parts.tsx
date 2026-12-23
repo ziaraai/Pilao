@@ -362,7 +362,7 @@ export function Talking({
   seconds: number;
   wave: number[];
   onEnd: () => void;
-  onSend: () => void;
+  onSend: (() => void) | null; // null: in real time there is nothing to send
   onInterrupt: () => void;
 }) {
   const words = WORDS[phase];
@@ -408,16 +408,18 @@ export function Talking({
           </>
         )}
       </div>
-      <button
-        type="button"
-        aria-label={reading ? "Interrompre Pilao" : "Envoyer tout de suite"}
-        title={reading ? "Interrompre" : "Envoyer tout de suite"}
-        disabled={!reading && phase !== "on"}
-        onClick={reading ? onInterrupt : onSend}
-        className={GO}
-      >
-        <Icon name={reading ? "stop" : "send"} />
-      </button>
+      {(reading || onSend) && (
+        <button
+          type="button"
+          aria-label={reading ? "Interrompre Pilao" : "Envoyer tout de suite"}
+          title={reading ? "Interrompre" : "Envoyer tout de suite"}
+          disabled={!reading && phase !== "on"}
+          onClick={reading ? onInterrupt : (onSend ?? undefined)}
+          className={GO}
+        >
+          <Icon name={reading ? "stop" : "send"} />
+        </button>
+      )}
     </div>
   );
 }
