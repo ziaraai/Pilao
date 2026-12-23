@@ -7,6 +7,7 @@ import {
   matches,
   originLabel,
   robotSummary,
+  voiceSummary,
 } from "./settings";
 
 describe("settings", () => {
@@ -70,5 +71,19 @@ describe("settings", () => {
     expect(
       mailboxSummary({ ...box, enabled: false, password_source: "none" }),
     ).toBe("Coupée — mot de passe de la boîte à enregistrer");
+  });
+
+  it("says that a voice is tried first, then switched on", () => {
+    const none = {
+      enabled: false,
+      listen_model: null,
+      speak_model: null,
+      voice: null,
+      tried_at: null,
+    };
+    expect(voiceSummary(none)).toBe("À essayer avant de l'activer");
+    const tried = { ...none, tried_at: "2026-12-23T09:00:00Z" };
+    expect(voiceSummary(tried)).toMatch(/^Essayée, coupée/);
+    expect(voiceSummary({ ...tried, enabled: true })).toMatch(/^Activée/);
   });
 });

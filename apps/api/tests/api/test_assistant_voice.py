@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import AiCall, AssistantConversation, AssistantEntry, User
+from app.db.models import AiCall, AssistantEntry, User
 from tests.ai.test_speech import SETUP, Provider, provider  # noqa: F401 - the fixture
 from tests.api.crm_helpers import Factory, crm_company, new_client
 from tests.api.test_assistant_talk import Model, c, model, say  # noqa: F401 - the fixtures
@@ -56,13 +56,13 @@ def test_a_question_said_then_an_answer_read(
         {"tool": "find", "args": {"what": "Dupont", "kind": "quote"}},
         {"answer": "Voici le devis de Dupont SA, 936,00 € HT."},
     ]
-    out = say(c, heard.json()["text"], spoken=True)
+    talk = c.post("/assistant/conversations", json={"channel": "voice"}).json()["id"]
+    out = say(c, heard.json()["text"], conversation_id=talk)
     read = c.post(f"/assistant/entries/{out['id']}/speech")
     assert (read.status_code, read.content) == (200, b"ID3sound")
     assert read.headers["content-type"] == "audio/mpeg"
     assert read.headers["cache-control"] == "private, no-store"
     assert voice.asked[-1][1]["input"] == "Voici le devis de Dupont SA, 936 euros hors taxes."
-    assert db.scalars(select(AssistantConversation.channel)).all() == ["voice"]
     history = c.get(f"/assistant/conversations/{out['conversation_id']}").json()
     assert history["entries"][-1]["id"] == out["id"]  # an earlier answer may be heard as well
 
@@ -150,4 +150,6 @@ def test_a_price_said_in_words_makes_the_quote(c: TestClient, model: Model, db: 
     ]
     out = say(c, "un devis pour Dupont, cent vingt mètres carrés de vitres à deux euros cinquante")
     [card] = out["cards"]
-    assert card["draft"] and "300,00 € HT" in card["detail"]
+    assert card["draft"]
+    page = c.get(f"/crm/quotes/{card['id']}").json()
+    assert page["total_ht_cents"] == 120 * 250

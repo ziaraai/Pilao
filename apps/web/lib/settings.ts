@@ -3,7 +3,7 @@
  * decides (catalogue, trial, key check).
  */
 
-import type { AdminDceMail, AdminDceRobot } from "./types";
+import type { AdminDceMail, AdminDceRobot, AdminVoice } from "./types";
 
 /** A price in euros per million tokens, e.g. « 0,086 € »; « — » when unknown. */
 export function eur(n: number | null): string {
@@ -47,6 +47,14 @@ export function mailboxSummary(box: AdminDceMail): string {
   return box.to_sort > 0
     ? `Active — ${received}, ${box.to_sort} à classer chez les clients`
     : `Active — ${received}`;
+}
+
+/** The assistant's voice in one line (ADR-071). */
+export function voiceSummary(voice: AdminVoice): string {
+  if (!voice.tried_at) return "À essayer avant de l'activer";
+  return voice.enabled
+    ? "Activée : le micro est dans la fenêtre de l'assistant"
+    : "Essayée, coupée : l'assistant répond à l'écrit";
 }
 
 export function robotSummary(robot: AdminDceRobot): string {

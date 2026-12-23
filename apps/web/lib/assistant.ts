@@ -15,6 +15,7 @@ export type AssistantCard = {
 };
 
 export type Turn = {
+  id?: string; // of an answer: to have it read aloud
   kind: "user" | "assistant";
   text: string;
   cards: AssistantCard[];
@@ -22,6 +23,7 @@ export type Turn = {
 
 export type AssistantAnswer = {
   conversation_id: string;
+  id: string;
   text: string;
   open: string | null;
   cards: AssistantCard[];

@@ -206,17 +206,11 @@ def _think(
         )
 
 
-def answer(
-    ask: Asker,
-    text: str,
-    conversation_id: uuid.UUID | None,
-    page: str | None,
-    spoken: bool = False,
-) -> AnswerOut:
+def answer(ask: Asker, text: str, conversation_id: uuid.UUID | None, page: str | None) -> AnswerOut:
     talk = (
         journal.get(ask.db, ask.user, conversation_id)
         if conversation_id is not None
-        else journal.start(ask.db, ask.user, "voice" if spoken else "text")
+        else journal.start(ask.db, ask.user, "text")
     )
     before = journal.entries(ask.db, talk)
     again = bool(before) and before[-1].kind == "user" and before[-1].text == text

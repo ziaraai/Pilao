@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Icon, type IconName } from "@/components/icon";
+import type { Reading } from "@/components/assistant/use-reader";
 import { Spinner } from "@/components/ui";
 import { ApiError, apiDone, errorMessage } from "@/lib/api";
 import {
@@ -14,6 +15,7 @@ import {
   type Idea,
   type Turn,
 } from "@/lib/assistant";
+import { BARS, clock, LONGEST } from "@/lib/voice";
 
 const PILL =
   "inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:opacity-50";
@@ -86,10 +88,12 @@ export function Said({
   turn,
   onOpen,
   onRemoved,
+  aloud,
 }: {
   turn: Turn;
   onOpen: () => void;
   onRemoved: (card: AssistantCard, list: string) => void;
+  aloud: Aloud | null;
 }) {
   if (turn.kind === "user")
     return (
@@ -142,8 +146,44 @@ export function Said({
           ))}
         </ul>
       )}
-      <Copy text={turn.text} />
+      <div className="-ml-2 flex">
+        {aloud && turn.id && <Listen id={turn.id} aloud={aloud} />}
+        <Copy text={turn.text} />
+      </div>
     </div>
+  );
+}
+
+/** The answers can be heard: which one is being read, and how to start or stop. */
+export type Aloud = {
+  reading: Reading | null;
+  onRead: (id: string) => void;
+  onStop: () => void;
+};
+
+const SMALL =
+  "grid h-9 w-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-navy";
+
+function Listen({ id, aloud }: { id: string; aloud: Aloud }) {
+  const reading = aloud.reading?.id === id ? aloud.reading : null;
+  const label = reading ? "Arrêter la lecture" : "Écouter la réponse";
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={reading ? "Arrêter" : "Écouter"}
+      onClick={() => (reading ? aloud.onStop() : aloud.onRead(id))}
+      className={`${SMALL} ${reading ? "text-brand-navy" : ""}`}
+    >
+      {reading && !reading.playing ? (
+        <Spinner />
+      ) : (
+        <Icon
+          name={reading ? "stop" : "listen"}
+          className="h-[18px] w-[18px]"
+        />
+      )}
+    </button>
   );
 }
 
@@ -165,7 +205,7 @@ function Copy({ text }: { text: string }) {
           () => undefined, // refused by the browser: the text can still be selected
         );
       }}
-      className="-ml-2 grid h-9 w-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-navy"
+      className={SMALL}
     >
       <Icon name={done ? "check" : "copy"} className="h-[18px] w-[18px]" />
     </button>
@@ -295,16 +335,97 @@ export function Failed({
 
 // ---------- the bar --------------------------------------------------------------------------------
 
+const BAR =
+  "flex items-end gap-1 rounded-[28px] border border-slate-200 bg-white py-1.5 pr-1.5 shadow-[0_2px_12px_rgba(15,23,42,0.07)] focus-within:border-slate-400";
+const GO =
+  "grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-navy text-white hover:bg-[#0a2a63] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:bg-slate-200 disabled:text-slate-500";
+
+/** The bar while a question is said: what the microphone hears, then the words on their way. */
+export function Listening({
+  state,
+  seconds,
+  wave,
+  onCancel,
+  onSend,
+}: {
+  state: "asking" | "on" | "writing";
+  seconds: number;
+  wave: number[];
+  onCancel: () => void;
+  onSend: () => void;
+}) {
+  const go = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (state === "on") go.current?.focus();
+  }, [state]);
+  const words = {
+    asking: "J'ouvre le micro…",
+    on: "Je vous écoute",
+    writing: "J'écris votre question…",
+  }[state];
+  return (
+    <div className={`${BAR} pl-1.5`}>
+      <RoundButton icon="close" label="Annuler" onClick={onCancel} />
+      <p role="status" className="sr-only">
+        {words}
+      </p>
+      {state === "on" ? (
+        <div
+          aria-hidden="true"
+          className="flex h-11 min-w-0 flex-1 items-center gap-3 px-1"
+        >
+          <span className="flex h-7 min-w-0 flex-1 items-center justify-between">
+            {(wave.length ? wave : Array<number>(BARS).fill(0)).map(
+              (level, i) => (
+                <span
+                  key={i}
+                  className="w-[3px] rounded-full bg-brand-navy"
+                  style={{ height: `${Math.max(12, level * 100)}%` }}
+                />
+              ),
+            )}
+          </span>
+          <span
+            className={`text-sm tabular-nums ${seconds > LONGEST - 10 ? "font-semibold text-amber-800" : "text-slate-600"}`}
+          >
+            {clock(seconds)}
+          </span>
+        </div>
+      ) : (
+        <p
+          aria-hidden="true"
+          className="flex h-11 min-w-0 flex-1 items-center gap-2.5 px-1 text-[15px] text-slate-600"
+        >
+          <span className="h-3 w-3 shrink-0 rounded-full bg-brand-navy motion-safe:animate-pulse" />
+          {words}
+        </p>
+      )}
+      <button
+        ref={go}
+        type="button"
+        aria-label="Envoyer ma question"
+        disabled={state !== "on"}
+        onClick={onSend}
+        className={GO}
+      >
+        <Icon name="send" />
+      </button>
+    </div>
+  );
+}
+
 export function Composer({
   value,
   onChange,
   onSend,
+  onListen,
   busy,
   field,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSend: () => void;
+  onListen: (() => void) | null; // null: no voice here
   busy: boolean;
   field: React.RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -315,7 +436,7 @@ export function Composer({
         e.preventDefault();
         if (ready) onSend();
       }}
-      className="flex items-end gap-1 rounded-[28px] border border-slate-200 bg-white py-1.5 pr-1.5 pl-5 shadow-[0_2px_12px_rgba(15,23,42,0.07)] focus-within:border-slate-400"
+      className={`${BAR} pl-5`}
     >
       {/* the copy under the field gives it its height as it is written, up to the limit */}
       <div className="grid max-h-40 min-w-0 flex-1 overflow-y-auto">
@@ -343,11 +464,19 @@ export function Composer({
           className="w-full resize-none overflow-hidden bg-transparent py-2.5 [grid-area:1/1] text-base leading-6 text-slate-900 outline-none placeholder:text-slate-500"
         />
       </div>
+      {onListen && (
+        <RoundButton
+          icon="mic"
+          label="Poser la question à voix haute"
+          onClick={onListen}
+          disabled={busy}
+        />
+      )}
       <button
         type="submit"
         aria-label="Envoyer"
         disabled={!ready}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-navy text-white hover:bg-[#0a2a63] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:bg-slate-200 disabled:text-slate-500"
+        className={GO}
       >
         <Icon name="send" />
       </button>

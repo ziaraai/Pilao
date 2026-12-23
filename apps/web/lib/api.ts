@@ -92,6 +92,7 @@ type Options = {
   method?: string;
   json?: unknown;
   form?: FormData;
+  body?: Blob; // sent as it is, under its own type
   signal?: AbortSignal;
 };
 
@@ -128,31 +129,44 @@ function reloadForModules(): void {
   window.location.reload();
 }
 
-export async function api<T>(path: string, options: Options = {}): Promise<T> {
-  const {
-    method = options.json || options.form ? "POST" : "GET",
-    json,
-    form,
-    signal,
-  } = options;
-  let res: Response;
+async function call(path: string, options: Options): Promise<Response> {
+  const { json, form, body, signal } = options;
+  const { method = json || form || body ? "POST" : "GET" } = options;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    return await fetch(`${API_URL}${path}`, {
       method,
       credentials: "include",
       headers:
         json !== undefined ? { "Content-Type": "application/json" } : undefined,
-      body: json !== undefined ? JSON.stringify(json) : form,
+      body: json !== undefined ? JSON.stringify(json) : (form ?? body),
       signal,
     });
   } catch (err) {
     if ((err as Error).name === "AbortError") throw err;
     throw unreachable();
   }
+}
+
+export async function api<T>(path: string, options: Options = {}): Promise<T> {
+  const res = await call(path, options);
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) throw failure(res.status, data);
   return data as T;
+}
+
+/** For an answer that is a file or a sound, not JSON. */
+export async function apiBlob(
+  path: string,
+  options: Options = {},
+): Promise<Blob> {
+  const res = await call(path, options);
+  if (!res.ok) throw failure(res.status, await res.json().catch(() => null));
+  try {
+    return await res.blob();
+  } catch {
+    throw unreachable(); // cut on the way
+  }
 }
 
 /** A refusal of the API, from its status and its body. */

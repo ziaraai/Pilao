@@ -80,6 +80,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   setting_reset: "Réglage remis à la valeur du serveur",
   api_key_replaced: "Clé OpenRouter remplacée",
   api_key_reset: "Clé OpenRouter remise à celle du serveur",
+  voice_tried: "Voix de l'assistant essayée",
   import_started: "Import lancé à la main",
   dce_library_deposited: "DCE d'une annonce déposé",
   dce_library_completed: "Fichier ajouté au DCE d'une annonce",

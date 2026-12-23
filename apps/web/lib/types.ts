@@ -1074,6 +1074,25 @@ export type AdminSettings = {
   general: AdminGeneralSetting[];
   dce_robot: AdminDceRobot;
   dce_mail: AdminDceMail;
+  voice: AdminVoice;
+};
+
+/** The assistant's voice (ADR-071): the switch, and what the last good trial kept. */
+export type AdminVoice = {
+  enabled: boolean;
+  listen_model: string | null;
+  speak_model: string | null;
+  voice: string | null;
+  tried_at: string | null;
+};
+
+export type AdminVoiceTest = {
+  ok: boolean;
+  said: string;
+  heard: string | null;
+  sound: string | null; // MP3 in base64
+  error: string | null;
+  voice: AdminVoice;
 };
 
 /** The DCE mailbox (ADR-055): never any part of its password. */

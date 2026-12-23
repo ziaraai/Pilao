@@ -95,11 +95,15 @@ export function useConversation(user: string) {
     [user],
   );
 
-  async function post(text: string, page: string): Promise<AssistantAnswer> {
+  async function post(
+    text: string,
+    page: string,
+    spoken: boolean,
+  ): Promise<AssistantAnswer> {
     for (let renewed = false; ; renewed = true) {
       if (id.current === null) {
         const made = await api<{ id: string }>("/assistant/conversations", {
-          json: { channel: "text" },
+          json: { channel: spoken ? "voice" : "text" },
         });
         id.current = made.id;
         remember(user, { conversation: made.id, open: true });
@@ -120,6 +124,7 @@ export function useConversation(user: string) {
   async function ask(
     text: string,
     page: string,
+    spoken = false,
   ): Promise<AssistantAnswer | null> {
     const question = text.trim();
     if (!question || busy) return null;
@@ -127,7 +132,7 @@ export function useConversation(user: string) {
       ...before,
       { kind: "user", text: question, cards: [] },
     ]);
-    return run(question, page, answers(turns), false);
+    return run(question, page, answers(turns), false, spoken);
   }
 
   async function retry(page: string): Promise<AssistantAnswer | null> {
@@ -141,6 +146,7 @@ export function useConversation(user: string) {
     page: string,
     known: number,
     again: boolean,
+    spoken = false,
   ): Promise<AssistantAnswer | null> {
     setBusy(true);
     setFailed(null);
@@ -157,8 +163,9 @@ export function useConversation(user: string) {
           return null;
         }
       }
-      const answer = await post(question, page);
-      arrived({ kind: "assistant", text: answer.text, cards: answer.cards });
+      const answer = await post(question, page, spoken);
+      const { id: said, text, cards } = answer;
+      arrived({ id: said, kind: "assistant", text, cards });
       return answer;
     } catch (err) {
       const found =

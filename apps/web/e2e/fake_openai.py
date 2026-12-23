@@ -69,6 +69,20 @@ def assistant(talk):
     return {"answer": "Que voulez-vous faire ?"}
 
 
+# The voice (ADR-071): the trial's sentence is given back as it was said; the microphone of the
+# journey (a beep) always asks the same thing. The voice itself is one second of silence.
+SAID = ["Bonjour, ici Pilao."]
+MP3 = (b"\xff\xfb\x90\xc4" + bytes(413)) * 38
+
+
+def spoken(path, request):
+    if path.endswith("/speech"):
+        SAID[0] = request["input"]
+        return "audio/mpeg", MP3
+    asked = SAID[0] if request["input_audio"]["format"] == "mp3" else "Je veux voir la fiche de Tilleuls"
+    return "application/json", json.dumps({"text": asked, "usage": {"cost": 0.0006}}).encode()
+
+
 def chapter(prompt):
     """A careful writer: answers its requirements, never invents a number (CCTP-3 needs asking)."""
     title = re.search(r"Chapitre à rédiger : \*\*(.+?)\*\*", prompt).group(1)
@@ -219,6 +233,12 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):  # lot 5: OpenRouter's catalogue, key check and credit
         good = self.headers.get("authorization", "").startswith("Bearer sk-or-v1-e2e")
+        if self.path.endswith("/transcriptions/models"):
+            return self._json(200, {"data": [{"id": "openai/fake-listen"}]})
+        if self.path.endswith("/speech/models"):
+            voice = {"voice": {"type": "enum", "values": ["en_paul_neutral", "fr_marie_neutral"]}}
+            speech = {"type": "speech", "supported_parameters": voice}
+            return self._json(200, {"data": [{"id": "openai/fake-voice", "endpoints": [{"output_modalities": [speech]}]}]})
         if self.path.endswith("/models"):
             return self._json(200, {"data": CATALOGUE})
         if self.path.endswith("/key"):
@@ -229,6 +249,10 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+        if "/audio/" in self.path:
+            kind, data = spoken(self.path, request)
+            self.send_response(200); self.send_header("content-type", kind); self.send_header("content-length", str(len(data))); self.end_headers()
+            return self.wfile.write(data)
         prompt = request["messages"][1]["content"] if len(request.get("messages", [])) > 1 else ""
         system = request["messages"][0]["content"] if request.get("messages") else ""
         talk = request.get("messages", [])

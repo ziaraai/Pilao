@@ -33,7 +33,11 @@ export type IconName =
   | "expand"
   | "shrink"
   | "copy"
-  | "check";
+  | "check"
+  | "mic"
+  | "listen"
+  | "mute"
+  | "stop";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   dashboard: (
@@ -199,6 +203,19 @@ const PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  mic: (
+    <>
+      <rect x="9" y="3.5" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" />
+    </>
+  ),
+  listen: (
+    <path d="M4.5 9.5v5h3.2L12.5 19V5L7.7 9.5ZM16 9a4.2 4.2 0 0 1 0 6M18.6 6.4a8 8 0 0 1 0 11.2" />
+  ),
+  mute: (
+    <path d="M4.5 9.5v5h3.2L12.5 19V5L7.7 9.5ZM16.5 9.8l4.4 4.4M20.9 9.8l-4.4 4.4" />
+  ),
+  stop: <rect x="7" y="7" width="10" height="10" rx="2" />,
   comment: (
     <path d="M5.5 5h13a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 4v-4h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5Z" />
   ),

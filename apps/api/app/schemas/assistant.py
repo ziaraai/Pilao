@@ -56,7 +56,6 @@ class MessageIn(BaseModel):
     text: Said
     conversation_id: uuid.UUID | None = None  # None: a new conversation
     page: Annotated[str, StringConstraints(max_length=500)] | None = None  # the open screen
-    spoken: bool = False  # said aloud, then written down (ADR-071)
 
 
 class AnswerOut(BaseModel):

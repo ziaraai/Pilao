@@ -6,12 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   Composer,
   Failed,
+  Listening,
   RoundButton,
   Said,
   Thinking,
   Welcome,
 } from "@/components/assistant/parts";
 import { useConversation } from "@/components/assistant/use-conversation";
+import { useVoice } from "@/components/assistant/use-voice";
 import { Icon } from "@/components/icon";
 import {
   ideas,
@@ -49,10 +51,24 @@ export function Assistant({
   const [note, setNote] = useState<string | null>(null); // an answer said while closed
   const field = useRef<HTMLTextAreaElement>(null);
   const bubble = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLElement>(null);
+  const voice = useVoice();
   const now = useRef({ open, pathname });
   useEffect(() => {
     now.current = { open, pathname };
   }, [open, pathname]);
+
+  const { state: speaking } = voice;
+  useEffect(() => {
+    const dialog = box.current;
+    if (speaking === "off" || !dialog) return;
+    // the bar changes: the keyboard stays in the conversation, « Échap » included
+    return () => {
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) dialog.focus();
+      });
+    };
+  }, [speaking]);
 
   function show() {
     setNote(null);
@@ -62,6 +78,8 @@ export function Assistant({
   }
 
   function close() {
+    voice.cancel();
+    voice.stopReading();
     setOpen(false);
     onWide(false);
     requestAnimationFrame(() => bubble.current?.focus());
@@ -90,8 +108,24 @@ export function Assistant({
   }
 
   async function send(text: string) {
+    voice.stopReading();
     setDraft("");
     act(await talk.ask(text, pathname), pathname);
+  }
+
+  function listen() {
+    show();
+    voice.listen((text) => void say(text));
+    requestAnimationFrame(() => box.current?.focus()); // « Échap » gives the question up
+  }
+
+  /** A question said aloud, after the words already in the bar: its answer is read too. */
+  async function say(text: string) {
+    const from = now.current.pathname;
+    setDraft("");
+    const answer = await talk.ask(`${draft} ${text}`, from, true);
+    if (answer && now.current.open) voice.answer(answer.id);
+    act(answer, from);
   }
 
   function removed(card: AssistantCard, list: string) {
@@ -118,11 +152,31 @@ export function Assistant({
                   Continuer la conversation
                 </span>
               </button>
-              <RoundButton
-                icon="close"
-                label="Fermer la réponse"
-                onClick={() => setNote(null)}
-              />
+              <div className="flex flex-col">
+                <RoundButton
+                  icon="close"
+                  label="Fermer la réponse"
+                  onClick={() => {
+                    voice.stopReading();
+                    setNote(null);
+                  }}
+                />
+                {voice.reading ? (
+                  <RoundButton
+                    icon="stop"
+                    label="Arrêter la lecture"
+                    onClick={voice.stopReading}
+                  />
+                ) : (
+                  voice.canListen && (
+                    <RoundButton
+                      icon="mic"
+                      label="Poser une autre question à voix haute"
+                      onClick={listen}
+                    />
+                  )
+                )}
+              </div>
             </div>
           )}
           <button
@@ -140,22 +194,38 @@ export function Assistant({
         </div>
       )}
       <section
+        ref={box}
+        tabIndex={-1}
         role="dialog"
         aria-label="Assistant"
         onKeyDown={(e) => {
-          if (e.key === "Escape") close();
+          if (e.key !== "Escape") return;
+          if (voice.state === "off") close();
+          else voice.cancel();
         }}
-        className={`${open ? "flex" : "hidden"} fixed inset-x-0 top-0 z-50 h-dvh flex-col bg-white sm:left-auto sm:w-[26rem] sm:border-l sm:border-slate-200 sm:shadow-xl xl:sticky xl:inset-x-auto xl:z-auto xl:shadow-none ${wide ? "xl:w-auto xl:min-w-0 xl:flex-1" : "xl:w-96 xl:shrink-0"} print:hidden`}
+        className={`outline-none ${open ? "flex" : "hidden"} fixed inset-x-0 top-0 z-50 h-dvh flex-col bg-white sm:left-auto sm:w-[26rem] sm:border-l sm:border-slate-200 sm:shadow-xl xl:sticky xl:inset-x-auto xl:z-auto xl:shadow-none ${wide ? "xl:w-auto xl:min-w-0 xl:flex-1" : "xl:w-96 xl:shrink-0"} print:hidden`}
       >
         <header className="flex items-center pt-2.5 pr-2.5 pb-1.5 pl-5">
           <h2 className="mr-auto text-base font-semibold text-slate-900">
             Assistant
           </h2>
+          {voice.ready && (
+            <RoundButton
+              icon={voice.muted ? "mute" : "listen"}
+              label={
+                voice.muted
+                  ? "Lire à voix haute les réponses à mes questions parlées"
+                  : "Couper la voix"
+              }
+              onClick={() => voice.setMuted(!voice.muted)}
+            />
+          )}
           <RoundButton
             icon="compose"
             label="Nouvelle conversation"
-            disabled={busy || !started}
+            disabled={busy || !started || voice.state !== "off"}
             onClick={() => {
+              voice.stopReading();
               talk.restart();
               field.current?.focus();
             }}
@@ -179,6 +249,7 @@ export function Assistant({
               <Welcome
                 ideas={ideas(modules, seesPrices)}
                 onPick={(idea) => {
+                  voice.cancel();
                   if (idea.sent) {
                     void send(idea.text);
                     return;
@@ -194,6 +265,15 @@ export function Assistant({
                 turn={turn}
                 onOpen={() => makeRoom(turn.text)}
                 onRemoved={removed}
+                aloud={
+                  voice.ready
+                    ? {
+                        reading: voice.reading,
+                        onRead: voice.read,
+                        onStop: voice.stopReading,
+                      }
+                    : null
+                }
               />
             ))}
             {busy && <Thinking />}
@@ -210,13 +290,29 @@ export function Assistant({
           </div>
         </div>
         <div className="mx-auto w-full max-w-3xl px-4 pb-4">
-          <Composer
-            value={draft}
-            onChange={setDraft}
-            onSend={() => void send(draft)}
-            busy={busy || loading}
-            field={field}
-          />
+          {voice.problem && voice.state === "off" && (
+            <div className="px-2 pb-3">
+              <Failed message={voice.problem} onRetry={voice.retry} />
+            </div>
+          )}
+          {voice.state === "off" ? (
+            <Composer
+              value={draft}
+              onChange={setDraft}
+              onSend={() => void send(draft)}
+              onListen={voice.canListen ? listen : null}
+              busy={busy || loading}
+              field={field}
+            />
+          ) : (
+            <Listening
+              state={voice.state}
+              seconds={voice.seconds}
+              wave={voice.wave}
+              onCancel={voice.cancel}
+              onSend={voice.send}
+            />
+          )}
           <p className="mt-2.5 text-center text-xs text-slate-600">
             L&apos;assistant prépare des brouillons. Rien n&apos;est envoyé sans
             vous.
