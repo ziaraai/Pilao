@@ -101,7 +101,7 @@ export function LiveCard({
                 hint={
                   hasKey
                     ? `Clé enregistrée : •••• ${live.key_last4}`
-                    : "Sur elevenlabs.io, « Developers », « API Keys » : une clé avec l'accès aux agents et aux voix."
+                    : "Sur elevenlabs.io, compte ouvert avec l'e-mail de l'entreprise : « Developers », « API Keys », une clé avec l'accès aux agents et aux voix."
                 }
               >
                 <Input

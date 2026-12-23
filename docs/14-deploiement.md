@@ -165,7 +165,7 @@ Les fichiers de « Tous les DCE » (dossier `library/`, ADR-063) ne sont **pas**
 
 Rien à changer sur le serveur ni dans nginx (Pilao demande lui-même une réponse sans tampon). Une fois :
 
-1. Un compte payant sur elevenlabs.io ; y couper l'entraînement : « Terms and Privacy », « Data use », « Improve the models for everyone ».
+1. Un compte payant sur elevenlabs.io, ouvert avec l'adresse e-mail de l'entreprise (leur accord de traitement des données s'applique alors) ; y couper l'entraînement : « Terms and Privacy », « Data use », « Improve the models for everyone ».
 2. « Developers », « API Keys » : une clé avec l'accès en écriture aux agents (« ElevenAgents ») et aux voix.
 3. `/admin`, « Réglages », « Conversation en temps réel » : coller la clé, le code de l'application d'authentification, puis « Essayer la conversation », écouter, et allumer. Jamais la clé dans une discussion, ni dans GitHub.
 

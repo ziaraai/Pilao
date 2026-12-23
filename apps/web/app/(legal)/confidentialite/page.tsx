@@ -155,13 +155,9 @@ export default function Privacy() {
             Conversation en temps réel avec l&apos;assistant, seulement quand
             elle vous est proposée : ElevenLabs (États-Unis), qui traite le son
             et le texte de la conversation aux États-Unis, dans l&apos;Union
-            européenne ou à Singapour. Garanties du transfert :{" "}
-            <Fact>
-              {
-                "[À COMPLÉTER : accord de traitement signé avec ElevenLabs et clauses contractuelles types]"
-              }
-            </Fact>
-            .
+            européenne ou à Singapour. Garanties du transfert : l&apos;accord de
+            traitement des données d&apos;ElevenLabs, avec les clauses
+            contractuelles types de la Commission européenne.
           </li>
           <li>
             Plateformes des acheteurs publics (PLACE et plateformes Atexo) : à
