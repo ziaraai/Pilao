@@ -284,7 +284,7 @@ def answer(ask: Asker, text: str, conversation_id: uuid.UUID | None, page: str |
         # tools did before the failure stays: a draft is not made twice
         before = [e for e in before if e is not pending]
     said = [e.text or "" for e in before if e.kind == "user"]
-    ask = replace(ask, talk=talk, said=(*said, text))
+    ask = replace(ask, talk=talk, page=page, said=(*said, text))
     messages, version = _messages(ask, text, page, before)
     history = str(messages[1]["content"])  # what was said before, the question, the open screen
     if not again:

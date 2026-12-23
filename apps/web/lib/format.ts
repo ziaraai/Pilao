@@ -18,6 +18,12 @@ export function formatEuros(value: string | number): string {
     : "—";
 }
 
+/** The space before « ? », « : », « € »… and inside the quotation marks holds: no sign is left
+ * alone at the end or the start of a line. */
+export function unbroken(text: string): string {
+  return text.replace(/« /g, "«\u00a0").replace(/ ([»?!:;€%])/g, "\u00a0$1");
+}
+
 /** Cents from what a French user types: "12 500,50", "12500.5 €"... null if empty/invalid. */
 export function parseEuros(text: string): number | null {
   const cleaned = text.replace(/[\s  €]/g, "").replace(",", ".");

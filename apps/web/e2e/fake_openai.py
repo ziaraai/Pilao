@@ -82,6 +82,8 @@ def assistant(talk):
             "what": "ce dossier", "text": note[1], "point": "watch_points", "item": "pénalités de retard"}}
     if said == "valide-le":
         return {"tool": "settle_comment", "args": {"what": "ce dossier", "do": "validate"}}
+    if said == "relance l'analyse":
+        return {"tool": "rerun_analysis", "args": {"what": "ce dossier"}}
     if opened := re.search(r"ouvre le (CCTP) à la page (\d+)", said):
         return {"tool": "open_file", "args": {"what": "ce dossier", "kind": "bid", "piece": opened[1], "page": int(opened[2])}}
     if new := re.search(r"ajoute le client public (.+)", said):

@@ -60,6 +60,7 @@ class Asker:
     means: Means
     talk: AssistantConversation | None  # None: only what is offered is asked
     today: date  # in Paris
+    page: str | None = None  # the screen the person is on: « ce dossier »
     said: tuple[str, ...] = ()  # in writing: the person's own words, to check a dictated price
     # told before each step; live, it raises when the person has gone on speaking
     before: Callable[[Next], None] = _go_on

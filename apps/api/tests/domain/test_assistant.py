@@ -4,6 +4,8 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from app.domain import assistant
 from app.domain.assistant import (
     close_enough,
@@ -140,3 +142,26 @@ def test_a_number_the_person_said() -> None:
 
 def test_a_month_is_told_in_french() -> None:
     assert assistant.long_month("2026-12") == "décembre 2026"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ce dossier",
+        "ce marché",
+        "cet appel d'offres",
+        "cette facture",
+        "l'écran ouvert",
+        "le devis",
+        "celui-ci",
+        "l'analyse de ce dossier",
+        "le chantier ouvert à l'écran",
+    ],
+)
+def test_the_one_on_the_screen(text: str) -> None:
+    assert assistant.this_one(text)
+
+
+@pytest.mark.parametrize("text", ["", "Dupont", "ce dossier de la mairie", "le devis n° 41", "r-1"])
+def test_a_name_is_not_the_one_on_the_screen(text: str) -> None:
+    assert not assistant.this_one(text)

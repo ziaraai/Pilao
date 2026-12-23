@@ -20,7 +20,10 @@ from app.schemas.crm_search import SearchKind
 Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ListKind = Literal["quote", "invoice", "contract", "project", "order", "client", "bid"]
 Day = Annotated[date, Field(description="AAAA-MM-JJ")]
-WHAT = "Les mots de l'utilisateur (« Dupont »), un numéro, ou la référence courte r-… d'une fiche."
+WHAT = (
+    "Les mots de l'utilisateur (« Dupont »), un numéro, la référence courte r-… d'une fiche, ou "
+    "« ce dossier », « ce devis »… : la fiche de l'écran ouvert."
+)
 
 
 def _number(value: object) -> object:

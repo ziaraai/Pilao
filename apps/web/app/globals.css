@@ -20,6 +20,13 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* Tailwind takes the browser's margins away: a window would open in the top left corner. */
+@layer base {
+  dialog {
+    margin: auto;
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

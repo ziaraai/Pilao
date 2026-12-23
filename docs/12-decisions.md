@@ -949,6 +949,7 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **Les crédits** : l'ordre de la personne suffit (« valide », « relance l'analyse »), le prix est dit après.
   - **Ce qui dure est raconté** : analyse, relecture, rédaction, export, e-mail qui attend son PDF. Le travail fini s'écrit tout seul dans la conversation (`follow.py`), avec ce qui a changé pour une analyse (`app/domain/analysis_diff.py`, sans IA : dates, montants, exigences nouvelles ou parties).
   - **La page à côté se relit** dès que l'assistant a écrit ou qu'un travail finit (`lib/written.ts`), sans recharger.
+  - **« Ce dossier », « ce devis », « l'analyse »**, sans nom : la fiche de l'écran ouvert ; sur un autre écran (le CCTP qu'on vient d'ouvrir), la dernière fiche montrée dans la conversation quand il n'y en a qu'une ; sinon l'assistant demande (`records.py`, sans compter sur le modèle).
   - **Les fichiers s'ouvrent dans Pilao** : `/fichier/{id}?page=12`. Le serveur dessine chaque page du PDF ; une image s'affiche ; un Word ou un Excel du DCE se lit par son texte ; le reste se télécharge.
   - **Un client** : le nom ou le SIRET est cherché dans le registre officiel ; plusieurs réponses, ou un client du même nom : l'assistant demande. Un client public ou un particulier se crée sans SIRET.
 - **Ce qui ne change pas** : rien d'inventé, chiffres vérifiés, aucune offre signée ni déposée, aucune action qu'on n'a pas demandée. Restent à l'écran : le profil, les réglages, les utilisateurs, la suppression d'un dossier, le rythme d'un contrat.

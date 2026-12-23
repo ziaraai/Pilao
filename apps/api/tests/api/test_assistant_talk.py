@@ -111,6 +111,24 @@ def test_this_project_is_the_one_on_the_screen(c: TestClient, model: Model) -> N
     assert f"r-{str(work['id']).replace('-', '')[:8]}" in model.last
 
 
+def test_said_this_one_and_never_its_name(c: TestClient, model: Model) -> None:
+    """« ce chantier » given as it is to a tool: the one on the screen, else the only one of its
+    kind just shown; never another kind, never a guess."""
+    client = new_client(c, "Dupont SA")
+    work = new_project(c, client, title="Décapage")
+    new_project(c, client, title="Vitrerie")
+    find = [{"tool": "find", "args": {"what": "ce chantier"}}, {"answer": "Voilà.", "open": True}]
+    screen = f"/crm/chantiers/{work['id']}"
+    model.steps = [*find]
+    first = say(c, "montre-moi ce chantier", page=screen)
+    assert first["open"] == screen
+    model.steps = [*find]  # another screen since, that is no record
+    again = say(c, "et ce chantier ?", page="/fichier/x", conversation_id=first["conversation_id"])
+    assert again["open"] == screen
+    model.steps = [*find]
+    assert say(c, "ce chantier", page=f"/crm/clients/{client}")["open"] is None
+
+
 def test_an_invented_figure_never_reaches_the_screen(c: TestClient, model: Model) -> None:
     new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
     find = {"tool": "read", "args": {"what": "Dupont", "kind": "quote"}}

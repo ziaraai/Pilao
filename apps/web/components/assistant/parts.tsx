@@ -16,6 +16,7 @@ import {
   type Idea,
   type Turn,
 } from "@/lib/assistant";
+import { unbroken } from "@/lib/format";
 import { BARS, clock, LONGEST } from "@/lib/voice";
 
 const PILL =
@@ -108,7 +109,7 @@ export function Said({
   return (
     <div className="space-y-2">
       <p className="text-[15px] leading-relaxed whitespace-pre-line text-slate-900 [overflow-wrap:anywhere]">
-        {turn.text}
+        {unbroken(turn.text)}
       </p>
       {drafts.map((card) => (
         <Draft

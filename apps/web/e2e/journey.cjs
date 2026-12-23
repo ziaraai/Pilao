@@ -3007,6 +3007,11 @@ function fakeMicrophone() {
   await talk
     .getByText("Le RC renvoie aux pénalités du CCAP.", { exact: false })
     .waitFor({ timeout: 30000 }); // told by itself, without any question
+  await order("relance l'analyse");
+  await talk
+    .getByText(/Ce qui a changé|Rien n'a changé/)
+    .waitFor({ timeout: 90000 }); // what changed, told when it is over
+  await page.screenshot({ path: `${S}/assistant-relance.png` });
   await order("ouvre le CCTP à la page 2");
   await page.waitForURL("**/fichier/*?page=2");
   const cctpPage = page.getByRole("img", { name: "Page 2" });

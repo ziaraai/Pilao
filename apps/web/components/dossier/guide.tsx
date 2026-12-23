@@ -117,7 +117,7 @@ export function StepBar({
         role="tablist"
         aria-label="Étapes du dossier"
         onKeyDown={onKey}
-        className="grid grid-cols-3 gap-1.5 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none"
+        className="grid grid-cols-3 gap-1.5 @2xl/page:auto-cols-fr @2xl/page:grid-flow-col @2xl/page:grid-cols-none"
       >
         {steps.map((s, i) => {
           const selected = s.id === open;
@@ -137,7 +137,7 @@ export function StepBar({
               aria-label={`${i + 1}. ${s.label} — ${s.note} (${STATE_TEXT[s.state]})`}
               tabIndex={s.id === focusable ? 0 : -1}
               onClick={() => onSelect(s.id)}
-              className={`flex min-h-14 min-w-0 flex-col items-center gap-1 rounded-md border px-1.5 py-2 text-center focus-visible:outline-2 focus-visible:outline-brand-navy sm:flex-row sm:gap-2.5 sm:px-2.5 sm:text-left ${
+              className={`flex min-h-14 min-w-0 flex-col items-center gap-1 rounded-md border px-1.5 py-2 text-center focus-visible:outline-2 focus-visible:outline-brand-navy @4xl/page:flex-row @4xl/page:gap-2.5 @4xl/page:px-2.5 @4xl/page:text-left ${
                 selected
                   ? "border-brand-navy bg-slate-50 ring-1 ring-brand-navy"
                   : "border-transparent hover:border-slate-300 hover:bg-slate-50"

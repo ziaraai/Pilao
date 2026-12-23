@@ -170,6 +170,33 @@ _FILLER = frozenset(
 )
 
 
+_HERE = frozenset(
+    [
+        "ci",
+        "ici",
+        "celui",
+        "celle",
+        "ouvert",
+        "ouverte",
+        "ecran",
+        "page",
+        "fiche",
+        "analyse",
+        "actuel",
+        "actuelle",
+        "courant",
+        "affiche",
+        "affichee",
+    ]
+)
+
+
+def this_one(text: str) -> bool:
+    """« ce dossier », « le devis », « cette analyse » : no name, the one being looked at."""
+    words = normalize_name(text).split()
+    return bool(words) and all(w in _FILLER or w in _HERE for w in words)
+
+
 def said_words(text: str) -> str:
     """The words that name a record: « le chantier Dupont » is « dupont ». When nothing else is
     said, the words as they are."""

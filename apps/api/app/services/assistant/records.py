@@ -5,6 +5,9 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from sqlalchemy import select
+
+from app.db.models import AssistantEntry
 from app.domain.assistant import (
     close_enough,
     holds_words,
@@ -12,6 +15,8 @@ from app.domain.assistant import (
     ref_in,
     ref_of,
     said_words,
+    screen_of,
+    this_one,
 )
 from app.domain.crm import normalize_name
 from app.schemas.assistant import CardOut, ToolOut
@@ -50,6 +55,31 @@ def _texts(item: SearchItemOut) -> list[str]:
     return [item.title, item.detail]
 
 
+def _looked_at(ask: Asker, kinds: Sequence[SearchKind]) -> SearchItemOut | None:
+    """« ce dossier »: the record of the screen, else the only one of these kinds under the last
+    answer that showed any (the CCTP just opened has left the screen of its dossier)."""
+    seen = screen_of(ask.page)
+    if seen is not None:
+        same = [k for k in kinds if k == seen[0]]
+        return next((i for i in _all(ask, same, "") if str(i.id) == seen[1]), None)
+    if ask.talk is None:
+        return None
+    shown = ask.db.scalars(
+        select(AssistantEntry.cards)
+        .where(AssistantEntry.conversation_id == ask.talk.id, AssistantEntry.kind == "assistant")
+        .order_by(AssistantEntry.seq.desc())
+        .limit(NEAR)
+    )
+    for cards in shown:
+        of_kind = {(c["kind"], c["id"]) for c in cards or [] if c["kind"] in kinds}
+        if of_kind:
+            kind, wanted = of_kind.pop()
+            if of_kind:
+                return None  # several: the person says which
+            return next((i for i in _all(ask, [kind], "") if str(i.id) == wanted), None)
+    return None
+
+
 def pick(ask: Asker, said: str, kinds: Sequence[SearchKind]) -> Picked:
     """The record named by ``said`` among these kinds: its short reference, its number, its
     exact name, else the only one that holds every word."""
@@ -60,6 +90,9 @@ def pick(ask: Asker, said: str, kinds: Sequence[SearchKind]) -> Picked:
     heard = kind_said(said)
     if heard in kinds:  # « le devis Dupont »: only the quotes
         kinds = [k for k in kinds if k == heard]
+    here = _looked_at(ask, kinds) if this_one(said) else None
+    if here is not None:
+        return Picked(one=here)
     number = _NUMBER.search(said)
     words = normalize_name(number.group()) if number else said_words(said)
     if not words:

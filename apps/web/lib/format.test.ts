@@ -10,12 +10,13 @@ import {
   formatDateTimeShort,
   formatDuration,
   formatEuros,
-  minutesToHours,
-  parseHours,
   fromParisInput,
+  minutesToHours,
   parseEuros,
+  parseHours,
   splitList,
   toParisInput,
+  unbroken,
 } from "./format";
 
 describe("money", () => {
@@ -124,4 +125,12 @@ describe("durations", () => {
     expect(formatDuration(360)).toBe("6 h");
     expect(formatDuration(390)).toBe("6 h 30");
   });
+});
+
+it("a French sign never starts a line alone, nor ends one", () => {
+  expect(unbroken("dites « garde ma version » : oui ?")).toBe(
+    "dites «\u00a0garde ma version\u00a0»\u00a0: oui\u00a0?",
+  );
+  expect(unbroken("300,00 € HT, 60 %")).toBe("300,00\u00a0€ HT, 60\u00a0%");
+  expect(unbroken("a\n: b")).toBe("a\n: b"); // a line of its own stays one
 });
