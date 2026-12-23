@@ -18,6 +18,7 @@ from app.db.session import get_sessionmaker
 from app.routers import (
     admin,
     agent_link,
+    assistant,
     auth,
     bids,
     companies,
@@ -100,6 +101,7 @@ app.include_router(surfaces.router)
 app.include_router(quotes.router)
 app.include_router(crm_clients.router)
 app.include_router(crm_search.router)
+app.include_router(assistant.router)
 app.include_router(crm_quotes.router)
 app.include_router(crm_contracts.router)
 app.include_router(crm_team.router)

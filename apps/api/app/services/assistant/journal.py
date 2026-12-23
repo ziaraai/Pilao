@@ -1,0 +1,96 @@
+"""The journal of the assistant: what a person asked, which tools ran, what was answered. Read
+only by that person, removed after 90 days (``retention``)."""
+
+import re
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.errors import ApiError
+from app.db.models import AssistantConversation, AssistantEntry, User
+from app.schemas.assistant import CardOut, Channel, EntryOut, HistoryOut, ToolOut
+from app.services.assistant.asker import PRICED
+
+HIDDEN_ANSWER = "Cette réponse parlait de prix : votre compte ne les voit plus."
+_MONEY = re.compile(r"[€%]")
+
+
+def start(db: Session, user: User, channel: Channel) -> AssistantConversation:
+    talk = AssistantConversation(org_id=user.org_id, user_id=user.id, channel=channel)
+    db.add(talk)
+    db.commit()
+    return talk
+
+
+def get(db: Session, user: User, conversation_id: uuid.UUID) -> AssistantConversation:
+    """The person's own conversation: a colleague's does not exist for them."""
+    talk = db.get(AssistantConversation, conversation_id)
+    if talk is None or talk.user_id != user.id:
+        raise ApiError(404, "not_found", "Conversation introuvable.")
+    return talk
+
+
+def _add(db: Session, talk: AssistantConversation, **what: Any) -> AssistantEntry:
+    entry = AssistantEntry(org_id=talk.org_id, conversation_id=talk.id, **what)
+    talk.updated_at = datetime.now(UTC)  # the 90 days start again
+    db.add(entry)
+    db.commit()
+    return entry
+
+
+def asked(db: Session, talk: AssistantConversation, text: str) -> None:
+    _add(db, talk, kind="user", text=text)
+
+
+def answered(
+    db: Session,
+    talk: AssistantConversation,
+    text: str,
+    cards: list[CardOut],
+    screen: str | None,
+) -> None:
+    kept = [c.model_dump(mode="json") for c in cards]
+    _add(db, talk, kind="assistant", text=text, cards=kept, open=screen)
+
+
+def used(
+    db: Session, talk: AssistantConversation, name: str, args: dict[str, Any], out: ToolOut
+) -> None:
+    kept = [c.model_dump(mode="json") for c in out.cards]
+    _add(
+        db,
+        talk,
+        kind="tool",
+        tool=name,
+        args=args,
+        ok=out.ok,
+        facts=out.facts,
+        cards=kept,
+        open=out.open,
+    )
+
+
+def entries(db: Session, talk: AssistantConversation) -> list[AssistantEntry]:
+    query = select(AssistantEntry).where(AssistantEntry.conversation_id == talk.id)
+    return list(db.scalars(query.order_by(AssistantEntry.seq)))
+
+
+def history(db: Session, user: User, talk: AssistantConversation) -> HistoryOut:
+    """What was said, for the screen. An account that lost the prices since does not read
+    again the answers that gave some."""
+    out = []
+    for e in entries(db, talk):
+        if e.kind == "tool":
+            continue
+        text, cards = e.text or "", [CardOut.model_validate(c) for c in e.cards]
+        if not user.can_see_prices:
+            cards = [c for c in cards if c.kind not in PRICED]
+            if e.kind == "assistant" and _MONEY.search(text):
+                text = HIDDEN_ANSWER
+        out.append(
+            EntryOut(kind="user" if e.kind == "user" else "assistant", text=text, cards=cards)
+        )
+    return HistoryOut(id=talk.id, entries=out)

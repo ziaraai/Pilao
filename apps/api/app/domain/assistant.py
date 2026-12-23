@@ -154,6 +154,68 @@ def said_words(text: str) -> str:
     return " ".join(w for w in words if w not in _FILLER) or " ".join(words)
 
 
+# how each kind of record is called; « marché » and « offre » alone are said of anything
+_KINDS = {
+    "quote": ("devis",),
+    "invoice": ("facture", "factures", "avoir"),
+    "contract": ("contrat", "contrats"),
+    "project": ("chantier", "chantiers"),
+    "order": ("commande", "commandes"),
+    "client": ("client", "cliente", "clients"),
+    "bid": ("dossier", "dossiers", "consultation", "appel d offres", "appel d offre"),
+    "agent": ("agent", "agents", "salarie"),
+    "product": ("article", "articles", "produit", "produits"),
+}
+
+
+def kind_said(text: str) -> str | None:
+    """The kind of record the words name (« le devis Dupont »); None for none, or for two."""
+    said = f" {normalize_name(text)} "
+    kinds = [k for k, words in _KINDS.items() if any(f" {w} " in said for w in words)]
+    return kinds[0] if len(kinds) == 1 else None
+
+
+def holds_words(words: str, texts: Iterable[str | None]) -> bool:
+    """These words, whole and side by side: « Dupont » is in « Dupont SA », not « Duponteau »."""
+    return f" {words} " in f" {normalize_name(' '.join(t for t in texts if t))} "
+
+
+_UNITS = {
+    "m2": "m²",
+    "metre carre": "m²",
+    "metres carres": "m²",
+    "m3": "m³",
+    "metre cube": "m³",
+    "metres cubes": "m³",
+    "ml": "ml",
+    "metre lineaire": "ml",
+    "metres lineaires": "ml",
+    "heure": "heure",
+    "heures": "heure",
+    "h": "heure",
+    "jour": "jour",
+    "jours": "jour",
+    "forfait": "forfait",
+    "forfaits": "forfait",
+    "u": "u",
+    "unite": "u",
+    "unites": "u",
+    "piece": "u",
+    "pieces": "u",
+    "passage": "passage",
+    "passages": "passage",
+    "mois": "mois",
+}
+
+
+def unit_of(said: str | None) -> str | None:
+    """The unit of a quote line as people say it (« m2 », « heures »); None when unknown."""
+    text = (said or "").strip()
+    if text in ("m²", "m³"):
+        return text
+    return _UNITS.get(normalize_name(text))
+
+
 def close_enough(said: str, texts: Iterable[str | None]) -> bool:
     """Every word said is nearly a word of the texts: a name heard or typed a little wrong."""
     words = said_words(said).split()

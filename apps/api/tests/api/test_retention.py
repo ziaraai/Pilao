@@ -98,9 +98,7 @@ def test_the_journal_of_the_assistant_is_kept_ninety_days(
         talk.updated_at = now - timedelta(days=days)  # its last question
         db.add(talk)
         db.flush()
-        db.add(
-            AssistantEntry(org_id=user.org_id, conversation_id=talk.id, kind="user", text=said)
-        )
+        db.add(AssistantEntry(org_id=user.org_id, conversation_id=talk.id, kind="user", text=said))
     db.commit()
 
     assert purge_expired(db, now).assistant == 1

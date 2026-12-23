@@ -1,0 +1,722 @@
+"""What the model may ask Pilao for, in writing or aloud. A tool the account has no right to is
+neither declared to the model nor run when it is called all the same."""
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from urllib.parse import urlencode
+
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import select
+
+from app.core.errors import ApiError
+from app.db.models import Bid
+from app.domain.assistant import duration, euros, long_day, percent, said_words
+from app.domain.crm import matches, within
+from app.schemas.assistant import CardOut, ToolDeclarationOut, ToolOut
+from app.schemas.crm_search import SearchItemOut, SearchKind
+from app.services import (
+    crm_clients,
+    crm_contracts,
+    crm_dashboard,
+    crm_invoices,
+    crm_orders,
+    crm_payroll,
+    crm_projects,
+    crm_quotes,
+    crm_stats,
+    crm_stock,
+    crm_visits,
+    pricing,
+)
+from app.services.assistant import arguments as arg
+from app.services.assistant import journal
+from app.services.assistant.asker import Asker
+from app.services.assistant.facts import (
+    INVOICE_STATES,
+    facts_of,
+    quantity,
+    said,
+    unit_price,
+    visit_facts,
+)
+from app.services.assistant.records import NAMES, Picked, card, doubt, pick
+from app.services.crm_clients import BID_NAMES, CONTRACT_NAMES, STAGE_NAMES
+from app.services.crm_search import CLIENT_KINDS, ORDER_NAMES, PROJECT_NAMES
+from app.services.documents import PARIS
+
+logger = logging.getLogger("pilao.assistant")
+ROWS = 10  # of a list, for the model: the screen has them all
+VISITS = 15
+FAILED = "Pilao n'a pas pu faire cette recherche."
+
+
+def refused(why: str, **more: Any) -> ToolOut:
+    return ToolOut(ok=False, facts={"probleme": why, **more})
+
+
+def ask_for(what: str | list[str], **more: Any) -> ToolOut:
+    return ToolOut(ok=False, facts={"a_demander": what, **more})
+
+
+def _address(path: str, **query: str | None) -> str:
+    kept = {k: v for k, v in query.items() if v}
+    return f"{path}?{urlencode(kept)}" if kept else path
+
+
+# ---------- one record ---------------------------------------------------------------------
+
+
+def _picked(ask: Asker, what: str, kind: SearchKind | None) -> Picked | ToolOut:
+    if kind is not None and kind not in ask.kinds:
+        return refused("Ce compte n'a pas accès à ces fiches.")
+    return pick(ask, what, [kind] if kind else ask.kinds)
+
+
+def find(ask: Asker, args: arg.Record) -> ToolOut:
+    out = read(ask, args)
+    return out.model_copy(update={"open": out.cards[0].href}) if out.ok else out
+
+
+def read(ask: Asker, args: arg.Record) -> ToolOut:
+    picked = _picked(ask, args.what, args.kind)
+    if isinstance(picked, ToolOut):
+        return picked
+    if picked.one is None:
+        return doubt(args.what, picked)
+    kind = {"fiche": NAMES[picked.one.kind]}
+    return ToolOut(ok=True, facts=kind | facts_of(ask, picked.one), cards=[card(picked.one)])
+
+
+# ---------- a list -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _List:
+    """The states of a kind of record, as (the screen's filter, its name), and its screen."""
+
+    path: str
+    states: dict[str, tuple[str, str]]
+
+
+_LISTS: dict[str, _List] = {
+    "quote": _List(
+        "/crm/devis",
+        {
+            "draft": ("brouillons", "brouillon"),
+            "sent": ("envoyes", "envoyé, sans réponse"),
+            "accepted": ("acceptes", "accepté"),
+            "lost": ("perdus", "perdu"),
+        },
+    ),
+    "invoice": _List(
+        "/crm/factures",
+        {
+            "draft": ("brouillons", "brouillon"),
+            "to_collect": ("a-encaisser", "à encaisser"),
+            "late": ("en-retard", "en retard"),
+            "paid": ("payees", "payée"),
+        },
+    ),
+    "contract": _List(
+        "/crm/contrats",
+        {
+            "active": ("actifs", "actif"),
+            "paused": ("en-pause", "en pause"),
+            "stopped": ("arretes", "arrêté"),
+        },
+    ),
+    "project": _List(
+        "/crm/chantiers",
+        {
+            "planned": ("a-venir", "à venir"),
+            "in_progress": ("en-cours", "en cours"),
+            "done": ("termines", "terminé"),
+            "cancelled": ("annules", "annulé"),
+        },
+    ),
+    "order": _List(
+        "/crm/commandes",
+        {
+            "draft": ("brouillons", "brouillon"),
+            "ordered": ("commandees", "commandée"),
+            "partial": ("livrees-en-partie", "reçue en partie"),
+            "received": ("livrees", "reçue"),
+            "cancelled": ("annulees", "annulée"),
+        },
+    ),
+    "client": _List(
+        "/crm/clients",
+        {
+            "company": ("entreprises", "entreprise"),
+            "public": ("publics", "acheteur public"),
+            "individual": ("particuliers", "particulier"),
+        },
+    ),
+    # the dossiers' page keeps no filter in its address
+    "bid": _List("/dossiers", {k: ("", name) for k, name in BID_NAMES.items()}),
+}
+
+
+@dataclass(frozen=True)
+class _Row:
+    card: CardOut
+    facts: dict[str, Any]
+
+
+def _row(kind: str, row_id: Any, title: str, detail: str, **facts: Any) -> _Row:
+    href = f"{_LISTS[kind].path}/{row_id}"
+    shown = CardOut(kind=kind, id=row_id, title=title, detail=detail, href=href)
+    return _Row(shown, said(ref=f"r-{row_id.hex[:8]}", **facts))
+
+
+def _quotes(ask: Asker, a: arg.Listing, q: str | None) -> tuple[list[_Row], dict[str, Any]]:
+    items = crm_quotes.list_quotes(ask.db, ask.org.id, a.state, None, q, a.start, a.end).items
+    rows = [
+        _row(
+            "quote",
+            i.id,
+            i.title or f"Devis {i.number}",
+            f"Devis {i.number} · {STAGE_NAMES[i.stage]} · {i.client_name or ''}".rstrip(" ·"),
+            numero=i.number,
+            objet=i.title,
+            client=i.client_name,
+            etat=STAGE_NAMES[i.stage],
+            montant_ht=euros(i.total_ht_cents),
+        )
+        for i in items
+    ]
+    return rows, {"total_ht": euros(sum(i.total_ht_cents or 0 for i in items))}
+
+
+def _invoices(ask: Asker, a: arg.Listing, q: str | None) -> tuple[list[_Row], dict[str, Any]]:
+    state: Any = a.state or "all"
+    items = crm_invoices.list_invoices(ask.db, state, q, start=a.start, end=a.end).items
+    rows = [
+        _row(
+            "invoice",
+            i.id,
+            i.title,
+            " · ".join(x for x in (i.number, INVOICE_STATES[i.state], i.client_name) if x),
+            numero=i.number,
+            objet=i.title,
+            client=i.client_name,
+            etat="en retard" if i.late else INVOICE_STATES[i.state],
+            montant_ttc=euros(i.total_ttc_cents),
+            reste_a_encaisser=euros(i.remaining_cents) if i.remaining_cents else None,
+            echeance=long_day(i.due_on),
+        )
+        for i in items
+    ]
+    live = [i for i in items if i.state != "cancelled"]
+    return rows, {
+        "total_ht": euros(sum(i.total_ht_cents for i in live)),
+        "total_reste_a_encaisser_ttc": euros(sum(i.remaining_cents for i in live)),
+    }
+
+
+def _contracts(ask: Asker, a: arg.Listing, q: str | None) -> tuple[list[_Row], dict[str, Any]]:
+    items = crm_contracts.list_contracts(ask.db, ask.org.id, a.state, None, q).items
+    rows = [
+        _row(
+            "contract",
+            i.id,
+            i.title,
+            f"Contrat {i.number} · {CONTRACT_NAMES[i.status]} · {i.client_name}",
+            numero=i.number,
+            objet=i.title,
+            client=i.client_name,
+            etat=CONTRACT_NAMES[i.status],
+            prix_annuel_ht=euros(i.annual_price_cents) if ask.prices else None,
+            fin=long_day(i.term_end),
+        )
+        for i in items
+    ]
+    total = sum(i.annual_price_cents for i in items)
+    return rows, said(total_annuel_ht=euros(total) if ask.prices else None)
+
+
+def _projects(ask: Asker, a: arg.Listing, q: str | None) -> tuple[list[_Row], dict[str, Any]]:
+    state: Any = a.state
+    rows = [
+        _row(
+            "project",
+            i.id,
+            i.title,
+            f"Chantier · {PROJECT_NAMES[i.status]} · {i.client_name}",
+            objet=i.title,
+            client=i.client_name,
+            etat=PROJECT_NAMES[i.status],
+            prochain_passage=long_day(i.next_day),
+        )
+        for i in crm_projects.list_projects(ask.db, state, None, q, a.start, a.end).items
+    ]
+    return rows, {}
+
+
+def _orders(ask: Asker, a: arg.Listing, q: str | None) -> tuple[list[_Row], dict[str, Any]]:
+    items = crm_orders.list_orders(ask.db, a.state, ask.today, q, a.start, a.end)
+    rows = [
+        _row(
+            "order",
+            i.id,
+            f"Commande {i.number or ''}".strip(),
+            f"{i.supplier.name} · {ORDER_NAMES[i.status]}",
+            numero=i.number,
+            fournisseur=i.supplier.name,
+            etat=ORDER_NAMES[i.status],
+            en_retard=True if i.late else None,
+            montant_ht=euros(i.total_ht_cents),
+            attendue_le=long_day(i.expected_on),
+        )
+        for i in items
+    ]
+    return rows, {"total_ht": euros(sum(i.total_ht_cents for i in items))}
+
+
+def _clients(ask: Asker, a: arg.Listing, q: str | None) -> tuple[list[_Row], dict[str, Any]]:
+    rows = [
+        _row(
+            "client",
+            i.id,
+            i.name,
+            " · ".join(x for x in (CLIENT_KINDS[i.kind], i.city) if x),
+            nom=i.name,
+            ville=i.city,
+            telephone=i.phone,
+            contrats_actifs=i.active_contracts or None,
+            a_encaisser_ttc=(
+                euros(i.to_collect_ttc_cents) if ask.prices and i.to_collect_ttc_cents else None
+            ),
+        )
+        for i in crm_clients.list_clients(ask.db, ask.org.id, a.state, False, q)
+    ]
+    return rows, {}
+
+
+def _bids(ask: Asker, a: arg.Listing, q: str | None) -> tuple[list[_Row], dict[str, Any]]:
+    query = select(Bid).order_by(Bid.deadline_at.asc().nulls_last(), Bid.created_at.desc())
+    if a.state:
+        query = query.where(Bid.status == a.state)
+    rows = []
+    for b in ask.db.scalars(query):
+        due = b.deadline_at.astimezone(PARIS).date() if b.deadline_at else None
+        if not matches(q, [b.title, b.buyer_name, b.reference]) or not within(due, a.start, a.end):
+            continue
+        word = "Consultation" if b.kind == "consultation" else "Appel d'offres"
+        rows.append(
+            _row(
+                "bid",
+                b.id,
+                b.title,
+                " · ".join(x for x in (word, BID_NAMES[b.status], b.buyer_name) if x),
+                type=word.lower(),
+                objet=b.title,
+                acheteur=b.buyer_name,
+                etat=BID_NAMES[b.status],
+                date_limite=long_day(due),
+            )
+        )
+    return rows, {}
+
+
+_ROWS: dict[str, Callable[..., tuple[list[_Row], dict[str, Any]]]] = {
+    "quote": _quotes,
+    "invoice": _invoices,
+    "contract": _contracts,
+    "project": _projects,
+    "order": _orders,
+    "client": _clients,
+    "bid": _bids,
+}
+# the lists whose rows have a date: the others would give everything for « ce mois-ci »
+_DATED = frozenset({"quote", "invoice", "project", "order", "bid"})
+
+
+def list_records(ask: Asker, args: arg.Listing) -> ToolOut:
+    if args.kind not in ask.kinds:
+        return refused("Ce compte n'a pas accès à ces fiches.")
+    known = _LISTS[args.kind]
+    if args.state is not None and args.state not in known.states:
+        choices = {k: name for k, (_, name) in known.states.items()}
+        return refused("Cet état n'existe pas pour ces fiches.", etats=choices)
+    if args.kind not in _DATED and (args.start or args.end):
+        return refused("Cette liste ne se filtre pas par date.")
+    if args.start and args.end and args.end < args.start:
+        return refused("La fin de la période est avant son début.")
+    words = said_words(args.words) if args.words else None
+    rows, totals = _ROWS[args.kind](ask, args, words)
+    shown = rows[:ROWS]
+    if args.kind == "bid":
+        href = known.path
+    else:
+        href = _address(
+            known.path,
+            filtre=known.states[args.state][0] if args.state else None,
+            q=words,
+            du=args.start.isoformat() if args.start else None,
+            au=args.end.isoformat() if args.end else None,
+        )
+        if args.kind == "contract" and not args.state:
+            href = _address(known.path, filtre="tous", q=words)  # the screen opens on « Actifs »
+    return ToolOut(
+        ok=True,
+        facts={
+            "nombre": len(rows),
+            **(totals if rows else {}),
+            "fiches": [r.facts for r in shown],
+            **({"non_montrees": len(rows) - len(shown)} if len(rows) > len(shown) else {}),
+        },
+        open=href,
+        cards=[r.card for r in shown],
+    )
+
+
+# ---------- the planning, the hours, the day ------------------------------------------------
+
+
+def _person(ask: Asker, name: str | None) -> SearchItemOut | ToolOut | None:
+    if name is None:
+        return None
+    picked = pick(ask, name, ["agent"])
+    return picked.one or doubt(name, picked)
+
+
+def planning(ask: Asker, args: arg.Planning) -> ToolOut:
+    person = _person(ask, args.person)
+    if isinstance(person, ToolOut):
+        return person
+    start = args.start or args.end or ask.today
+    end = args.end or start
+    visits = crm_visits.list_visits(ask.db, start, end, agent_id=person.id if person else None)
+    live = [v for v in visits if v.state != "cancelled"]
+    monday = start if (start, end) != (ask.today, ask.today) or person else None
+    href = _address(
+        "/crm/planning",
+        vue="semaine" if monday else None,
+        semaine=monday.isoformat() if monday else None,
+        agent=str(person.id) if person else None,
+    )
+    facts = said(
+        du=long_day(start),
+        au=long_day(end) if end != start else None,
+        agent=person.title if person else None,
+        nombre=len(live),
+        faits=sum(v.state == "done" for v in live),
+        annules=len(visits) - len(live) or None,
+        duree_prevue=duration(sum(v.duration_minutes for v in live)),
+        sans_agent=sum(not v.agents for v in live) or None,
+        passages=[visit_facts(v) for v in live[:VISITS]],
+        non_montres=max(len(live) - VISITS, 0) or None,
+    )
+    return ToolOut(ok=True, facts=facts, open=href)
+
+
+def hours(ask: Asker, args: arg.Hours) -> ToolOut:
+    person = _person(ask, args.person)
+    if isinstance(person, ToolOut):
+        return person
+    month = args.month or ask.today.strftime("%Y-%m")
+    agents = crm_payroll.build(ask.db, ask.org.id, month).agents
+    if person is not None:
+        agents = [a for a in agents if a.agent_id == person.id]
+    rows = [
+        said(
+            agent=a.name,
+            heures=duration(a.minutes),
+            dont_nuit=duration(a.night_minutes) if a.night_minutes else None,
+            dont_dimanche=duration(a.sunday_minutes) if a.sunday_minutes else None,
+            dont_jours_feries=duration(a.holiday_minutes) if a.holiday_minutes else None,
+            jours=a.days,
+            pointages_a_corriger=a.to_fix or None,
+            cout=euros(a.cost_cents) if ask.prices else None,
+        )
+        for a in agents
+    ]
+    facts = {"mois": month, "total": duration(sum(a.minutes for a in agents)), "agents": rows}
+    return ToolOut(ok=True, facts=facts, open="/crm/equipe?onglet=heures")
+
+
+def to_do(ask: Asker, _: arg.Nothing) -> ToolOut:
+    todo = crm_dashboard.build(ask.db, ask.org, datetime.now(UTC), ask.prices).todo
+    return ToolOut(
+        ok=True,
+        facts={
+            "nombre": len(todo),
+            "a_traiter": [{"quoi": t.title, "detail": t.detail} for t in todo[:ROWS]],
+        },
+        open="/crm",
+        cards=[
+            CardOut(kind=t.kind, id=t.id, title=t.title, detail=t.detail, href=t.href)
+            for t in todo[:ROWS]
+        ],
+    )
+
+
+# ---------- the figures, the stock, the prices ----------------------------------------------
+
+
+def figures(ask: Asker, args: arg.Year) -> ToolOut:
+    year = args.year or ask.today.year
+    stats = crm_stats.build(ask.db, ask.org.id, year, ask.today)
+    f = stats.figures
+    month = next((m for m in stats.months if m.month == ask.today.month), None)
+    this_month = (
+        month.contracts_cents + month.quotes_cents + month.free_cents
+        if month is not None and year == ask.today.year
+        else None
+    )
+    money = crm_invoices.list_invoices(ask.db).stats
+    return ToolOut(
+        ok=True,
+        facts=said(
+            annee=year,
+            chiffre_affaires_ht=euros(f.revenue_ht_cents),
+            chiffre_affaires_du_mois_ht=euros(this_month),
+            encaisse_ttc=euros(f.collected_cents),
+            cout_reel_ht=euros(f.cost_cents),
+            marge_reelle=percent(f.margin_bp),
+            un_cout_manque=True if f.costs_missing else None,
+            reste_a_encaisser_ttc=euros(money.to_collect_ttc_cents),
+            dont_en_retard_ttc=euros(money.late_ttc_cents),
+            devis_gagnes_ht=euros(stats.quotes.won_ht_cents),
+            taux_de_reussite=percent(stats.quotes.success_rate_bp),
+            contrats_par_an_ht=euros(stats.contracts.recurring_yearly_cents),
+            meilleurs_clients=[
+                {"client": x.name, "chiffre_affaires_ht": euros(x.revenue_ht_cents)}
+                for x in stats.top_clients[:5]
+            ],
+        ),
+        open="/crm/statistiques",
+    )
+
+
+def stock(ask: Asker, args: arg.Stock) -> ToolOut:
+    key, tab = {"to_order": ("order", "commander"), "to_count": ("count", "compter")}.get(
+        args.state or "", ("all", None)
+    )
+    listed = crm_stock.stock_list(ask.db, key, ask.today)
+    words = said_words(args.words) if args.words else None
+    rows = [r for r in listed.rows if matches(words, [r.product.name, r.product.supplier_ref])]
+    states = {"to_order": "à commander", "to_count": "à compter"}
+    return ToolOut(
+        ok=True,
+        facts=said(
+            articles_suivis=listed.articles,
+            a_commander=listed.to_order,
+            a_compter=listed.to_count,
+            nombre=len(rows),
+            articles=[
+                said(
+                    article=r.product.name,
+                    en_stock=(
+                        f"{quantity(r.product.stock_qty)} {r.product.unit}"
+                        if r.product.kind == "product"
+                        else None
+                    ),
+                    etat=states.get(r.state),
+                    besoin_des_7_jours=quantity(r.need) if float(r.need) else None,
+                    deja_commande=quantity(r.on_order) if float(r.on_order) else None,
+                    a_commander=quantity(r.suggested) if r.suggested else None,
+                    rangement=r.product.storage,
+                )
+                for r in rows[:ROWS]
+            ],
+            non_montres=max(len(rows) - ROWS, 0) or None,
+        ),
+        open=_address("/crm/stock", filtre=tab, q=words),
+    )
+
+
+def price_list(ask: Asker, args: arg.PriceList) -> ToolOut:
+    rows = [s for s in pricing.services_out(ask.db, ask.org.id) if matches(args.words, [s.name])]
+    return ToolOut(
+        ok=True,
+        facts=said(
+            nombre=len(rows),
+            prestations=[
+                {"nom": s.name, "prix_ht": unit_price(s.price_cents, s.unit)} for s in rows[:20]
+            ],
+            non_montrees=max(len(rows) - 20, 0) or None,
+        ),
+    )
+
+
+# ---------- a screen -----------------------------------------------------------------------
+
+
+def _screens(ask: Asker) -> dict[str, str]:
+    out = {"tableau_de_bord": "/tableau-de-bord"} if ask.bids or not ask.crm else {}
+    if "veille" in ask.org.modules:
+        out["annonces"] = "/annonces"
+    if ask.bids:
+        out |= {"dossiers": "/dossiers", "coffre_fort": "/coffre-fort", "documents": "/documents"}
+    if ask.crm:
+        out |= {
+            "tableau_de_bord_crm": "/crm",
+            "planning": "/crm/planning",
+            "clients": "/crm/clients",
+            "nouveau_client": "/crm/clients?nouveau=1",
+            "contrats": "/crm/contrats",
+            "chantiers": "/crm/chantiers",
+            "stock": "/crm/stock",
+            "a_emporter": "/crm/a-emporter",
+            "equipe": "/crm/equipe",
+        }
+    if ask.crm and ask.prices:
+        out |= {
+            "devis": "/crm/devis",
+            "nouveau_devis": "/crm/devis/nouveau",
+            "factures": "/crm/factures",
+            "commandes": "/crm/commandes",
+            "statistiques": "/crm/statistiques",
+        }
+    return out | {"profil": "/profil"}
+
+
+def open_page(ask: Asker, args: arg.Screen) -> ToolOut:
+    screens = _screens(ask)
+    if args.screen not in screens:
+        return refused("Cet écran n'existe pas pour ce compte.", ecrans=list(screens))
+    return ToolOut(ok=True, facts={"ecran_ouvert": args.screen}, open=screens[args.screen])
+
+
+# ---------- the registry -------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Tool:
+    description: str
+    takes: type[BaseModel]
+    run: Callable[[Asker, Any], ToolOut]
+    allowed: Callable[[Asker], bool]
+
+
+def _records(ask: Asker) -> bool:
+    return bool(ask.kinds)
+
+
+def _crm(ask: Asker) -> bool:
+    return ask.crm
+
+
+def _money(ask: Asker) -> bool:
+    return ask.crm and ask.prices
+
+
+TOOLS: dict[str, Tool] = {
+    "find": Tool(
+        "Retrouver une fiche par un nom ou un numéro et l'ouvrir à l'écran : devis, facture, "
+        "contrat, chantier, client, commande, dossier d'appel d'offres, agent, article.",
+        arg.Record,
+        find,
+        _records,
+    ),
+    "read": Tool(
+        "Lire l'essentiel d'une fiche pour répondre à une question sur elle, sans l'ouvrir.",
+        arg.Record,
+        read,
+        _records,
+    ),
+    "list": Tool(
+        "Compter et lister des fiches d'un type, selon leur état, des mots ou une période.",
+        arg.Listing,
+        list_records,
+        _records,
+    ),
+    "planning": Tool(
+        "Les passages d'une période (aujourd'hui sinon), de tous ou d'un agent.",
+        arg.Planning,
+        planning,
+        _crm,
+    ),
+    "to_do": Tool(
+        "Ce qu'il y a à traiter dans le CRM : relances, retards, échéances.",
+        arg.Nothing,
+        to_do,
+        _crm,
+    ),
+    "figures": Tool(
+        "Le chiffre d'affaires, la marge et les encaissements d'une année.",
+        arg.Year,
+        figures,
+        _money,
+    ),
+    "hours": Tool("Les heures pointées d'un mois, par agent.", arg.Hours, hours, _crm),
+    "stock": Tool(
+        "Les articles du stock : à commander, à compter, ou par leur nom.",
+        arg.Stock,
+        stock,
+        _crm,
+    ),
+    "price_list": Tool(
+        "Les prestations et leurs prix dans « Ma liste de prix ».",
+        arg.PriceList,
+        price_list,
+        _money,
+    ),
+    "open_page": Tool("Ouvrir un écran de Pilao.", arg.Screen, open_page, lambda _: True),
+}
+
+
+def _narrowed(ask: Asker, name: str, schema: dict[str, Any]) -> dict[str, Any]:
+    """The choices this account has: the model is not told of the others."""
+    fields = schema["properties"]
+    if name in ("find", "read", "list"):
+        fields["kind"]["enum"] = [k for k in fields["kind"]["enum"] if k in ask.kinds]
+    if name == "list":
+        states = "; ".join(
+            f"{NAMES[k]} : " + ", ".join(f"{s} ({n})" for s, (_, n) in _LISTS[k].states.items())
+            for k in ask.kinds
+            if k in _LISTS
+        )
+        fields["state"]["description"] += states
+    if name == "open_page":
+        fields["screen"]["enum"] = list(_screens(ask))
+    return schema
+
+
+def declarations(ask: Asker) -> list[ToolDeclarationOut]:
+    return [
+        ToolDeclarationOut(
+            name=name,
+            description=tool.description,
+            parameters=_narrowed(ask, name, arg.declared(tool.takes)),
+        )
+        for name, tool in TOOLS.items()
+        if tool.allowed(ask)
+    ]
+
+
+def _wrong(exc: ValidationError) -> str:
+    return ", ".join(sorted({".".join(str(p) for p in e["loc"]) for e in exc.errors()}))
+
+
+def run(ask: Asker, name: str, args: dict[str, Any]) -> ToolOut:
+    """What a tool gives. Never an exception: the model is told what is wrong, in French."""
+    tool = TOOLS.get(name)
+    if tool is None or not tool.allowed(ask):
+        return refused("Cet outil n'existe pas pour ce compte.")
+    try:
+        taken = tool.takes.model_validate(args)
+    except ValidationError as exc:
+        return refused("Il manque une information, ou elle est mal écrite.", champs=_wrong(exc))
+    try:
+        return tool.run(ask, taken)
+    except ApiError as exc:  # the screens' own refusals: already said for a person
+        ask.db.rollback()
+        return refused(exc.message)
+    except Exception:
+        logger.exception("the tool %s failed", name)
+        ask.db.rollback()
+        return refused(FAILED)
+
+
+def used(ask: Asker, name: str, args: dict[str, Any]) -> ToolOut:
+    """``run``, written in the journal of the conversation."""
+    out = run(ask, name, args)
+    if ask.talk is not None:
+        journal.used(ask.db, ask.talk, name, args, out)
+    return out

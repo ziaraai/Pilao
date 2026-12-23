@@ -3,6 +3,7 @@
 import uuid
 from datetime import date
 
+from app.domain import assistant
 from app.domain.assistant import (
     close_enough,
     days_named,
@@ -97,3 +98,32 @@ def test_a_figure_that_pilao_did_not_give() -> None:
     assert unknown_figures("Le devis est à 4 900 €.", given) == ["4 900 €"]
     assert unknown_figures("La marge est de 32 %.", given) == ["32 %"]
     assert unknown_figures("Trois devis, dont 2 envoyés.", given) == []  # not money
+
+
+def test_the_kind_of_record_is_heard_in_the_words() -> None:
+    assert assistant.kind_said("le devis Dupont") == "quote"
+    assert assistant.kind_said("la facture de l'école") == "invoice"
+    assert assistant.kind_said("ce chantier") == "project"
+    assert assistant.kind_said("l'appel d'offres de la mairie") == "bid"
+    assert assistant.kind_said("Dupont") is None
+    assert assistant.kind_said("la facture du chantier Dupont") is None  # two kinds: not sure
+
+
+def test_a_name_is_told_from_a_longer_one() -> None:
+    assert assistant.holds_words("dupont", ["Dupont SA"])
+    assert not assistant.holds_words("dupont", ["Duponteau"])
+    assert assistant.holds_words("d 2026 0001", ["Devis D-2026-0001 · brouillon"])
+    assert not assistant.holds_words("d 2026 0001", ["Devis D-2026-00011"])
+
+
+def test_the_units_as_people_say_them() -> None:
+    said = {
+        "heures": "heure",
+        "h": "heure",
+        "m2": "m²",
+        "mètres carrés": "m²",
+        "Forfait": "forfait",
+    }
+    assert {k: assistant.unit_of(k) for k in said} == said
+    assert assistant.unit_of("unités") == "u" and assistant.unit_of("passages") == "passage"
+    assert assistant.unit_of("palette") is None and assistant.unit_of(None) is None
