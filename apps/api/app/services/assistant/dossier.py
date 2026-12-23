@@ -1,6 +1,6 @@
 """The assistant inside a tender's dossier (ADR-075): what the analysis read, what the company
 said of it, the pieces of the DCE with their page, the memoir, what is missing, the prices.
-It reads what the screens show, with the same rights, and changes nothing: a note is free."""
+It reads what the screens show, with the same rights, and changes nothing."""
 
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -20,13 +20,11 @@ from app.db.models import (
     Requirement,
 )
 from app.domain import framework_amounts
-from app.domain.analysis_points import ALL
 from app.domain.assistant import euros
 from app.domain.dce import normalize
 from app.domain.deadlines import parse_datetime
 from app.domain.page_search import search, stems
 from app.schemas.assistant import ToolOut
-from app.schemas.bids import AnalysisCommentIn
 from app.services import analysis_comments, bid_facts, dce_analysis, missing, pricing
 from app.services import bids as bids_svc
 from app.services.assistant import arguments as arg
@@ -90,7 +88,7 @@ NO_ANALYSIS = "pas encore faite : déposez le DCE, puis « Lancer l'analyse »"
 # ---------- how it is said -----------------------------------------------------------------
 
 
-def _name(path: str) -> str:
+def file_name(path: str) -> str:
     return PurePosixPath(path).name
 
 
@@ -98,7 +96,7 @@ def _where(source: Any) -> str | None:
     if not isinstance(source, dict) or not source.get("file"):
         return None
     page = source.get("page")
-    return _name(str(source["file"])) + (f", page {page}" if page else "")
+    return file_name(str(source["file"])) + (f", page {page}" if page else "")
 
 
 def _cited(text: str, source: Any) -> str:
@@ -118,19 +116,19 @@ def _day(value: Any) -> str | None:
     return moment(parse_datetime(value)) or (str(value) if value else None)
 
 
-def _dossier(ask: Asker, what: str) -> Bid | ToolOut:
+def dossier_of(ask: Asker, what: str) -> Bid | ToolOut:
     picked = pick(ask, what, ["bid"])
     if picked.one is None:
         return doubt(what, picked)
     return ask.db.get_one(Bid, picked.one.id)
 
 
-def _cards(ask: Asker, bid: Bid) -> list[Any]:
+def cards_of(ask: Asker, bid: Bid) -> list[Any]:
     one = pick(ask, f"r-{bid.id.hex[:8]}", ["bid"]).one
     return [card(one)] if one else []
 
 
-def _analysis(ask: Asker, bid: Bid) -> DceAnalysis | None:
+def analysis_of(ask: Asker, bid: Bid) -> DceAnalysis | None:
     return ask.db.scalars(
         select(DceAnalysis)
         .where(DceAnalysis.bid_id == bid.id)
@@ -218,7 +216,7 @@ def _date_note(ask: Asker, bid: Bid) -> str | None:
 def summary(ask: Asker, bid: Bid) -> Facts:
     """The whole dossier in a few lines: each says where to look further."""
     out: Facts = {}
-    analysis = _analysis(ask, bid)
+    analysis = analysis_of(ask, bid)
     progress = bids_svc.progress(ask.db, bid)
     if bid.kind == "consultation":
         return said(
@@ -226,7 +224,7 @@ def summary(ask: Asker, bid: Bid) -> Facts:
             email=bid.contact_email,
             telephone=bid.contact_phone,
             adresse_des_travaux=bid.site_address,
-            pieces_recues=len(_files(ask, bid)) or None,
+            pieces_recues=len(files_of(ask, bid)) or None,
         )
     out["date_limite_changee"] = _date_note(ask, bid)
     out["analyse"] = _state(analysis)
@@ -318,9 +316,9 @@ def _criteria_part(ask: Asker, bid: Bid, data: Data) -> Facts:
 
 
 def _requirements(ask: Asker, bid: Bid, data: Data) -> Facts:
-    analysis = _analysis(ask, bid)
+    analysis = analysis_of(ask, bid)
     assert analysis is not None
-    files = {f.id: f.path for f in _files(ask, bid)}
+    files = {f.id: f.path for f in files_of(ask, bid)}
     rows = ask.db.scalars(
         select(Requirement)
         .where(Requirement.dce_analysis_id == analysis.id)
@@ -394,7 +392,7 @@ def _heard(comment: AnalysisComment, analysis: DceAnalysis | None) -> str:
 
 
 def _comments(ask: Asker, bid: Bid) -> Facts:
-    analysis = _analysis(ask, bid)
+    analysis = analysis_of(ask, bid)
     told = [
         said(
             sur=c.label,
@@ -409,7 +407,7 @@ def _comments(ask: Asker, bid: Bid) -> Facts:
 
 def _memoir(ask: Asker, bid: Bid) -> Facts:
     memoir = missing.latest_memoir(ask.db, bid)
-    analysis = _analysis(ask, bid)
+    analysis = analysis_of(ask, bid)
     asked = ((analysis.data if analysis else None) or {}).get("memoir_requirements") or {}
     out = said(
         plan_impose=asked.get("imposed_outline") or None,
@@ -456,7 +454,7 @@ def _missing(ask: Asker, bid: Bid) -> Facts:
     ) | {"manques": [i.text for i in found.items][:ROWS]}
 
 
-def _files(ask: Asker, bid: Bid) -> list[DceFile]:
+def files_of(ask: Asker, bid: Bid) -> list[DceFile]:
     version = ask.db.scalars(
         select(DceVersion).where(DceVersion.bid_id == bid.id).order_by(DceVersion.version.desc())
     ).first()
@@ -470,11 +468,11 @@ def _files(ask: Asker, bid: Bid) -> list[DceFile]:
 
 
 def _files_part(ask: Asker, bid: Bid) -> Facts:
-    files = _files(ask, bid)
+    files = files_of(ask, bid)
     return said(nombre=len(files)) | {
         "fichiers": [
             said(
-                fichier=_name(f.path),
+                fichier=file_name(f.path),
                 type=KINDS.get(f.detected_kind, f.detected_kind),
                 pages=f.page_count,
                 illisible=True if f.text_status in ("error", "unsupported") else None,
@@ -490,11 +488,11 @@ def _prices(ask: Asker, bid: Bid) -> Facts:
     for f in out.files:
         sheet = f.sheet
         if sheet is None or sheet.status != "ready":
-            told.append({"fichier": _name(f.path), "etat": "pas encore lu"})
+            told.append({"fichier": file_name(f.path), "etat": "pas encore lu"})
             continue
         told.append(
             said(
-                fichier=_name(f.path),
+                fichier=file_name(f.path),
                 total_ht=euros(sheet.total_cents),
                 options_ht=euros(sheet.options_total_cents) if sheet.options_total_cents else None,
                 lignes_sans_prix=sheet.missing_count or None,
@@ -531,7 +529,7 @@ _PLAIN: dict[str, tuple[Callable[[Asker, Bid], Facts], str]] = {
 
 
 def read_tender(ask: Asker, args: arg.Tender) -> ToolOut:
-    bid = _dossier(ask, args.what)
+    bid = dossier_of(ask, args.what)
     if isinstance(bid, ToolOut):
         return bid
     part = args.part or "summary"
@@ -541,27 +539,27 @@ def read_tender(ask: Asker, args: arg.Tender) -> ToolOut:
     if part in _PLAIN:
         read, step = _PLAIN[part]
         facts = {"dossier": bid.title} | read(ask, bid)
-        return ToolOut(ok=True, facts=facts, open=f"{href}?onglet={step}", cards=_cards(ask, bid))
+        return ToolOut(ok=True, facts=facts, open=f"{href}?onglet={step}", cards=cards_of(ask, bid))
     if part not in _READ:
         facts = {"fiche": NAMES["bid"]} | essentials(ask, bid)
-        return ToolOut(ok=True, facts=facts, open=href, cards=_cards(ask, bid))
-    analysis = _analysis(ask, bid)
+        return ToolOut(ok=True, facts=facts, open=href, cards=cards_of(ask, bid))
+    analysis = analysis_of(ask, bid)
     if analysis is None or analysis.status != "ready" or analysis.data is None:
         facts = {"dossier": bid.title, "analyse": _state(analysis)}
-        return ToolOut(ok=True, facts=facts, open=href, cards=_cards(ask, bid))
+        return ToolOut(ok=True, facts=facts, open=href, cards=cards_of(ask, bid))
     get, step = _READ[part]
     return ToolOut(
         ok=True,
         facts={"dossier": bid.title} | get(ask, bid, analysis.data),
         open=f"{href}?onglet={step}",
-        cards=_cards(ask, bid),
+        cards=cards_of(ask, bid),
     )
 
 
 # ---------- the pieces, word for word --------------------------------------------------------
 
 
-def _named(files: list[DceFile], said_name: str) -> list[DceFile]:
+def pieces_named(files: list[DceFile], said_name: str) -> list[DceFile]:
     """« le CCTP », « le règlement », « Annexe 2 »: the pieces these words name."""
     wanted = stems(said_name)
     kind = next((k for k in KINDS if f" {k} " in f" {normalize(said_name)} "), None)
@@ -572,26 +570,26 @@ def _named(files: list[DceFile], said_name: str) -> list[DceFile]:
 
 
 def search_tender(ask: Asker, args: arg.TenderSearch) -> ToolOut:
-    bid = _dossier(ask, args.what)
+    bid = dossier_of(ask, args.what)
     if isinstance(bid, ToolOut):
         return bid
     if args.words is None and (args.page is None or args.file is None):
         return ToolOut(ok=False, facts={"a_demander": "Que faut-il chercher dans les pièces ?"})
-    files = _files(ask, bid)
+    files = files_of(ask, bid)
     if not files:
         return ToolOut(
             ok=False, facts={"probleme": "Ce dossier n'a pas encore de DCE : il est à déposer."}
         )
-    chosen = _named(files, args.file) if args.file else files
+    chosen = pieces_named(files, args.file) if args.file else files
     if not chosen:
         return ToolOut(
             ok=False,
             facts={
                 "a_demander": "Aucune pièce de ce nom : demandez laquelle.",
-                "pieces": [_name(f.path) for f in files][: ROWS * 2],
+                "pieces": [file_name(f.path) for f in files][: ROWS * 2],
             },
         )
-    names = {f.id: _name(f.path) for f in chosen}
+    names = {f.id: file_name(f.path) for f in chosen}
     query = select(DcePage).where(DcePage.dce_file_id.in_(names)).order_by(DcePage.page)
     if args.page is not None:
         query = query.where(DcePage.page == args.page)
@@ -618,7 +616,7 @@ def search_tender(ask: Asker, args: arg.TenderSearch) -> ToolOut:
     if unread:
         facts["pieces_illisibles"] = unread[:10]
     return ToolOut(
-        ok=True, facts=facts, open=f"/dossiers/{bid.id}?onglet=dce", cards=_cards(ask, bid)
+        ok=True, facts=facts, open=f"/dossiers/{bid.id}?onglet=dce", cards=cards_of(ask, bid)
     )
 
 
@@ -626,7 +624,7 @@ def search_tender(ask: Asker, args: arg.TenderSearch) -> ToolOut:
 
 
 def read_chapter(ask: Asker, args: arg.Chapter) -> ToolOut:
-    bid = _dossier(ask, args.what)
+    bid = dossier_of(ask, args.what)
     if isinstance(bid, ToolOut):
         return bid
     memoir = missing.latest_memoir(ask.db, bid)
@@ -658,34 +656,5 @@ def read_chapter(ask: Asker, args: arg.Chapter) -> ToolOut:
             suite_a_l_ecran=True if len(text) > CHAPTER_SHOWN else None,
         ),
         open=f"/dossiers/{bid.id}?onglet=memoire",
-        cards=_cards(ask, bid),
-    )
-
-
-# ---------- a comment, for the next analysis ----------------------------------------------------
-
-
-def note_on_tender(ask: Asker, args: arg.TenderNote) -> ToolOut:
-    bid = _dossier(ask, args.what)
-    if isinstance(bid, ToolOut):
-        return bid
-    same = [c for c in comments_of(ask.db, bid.id) if c.point == ALL and c.text == args.text]
-    if not same:  # heard twice, or the model repeats itself: once is enough
-        analysis_comments.ask(
-            ask.db,
-            ask.user,
-            bid,
-            AnalysisCommentIn(point=ALL, text=args.text, later=True),
-            ask.queue,
-        )
-    return ToolOut(
-        ok=True,
-        facts={
-            "dossier": bid.title,
-            "commentaire_note": args.text,
-            "pour_l_appliquer": "L'écran est ouvert : « Relancer l'analyse » relit tout le DCE "
-            "avec ce commentaire. La personne peut l'effacer d'un clic.",
-        },
-        open=f"/dossiers/{bid.id}?onglet=analyse",
-        cards=_cards(ask, bid),
+        cards=cards_of(ask, bid),
     )

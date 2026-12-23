@@ -4,14 +4,32 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal, get_args, get_origin
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
+from app.domain.analysis_points import POINTS
 from app.schemas.crm_search import SearchKind
 
 Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ListKind = Literal["quote", "invoice", "contract", "project", "order", "client", "bid"]
 Day = Annotated[date, Field(description="AAAA-MM-JJ")]
 WHAT = "Les mots de l'utilisateur (« Dupont »), un numéro, ou la référence courte r-… d'une fiche."
+
+
+def _yes(value: object) -> object:
+    """A yes as a model writes it; nothing said is a no."""
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "oui", "vrai", "yes", "1")
+    return bool(value)
+
+
+Yes = Annotated[bool, BeforeValidator(_yes)]
 
 
 class Arguments(BaseModel):
@@ -75,11 +93,55 @@ class Chapter(Arguments):
     chapter: Words = Field(description="Le titre du chapitre, ou ses mots.")
 
 
+PointKey = Literal[  # those of domain.analysis_points (checked by a test)
+    "title",
+    "buyer_name",
+    "procedure",
+    "amount",
+    "duration",
+    "submission_deadline",
+    "submission_platform",
+    "lots",
+    "questions_deadline",
+    "site_visit",
+    "award_criteria",
+    "memoir_requirements",
+    "required_documents",
+    "requirements",
+    "watch_points",
+]
+_POINTS = "La rubrique : " + ", ".join(f"{k} ({p.label})" for k, p in POINTS.items()) + "."
+Element = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1500)]
+_ITEM = (
+    "L'élément précis dont parle la personne, recopié de l'analyse lue avant (une exigence, une "
+    "pièce, un point de vigilance), ou ses mots."
+)
+
+
 class TenderNote(Arguments):
     what: Words = Field(description=WHAT)
     text: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
     ] = Field(description="Ce que la personne a dit du marché, avec ses mots.")
+    item: Element | None = Field(default=None, description=_ITEM)
+    point: PointKey | None = Field(default=None, description=_POINTS)
+    apply_now: Yes = Field(
+        default=False,
+        description="true si la personne demande aussi de valider : l'IA relit ce point tout de "
+        "suite et le corrige.",
+    )
+
+
+class CommentDeed(Arguments):
+    what: Words = Field(description=WHAT)
+    do: Literal["validate", "keep", "remove"] = Field(
+        description="validate : valider un commentaire noté, l'IA relit ce point et le corrige ; "
+        "keep : « Garder ma version » quand le DCE dit autre chose ; remove : l'effacer, et "
+        "annuler sa correction."
+    )
+    item: Element | None = Field(default=None, description=_ITEM)
+    point: PointKey | None = Field(default=None, description=_POINTS)
+    every: Yes = Field(default=False, description="true : tous ceux qui attendent.")
 
 
 class Notices(Arguments):
@@ -202,7 +264,7 @@ def _declared(annotation: Any) -> dict[str, Any]:
         return _declared(others[0])
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
         return declared(annotation)
-    kinds = {int: "integer", Decimal: "number"}
+    kinds = {int: "integer", Decimal: "number", bool: "boolean"}
     return {"type": kinds.get(annotation, "string")}
 
 

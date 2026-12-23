@@ -229,6 +229,16 @@ def comment_analysis(
     return _latest_analysis(db, bid)
 
 
+@router.post("/bids/{bid_id}/analysis/comments/{comment_id}/validate", status_code=202)
+def validate_comment(
+    bid_id: uuid.UUID, comment_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, queue: Queue
+) -> AnalysisOut:
+    """« Valider » a note: its point is read again now (paid in credits, ADR-077)."""
+    bid = _bid(db, bid_id)
+    comments_svc.validate(db, ctx.user, bid, comment_id, queue)
+    return _latest_analysis(db, bid)
+
+
 @router.post("/bids/{bid_id}/analysis/comments/{comment_id}/keep")
 def keep_comment(
     bid_id: uuid.UUID, comment_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb
@@ -379,6 +389,7 @@ def _comments_out(db: ScopedDb, analysis: DceAnalysis) -> list[AnalysisCommentOu
                 wider=c.wider,
                 undoable=here and c.change is not None,
                 can_keep=here and c.verdict == "kept",
+                can_validate=ready and comments_svc.can_validate(c, analysis),
                 waiting=ready and comments_svc.waiting(c, analysis),
                 follow_up=c.follow_up,
             )

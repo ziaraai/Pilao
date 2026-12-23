@@ -15,6 +15,7 @@ from app.schemas.crm_billing import InvoiceOut
 from app.schemas.crm_execution import VisitOut
 from app.schemas.crm_search import SearchItemOut, SearchKind
 from app.services import (
+    credits,
     crm_clients,
     crm_contracts,
     crm_follow_up,
@@ -63,6 +64,16 @@ _PER = {
 def said(**facts: Any) -> Facts:
     """The facts that exist: an empty one is not a fact (the model would fill it)."""
     return {k: v for k, v in facts.items() if v is not None and v != "" and v != []}
+
+
+def credits_spent(ask: Asker, action: str, times: int = 1, spent: bool = True) -> str:
+    """« 1 crédit utilisé, il en reste 41 »; not spent yet, only the price."""
+    count = credits.price(ask.db, action) * times
+    word = f"{count} crédit{'s' if count > 1 else ''}"
+    if not spent:
+        return word
+    left = credits.org_balance(ask.db, ask.org).total
+    return f"{word} utilisé{'s' if count > 1 else ''}, il en reste {left}"
 
 
 def quantity(value: object) -> str:

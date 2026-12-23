@@ -542,3 +542,62 @@ def test_a_row_changed_on_the_company_s_word_cites_no_page(
         client.post(f"/bids/{bid}/analysis/comments/{comment['id']}/keep")
     rows = shown(client, bid)["data"]["award_criteria"]
     assert [(r["weight_pct"], r["source"]) for r in rows] == [(50, None), (40, price["source"])]
+
+
+def test_a_note_is_validated_from_the_screen(
+    analysed: tuple[TestClient, str], queue: FakeQueue, model: Reviewer, make_client: Factory
+) -> None:
+    """« Valider » under a note: read now, for the price of a comment (ADR-077)."""
+    client, bid = analysed
+    before = credits_left(client)
+    url = f"/bids/{bid}/analysis/comments"
+    text = "Seulement le lot 1"
+    client.post(url, json={"point": "site_visit", "text": text, "later": True})
+    [note] = shown(client, bid)["comments"]
+    assert (note["can_validate"], credits_left(client)) == (True, before)
+    assert make_client().post(f"{url}/{note['id']}/validate").status_code == 401
+    sent = client.post(f"{url}/{note['id']}/validate")
+    assert sent.status_code == 202, sent.text
+    [reading] = sent.json()["comments"]
+    assert (reading["status"], reading["text"], reading["can_validate"]) == ("reading", text, False)
+    assert credits_left(client) == before - 1
+    again = client.post(f"{url}/{reading['id']}/validate")
+    assert again.status_code == 409 and credits_left(client) == before - 1
+    model.review = {
+        "source": P2,
+        "value": {"mandatory": False, "dates": [], "details": "Lot 1", "source": P2},
+    }
+    queue.drain_reviews()
+    body = shown(client, bid)
+    assert body["data"]["site_visit"]["details"] == "Lot 1"
+    assert [(x["verdict"], x["can_validate"]) for x in body["comments"]] == [("fixed", False)]
+
+
+def test_a_comment_on_the_whole_analysis_is_not_validated_alone(
+    analysed: tuple[TestClient, str],
+) -> None:
+    client, bid = analysed
+    url = f"/bids/{bid}/analysis/comments"
+    client.post(url, json={"point": "all", "text": "Nous répondons au lot 2", "later": True})
+    [note] = shown(client, bid)["comments"]
+    assert note["can_validate"] is False
+    assert client.post(f"{url}/{note['id']}/validate").status_code == 409
+
+
+def test_without_credits_the_note_stays(
+    analysed: tuple[TestClient, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.errors import ApiError
+    from app.services import credits
+
+    client, bid = analysed
+
+    def broke(*a: Any, **k: Any) -> None:
+        raise ApiError(402, "credits_exhausted", "Plus de crédits.")
+
+    url = f"/bids/{bid}/analysis/comments"
+    client.post(url, json={"point": "site_visit", "text": "Lot 1", "later": True})
+    [note] = shown(client, bid)["comments"]
+    monkeypatch.setattr(credits, "charge", broke)
+    assert client.post(f"{url}/{note['id']}/validate").status_code == 402
+    assert [x["text"] for x in shown(client, bid)["comments"]] == ["Lot 1"]

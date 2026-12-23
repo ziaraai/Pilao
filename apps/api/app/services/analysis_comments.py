@@ -64,6 +64,8 @@ READING = "Ce point est déjà en relecture : attendez sa fin."
 CHANGED_SINCE = (
     "Ce point a été corrigé de nouveau depuis : annulez d'abord la correction la plus récente."
 )
+WHOLE = "Ce commentaire porte sur toute l'analyse : relancez l'analyse pour l'appliquer."
+SETTLED = "Ce commentaire est déjà pris en compte."
 NO_PAGE = (
     "Gardé d'après votre commentaire : Pilao n'a pas retrouvé la page du DCE qui le dit."
     " Vérifiez avant de vous engager."
@@ -218,9 +220,17 @@ def note(db: Session, user: User, bid: Bid, text: str) -> AnalysisComment:
     return comment
 
 
-def ask(db: Session, user: User, bid: Bid, data: AnalysisCommentIn, queue: JobQueue) -> None:
+def ask(
+    db: Session,
+    user: User,
+    bid: Bid,
+    data: AnalysisCommentIn,
+    queue: JobQueue,
+    instead: AnalysisComment | None = None,
+) -> AnalysisComment:
     """The AI reads the DCE again for this point now (one credit); ``later``: the comment only
-    waits for the next analysis of the whole DCE (free, ADR-074)."""
+    waits for the next analysis of the whole DCE (free, ADR-074). ``instead``: the note that
+    this reading replaces (``validate``)."""
     credits.lock_org(db, bid.org_id)  # a second click waits here, then finds the first one
     analysis = _ready(db, bid)
     assert analysis.data is not None
@@ -236,14 +246,14 @@ def ask(db: Session, user: User, bid: Bid, data: AnalysisCommentIn, queue: JobQu
             if old.updated_at >= datetime.now(UTC) - STALE_AFTER:
                 raise ApiError(409, "point_reading", READING)
             close_stale(db, old)
-        if old.status == "error":
+        if old.status == "error" and old is not instead:
             db.delete(old)  # this one is the new try
     comment = AnalysisComment(
         id=uuid.uuid4(),
         org_id=bid.org_id,
         bid_id=bid.id,
         dce_analysis_id=analysis.id,
-        created_by=user.id,
+        created_by=instead.created_by if instead is not None else user.id,
         point=data.point,
         item=data.item,
         label=label,
@@ -253,13 +263,15 @@ def ask(db: Session, user: User, bid: Bid, data: AnalysisCommentIn, queue: JobQu
         subject=subject,
     )
     db.add(comment)
+    if instead is not None:
+        db.delete(instead)
     if not data.later:
         db.add(Job(kind=JOB, ref_id=comment.id, org_id=bid.org_id, status="pending"))
     db.flush()
     _audit(db, user, "comment_analysis", comment)
     if data.later:
         db.commit()
-        return
+        return comment
     credits.charge(
         db,
         db.get_one(Organization, bid.org_id),
@@ -274,6 +286,39 @@ def ask(db: Session, user: User, bid: Bid, data: AnalysisCommentIn, queue: JobQu
     except Exception:
         logger.exception("could not enqueue the review %s", comment.id)
         _fail(db, comment, QUEUE_DOWN)
+    return comment
+
+
+def can_validate(comment: AnalysisComment, analysis: DceAnalysis) -> bool:
+    """A comment on one point that nobody read yet, its point still in this analysis."""
+    if comment.point == points.ALL or analysis.data is None or not waiting(comment, analysis):
+        return False
+    if comment.point == "requirements" and comment.dce_analysis_id != analysis.id:
+        return False  # numbered again since
+    try:
+        points.label_of(analysis.data, comment.point, comment.item)
+    except KeyError:
+        return False
+    return True
+
+
+def validate(
+    db: Session, user: User, bid: Bid, comment_id: uuid.UUID, queue: JobQueue
+) -> AnalysisComment:
+    """« Valider » a note: its point is read again now, like a comment sent at once (ADR-077)."""
+    credits.lock_org(db, bid.org_id)
+    comment = _comment(db, bid, comment_id)
+    analysis = _ready(db, bid)
+    if comment.point == points.ALL:
+        raise ApiError(409, "whole_analysis", WHOLE)
+    if comment.status == "reading":
+        raise ApiError(409, "point_reading", READING)
+    if not waiting(comment, analysis):
+        raise ApiError(409, "nothing_to_validate", SETTLED)
+    if not can_validate(comment, analysis):
+        raise ApiError(409, "point_gone", GONE)
+    data = AnalysisCommentIn(point=comment.point, item=comment.item, text=comment.text)
+    return ask(db, user, bid, data, queue, instead=comment)
 
 
 def close_stale(db: Session, comment: AnalysisComment) -> None:

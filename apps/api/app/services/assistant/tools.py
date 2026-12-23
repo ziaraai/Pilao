@@ -33,7 +33,7 @@ from app.services import (
     pricing,
 )
 from app.services.assistant import arguments as arg
-from app.services.assistant import company, dossier, drafts, journal
+from app.services.assistant import comments, company, dossier, drafts, journal
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import (
     INVOICE_STATES,
@@ -655,10 +655,18 @@ TOOLS: dict[str, Tool] = {
         _bids_open,
     ),
     "note_on_tender": Tool(
-        "Noter un commentaire de la personne sur un appel d'offres, pour la prochaine analyse. "
-        "Gratuit, il s'efface à l'écran.",
+        "Écrire un commentaire de la personne sur l'élément précis de l'analyse dont elle parle "
+        "(une exigence, une pièce, la visite…), ou sur toute l'analyse. Gratuit, sauf avec "
+        "apply_now.",
         arg.TenderNote,
-        dossier.note_on_tender,
+        comments.note_on_tender,
+        _bids_open,
+    ),
+    "settle_comment": Tool(
+        "Valider un commentaire noté (l'IA relit le point et le corrige), garder la version de "
+        "l'entreprise, ou effacer un commentaire.",
+        arg.CommentDeed,
+        comments.settle_comment,
         _bids_open,
     ),
     "notices": Tool(

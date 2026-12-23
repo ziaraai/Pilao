@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.domain.dce import normalize
+from app.domain.page_search import stems
 
 
 class Moved(Exception):
@@ -193,6 +194,84 @@ def numbered(ref: str, text: str) -> str:
 def bare_label(label: str) -> str:
     """A requirement without its number: it changes at each analysis."""
     return re.sub(r"^CCTP-\d+ · ", "", label)
+
+
+# ---------- an element named by words (the assistant) ---------------------------------------
+
+_ITEMS = ("requirements", "required_documents", "watch_points")
+# « (CCTP.pdf, page 2) », added to what the assistant reads
+_CITED = re.compile(r"\s*\([^()]*(?:\.\w{2,5}|page \d+)\)\s*$")
+_SEVERITY = re.compile(r"^\s*bloquant\s*:\s*", re.IGNORECASE)
+_REF = re.compile(r"\bCCTP[-\s]?(\d+)\b", re.IGNORECASE)
+_ENOUGH = 0.6  # of the words said
+_KIND = frozenset(  # what the element is, not which one
+    ["l", "certificat", "commentaire", "element", "exigence", "piece", "point", "vigilance"]
+)
+
+
+def _row_text(row: dict[str, Any]) -> str:
+    return " ".join(str(row[k]) for k in ("title", "name", "text") if row.get(k))
+
+
+def _held(wanted: list[str], text: str) -> float:
+    """The share of these words that the text holds, a plural or an ending aside."""
+    own = normalize(text).split()
+    return sum(any(w.startswith(s) for w in own) for s in wanted) / len(wanted) if wanted else 0.0
+
+
+def holds(words: str, text: str) -> bool:
+    """These words speak of this text."""
+    wanted = [w for w in stems(words) if w not in _KIND] if normalize(words) else []
+    return _held(wanted, text) >= _ENOUGH
+
+
+def named(
+    data: dict[str, Any], words: str, point: str | None = None
+) -> list[tuple[str, str | None]]:
+    """The points of the sheet these words name: its own text when they repeat it, else the one
+    that holds the most of them; several when nothing tells them apart, none on too few words."""
+    clean = _SEVERITY.sub("", _CITED.sub("", words)).strip()
+    wanted = [w for w in stems(clean) if w not in _KIND] if normalize(clean) else []
+    if not wanted:
+        return []
+    keys = [k for k in _ITEMS if point in (None, k)]
+    number = _REF.search(clean)
+    if number and "requirements" in keys:
+        ref = f"CCTP-{number[1]}"
+        if any(r.get("ref") == ref for r in data.get("requirements") or []):
+            return [("requirements", ref)]
+    rows: list[tuple[str, str, str]] = []
+    for key in keys:
+        item_key = POINTS[key].item_key or ""
+        rows += [(key, str(r.get(item_key)), _row_text(r)) for r in data.get(key) or []]
+    said = normalize(clean)
+    whole: list[tuple[str, str | None]] = [
+        (key, item)
+        for key, item, text in rows
+        if normalize(text) in (said, normalize(item)) and said in (normalize(text), normalize(item))
+    ]
+    repeated = whole or [
+        (key, item)
+        for key, item, text in rows
+        if len(normalize(text)) >= 12 and normalize(text) in said
+    ]
+    if len(repeated) == 1:
+        return repeated
+    rubric = next(
+        (
+            k
+            for k, p in POINTS.items()
+            if point in (None, k)
+            and k not in ("requirements", "watch_points")
+            and all(any(w.startswith(s) for w in normalize(p.label).split()) for s in wanted)
+        ),
+        None,
+    )
+    if rubric is not None:
+        return [(rubric, None)]
+    scored = [(_held(wanted, text), key, item) for key, item, text in rows]
+    best = max((s for s, _, _ in scored), default=0.0)
+    return [(key, item) for s, key, item in scored if s == best] if best >= _ENOUGH else []
 
 
 def _cut(text: str, size: int = 120) -> str:

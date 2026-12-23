@@ -10,6 +10,7 @@ from app.domain.analysis_points import (
     Moved,
     apply,
     label_of,
+    named,
     read,
     undo,
     words_of,
@@ -152,3 +153,40 @@ def test_the_words_that_find_the_pages() -> None:
     assert not words & {"la", "ne", "que", "le"}  # short words say nothing
     old = copy.deepcopy(sheet()["requirements"][2])
     assert "zinc" in words_of("requirements", "pas pour nous", old)
+
+
+@pytest.mark.parametrize(
+    ("words", "found"),
+    [
+        ("Vitrerie (CCTP.pdf, page 2)", [("requirements", "CCTP-2")]),
+        ("CCTP-3", [("requirements", "CCTP-3")]),
+        ("l'exigence sur les bureaux avant 8 h", [("requirements", "CCTP-1")]),
+        ("Kbis", [("required_documents", "Kbis")]),
+        ("le certificat Qualibat", [("required_documents", "Qualibat 2111")]),
+        (
+            "bloquant : Visite : Visite obligatoire sous peine de rejet (RC.pdf, page 6)",
+            [("watch_points", "Visite obligatoire sous peine de rejet")],
+        ),
+        ("les pénalités", [("watch_points", "Pénalités de 100 € par jour")]),
+        ("la visite", [("site_visit", None)]),
+        ("la date limite", [("submission_deadline", None)]),
+        ("les lots", [("lots", None)]),
+        ("les critères", [("award_criteria", None)]),
+        ("la fibre optique", []),
+        ("", []),
+    ],
+)
+def test_an_element_is_named_by_words(words: str, found: list[tuple[str, str | None]]) -> None:
+    assert named(sheet(), words) == found
+
+
+def test_an_element_is_named_inside_one_rubric() -> None:
+    visit = [("watch_points", "Visite obligatoire sous peine de rejet")]
+    assert named(sheet(), "la visite", "watch_points") == visit
+    assert named(sheet(), "la visite", "requirements") == []
+
+
+def test_two_elements_as_close_are_both_named() -> None:
+    data = sheet()
+    data["requirements"].append({"ref": "CCTP-4", "text": "Bureaux du soir", "source": SRC})
+    assert named(data, "les bureaux") == [("requirements", "CCTP-1"), ("requirements", "CCTP-4")]

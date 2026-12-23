@@ -129,6 +129,116 @@ def test_the_comments_are_read_and_one_is_noted_for_free(c: TestClient, bid: str
     assert c.get(f"/bids/{bid}/analysis").json()["comments"][0]["text"] == "Nous répondons au lot 2"
 
 
+def comments(c: TestClient, bid: str) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = c.get(f"/bids/{bid}/analysis").json()["comments"]
+    return found
+
+
+def test_a_comment_goes_on_the_very_element(c: TestClient, bid: str) -> None:
+    """« Écris sur ce point : pas de problème »: on that point, not on the whole analysis."""
+    (watch,) = part(c, "watch_points")["points"]  # the words the model has read
+    out = use(c, "note_on_tender", what="hospitalier", item=watch, text="Pas de problème pour nous")
+    assert out["ok"], out
+    (made,) = comments(c, bid)
+    assert (made["point"], made["item"]) == ("watch_points", "500 € par jour de retard")
+    assert (made["verdict"], made["waiting"]) == ("noted", True)
+    assert out["facts"]["sur"] == "Pénalités élevées"
+    assert out["open"] == f"/dossiers/{bid}?onglet=analyse&commentaire={made['id']}"
+    # heard twice: still one
+    use(c, "note_on_tender", what="hospitalier", item=watch, text="Pas de problème pour nous")
+    assert len(comments(c, bid)) == 1
+
+
+@pytest.mark.parametrize(
+    ("args", "point", "item"),
+    [
+        ({"item": "l'attestation URSSAF"}, "required_documents", "Attestation URSSAF"),
+        ({"item": "la vitrerie trimestrielle"}, "requirements", "CCTP-2"),
+        ({"item": "CCTP-1"}, "requirements", "CCTP-1"),
+        ({"item": "la visite"}, "site_visit", None),
+        ({"point": "site_visit"}, "site_visit", None),
+        ({"item": "les critères de notation"}, "award_criteria", None),
+        ({"point": "watch_points", "item": "les pénalités"}, "watch_points", "500 € par jour"),
+        ({}, "all", None),
+    ],
+)
+def test_the_element_is_found_by_its_words(
+    c: TestClient, bid: str, args: dict[str, str], point: str, item: str | None
+) -> None:
+    out = use(c, "note_on_tender", what="hospitalier", text="C'est bon pour nous", **args)
+    assert out["ok"], out
+    (made,) = comments(c, bid)
+    assert made["point"] == point and (made["item"] or "").startswith(item or "")
+    assert (made["item"] is None) == (item is None)
+
+
+def test_an_element_nobody_finds_is_asked_never_guessed(c: TestClient, bid: str) -> None:
+    out = use(c, "note_on_tender", what="hospitalier", item="la fibre optique", text="Non")
+    assert not out["ok"] and comments(c, bid) == []
+    assert "Visite" in str(out["facts"]) and out["facts"]["a_demander"]
+
+
+def test_a_comment_is_validated_on_a_word(
+    c: TestClient, queue: FakeQueue, model: Reviewer, bid: str
+) -> None:
+    left = c.get("/credits").json()["total"]
+    use(c, "note_on_tender", what="hospitalier", item="pénalités", text="Pas de problème")
+    assert c.get("/credits").json()["total"] == left
+    out = use(c, "settle_comment", what="hospitalier", do="validate")
+    assert out["ok"], out
+    assert c.get("/credits").json()["total"] == left - 1 and "1 crédit" in str(out["facts"])
+    (made,) = comments(c, bid)
+    assert (made["status"], made["text"]) == ("reading", "Pas de problème")
+    assert out["open"].endswith(f"commentaire={made['id']}")
+    model.review = {"verdict": "answer_only", "answer": "Le RC prévoit 500 € par jour."}
+    queue.drain_reviews()
+    (told,) = part(c, "comments")["commentaires"]
+    assert told["reponse"].startswith("Le RC prévoit")
+    again = use(c, "settle_comment", what="hospitalier", do="validate")
+    assert not again["ok"] and c.get("/credits").json()["total"] == left - 1
+
+
+def test_a_comment_is_written_and_validated_at_once(c: TestClient, bid: str) -> None:
+    left = c.get("/credits").json()["total"]
+    said = {"item": "la visite", "text": "Seulement le lot 1", "apply_now": True}
+    out = use(c, "note_on_tender", what="hospitalier", **said)
+    assert out["ok"] and [x["status"] for x in comments(c, bid)] == ["reading"]
+    use(c, "note_on_tender", what="hospitalier", **said)  # the model repeats itself
+    assert c.get("/credits").json()["total"] == left - 1 and len(comments(c, bid)) == 1
+
+
+def test_several_comments_wait_and_which_one_is_asked(c: TestClient, bid: str) -> None:
+    use(c, "note_on_tender", what="hospitalier", item="la visite", text="Lot 1")
+    use(c, "note_on_tender", what="hospitalier", item="pénalités", text="Pas de problème")
+    out = use(c, "settle_comment", what="hospitalier", do="validate", item="la visite")
+    assert out["ok"]
+    assert {x["label"]: x["status"] for x in comments(c, bid)} == {
+        "Visite": "reading",
+        "Pénalités élevées": "done",
+    }
+    gone = use(c, "settle_comment", what="hospitalier", do="remove", item="pénalités")
+    assert gone["ok"] and [x["label"] for x in comments(c, bid)] == ["Visite"]
+
+
+def test_the_company_s_version_is_kept_on_its_word(
+    c: TestClient, queue: FakeQueue, model: Reviewer, bid: str
+) -> None:
+    model.review = {
+        "verdict": "contradicted",
+        "answer": "Le RC dit que la visite est obligatoire.",
+        "source": P2,
+        "value": {"mandatory": False, "dates": [], "details": None, "source": None},
+    }
+    said = {"item": "la visite", "text": "Pas obligatoire", "apply_now": True}
+    use(c, "note_on_tender", what="hospitalier", **said)
+    queue.drain_reviews()
+    out = use(c, "settle_comment", what="hospitalier", do="keep")
+    assert out["ok"], out
+    sheet = c.get(f"/bids/{bid}/analysis").json()
+    assert sheet["data"]["site_visit"]["mandatory"] is False
+    assert sheet["comments"][0]["verdict"] == "company"
+
+
 def test_the_date_and_where_it_comes_from(
     c: TestClient, queue: FakeQueue, model: Reviewer, bid: str, db: Session
 ) -> None:

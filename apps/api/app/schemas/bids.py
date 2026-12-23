@@ -260,6 +260,7 @@ class AnalysisCommentOut(BaseModel):
     wider: bool
     undoable: bool  # its correction is in the analysis shown
     can_keep: bool  # « Garder ma version »
+    can_validate: bool  # « Valider »: a note on a point, read now for the price of a comment
     waiting: bool  # not read yet: the next whole analysis takes it (ADR-074)
     # what the latest whole analysis did of it; None: none ran since
     follow_up: (
