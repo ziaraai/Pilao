@@ -78,9 +78,13 @@ def entries(db: Session, talk: AssistantConversation) -> list[AssistantEntry]:
     return list(db.scalars(query.order_by(AssistantEntry.seq)))
 
 
+def readable(user: User, text: str) -> bool:
+    """An account that lost the prices since does not get again what gave some."""
+    return user.can_see_prices or not _MONEY.search(text)
+
+
 def history(db: Session, user: User, talk: AssistantConversation) -> HistoryOut:
-    """What was said, for the screen. An account that lost the prices since does not read
-    again the answers that gave some."""
+    """What was said, for the screen."""
     out = []
     for e in entries(db, talk):
         if e.kind == "tool":
@@ -88,7 +92,7 @@ def history(db: Session, user: User, talk: AssistantConversation) -> HistoryOut:
         text, cards = e.text or "", [CardOut.model_validate(c) for c in e.cards]
         if not user.can_see_prices:
             cards = [c for c in cards if c.kind not in PRICED]
-            if e.kind == "assistant" and _MONEY.search(text):
+            if e.kind == "assistant" and not readable(user, text):
                 text = HIDDEN_ANSWER
         out.append(
             EntryOut(kind="user" if e.kind == "user" else "assistant", text=text, cards=cards)

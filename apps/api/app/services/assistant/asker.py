@@ -2,10 +2,12 @@
 
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
 from app.db.models import AssistantConversation, Organization, User
+from app.domain.assistant import number_said
 from app.modules import has_module
 from app.schemas.crm_search import SearchKind
 from app.workers.queue import JobQueue
@@ -21,6 +23,7 @@ class Asker:
     queue: JobQueue
     talk: AssistantConversation | None  # None: only what is offered is asked
     today: date  # in Paris
+    said: tuple[str, ...] = ()  # in writing: the person's own words, to check a dictated price
 
     @property
     def crm(self) -> bool:
@@ -33,6 +36,13 @@ class Asker:
     @property
     def prices(self) -> bool:
         return self.user.can_see_prices
+
+    def told(self, number: Decimal | None) -> Decimal | None:
+        """A price or a share the person really wrote: one of the model's own is dropped, and
+        asked again. Aloud, Pilao has no words to check: the draft flags the dictated price."""
+        if number is None or not self.said or number_said(number, self.said):
+            return number
+        return None
 
     @property
     def kinds(self) -> list[SearchKind]:

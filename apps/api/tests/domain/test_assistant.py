@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import date
+from decimal import Decimal
 
 from app.domain import assistant
 from app.domain.assistant import (
@@ -127,3 +128,11 @@ def test_the_units_as_people_say_them() -> None:
     assert {k: assistant.unit_of(k) for k in said} == said
     assert assistant.unit_of("unités") == "u" and assistant.unit_of("passages") == "passage"
     assert assistant.unit_of("palette") is None and assistant.unit_of(None) is None
+
+
+def test_a_number_the_person_said() -> None:
+    said = ["un devis à 1 200,50 euros", "ou 480 la journée, avec 30 % d'acompte"]
+    for value in ("1200.5", "480", "30"):
+        assert assistant.number_said(Decimal(value), said), value
+    assert not assistant.number_said(Decimal(48), said)
+    assert not assistant.number_said(Decimal("200.5"), said)

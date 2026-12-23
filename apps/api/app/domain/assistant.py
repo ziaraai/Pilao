@@ -10,6 +10,7 @@ import uuid
 from calendar import monthrange
 from collections.abc import Iterable
 from datetime import date, timedelta
+from decimal import Decimal
 from difflib import SequenceMatcher
 
 from app.domain.crm import normalize_name
@@ -278,3 +279,17 @@ def unknown_figures(answer: str, given: Iterable[str]) -> list[str]:
     """The amounts and rates of an answer that are in nothing Pilao gave nor the person said."""
     known = {value for text in given for _, value in _figures(text)}
     return [shown for shown, value in _figures(answer) if value not in known]
+
+
+_NUMBER_SAID = re.compile(r"\d+(?:[\s\u00a0\u202f.]\d{3})*(?:[.,]\d+)?")
+
+
+def number_said(value: Decimal, texts: Iterable[str]) -> bool:
+    """The person wrote this number, whatever its spaces and its comma."""
+    for text in texts:
+        for number in _NUMBER_SAID.findall(text):
+            plain = re.sub(r"[\s\u00a0\u202f]", "", number)
+            plain = re.sub(r"\.(?=\d{3}(?:\D|$))", "", plain).replace(",", ".")
+            if Decimal(plain) == value:
+                return True
+    return False

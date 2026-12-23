@@ -72,7 +72,7 @@ def _service(line: QuoteLine, services: Sequence[ServiceOut]) -> list[ServiceOut
 
 
 def _quote_line(
-    line: QuoteLine, services: Sequence[ServiceOut]
+    ask: Asker, line: QuoteLine, services: Sequence[ServiceOut]
 ) -> tuple[AddedLineIn | None, str | None]:
     """The line ready for the quote, or the question to ask about it."""
     said = f"« {line.service} »"
@@ -80,8 +80,10 @@ def _quote_line(
     unit = unit_of(line.unit)
     if line.unit and unit is None:
         return None, f"{said} : dans quelle unité (heure, m², forfait, jour, passage…) ?"
-    dictated = None if line.price_euros is None else round_cents(line.price_euros * 100)
     listed = found[0] if len(found) == 1 else None
+    dictated = None if line.price_euros is None else round_cents(line.price_euros * 100)
+    if ask.told(line.price_euros) is None:
+        dictated = None
     if dictated is None:
         if not found:
             return None, f"{said} n'est pas dans « Ma liste de prix » : quel prix HT ?"
@@ -178,7 +180,7 @@ def draft_quote(ask: Asker, args: DraftQuote) -> ToolOut:
     asked: list[str] = []
     lines: list[AddedLineIn] = []
     for said in args.lines:
-        line, question = _quote_line(said, services)
+        line, question = _quote_line(ask, said, services)
         if line is not None:
             lines.append(line)
         if question is not None:
@@ -282,8 +284,9 @@ def _of_quote(ask: Asker, quote_id: uuid.UUID, args: DraftInvoice) -> ToolOut:
             devis=quote.number,
             reste_a_facturer_ht=left,
         )
-    percent = None if args.percent is None else round(args.percent * 100)
-    amount = None if args.amount_euros is None else round_cents(args.amount_euros * 100)
+    share, euros_said = ask.told(args.percent), ask.told(args.amount_euros)
+    percent = None if share is None else round(share * 100)
+    amount = None if euros_said is None else round_cents(euros_said * 100)
     if part == "balance":
         percent = amount = None
     elif part == "progress":

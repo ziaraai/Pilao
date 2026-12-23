@@ -1,0 +1,208 @@
+"""A written question (ADR-069): the model picks a tool and the words to give it, Pilao does the
+work with the rights of the person, the model says it in a sentence. Four tools at most, and no
+figure of the model's own: it is asked again once, then replaced by a plain sentence."""
+
+import json
+import uuid
+from dataclasses import replace
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.ai import llm
+from app.ai.prompts import load_prompt
+from app.core.errors import ApiError
+from app.domain.assistant import days_named, long_day, ref_of, screen_of, unknown_figures
+from app.schemas.assistant import AnswerOut, CardOut, ToolOut
+from app.services.assistant import journal, tools
+from app.services.assistant.asker import Asker
+from app.services.company_word import tagless
+from app.services.crm_search import by_kind
+
+TASK = "assistant"
+MAX_TOOLS = 4
+HISTORY = 12  # entries of the conversation given again: about the last three questions
+FACTS_KEPT = 3000  # characters of an earlier result: enough for its references
+ANSWER_TOKENS = 1200
+FOUND = "Voici ce que j'ai trouvé."
+NOT_FOUND = "Je n'ai pas trouvé. Pouvez-vous le dire autrement ?"
+UNAVAILABLE = "L'assistant est momentanément indisponible. Réessayez dans un instant."
+# these are asked to be seen; the others open their screen only when the person wants it
+_OPENS = frozenset({"find", "open_page", "draft_quote", "draft_invoice"})
+
+
+class Step(BaseModel):
+    """What the model gives at each turn: a tool to call, or its answer."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool: str | None = Field(default=None, max_length=50)
+    args: dict[str, Any] = {}
+    answer: str | None = Field(default=None, max_length=1500)
+    open: bool = False
+
+    @field_validator("args", mode="before")
+    @classmethod
+    def _args(cls, value: object) -> object:
+        return {} if value is None else value
+
+    @field_validator("open", mode="before")
+    @classmethod
+    def _open(cls, value: object) -> object:
+        return bool(value)
+
+    @model_validator(mode="after")
+    def _one(self) -> "Step":
+        self.tool = (self.tool or "").strip() or None
+        self.answer = (self.answer or "").strip() or None
+        if self.tool is None and self.answer is None:
+            raise ValueError('il faut "tool" ou "answer"')
+        return self
+
+
+def _data(value: object) -> str:
+    """Facts for the model: what someone typed in a record cannot open nor close a tag."""
+    return tagless(json.dumps(value, ensure_ascii=False))
+
+
+def _history(ask: Asker) -> str:
+    """The last exchanges, with what the tools gave: « le deuxième » needs its reference."""
+    assert ask.talk is not None
+    lines = []
+    for e in journal.entries(ask.db, ask.talk)[-HISTORY:]:
+        if e.kind == "tool":
+            facts = _data(e.facts)
+            if not journal.readable(ask.user, facts):
+                continue
+            lines.append(f"[outil {e.tool}] {facts[:FACTS_KEPT]}")
+        elif e.kind == "user":
+            lines.append(f"La personne : {tagless(e.text or '')}")
+        elif journal.readable(ask.user, e.text or ""):
+            lines.append(f"Vous : {tagless(e.text or '')}")
+    return "\n".join(lines) or "(début de la conversation)"
+
+
+def _page(ask: Asker, page: str | None) -> str:
+    """The record of the open screen, with its reference: « ce chantier »."""
+    found = screen_of(page)
+    kind = next((k for k in ask.kinds if found is not None and k == found[0]), None)
+    if found is None or kind is None:
+        return "(aucune)"
+    item = next((i for i in by_kind(ask.db, kind, "") if str(i.id) == found[1]), None)
+    if item is None:
+        return "(aucune)"
+    return tagless(f"{item.title} ({item.detail}), référence {ref_of(item.id)}")
+
+
+def _messages(ask: Asker, text: str, page: str | None) -> tuple[list[dict[str, Any]], str]:
+    prompt = load_prompt(TASK)
+    declared = [t.model_dump() for t in tools.declarations(ask)]
+    system, user = prompt.render(
+        company=tagless(ask.org.name),
+        person=tagless(ask.user.full_name or ""),
+        today=long_day(ask.today) or "",
+        days=json.dumps(days_named(ask.today), ensure_ascii=False),
+        tools="\n".join(json.dumps(t, ensure_ascii=False) for t in declared),
+        page=_page(ask, page),
+        history=_history(ask),
+        question=tagless(text),
+    )
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ], prompt.version
+
+
+def _shown(used: list[tuple[str, ToolOut]]) -> list[CardOut]:
+    """The records under the answer: those of the tools that worked, else the choices."""
+    worked = [out for _, out in used if out.ok]
+    chosen = worked or [out for _, out in used][-1:]
+    cards = {(c.kind, c.id): c for out in chosen for c in out.cards}
+    return list(cards.values())[:10]
+
+
+def _screen(used: list[tuple[str, ToolOut]], wanted: bool) -> str | None:
+    for name, out in reversed(used):
+        if out.ok and out.open and (name in _OPENS or wanted):
+            return out.open
+    return None
+
+
+def _plain(used: list[tuple[str, ToolOut]]) -> str:
+    """The answer when the model gives none that holds: what Pilao knows for sure."""
+    if not used:
+        return NOT_FOUND
+    last = used[-1][1]
+    if last.ok:
+        return FOUND
+    asked = last.facts.get("a_demander") or last.facts.get("probleme") or NOT_FOUND
+    return " ".join(asked) if isinstance(asked, list) else str(asked)
+
+
+def _think(
+    ask: Asker, messages: list[dict[str, Any]], version: str, words: list[str]
+) -> tuple[str, bool, list[tuple[str, ToolOut]]]:
+    used: list[tuple[str, ToolOut]] = []
+    corrected = False
+    while True:
+        try:
+            step = llm.complete(
+                ask.db,
+                org_id=ask.org.id,
+                task=TASK,
+                messages=messages,
+                response_model=Step,
+                prompt_version=version,
+                max_tokens=ANSWER_TOKENS,
+            ).data
+        except llm.LlmError as exc:
+            if used:  # its work is done: shown without a sentence
+                return _plain(used), False, used
+            known = isinstance(exc, llm.LlmNotConfigured | llm.LlmBudgetExceeded)
+            message = str(exc) if known else UNAVAILABLE
+            raise ApiError(503, "assistant_unavailable", message) from exc
+        messages.append({"role": "assistant", "content": step.model_dump_json(exclude_none=True)})
+        if step.tool is not None:
+            if len(used) == MAX_TOOLS:
+                return _plain(used), False, used
+            out = tools.used(ask, step.tool, step.args)
+            used.append((step.tool, out))
+            result = _data({"ok": out.ok, **out.facts})
+            words.append(result)
+            messages.append(
+                {"role": "user", "content": f"<donnees outil={step.tool!r}>\n{result}\n</donnees>"}
+            )
+            continue
+        answer = step.answer or ""
+        invented = unknown_figures(answer, words)
+        if not invented:
+            return answer, step.open, used
+        if corrected:
+            return _plain(used), step.open, used
+        corrected = True
+        messages.append(
+            {
+                "role": "user",
+                "content": f"Ces chiffres ne viennent pas de Pilao : {', '.join(invented)}. "
+                "Refais ta réponse avec les seuls chiffres rendus par les outils, recopiés "
+                "tels quels, ou sans chiffre.",
+            }
+        )
+
+
+def answer(ask: Asker, text: str, conversation_id: uuid.UUID | None, page: str | None) -> AnswerOut:
+    talk = (
+        journal.get(ask.db, ask.user, conversation_id)
+        if conversation_id is not None
+        else journal.start(ask.db, ask.user, "text")
+    )
+    said = [e.text or "" for e in journal.entries(ask.db, talk) if e.kind == "user"]
+    ask = replace(ask, talk=talk, said=(*said, text))
+    messages, version = _messages(ask, text, page)
+    history = str(messages[1]["content"])  # what was said before, the question, the open screen
+    journal.asked(ask.db, talk, text)
+    sentence, wanted, used = _think(ask, messages, version, [history])
+    screen = _screen(used, wanted)
+    cards = _shown(used)
+    journal.answered(ask.db, talk, sentence, cards, screen)
+    return AnswerOut(conversation_id=talk.id, text=sentence, open=screen, cards=cards)
