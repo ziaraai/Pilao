@@ -265,3 +265,53 @@ def test_the_history_shows_what_became_of_a_draft(c: TestClient, model: Model, d
     db.commit()
     assert c.delete(f"/crm/quotes/{quote.id}").status_code == 204
     assert cards() == []  # nothing left to open
+
+
+# ---------- what waits for a « oui » (ADR-077) ----------------------------------------------
+
+
+def test_the_yes_does_the_deed_that_was_asked_word_for_word(
+    c: TestClient, model: Model, db: Session
+) -> None:
+    quote = new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
+    deed = {"tool": "change_quote", "args": {"what": "Dupont", "step": "delete"}}
+    model.steps = [deed]
+    asked = say(c, "supprime le devis de Dupont")
+    assert asked["text"].startswith("Je supprime « Vitres »") and quote["number"] in asked["text"]
+    assert asked["open"] is None and [x["id"] for x in asked["cards"]] == [quote["id"]]
+
+    model.steps = [{"answer": "C'est fait."}]  # it is not asked to call the tool again
+    done = say(c, "oui vas-y", conversation_id=asked["conversation_id"])
+    assert (done["text"], done["open"]) == ("C'est fait.", "/crm/devis")
+    assert "supprimé" in model.last and not c.get("/crm/quotes").json()["items"]
+    tools = [e.tool for e in db.scalars(select(AssistantEntry).order_by(AssistantEntry.seq))]
+    assert tools.count("change_quote") == 2
+
+
+def test_a_yes_with_a_change_or_too_late_does_nothing(
+    c: TestClient, model: Model, db: Session
+) -> None:
+    new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
+    deed = {"tool": "change_quote", "args": {"what": "Dupont", "step": "delete"}}
+    model.steps = [deed]
+    talk = say(c, "supprime le devis de Dupont")["conversation_id"]
+    model.steps = [{"answer": "D'accord, je le garde."}]
+    say(c, "non, garde-le", conversation_id=talk)
+    # what was asked, with its words, is given again to the model
+    assert "[outil change_quote {" in model.last and '"step": "delete"' in model.last
+    model.steps = [{"answer": "Que faut-il faire ?"}]
+    say(c, "oui", conversation_id=talk)  # to another question: the deed was turned down
+    assert len(c.get("/crm/quotes").json()["items"]) == 1
+    model.steps = [deed]  # and the model alone cannot do it: the question comes back
+    again = say(c, "supprime le devis", conversation_id=talk)
+    assert again["text"].startswith("Je supprime") and len(c.get("/crm/quotes").json()["items"])
+
+
+def test_what_was_done_before_the_question_is_said_too(c: TestClient, model: Model) -> None:
+    new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
+    model.steps = [
+        {"tool": "create_agent", "args": {"name": "Karim Benali"}},
+        {"tool": "change_quote", "args": {"what": "Dupont", "step": "delete"}},
+    ]
+    out = say(c, "ajoute Karim Benali à l'équipe et supprime le devis de Dupont")
+    assert out["text"].startswith("Ajouté à l'équipe. Je supprime « Vitres »")

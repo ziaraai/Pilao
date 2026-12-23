@@ -750,14 +750,14 @@ TOOLS: dict[str, Tool] = {
     ),
     "draft_quote": Tool(
         "Préparer le brouillon d'un devis pour un client qui existe, avec les prix de « Ma liste "
-        "de prix ». Rien n'est envoyé.",
+        "de prix ». Il s'envoie ensuite avec send_document.",
         arg.DraftQuote,
         drafts.draft_quote,
         _money,
     ),
     "draft_invoice": Tool(
         "Préparer le brouillon d'une facture depuis un chantier, un devis accepté ou un contrat. "
-        "Rien n'est envoyé.",
+        "Elle s'envoie ensuite avec send_document.",
         arg.DraftInvoice,
         drafts.draft_invoice,
         _money,

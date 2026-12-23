@@ -28,9 +28,9 @@ from app.domain.assistant import (
     storable,
     unknown_figures,
 )
-from app.domain.live import TONGUES
+from app.domain.live import OWN_TONGUE, TONGUES
 from app.schemas.assistant import AnswerOut, CardOut, ToolOut
-from app.services.assistant import journal, tools
+from app.services.assistant import consent, journal, tools
 from app.services.assistant.asker import Asker
 from app.services.company_word import tagless
 from app.services.crm_search import by_kind
@@ -39,6 +39,7 @@ TASK = "assistant"
 MAX_TOOLS = 8  # a dossier: read it, search its pieces, search again with other words
 HISTORY = 12  # entries of the conversation given again: about the last three questions
 FACTS_KEPT = 3000  # characters of an earlier result: enough for its references
+ARGS_KEPT = 1000
 ANSWER_TOKENS = 1200
 FOUND = "Voici ce que j'ai trouvé."
 NOT_FOUND = "Je n'ai pas trouvé. Pouvez-vous le dire autrement ?"
@@ -106,7 +107,10 @@ def _history(ask: Asker, before: list[AssistantEntry]) -> str:
             facts = _data(e.facts)
             if not journal.readable(ask.user, facts):
                 continue
-            lines.append(f"[outil {e.tool}] {facts[:FACTS_KEPT]}")
+            args = _data(e.args)
+            if not journal.readable(ask.user, args):
+                continue
+            lines.append(f"[outil {e.tool} {args[:ARGS_KEPT]}] {facts[:FACTS_KEPT]}")
         elif e.kind == "user":
             lines.append(f"La personne : {tagless(e.text or '')}")
         elif journal.readable(ask.user, e.text or ""):
@@ -174,11 +178,43 @@ def _plain(used: list[tuple[str, ToolOut]]) -> str:
     return " ".join(asked) if isinstance(asked, list) else str(asked)
 
 
+def _asks(ask: Asker, used: list[tuple[str, ToolOut]]) -> str | None:
+    """What waits for a yes is asked in Pilao's own words, after what was just done; in another
+    language, the model says it."""
+    wording = consent.question(used[-1][1]) if used and ask.tongue == OWN_TONGUE else None
+    if wording is None:
+        return None
+    done = [str(out.facts["fait"]) for _, out in used if out.ok and out.facts.get("fait")]
+    return " ".join([*done, wording])
+
+
 def _think(
-    ask: Asker, messages: list[dict[str, Any]], version: str, words: list[str]
+    ask: Asker,
+    messages: list[dict[str, Any]],
+    version: str,
+    words: list[str],
+    allowed: AssistantEntry | None,
 ) -> tuple[str, bool, list[tuple[str, ToolOut]]]:
     used: list[tuple[str, ToolOut]] = []
     corrected = False
+
+    def run(tool: str, args: dict[str, Any]) -> str | None:
+        ask.before("tool")
+        out = tools.used(ask, tool, args)
+        used.append((tool, out))
+        result = _data({"ok": out.ok, **out.facts})
+        words.append(result)
+        step = Step(tool=tool, args=args).model_dump_json(exclude_none=True)
+        messages.append({"role": "assistant", "content": step})
+        messages.append(
+            {"role": "user", "content": f"<donnees outil={tool!r}>\n{result}\n</donnees>"}
+        )
+        return _asks(ask, used)
+
+    if allowed is not None and allowed.tool:  # « oui »: done at once, then told by the model
+        asked = run(allowed.tool, dict(allowed.args or {}))
+        if asked is not None:
+            return asked, False, used
     while True:
         ask.before("think")
         try:
@@ -197,19 +233,14 @@ def _think(
             known = isinstance(exc, llm.LlmNotConfigured | llm.LlmBudgetExceeded)
             message = str(exc) if known else UNAVAILABLE
             raise ApiError(503, "assistant_unavailable", message) from exc
-        messages.append({"role": "assistant", "content": step.model_dump_json(exclude_none=True)})
         if step.tool is not None:
             if len(used) == MAX_TOOLS:
                 return _plain(used), False, used
-            ask.before("tool")
-            out = tools.used(ask, step.tool, step.args)
-            used.append((step.tool, out))
-            result = _data({"ok": out.ok, **out.facts})
-            words.append(result)
-            messages.append(
-                {"role": "user", "content": f"<donnees outil={step.tool!r}>\n{result}\n</donnees>"}
-            )
+            asked = run(step.tool, step.args)
+            if asked is not None:
+                return asked, False, used
             continue
+        messages.append({"role": "assistant", "content": step.model_dump_json(exclude_none=True)})
         answer = step.answer or ""
         invented = unknown_figures(answer, words)
         if not invented:
@@ -245,7 +276,9 @@ def answer(ask: Asker, text: str, conversation_id: uuid.UUID | None, page: str |
     history = str(messages[1]["content"])  # what was said before, the question, the open screen
     if not again:
         journal.asked(ask.db, talk, text)
-    sentence, wanted, used = _think(ask, messages, version, [history])
+    sentence, wanted, used = _think(
+        ask, messages, version, [history], consent.allowed(before, text)
+    )
     ask.before("answer")
     screen = _screen(used, wanted)
     cards = _shown(used)

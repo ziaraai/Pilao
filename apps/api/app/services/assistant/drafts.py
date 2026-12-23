@@ -1,5 +1,5 @@
 """A quote or an invoice prepared by the assistant (ADR-069): with the company's own prices, as
-a marked draft on the screen. A price is never guessed, a client never created, nothing sent;
+a marked draft on the screen. A price is never guessed, nothing is sent from here;
 what is missing is asked, all at once, and nothing is created meanwhile."""
 
 import uuid

@@ -1,7 +1,7 @@
 """The points of an analysis a company can comment (ADR-068): read, replace, set aside, undo."""
 
 import copy
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
@@ -16,6 +16,7 @@ from app.domain.analysis_points import (
     words_of,
     wrap,
 )
+from app.services.assistant.arguments import PointKey
 
 SRC = {"file": "RC.pdf", "page": 6, "dce_file_id": "f"}
 
@@ -190,3 +191,7 @@ def test_two_elements_as_close_are_both_named() -> None:
     data = sheet()
     data["requirements"].append({"ref": "CCTP-4", "text": "Bureaux du soir", "source": SRC})
     assert named(data, "les bureaux") == [("requirements", "CCTP-1"), ("requirements", "CCTP-4")]
+
+
+def test_the_assistant_knows_each_point() -> None:
+    assert set(get_args(PointKey)) == set(POINTS)

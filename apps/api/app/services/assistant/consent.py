@@ -59,3 +59,18 @@ def first(ask: Asker, wording: str, *deed: object, **more: object) -> ToolOut | 
         ask.db.flush()
         return None
     return ToolOut(ok=False, facts={"a_demander": wording, "si_oui": AGAIN, **more, _KEY: code})
+
+
+def question(out: ToolOut) -> str | None:
+    """The question of a deed, word for word: the person reads exactly what they allow."""
+    return str(out.facts["a_demander"]) if not out.ok and _KEY in out.facts else None
+
+
+def allowed(before: list[AssistantEntry], text: str) -> AssistantEntry | None:
+    """« Oui » just after the question of a deed: that deed, done as it was asked, without the
+    model having to say it again."""
+    last = next((e for e in reversed(before) if e.kind != "assistant"), None)
+    if last is None or last.kind != "tool" or _KEY not in (last.facts or {}):
+        return None
+    fresh = last.at >= datetime.now(UTC) - _FRESH
+    return last if fresh and agrees(text) else None
