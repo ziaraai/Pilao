@@ -2955,7 +2955,7 @@ function fakeMicrophone() {
   const talk = page.getByRole("log");
   if ((await talk.getByText(question).count()) !== 1)
     throw new Error("the question is written twice in the conversation");
-  await talk.getByText(/480,00 €/).waitFor();
+  await talk.getByText(/480,00\s€/).waitFor();
   await page.screenshot({ path: `${S}/assistant-devis.png` });
   // kept through a reload; the draft deleted from its card
   await page.reload();
