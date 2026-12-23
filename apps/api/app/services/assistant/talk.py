@@ -1,5 +1,5 @@
 """A written question (ADR-069): the model picks a tool and the words to give it, Pilao does the
-work with the rights of the person, the model says it in a sentence. Four tools at most, and no
+work with the rights of the person, the model says it in a sentence. Six tools at most, and no
 figure of the model's own: it is asked again once, then replaced by a plain sentence."""
 
 import json
@@ -35,7 +35,7 @@ from app.services.company_word import tagless
 from app.services.crm_search import by_kind
 
 TASK = "assistant"
-MAX_TOOLS = 4
+MAX_TOOLS = 6  # a dossier: read it, search its pieces, search again with other words
 HISTORY = 12  # entries of the conversation given again: about the last three questions
 FACTS_KEPT = 3000  # characters of an earlier result: enough for its references
 ANSWER_TOKENS = 1200

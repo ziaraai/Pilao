@@ -29,10 +29,11 @@ from app.services import (
     crm_stats,
     crm_stock,
     crm_visits,
+    dashboard,
     pricing,
 )
 from app.services.assistant import arguments as arg
-from app.services.assistant import drafts, journal
+from app.services.assistant import company, dossier, drafts, journal
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import (
     INVOICE_STATES,
@@ -444,17 +445,21 @@ def hours(ask: Asker, args: arg.Hours) -> ToolOut:
 
 
 def to_do(ask: Asker, _: arg.Nothing) -> ToolOut:
-    todo = crm_dashboard.build(ask.db, ask.org, datetime.now(UTC), ask.prices).todo
+    """What waits on both sides: the tenders and their papers, then the CRM."""
+    now = datetime.now(UTC)
+    tenders = dashboard.build(ask.db, ask.org).actions if ask.bids else []
+    crm = crm_dashboard.build(ask.db, ask.org, now, ask.prices).todo if ask.crm else []
+    told = [said(quoi=a.title, detail=a.detail) for a in tenders[:ROWS]]
     return ToolOut(
         ok=True,
         facts={
-            "nombre": len(todo),
-            "a_traiter": [{"quoi": t.title, "detail": t.detail} for t in todo[:ROWS]],
+            "nombre": len(tenders) + len(crm),
+            "a_traiter": told + [{"quoi": t.title, "detail": t.detail} for t in crm[:ROWS]],
         },
-        open="/crm",
+        open="/crm" if crm or not ask.bids else "/tableau-de-bord",
         cards=[
             CardOut(kind=t.kind, id=t.id, title=t.title, detail=t.detail, href=t.href)
-            for t in todo[:ROWS]
+            for t in crm[:ROWS]
         ],
     )
 
@@ -587,6 +592,10 @@ def open_page(ask: Asker, args: arg.Screen) -> ToolOut:
     return ToolOut(ok=True, facts={"ecran_ouvert": args.screen}, open=screens[args.screen])
 
 
+def _bids_open(ask: Asker) -> bool:
+    return ask.bids
+
+
 # ---------- the registry -------------------------------------------------------------------
 
 
@@ -624,6 +633,46 @@ TOOLS: dict[str, Tool] = {
         read,
         _records,
     ),
+    "read_tender": Tool(
+        "Tout lire d'un dossier d'appel d'offres, par partie : l'analyse du DCE, les critères, "
+        "les exigences, les pièces à fournir, les points de vigilance, les commentaires, le "
+        "mémoire, ce qu'il manque, les fichiers, les prix.",
+        arg.Tender,
+        dossier.read_tender,
+        _bids_open,
+    ),
+    "search_tender": Tool(
+        "Chercher des mots dans toutes les pièces du DCE d'un dossier (RC, CCTP, CCAP, annexes), "
+        "ou relire une page : rend les extraits avec le fichier et la page.",
+        arg.TenderSearch,
+        dossier.search_tender,
+        _bids_open,
+    ),
+    "read_chapter": Tool(
+        "Lire un chapitre du mémoire technique d'un dossier.",
+        arg.Chapter,
+        dossier.read_chapter,
+        _bids_open,
+    ),
+    "note_on_tender": Tool(
+        "Noter un commentaire de la personne sur un appel d'offres, pour la prochaine analyse. "
+        "Gratuit, il s'efface à l'écran.",
+        arg.TenderNote,
+        dossier.note_on_tender,
+        _bids_open,
+    ),
+    "notices": Tool(
+        "Les annonces trouvées par la veille : proposées, suivies ou écartées, avec leur note.",
+        arg.Notices,
+        company.notices,
+        lambda ask: "veille" in ask.org.modules,
+    ),
+    "company": Tool(
+        "L'entreprise elle-même : ses attestations et leurs dates, ou son profil.",
+        arg.Company,
+        company.company,
+        _bids_open,
+    ),
     "list": Tool(
         "Compter et lister des fiches d'un type, selon leur état, des mots ou une période.",
         arg.Listing,
@@ -637,10 +686,10 @@ TOOLS: dict[str, Tool] = {
         _crm,
     ),
     "to_do": Tool(
-        "Ce qu'il y a à traiter dans le CRM : relances, retards, échéances.",
+        "Ce qu'il y a à traiter : dates limites des dossiers, attestations, relances, retards.",
         arg.Nothing,
         to_do,
-        _crm,
+        lambda ask: ask.bids or ask.crm,
     ),
     "figures": Tool(
         "Le chiffre d'affaires, la marge et les encaissements d'une année.",

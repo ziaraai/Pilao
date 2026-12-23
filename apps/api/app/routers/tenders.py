@@ -1,18 +1,16 @@
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import Row, or_, select
+from sqlalchemy import Row
 from sqlalchemy.orm import Session
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.core.net import ApiBase
 from app.db.models import Tender, TenderDce, TenderMatch
-from app.domain.tender_filter import cpv_hits
-from app.domain.trades import TRADES
 from app.modules import has_module
 from app.schemas.bids import BidOut
 from app.schemas.files import DownloadUrlOut, SharedDceOut
@@ -86,42 +84,21 @@ def list_tenders(
     per_page: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> TenderListOut:
     """US-2.2: this company's notices, best score first then nearest deadline (CA3, CA4)."""
-    now = datetime.now(UTC)
-    base = (
-        select(TenderMatch, Tender)
-        .join(Tender, Tender.id == TenderMatch.tender_id)
-        .where(TenderMatch.status == status)
+    rows, facets = svc.list_matches(
+        db,
+        svc.MatchFilter(
+            status=status,
+            department=department,
+            trade=trade,
+            procedure=procedure,
+            min_score=min_score,
+            deadline_before=deadline_before,
+            min_amount_cents=min_amount_cents,
+            max_amount_cents=max_amount_cents,
+            q=q,
+            include_closed=include_closed,
+        ),
     )
-    if not include_closed and status == "new":
-        base = base.where(or_(Tender.deadline_at.is_(None), Tender.deadline_at > now))
-    facets = db.execute(base.with_only_columns(Tender.departments, Tender.procedure)).all()
-    query = base
-    if department:
-        query = query.where(Tender.departments.contains([department]))
-    if procedure:
-        query = query.where(Tender.procedure == procedure)
-    if min_score is not None:
-        query = query.where(TenderMatch.score >= min_score)
-    if deadline_before is not None:
-        end = datetime.combine(deadline_before + timedelta(days=1), time(), PARIS)
-        query = query.where(Tender.deadline_at < end)
-    if min_amount_cents is not None:
-        query = query.where(Tender.estimated_amount_cents >= min_amount_cents)
-    if max_amount_cents is not None:
-        query = query.where(Tender.estimated_amount_cents <= max_amount_cents)
-    if q:
-        like = f"%{q.strip()}%"
-        query = query.where(or_(Tender.title.ilike(like), Tender.buyer_name.ilike(like)))
-    rows = db.execute(
-        query.order_by(
-            TenderMatch.score.desc().nulls_last(),
-            Tender.deadline_at.asc().nulls_last(),
-            Tender.id,
-        )
-    ).all()
-    if trade and trade in TRADES:  # a sector = the CPV codes of that trade
-        codes = list(TRADES[trade].cpv_codes)
-        rows = [r for r in rows if cpv_hits(codes, r[1].cpv_codes)]
     total = len(rows)
     start = (page - 1) * per_page
     return TenderListOut(

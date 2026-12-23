@@ -11,10 +11,11 @@ import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import Select, or_, select, update
+from sqlalchemy import Row, Select, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.ai import llm
@@ -35,6 +36,7 @@ from app.db.models import (
 from app.domain.tender_filter import (
     CompanyFilter,
     TenderFacts,
+    cpv_hits,
     prefilter,
     same_buyer,
     similar_titles,
@@ -47,6 +49,7 @@ from app.services.documents import paris
 from app.workers.queue import JobQueue
 
 logger = logging.getLogger("pilao.tenders")
+PARIS = ZoneInfo("Europe/Paris")
 SCORE_PROMPT = "scoring_annonce"
 SCORE_BATCH = 100  # per company and per run: a full batch schedules the next one
 CLAIM_TIMEOUT = timedelta(minutes=15)  # a killed job's claims are taken back after this
@@ -580,6 +583,69 @@ def _release(db: Session, match_id: uuid.UUID) -> None:
 
 
 # ---------- actions (US-2.3) ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MatchFilter:
+    status: str = "new"
+    department: str | None = None
+    trade: str | None = None
+    procedure: str | None = None
+    min_score: int | None = None
+    deadline_before: date | None = None
+    min_amount_cents: int | None = None
+    max_amount_cents: int | None = None
+    q: str | None = None
+    include_closed: bool = False
+
+
+def list_matches(
+    db: Session, f: MatchFilter
+) -> tuple[list[Row[TenderMatch, Tender]], list[tuple[list[str], str | None]]]:
+    """The company's notices, best score first then nearest deadline; and the departments and
+    procedures of all those of this state."""
+    now = _now()
+    base = (
+        select(TenderMatch, Tender)
+        .join(Tender, Tender.id == TenderMatch.tender_id)
+        .where(TenderMatch.status == f.status)
+    )
+    if not f.include_closed and f.status == "new":
+        base = base.where(or_(Tender.deadline_at.is_(None), Tender.deadline_at > now))
+    facets = [
+        (list(row[0]), row[1])
+        for row in db.execute(base.with_only_columns(Tender.departments, Tender.procedure))
+    ]
+    query = base
+    if f.department:
+        query = query.where(Tender.departments.contains([f.department]))
+    if f.procedure:
+        query = query.where(Tender.procedure == f.procedure)
+    if f.min_score is not None:
+        query = query.where(TenderMatch.score >= f.min_score)
+    if f.deadline_before is not None:
+        end = datetime.combine(f.deadline_before + timedelta(days=1), time(), PARIS)
+        query = query.where(Tender.deadline_at < end)
+    if f.min_amount_cents is not None:
+        query = query.where(Tender.estimated_amount_cents >= f.min_amount_cents)
+    if f.max_amount_cents is not None:
+        query = query.where(Tender.estimated_amount_cents <= f.max_amount_cents)
+    if f.q:
+        like = f"%{f.q.strip()}%"
+        query = query.where(or_(Tender.title.ilike(like), Tender.buyer_name.ilike(like)))
+    rows = list(
+        db.execute(
+            query.order_by(
+                TenderMatch.score.desc().nulls_last(),
+                Tender.deadline_at.asc().nulls_last(),
+                Tender.id,
+            )
+        ).all()
+    )
+    if f.trade and f.trade in TRADES:  # a sector = the CPV codes of that trade
+        codes = list(TRADES[f.trade].cpv_codes)
+        rows = [r for r in rows if cpv_hits(codes, r[1].cpv_codes)]
+    return rows, facets
 
 
 def get_match(db: Session, tender_id: uuid.UUID) -> tuple[TenderMatch, Tender]:

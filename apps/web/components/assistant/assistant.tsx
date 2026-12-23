@@ -297,7 +297,7 @@ export function Assistant({
           >
             {!started && !loading && !failed && (
               <Welcome
-                ideas={ideas(modules, seesPrices)}
+                ideas={ideas(modules, seesPrices, pathname)}
                 onPick={(idea) => {
                   voice.cancel();
                   if (idea.sent) {

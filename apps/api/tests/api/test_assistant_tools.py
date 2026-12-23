@@ -222,7 +222,8 @@ def test_without_the_prices_none_is_offered_nor_given(
 
 def test_each_tool_needs_its_module(make_client: Factory, outbox: Outbox, db: Session) -> None:
     bids = crm_company(make_client, outbox, db, 2, modules=("reponse", "assistant"))
-    assert offered(bids) == {"find", "list", "read", "open_page"}
+    tenders = {"read_tender", "search_tender", "read_chapter", "note_on_tender", "company"}
+    assert offered(bids) == {"find", "list", "read", "open_page", "to_do"} | tenders
     assert use(bids, "planning")["ok"] is False
     none = crm_company(make_client, outbox, db, 3, modules=("crm",))
     assert none.get("/assistant/tools").status_code == 403

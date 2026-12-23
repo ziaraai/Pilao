@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 
 import {
   Alert,
@@ -109,9 +109,30 @@ function daysLeft(iso: string | null): string | null {
 
 /** US-2.2 / US-2.3: the notices that match the profile, scored, with their actions. */
 export default function TendersPage() {
-  const [status, setStatus] = useState<Status>("new");
-  const [draft, setDraft] = useState<Filters>(EMPTY);
-  const [filters, setFilters] = useState<Filters>(EMPTY);
+  return (
+    <Suspense fallback={<Loading />}>
+      <FromAddress />
+    </Suspense>
+  );
+}
+
+/** ``?q=…&statut=tracked``: the assistant opens the notices it speaks of (ADR-075). */
+function FromAddress() {
+  const params = useSearchParams();
+  const asked = TABS.find((t) => t.status === params.get("statut"));
+  return (
+    <Tenders
+      key={params.toString()}
+      first={asked?.status ?? "new"}
+      words={params.get("q") ?? ""}
+    />
+  );
+}
+
+function Tenders({ first, words }: { first: Status; words: string }) {
+  const [status, setStatus] = useState<Status>(first);
+  const [draft, setDraft] = useState<Filters>({ ...EMPTY, q: words });
+  const [filters, setFilters] = useState<Filters>({ ...EMPTY, q: words });
   const [page, setPage] = useState(1);
   const list = useApi<TenderList>(query(status, filters, page));
   const trades = useApi<Trade[]>("/profile/trades");

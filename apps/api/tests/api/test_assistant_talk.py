@@ -137,9 +137,9 @@ def test_a_price_nobody_said_is_not_a_dictated_price(c: TestClient, model: Model
     assert out["cards"][0]["draft"] is True and len(quotes(c)) == 1
 
 
-def test_the_model_stops_after_four_tools(c: TestClient, model: Model) -> None:
+def test_the_model_stops_after_six_tools(c: TestClient, model: Model) -> None:
     new_client(c, "Dupont SA")
-    model.steps = [{"tool": "to_do", "args": {}}] * 5
+    model.steps = [{"tool": "to_do", "args": {}}] * 7
     out = say(c, "et alors ?")
     assert out["text"] == "Voici ce que j'ai trouvé." and model.steps == []
 

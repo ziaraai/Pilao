@@ -23,6 +23,21 @@ class Arguments(BaseModel):
         return None if isinstance(value, str) and not value.strip() else value
 
 
+TenderPart = Literal[
+    "summary",
+    "conditions",
+    "criteria",
+    "requirements",
+    "documents",
+    "watch_points",
+    "comments",
+    "memoir",
+    "missing",
+    "files",
+    "prices",
+]
+
+
 class Nothing(Arguments):
     pass
 
@@ -30,6 +45,57 @@ class Nothing(Arguments):
 class Record(Arguments):
     what: Words = Field(description=WHAT)
     kind: SearchKind | None = Field(default=None, description="Le type de fiche, s'il est dit.")
+
+
+class Tender(Arguments):
+    what: Words = Field(description=WHAT)
+    part: TenderPart | None = Field(
+        default=None,
+        description="summary : l'essentiel ; conditions : dates, montant, durée, lots, visite, "
+        "plateforme ; criteria : critères de notation ; requirements : exigences du CCTP ; "
+        "documents : pièces à fournir ; watch_points : avis et points de vigilance ; comments : "
+        "ce que l'entreprise a commenté ; memoir : le mémoire et ses chapitres ; missing : ce "
+        "qu'il manque ; files : les fichiers du DCE ; prices : le chiffrage.",
+    )
+
+
+class TenderSearch(Arguments):
+    what: Words = Field(description=WHAT)
+    words: Words | None = Field(
+        default=None,
+        description="Les mots à trouver dans les pièces, avec un synonyme s'il y en a "
+        "(« pénalités retard », « reprise du personnel annexe 7 »).",
+    )
+    file: Words | None = Field(default=None, description="Une seule pièce : « CCTP », « RC ».")
+    page: int | None = Field(default=None, ge=1, le=5000, description="Avec file : cette page.")
+
+
+class Chapter(Arguments):
+    what: Words = Field(description=WHAT)
+    chapter: Words = Field(description="Le titre du chapitre, ou ses mots.")
+
+
+class TenderNote(Arguments):
+    what: Words = Field(description=WHAT)
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
+    ] = Field(description="Ce que la personne a dit du marché, avec ses mots.")
+
+
+class Notices(Arguments):
+    state: Literal["new", "tracked", "dismissed"] | None = Field(
+        default=None,
+        description="new : proposées (sinon) ; tracked : suivies ; dismissed : écartées.",
+    )
+    words: Words | None = Field(default=None, description="Des mots de l'objet ou l'acheteur.")
+    end: Day | None = Field(default=None, description="Date limite avant ce jour, AAAA-MM-JJ.")
+
+
+class Company(Arguments):
+    part: Literal["papers", "profile"] = Field(
+        description="papers : les attestations du coffre-fort et leurs dates ; profile : identité, "
+        "équipe, matériel, certifications, références, crédits."
+    )
 
 
 class Listing(Arguments):

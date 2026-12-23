@@ -47,10 +47,40 @@ const idea = (label: string, detail: string, text: string): Idea => ({
   sent: !text.endsWith(" "),
 });
 
-/** Four things this account can really ask, by its modules and its right to see the prices. */
-export function ideas(modules: string[], seesPrices: boolean): Idea[] {
+/** On a dossier's page: what it holds, asked in one touch (ADR-075). */
+const DOSSIER_IDEAS: Idea[] = [
+  idea(
+    "Résumer ce dossier",
+    "l'analyse en bref",
+    "Qu'est-ce qu'il y a dans l'analyse de ce dossier ?",
+  ),
+  idea(
+    "Ce qu'on me demande",
+    "pièces et visite",
+    "Quelles pièces dois-je fournir pour ce dossier, et y a-t-il une visite ?",
+  ),
+  idea(
+    "Chercher dans le DCE",
+    "un mot, une clause",
+    "Cherche dans les pièces de ce dossier : ",
+  ),
+  idea(
+    "Ce qu'il manque",
+    "avant de déposer",
+    "Que manque-t-il à ce dossier avant de déposer l'offre ?",
+  ),
+];
+
+/** Four things this account can really ask, by its modules, its right to see the prices and
+ * the page it is on. */
+export function ideas(
+  modules: string[],
+  seesPrices: boolean,
+  page = "",
+): Idea[] {
   const crm = modules.includes("crm");
   const bids = modules.includes("reponse");
+  if (bids && /^\/dossiers\/[0-9a-f-]{36}/.test(page)) return DOSSIER_IDEAS;
   const planning = idea(
     "Voir le planning",
     "de demain",
@@ -152,6 +182,7 @@ const ICONS: Record<string, IconName> = {
   bid: "bids",
   agent: "team",
   product: "stock",
+  notice: "tenders",
 };
 
 export function kindIcon(kind: string): IconName {

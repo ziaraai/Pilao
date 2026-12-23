@@ -223,6 +223,12 @@ def _fail(db: Session, doc_id: uuid.UUID, message: str, permanent: bool) -> None
 # ---------- queries -----------------------------------------------------------------------
 
 
+def documents(db: Session, org: Organization, today: date) -> list[ComplianceDocOut]:
+    """Every paper of the company, the first to expire first."""
+    docs = [to_out(d, org, today) for d in db.scalars(select(ComplianceDocument))]
+    return sorted(docs, key=lambda d: (d.valid_until is None, d.valid_until or today))
+
+
 def summary(db: Session, org: Organization, today: date) -> SummaryOut:
     docs = [to_out(d, org, today) for d in db.scalars(select(ComplianceDocument))]
     counts = {s: 0 for s in rules.STATUSES}

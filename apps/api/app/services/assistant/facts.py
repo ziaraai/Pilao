@@ -2,7 +2,7 @@
 account may not see is left out here, on the server: the model never has it."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -25,7 +25,7 @@ from app.services import (
     crm_visits,
 )
 from app.services.assistant.asker import PRICED, Asker
-from app.services.crm_clients import BID_NAMES, CONTRACT_NAMES, STAGE_NAMES
+from app.services.crm_clients import CONTRACT_NAMES, STAGE_NAMES
 from app.services.crm_search import ORDER_NAMES, PROJECT_NAMES
 from app.services.documents import PARIS
 
@@ -85,7 +85,7 @@ def _hour(at: datetime | None) -> str | None:
     return at.astimezone(PARIS).strftime("%H:%M") if at else None
 
 
-def _moment(at: datetime | None) -> str | None:
+def moment(at: datetime | None) -> str | None:
     return f"{long_day(at.astimezone(PARIS).date())} à {_hour(at)}" if at else None
 
 
@@ -216,18 +216,9 @@ def _client(ask: Asker, item: SearchItemOut) -> Facts:
 
 
 def _bid(ask: Asker, item: SearchItemOut) -> Facts:
-    b = ask.db.get_one(Bid, item.id)
-    now = datetime.now(UTC)
-    return said(
-        type="consultation" if b.kind == "consultation" else "appel d'offres",
-        objet=b.title,
-        acheteur=b.buyer_name,
-        reference=b.reference,
-        lot=b.lot_label,
-        etat=BID_NAMES.get(b.status, b.status),
-        date_limite=_moment(b.deadline_at),
-        date_limite_passee=True if b.deadline_at and b.deadline_at < now else None,
-    )
+    from app.services.assistant import dossier  # it says its facts with this module
+
+    return dossier.essentials(ask, ask.db.get_one(Bid, item.id))
 
 
 def _agent(ask: Asker, item: SearchItemOut) -> Facts:

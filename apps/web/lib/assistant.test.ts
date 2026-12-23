@@ -54,6 +54,16 @@ describe("ideas", () => {
     for (const idea of both) expect(idea.text.endsWith(" ")).toBe(!idea.sent);
   });
 
+  it("speaks of the open dossier, to whom has the module", () => {
+    const page = "/dossiers/6765a18b-daaa-4a11-8b11-0a0a0a0a0687?onglet=prix";
+    const here = ideas(["crm", "reponse", "assistant"], true, page);
+    expect(here.map((i) => i.label)).toContain("Résumer ce dossier");
+    for (const idea of here) expect(idea.text.endsWith(" ")).toBe(!idea.sent);
+    expect(ideas(["crm", "assistant"], true, page)[0].label).toBe(
+      "Ouvrir un devis",
+    );
+  });
+
   it("still proposes something with one module only", () => {
     expect(ideas(["veille", "assistant"], true).length).toBeGreaterThan(0);
   });
