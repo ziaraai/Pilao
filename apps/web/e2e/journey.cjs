@@ -3233,6 +3233,9 @@ function fakeMicrophone() {
   await live.getByRole("button", { name: "Essayer la conversation" }).click();
   await live.getByText("La conversation marche.").waitFor({ timeout: 40_000 });
   await live.getByText(/Dernier essai réussi.*Anne/).waitFor();
+  await live.getByText("dans votre compte").waitFor(); // added there by the trial
+  if (!(await live.getByLabel("Anne").first().isChecked()))
+    throw new Error("the voice kept is not the one ticked in the list");
   await live.getByLabel("Conversation en temps réel active").click();
   await live.getByText("Activée : on parle à Pilao en temps réel").waitFor();
   await live.screenshot({ path: `${S}/admin-temps-reel.png` });

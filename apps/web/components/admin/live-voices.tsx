@@ -123,7 +123,8 @@ export function LiveVoices({
       </div>
       {listed && (
         <VoiceList
-          key={choice.language}
+          // read again after a trial: the voice of the library is now one of the account
+          key={`${choice.language} ${live.voice_id}`}
           language={choice.language}
           picked={choice.voice?.id ?? null}
           onPick={(voice) => set({ voice })}
