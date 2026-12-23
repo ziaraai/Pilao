@@ -86,6 +86,7 @@ function totp(secret, offsetSteps = 0) {
 }
 
 let current; // the page, for a screenshot when a step fails
+const consoleErrors = [];
 
 (async () => {
   const browser = await chromium.launch({
@@ -100,10 +101,10 @@ let current; // the page, for a screenshot when a step fails
     deviceScaleFactor: 2, // screenshots are meant for people
   });
   current = page;
-  const consoleErrors = [];
   page.on("console", (m) => {
     if (m.type() === "error") consoleErrors.push(m.text());
   });
+  page.on("pageerror", (e) => consoleErrors.push(`page error: ${e.stack}`));
   const n = Date.now() % 1e6;
   const email = `e2e${n}@example.fr`;
   const siret = luhnSiret(`8${String(n).padStart(6, "0")}123456`.slice(0, 13));
@@ -1584,6 +1585,7 @@ let current; // the page, for a screenshot when a step fails
   admin.on("console", (m) => {
     if (m.type() === "error") consoleErrors.push(m.text());
   });
+  admin.on("pageerror", (e) => consoleErrors.push(`page error: ${e.stack}`));
   await admin.goto(
     `${WEB}${new URL(link.trim()).pathname}${new URL(link.trim()).search}`,
   );
@@ -1767,7 +1769,7 @@ let current; // the page, for a screenshot when a step fails
   await admin.getByText(`aide${n}@example.fr a été retiré`).waitFor();
   await admin.screenshot({ path: `${S}/admin-comptes.png`, fullPage: true });
   await admin.getByRole("link", { name: "Journal", exact: true }).click();
-  await admin.getByRole("heading", { name: "Journal" }).waitFor();
+  await admin.getByRole("heading", { name: "Journal", level: 1 }).waitFor(); // a card is called « Lignes du journal »
   await admin.getByRole("button", { name: "Comptes" }).click();
   for (const action of [
     "Utilisateur retiré",
@@ -2912,50 +2914,6 @@ let current; // the page, for a screenshot when a step fails
     "the assistant's window: the AI down then asked again, one draft opened beside the talk, kept by a reload, deleted from its card; on a phone the answer stays above the bubble",
   );
 
-  // 16 octies. ADR-071: the voice, tried then switched on by Pilao. A question said to the
-  // microphone is written down, opens the record, and its answer is read aloud.
-  const mic = page.getByRole("button", {
-    name: "Poser la question à voix haute",
-  });
-  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
-  await page.getByLabel("Votre demande").waitFor();
-  if (await mic.count()) throw new Error("a microphone before the voice is on");
-  await admin.getByRole("link", { name: "Réglages", exact: true }).click();
-  await admin.getByText("À essayer avant de l'activer").waitFor();
-  const voiceSwitch = admin.getByLabel("Voix de l'assistant active");
-  if (await voiceSwitch.isEnabled())
-    throw new Error("a voice never tried can be switched on");
-  await admin.getByRole("button", { name: "Essayer la voix" }).click();
-  await admin.getByText("La voix marche.").waitFor();
-  await voiceSwitch.click();
-  await admin.getByText("Activée : le micro est dans la fenêtre").waitFor();
-  await admin.locator("#voix").scrollIntoViewIfNeeded();
-  await admin.screenshot({ path: `${S}/admin-voix.png` });
-  await page.goto(`${WEB}/crm`);
-  await mic.click();
-  await page.getByText("0:02").waitFor();
-  await page.screenshot({ path: `${S}/assistant-ecoute.png` });
-  await page.getByRole("button", { name: "Annuler", exact: true }).click();
-  await mic.click();
-  await page.getByText("0:02").waitFor();
-  await page.getByRole("button", { name: "Envoyer ma question" }).click();
-  await page.waitForURL("**/crm/clients/*");
-  await page.getByRole("button", { name: "Arrêter la lecture" }).waitFor();
-  await page
-    .getByRole("button", { name: "Écouter la réponse" })
-    .last()
-    .waitFor();
-  if (
-    (await talk
-      .getByText("Je veux voir la fiche de Tilleuls", { exact: true })
-      .count()) !== 2 // written on the phone above, then said
-  )
-    throw new Error("the question said is not in the conversation once");
-  await page.getByRole("button", { name: "Fermer", exact: true }).click();
-  step(
-    "the assistant's voice: refused until tried, tried and switched on by Pilao; a question said and given up, then said, written down, its record opened and its answer read",
-  );
-
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits
   // left this month, the paid buttons are greyed out; Pilao adds credits, the analysis runs.
   await admin.getByRole("link", { name: "Formules", exact: true }).click();
@@ -3042,6 +3000,8 @@ let current; // the page, for a screenshot when a step fails
   await admin.getByRole("option", { name: /Fake Scoring 2/ }).click();
   await admin.getByRole("button", { name: "Essayer et enregistrer" }).click();
   await admin.getByText("openai/fake-scoring-2", { exact: true }).waitFor();
+  await admin.getByRole("button", { name: "Essayer la voix" }).click();
+  await admin.getByText("Enregistrez d'abord la clé OpenRouter.").waitFor();
   await admin.getByLabel("Remplacer la clé").fill("sk-or-v1-e2e-test-0000abcd");
   await admin
     .getByLabel("Code de l'application d'authentification")
@@ -3114,6 +3074,62 @@ let current; // the page, for a screenshot when a step fails
   step(
     "settings: a model tried then saved, the key replaced (never shown again), TED off and on, imported now, the support address seen by the client, the DCE robot off then on, all in the journal",
   );
+  // 18 bis. ADR-071: the voice, tried (with the key saved above) then switched on by Pilao.
+  // A question said to the microphone is written down, opens the record, and its answer is
+  // read aloud.
+  // the plan given above put its own modules back: the two needed here are switched on again
+  await admin.goto(`${WEB}/admin/entreprises`);
+  await admin
+    .getByRole("link", { name: "Nettoyage E2E", exact: true })
+    .first()
+    .click();
+  for (const module of ["CRM", "Assistant"]) {
+    await admin.getByRole("button", { name: `Activer ${module}` }).click();
+    await admin.getByText(`« ${module} » activé.`).waitFor();
+  }
+  await page.goto(`${WEB}/crm`);
+  const mic = page.getByRole("button", {
+    name: "Poser la question à voix haute",
+  });
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  await page.getByLabel("Votre demande").waitFor();
+  if (await mic.count()) throw new Error("a microphone before the voice is on");
+  await admin.getByRole("link", { name: "Réglages", exact: true }).click();
+  await admin.getByText("À essayer avant de l'activer").waitFor();
+  const voiceSwitch = admin.getByLabel("Voix de l'assistant active");
+  if (await voiceSwitch.isEnabled())
+    throw new Error("a voice never tried can be switched on");
+  await admin.getByRole("button", { name: "Essayer la voix" }).click();
+  await admin.getByText("La voix marche.").waitFor();
+  await voiceSwitch.click();
+  await admin.getByText("Activée : le micro est dans la fenêtre").waitFor();
+  await admin.locator("#voix").scrollIntoViewIfNeeded();
+  await admin.screenshot({ path: `${S}/admin-voix.png` });
+  await page.goto(`${WEB}/crm`);
+  await mic.click();
+  await page.getByText("0:02").waitFor();
+  await page.screenshot({ path: `${S}/assistant-ecoute.png` });
+  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  await mic.click();
+  await page.getByText("0:02").waitFor();
+  await page.getByRole("button", { name: "Envoyer ma question" }).click();
+  await page.waitForURL("**/crm/clients/*");
+  await page.getByRole("button", { name: "Arrêter la lecture" }).waitFor();
+  await page
+    .getByRole("button", { name: "Écouter la réponse" })
+    .last()
+    .waitFor();
+  if (
+    (await talk
+      .getByText("Je veux voir la fiche de Tilleuls", { exact: true })
+      .count()) !== 2 // written on the phone above, then said
+  )
+    throw new Error("the question said is not in the conversation once");
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  step(
+    "the assistant's voice: refused until tried, tried and switched on by Pilao; a question said and given up, then said, written down, its record opened and its answer read",
+  );
+
   // 18b. « Tous les DCE » (ADR-063): two notices the robot takes (one only gives the platform's
   // home page: found by its reference), two by hand, one ZIP
   const forAll = (id, title, days, link, reference = `26-0${id}`) => ({
@@ -3453,6 +3469,7 @@ let current; // the page, for a screenshot when a step fails
   await browser.close();
 })().catch(async (err) => {
   console.error("✗", err.message);
+  console.error("last browser errors:", consoleErrors.slice(-5));
   if (current)
     await current
       .screenshot({ path: `${S}/failure.png`, fullPage: true })

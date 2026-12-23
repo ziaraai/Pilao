@@ -243,7 +243,7 @@ def same_words(said: str, heard: str) -> bool:
 
 # ---------- the trial from the administration ----------------------------------------------
 
-# a name, an amount and a date: what the assistant says and hears all day
+# a client's name and a word of the trade: what the assistant says and hears all day
 TRIAL = "Bonjour, ici Pilao. Le devis de la résidence des Tilleuls est prêt."
 TRIAL_SECONDS = 6
 
