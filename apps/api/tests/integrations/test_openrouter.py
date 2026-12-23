@@ -6,7 +6,13 @@ from typing import Any
 import httpx
 import pytest
 
-from app.ai.openrouter import CatalogueModel, KeyRefused, OpenRouter, OpenRouterUnavailable
+from app.ai.openrouter import (
+    CatalogueModel,
+    KeyRefused,
+    OpenRouter,
+    OpenRouterUnavailable,
+    SpeechModel,
+)
 
 HAIKU = {
     "id": "anthropic/claude-haiku-5.5",
@@ -111,3 +117,32 @@ def test_malformed_entries_are_skipped() -> None:
     ]
     models = client(lambda request: httpx.Response(200, json={"data": weird})).models()
     assert [m.id for m in models] == [HAIKU["id"]]
+
+
+def test_the_voices_are_read() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/audio/transcriptions/models":
+            return httpx.Response(200, json={"data": [{"id": "acme/ear", "name": "Ear"}, {}]})
+        assert request.url.path == "/api/v1/audio/speech/models"
+        voice = {"voice": {"type": "enum", "values": ["jane", "fr_marie"]}}
+        spoken = {"type": "speech", "supported_parameters": voice}
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": "acme/voice", "endpoints": [{"output_modalities": [spoken]}]},
+                    {"id": "acme/bare", "endpoints": [{"output_modalities": [{"type": "speech"}]}]},
+                    {"id": "acme/none"},
+                    {"id": "acme/odd", "endpoints": "?"},
+                    {"name": "no id"},
+                ]
+            },
+        )
+
+    assert client(handler).listening_models() == ["acme/ear"]
+    assert client(handler).speaking_models() == [
+        SpeechModel("acme/voice", ("jane", "fr_marie")),
+        SpeechModel("acme/bare", ()),
+        SpeechModel("acme/none", ()),
+        SpeechModel("acme/odd", ()),
+    ]

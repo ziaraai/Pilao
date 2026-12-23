@@ -725,6 +725,8 @@ class FakeOpenRouter:
         self.credit_value = Credit(5.0, 1.32)
         self.down = False
         self.model_reads = 0
+        self.listening: list[str] = []
+        self.speaking: list[Any] = []
 
     def _check(self) -> None:
         from app.ai.openrouter import OpenRouterUnavailable
@@ -736,6 +738,14 @@ class FakeOpenRouter:
         self._check()
         self.model_reads += 1
         return list(self.catalogue)
+
+    def listening_models(self) -> list[str]:
+        self._check()
+        return self.listening
+
+    def speaking_models(self) -> list[Any]:
+        self._check()
+        return self.speaking
 
     def check_key(self, key: str) -> None:
         from app.ai.openrouter import KeyRefused

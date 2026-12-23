@@ -121,6 +121,14 @@ class Settings(BaseSettings):
     admin_login_max_failures: int = 5  # per e-mail, over login_window_minutes
     admin_audit_retention_days: int = 365
     assistant_retention_days: int = 90  # what was asked to the assistant (ADR-069)
+    # The assistant's voice (ADR-071), through OpenRouter: the models the administration tries,
+    # in order (« * » for any of the catalogue), and the French voices to look for first
+    voice_listen_models: str = ""
+    voice_speak_models: str = ""
+    voice_names: str = ""
+    # when the provider reports no cost: the prices of these models
+    voice_listen_usd_per_minute: float = 0.004
+    voice_speak_usd_per_million_chars: float = 13.0
     # DCE retrieval (spec « Récupération des DCE »): the robot on PLACE and Atexo platforms
     dce_robot_enabled: bool = True  # the administration's switch wins (dce_robot.enabled)
     dce_robot_allow_private_hosts: bool = False  # tests and the local journey only

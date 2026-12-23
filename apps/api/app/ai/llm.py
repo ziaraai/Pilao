@@ -187,7 +187,7 @@ def complete[T: BaseModel](
         except LlmTruncated as cut:  # asking to fix the JSON would be cut the same way
             in_tokens, out_tokens, cost = in_tokens + cut.t_in, out_tokens + cut.t_out, cost + cut.c
             last_error = "réponse tronquée : limite de longueur atteinte"
-            _journal(
+            journal(
                 db,
                 org_id,
                 bid_id,
@@ -203,7 +203,7 @@ def complete[T: BaseModel](
             max_tokens = 2 * (max_tokens or DEFAULT_ANSWER_TOKENS)
             continue
         except Exception as exc:
-            _journal(
+            journal(
                 db, org_id, bid_id, task, model, prompt_version, 0, 0, 0.0, began, str(exc)[:500]
             )
             raise LlmProviderError("Le service d'IA est momentanément indisponible.") from exc
@@ -213,7 +213,7 @@ def complete[T: BaseModel](
             data = response_model.model_validate(raw)
         except (ValueError, TypeError, ValidationError) as exc:
             last_error = str(exc)[:500]
-            _journal(
+            journal(
                 db, org_id, bid_id, task, model, prompt_version, t_in, t_out, c, began, last_error
             )
             conversation = [
@@ -226,12 +226,12 @@ def complete[T: BaseModel](
                 },
             ]
             continue
-        _journal(db, org_id, bid_id, task, model, prompt_version, t_in, t_out, c, began, None)
+        journal(db, org_id, bid_id, task, model, prompt_version, t_in, t_out, c, began, None)
         return LlmResult(data, raw, model, prompt_version, in_tokens, out_tokens, cost)
     raise LlmInvalidOutput("Le modèle n'a pas produit de réponse exploitable.")
 
 
-def _journal(
+def journal(
     db: Session,
     org_id: uuid.UUID | None,
     bid_id: uuid.UUID | None,
@@ -298,6 +298,6 @@ def probe(db: Session, model: str) -> None:
         key = runtime.api_key()
         if key:
             reason = reason.replace(key, "•••")  # never a key on the screen or in the journal
-    _journal(db, None, None, PROBE_TASK, model, None, t_in, t_out, cost, began, reason)
+    journal(db, None, None, PROBE_TASK, model, None, t_in, t_out, cost, began, reason)
     if reason is not None:
         raise LlmError(reason)

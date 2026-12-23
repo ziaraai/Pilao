@@ -56,16 +56,19 @@ class MessageIn(BaseModel):
     text: Said
     conversation_id: uuid.UUID | None = None  # None: a new conversation
     page: Annotated[str, StringConstraints(max_length=500)] | None = None  # the open screen
+    spoken: bool = False  # said aloud, then written down (ADR-071)
 
 
 class AnswerOut(BaseModel):
     conversation_id: uuid.UUID
+    id: uuid.UUID  # of the answer: to have it read aloud
     text: str
     open: str | None
     cards: list[CardOut]
 
 
 class EntryOut(BaseModel):
+    id: uuid.UUID
     kind: Literal["user", "assistant"]
     text: str
     cards: list[CardOut] = []
@@ -74,3 +77,11 @@ class EntryOut(BaseModel):
 class HistoryOut(BaseModel):
     id: uuid.UUID
     entries: list[EntryOut]
+
+
+class VoiceOut(BaseModel):
+    available: bool  # False: no microphone on the screen
+
+
+class HeardOut(BaseModel):
+    text: str

@@ -38,6 +38,24 @@ class Credit:
     used_usd: float
 
 
+@dataclass(frozen=True)
+class SpeechModel:
+    """A model that speaks, and the voices its endpoints name (none: not said)."""
+
+    id: str
+    voices: tuple[str, ...]
+
+
+def _voices(item: dict[str, Any]) -> tuple[str, ...]:
+    found: list[str] = []
+    endpoints = item.get("endpoints")
+    for endpoint in endpoints if isinstance(endpoints, list) else []:
+        for spoken in endpoint.get("output_modalities") or []:
+            voice = (spoken.get("supported_parameters") or {}).get("voice") or {}
+            found += [v for v in voice.get("values") or [] if isinstance(v, str)]
+    return tuple(dict.fromkeys(found))
+
+
 def _price(pricing: dict[str, Any], key: str) -> float:
     try:
         return float(pricing.get(key))  # type: ignore[arg-type]
@@ -109,6 +127,27 @@ class OpenRouter:
                 model = None  # an unreadable entry is skipped, never an error
             if model is not None:
                 found.append(model)
+        return found
+
+    def _audio(self, kind: str) -> list[dict[str, Any]]:
+        items = self._get(f"/audio/{kind}/models").get("data") or []
+        if not isinstance(items, list):
+            raise OpenRouterUnavailable("catalogue illisible")
+        return [i for i in items if isinstance(i, dict) and isinstance(i.get("id"), str)]
+
+    def listening_models(self) -> list[str]:
+        """The models that write down what is said (ADR-071)."""
+        return [str(item["id"]) for item in self._audio("transcriptions")]
+
+    def speaking_models(self) -> list[SpeechModel]:
+        """The models that read a text aloud, with their voices."""
+        found = []
+        for item in self._audio("speech"):
+            try:
+                voices = _voices(item)
+            except (AttributeError, TypeError):
+                voices = ()  # an unreadable entry has no known voice, never an error
+            found.append(SpeechModel(item["id"], voices))
         return found
 
     def check_key(self, key: str) -> None:

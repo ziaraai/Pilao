@@ -50,6 +50,7 @@ from app.schemas.admin import (
     LastPassOut,
     ModelSettingOut,
     SettingsOut,
+    VoiceSettingOut,
 )
 from app.services.admin import audit
 from app.services.admin import auth as admin_auth
@@ -255,10 +256,10 @@ def set_dce_robot(
     db: Session, admin: PlatformAdmin, enabled: bool, ip: str | None
 ) -> DceRobotSettingOut:
     before = bool(runtime.effective(DCE_ROBOT))
-    _store(db, DCE_ROBOT, admin, value=enabled)
+    store(db, DCE_ROBOT, admin, value=enabled)
     meta = {"setting": DCE_ROBOT, "label": BY_NAME[DCE_ROBOT].label, "from": before, "to": enabled}
     audit.record(db, "setting_changed", admin=admin, ip=ip, meta=meta)
-    _done(db)
+    done(db)
     return dce_robot_out(db)
 
 
@@ -295,10 +296,10 @@ def set_dce_mail(
     if enabled and not runtime.secret(DCE_MAIL_PASSWORD):
         raise ApiError(409, "no_password", "Enregistrez d'abord le mot de passe de la boîte.")
     before = bool(runtime.effective(DCE_MAIL))
-    _store(db, DCE_MAIL, admin, value=enabled)
+    store(db, DCE_MAIL, admin, value=enabled)
     meta = {"setting": DCE_MAIL, "label": BY_NAME[DCE_MAIL].label, "from": before, "to": enabled}
     audit.record(db, "setting_changed", admin=admin, ip=ip, meta=meta)
-    _done(db)
+    done(db)
     return dce_mail_out(db)
 
 
@@ -313,9 +314,9 @@ def set_dce_mail_password(
         raise ApiError(422, "mailbox_refused", str(exc)) from None
     admin_auth.confirm_code(db, ctx.admin, ctx.session, code, ip)  # 400 « Code incorrect. »
     secret = crypto.encrypt(password, DCE_MAIL_PASSWORD)
-    _store(db, DCE_MAIL_PASSWORD, ctx.admin, secret=secret)
+    store(db, DCE_MAIL_PASSWORD, ctx.admin, secret=secret)
     audit.record(db, "dce_mail_password_replaced", admin=ctx.admin, ip=ip, meta={})
-    _done(db)
+    done(db)
     return dce_mail_out(db)
 
 
@@ -325,7 +326,7 @@ def reset_dce_mail_password(db: Session, admin: PlatformAdmin, ip: str | None) -
         return
     db.delete(row)
     audit.record(db, "dce_mail_password_reset", admin=admin, ip=ip, meta={})
-    _done(db)
+    done(db)
 
 
 def try_dce_mail(opener: Opener) -> DceMailTestOut:
@@ -357,7 +358,7 @@ def general_out(name: str) -> GeneralSettingOut:
     )
 
 
-def state(db: Session, client: OpenRouter) -> SettingsOut:
+def state(db: Session, client: OpenRouter, voice: VoiceSettingOut) -> SettingsOut:
     try:
         by_id: dict[str, CatalogueModel] | None = {m.id: m for m in read_catalogue(client)}
     except OpenRouterUnavailable:
@@ -371,13 +372,14 @@ def state(db: Session, client: OpenRouter) -> SettingsOut:
         general=[general_out(name) for name in GENERAL],
         dce_robot=dce_robot_out(db),
         dce_mail=dce_mail_out(db),
+        voice=voice,
     )
 
 
 # ---------- writes -------------------------------------------------------------------------
 
 
-def _store(
+def store(
     db: Session,
     name: str,
     admin: PlatformAdmin,
@@ -394,7 +396,7 @@ def _store(
     row.updated_at, row.updated_by = datetime.now(UTC), admin.id
 
 
-def _done(db: Session) -> None:
+def done(db: Session) -> None:
     db.commit()
     runtime.invalidate()  # this process sees it at once; the others within 30 seconds
 
@@ -416,10 +418,10 @@ def set_model(
         ) from None
     name = f"model.{task}"
     before = runtime.model_for_task(task)
-    _store(db, name, admin, value=model)
+    store(db, name, admin, value=model)
     meta = {"setting": name, "label": MODEL_LABELS[task], "from": before, "to": model}
     audit.record(db, "setting_changed", admin=admin, ip=ip, meta=meta)
-    _done(db)
+    done(db)
     return model_out(task, {m.id: m for m in models}, _costs(db, datetime.now(UTC)))
 
 
@@ -436,7 +438,7 @@ def reset(db: Session, admin: PlatformAdmin, name: str, ip: str | None) -> None:
     db.delete(row)
     meta = {"setting": name, "label": d.label, "from": before, "to": server}
     audit.record(db, "setting_reset", admin=admin, ip=ip, meta=meta)
-    _done(db)
+    done(db)
 
 
 def reset_model(db: Session, admin: PlatformAdmin, task: str, ip: str | None) -> None:
@@ -466,9 +468,9 @@ def set_api_key(
         ) from None
     admin_auth.confirm_code(db, admin, ctx.session, code, ip)  # 400 « Code incorrect. »
     last4 = key[-4:]
-    _store(db, KEY, admin, secret=crypto.encrypt(key, KEY), last4=last4)
+    store(db, KEY, admin, secret=crypto.encrypt(key, KEY), last4=last4)
     audit.record(db, "api_key_replaced", admin=admin, ip=ip, meta={"last4": last4})
-    _done(db)
+    done(db)
     return api_key_out(client)
 
 
@@ -484,7 +486,7 @@ def reset_api_key(db: Session, admin: PlatformAdmin, ip: str | None) -> None:
         )
     db.delete(row)
     audit.record(db, "api_key_reset", admin=admin, ip=ip, meta={})
-    _done(db)
+    done(db)
 
 
 # ---------- imports and general settings (task 5) ------------------------------------------
@@ -511,10 +513,10 @@ def set_import(
 ) -> ImportSettingOut:
     name = _source_or_404(source)
     before = bool(runtime.effective(name))
-    _store(db, name, admin, value=enabled)
+    store(db, name, admin, value=enabled)
     meta = {"setting": name, "label": BY_NAME[name].label, "from": before, "to": enabled}
     audit.record(db, "setting_changed", admin=admin, ip=ip, meta=meta)
-    _done(db)
+    done(db)
     return _import_out(db, source)
 
 
@@ -572,10 +574,10 @@ def set_general(
     _general_or_404(name)
     clean = _general_value(name, value)
     before = runtime.effective(name)
-    _store(db, name, admin, value=clean)
+    store(db, name, admin, value=clean)
     meta = {"setting": name, "label": BY_NAME[name].label, "from": before, "to": clean}
     audit.record(db, "setting_changed", admin=admin, ip=ip, meta=meta)
-    _done(db)
+    done(db)
     return general_out(name)
 
 

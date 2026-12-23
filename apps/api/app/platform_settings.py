@@ -42,7 +42,7 @@ MODEL_LABELS = {
     "assistant": "Assistant (questions écrites)",
 }
 
-Kind = Literal["model", "secret", "bool", "int", "email"]
+Kind = Literal["model", "secret", "bool", "int", "email", "voice"]
 
 
 @dataclass(frozen=True)
@@ -94,6 +94,10 @@ SETTINGS: tuple[SettingDef, ...] = (
         "secret",
         _attr("dce_mail_password"),
     ),
+    # The assistant's voice (ADR-071): the switch, then the models and the French voice that
+    # the operator tried with success ({"listen", "speak", "voice"})
+    SettingDef("voice.enabled", "Voix de l'assistant", "bool", lambda s: False),
+    SettingDef("voice.setup", "Voix de l'assistant : modèles", "voice", lambda s: None),
 )
 BY_NAME: dict[str, SettingDef] = {s.name: s for s in SETTINGS}
 GENERAL = ("ai_monthly_budget_eur_per_org", "support_email", "feedback_email")
@@ -102,3 +106,5 @@ DCE_ROBOT = "dce_robot.enabled"
 DCE_LIBRARY = "dce_library."  # + a trade of domain.dce_library
 DCE_MAIL = "dce_mail.enabled"
 DCE_MAIL_PASSWORD = "dce_mail.password"
+VOICE = "voice.enabled"
+VOICE_SETUP = "voice.setup"

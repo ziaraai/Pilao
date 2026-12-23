@@ -15,6 +15,7 @@ from difflib import SequenceMatcher
 from typing import Any
 
 from app.domain.crm import normalize_name
+from app.domain.speech import said_forms
 
 DAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 MONTHS = (
@@ -296,7 +297,7 @@ def _figures(text: str) -> list[tuple[str, str]]:
 
 def unknown_figures(answer: str, given: Iterable[str]) -> list[str]:
     """The amounts and rates of an answer that are in nothing Pilao gave nor the person said."""
-    known = {value for text in given for _, value in _figures(text)}
+    known = {value for text in given for form in said_forms(text) for _, value in _figures(form)}
     return [shown for shown, value in _figures(answer) if value not in known]
 
 
@@ -304,8 +305,8 @@ _NUMBER_SAID = re.compile(r"\d+(?:[\s\u00a0\u202f.]\d{3})*(?:[.,]\d+)?")
 
 
 def number_said(value: Decimal, texts: Iterable[str]) -> bool:
-    """The person wrote this number, whatever its spaces and its comma."""
-    for text in texts:
+    """The person gave this number, whatever its spaces and its comma, in digits or in words."""
+    for text in (form for said in texts for form in said_forms(said)):
         for number in _NUMBER_SAID.findall(text):
             plain = re.sub(r"[\s\u00a0\u202f]", "", number)
             plain = re.sub(r"\.(?=\d{3}(?:\D|$))", "", plain).replace(",", ".")

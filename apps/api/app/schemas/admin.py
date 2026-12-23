@@ -596,6 +596,29 @@ class DceMailTestOut(BaseModel):
     error: str | None
 
 
+class VoiceSettingOut(BaseModel):
+    """The assistant's voice (ADR-071): the switch, and what the last good trial kept."""
+
+    enabled: bool
+    listen_model: str | None
+    speak_model: str | None
+    voice: str | None
+    tried_at: datetime | None
+
+
+class VoiceSwitchIn(BaseModel):
+    enabled: bool
+
+
+class VoiceTestOut(BaseModel):
+    ok: bool
+    said: str
+    heard: str | None
+    sound: str | None  # the voice, to be heard: MP3 in base64
+    error: str | None
+    voice: VoiceSettingOut
+
+
 class SettingsOut(BaseModel):
     models: list[ModelSettingOut]
     embedding_model: str
@@ -604,6 +627,7 @@ class SettingsOut(BaseModel):
     general: list[GeneralSettingOut]
     dce_robot: DceRobotSettingOut
     dce_mail: DceMailSettingOut
+    voice: VoiceSettingOut
 
 
 class CatalogueModelOut(BaseModel):

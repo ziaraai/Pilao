@@ -50,6 +50,9 @@ TASK_LABELS = {
     "point_review": "Relecture d'un point de l'analyse",
     "surface_read": "Lecture des surfaces",
     "assistant": "Assistant",
+    "assistant_listen": "Assistant : écoute",
+    "assistant_speak": "Assistant : réponse lue",
+    "voice_check": "Essai de la voix",
     "quote_draft": "Prestations d'un devis",
     "embedding": "Indexation",
 }

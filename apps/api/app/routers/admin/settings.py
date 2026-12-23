@@ -25,8 +25,12 @@ from app.schemas.admin import (
     ModelChoiceIn,
     ModelSettingOut,
     SettingsOut,
+    VoiceSettingOut,
+    VoiceSwitchIn,
+    VoiceTestOut,
 )
 from app.services.admin import settings as svc
+from app.services.admin import voice as voice_svc
 from app.workers.queue import JobQueue, get_job_queue
 
 router = APIRouter(prefix="/admin/settings", tags=["admin"])
@@ -36,7 +40,7 @@ Mailboxes = Annotated[Opener, Depends(get_mailbox_opener)]
 
 @router.get("")
 def settings_state(db: AdminReadDb, client: Client) -> SettingsOut:
-    return svc.state(db, client)
+    return svc.state(db, client, voice_svc.voice_out())
 
 
 @router.get("/catalogue")
@@ -146,3 +150,17 @@ def reset_dce_mail_password(request: Request, ctx: CurrentAdmin, db: AdminDb) ->
 @router.post("/dce-mail/test")
 def try_dce_mail(ctx: CurrentAdmin, opener: Mailboxes) -> DceMailTestOut:
     return svc.try_dce_mail(opener)
+
+
+@router.put("/voice")
+def switch_voice(
+    data: VoiceSwitchIn, request: Request, ctx: CurrentAdmin, db: AdminDb
+) -> VoiceSettingOut:
+    """The assistant's voice on or off for every company (ADR-071)."""
+    return voice_svc.set_voice(db, ctx.admin, data.enabled, client_ip(request))
+
+
+@router.post("/voice/test")
+def try_voice(request: Request, ctx: CurrentAdmin, db: AdminDb, client: Client) -> VoiceTestOut:
+    """A French sentence said, then written down again: what works is kept."""
+    return voice_svc.try_voice(db, ctx.admin, client, client_ip(request))

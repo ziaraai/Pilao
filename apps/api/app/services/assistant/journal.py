@@ -4,7 +4,7 @@ only by that person, removed after 90 days (``retention``)."""
 import re
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -51,9 +51,19 @@ def answered(
     text: str,
     cards: list[CardOut],
     screen: str | None,
-) -> None:
+) -> AssistantEntry:
     kept = [c.model_dump(mode="json") for c in cards]
-    _add(db, talk, kind="assistant", text=text, cards=kept, open=screen)
+    return _add(db, talk, kind="assistant", text=text, cards=kept, open=screen)
+
+
+def answer_text(db: Session, user: User, entry_id: uuid.UUID) -> str:
+    """An answer given to this person, as their screen shows it today: to be read aloud."""
+    entry = db.get(AssistantEntry, entry_id)
+    talk = db.get(AssistantConversation, entry.conversation_id) if entry is not None else None
+    if entry is None or entry.kind != "assistant" or talk is None or talk.user_id != user.id:
+        raise ApiError(404, "not_found", "Réponse introuvable.")
+    text = entry.text or ""
+    return text if readable(user, text) else HIDDEN_ANSWER
 
 
 def used(
@@ -112,7 +122,6 @@ def history(db: Session, user: User, talk: AssistantConversation) -> HistoryOut:
             ]
             if e.kind == "assistant" and not readable(user, text):
                 text = HIDDEN_ANSWER
-        out.append(
-            EntryOut(kind="user" if e.kind == "user" else "assistant", text=text, cards=cards)
-        )
+        kind: Literal["user", "assistant"] = "user" if e.kind == "user" else "assistant"
+        out.append(EntryOut(id=e.id, kind=kind, text=text, cards=cards))
     return HistoryOut(id=talk.id, entries=out)
