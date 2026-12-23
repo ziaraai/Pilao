@@ -16,6 +16,7 @@ from tests.api.test_analysis import CCTP, DEADLINE, RC, SRC_CCTP, SRC_RC
 from tests.api.test_analysis_comments import P1, P2, Reviewer, model
 from tests.api.test_assistant_tools import ALL, offered, use
 from tests.api.test_bids import deposit, new_bid, zipped
+from tests.api.test_dossier_follows import noticed
 from tests.api.test_price_right import colleague_of
 from tests.api.test_tenders import company, load, notice, scorer
 from tests.conftest import FakeQueue, Outbox
@@ -129,9 +130,9 @@ def test_the_comments_are_read_and_one_is_noted_for_free(c: TestClient, bid: str
 
 
 def test_the_date_and_where_it_comes_from(
-    c: TestClient, queue: FakeQueue, model: Reviewer, bid: str
+    c: TestClient, queue: FakeQueue, model: Reviewer, bid: str, db: Session
 ) -> None:
-    moved = new_bid(c, title="Gymnase", deadline_at=(DEADLINE - timedelta(days=22)).isoformat())
+    moved = noticed(c, db, DEADLINE - timedelta(days=22), title="Gymnase")
     deposit(c, moved, ("dce.zip", zipped({SRC_RC: RC, SRC_CCTP: CCTP})))
     queue.drain_dce()
     queue.drain_analyses()

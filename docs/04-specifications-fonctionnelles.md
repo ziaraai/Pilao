@@ -147,7 +147,7 @@ Le système produit une fiche d'analyse structurée (`schemas/dce_analysis.schem
 En tant qu'utilisateur, je vois dans mon dossier la date qui compte, même quand elle a été reportée.
 - CA1 : une pièce du DCE reporte la date : le dossier prend la nouvelle et le dit (« Date limite reportée au 15 janvier 2027 », la page, l'ancienne date, un bouton pour la reprendre).
 - CA2 : le DCE donne une date plus proche : rien ne change, le dossier la propose avec sa page.
-- CA3 : une date saisie à la main ou donnée par la plateforme de l'acheteur n'est jamais changée par une lecture du DCE ; un commentaire de l'entreprise sur la date l'emporte toujours.
+- CA3 : une date saisie à la main (à la création du dossier ou ensuite) ou donnée par la plateforme de l'acheteur n'est jamais changée par une lecture du DCE ; un commentaire de l'entreprise sur la date l'emporte toujours.
 - CA4 : les alertes, « À traiter », le tableau de bord et l'assistant suivent la même date.
 
 **US-3.2 bis Commenter l'analyse** (ADR-068)

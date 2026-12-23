@@ -39,6 +39,8 @@ def create_bid(db: Session, user: User, data: BidIn) -> Bid:
         values["title"] = placeholder_title(date.today())
         sources["title"] = {"auto": True}  # replaced by the title read in the documents
     bid = Bid(**values, facts_sources=sources, owner_user_id=user.id, status="to_review")
+    if bid.deadline_at is not None:
+        bid_facts.typed(bid, "deadline_at")  # by hand: another date read later is only proposed
     db.add(bid)
     db.flush()
     db.add(AuditLog(user_id=user.id, action="create", entity="bid", entity_id=bid.id))

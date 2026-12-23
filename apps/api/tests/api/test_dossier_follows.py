@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -21,6 +22,14 @@ from tests.conftest import FakeQueue, Outbox
 __all__ = ["model"]
 Factory = Callable[[], TestClient]
 FIRST = DEADLINE - timedelta(days=22)  # the notice, before the postponement
+
+
+def noticed(client: TestClient, db: Session, at: datetime, **more: Any) -> str:
+    """A dossier whose date comes from its notice: nobody typed it."""
+    bid = new_bid(client, deadline_at=at.isoformat(), **more)
+    db.execute(update(Bid).where(Bid.id == uuid.UUID(bid)).values(facts_sources={}))
+    db.commit()
+    return bid
 
 
 def read(client: TestClient, queue: FakeQueue, bid: str) -> dict[str, Any]:
@@ -50,10 +59,10 @@ def take(client: TestClient, bid: str, which: str) -> Any:
 
 
 def test_a_postponement_read_in_the_dce_is_applied_to_the_dossier(
-    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: Reviewer
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: Reviewer, db: Session
 ) -> None:
     client = signed_in_client(make_client, outbox)
-    bid = new_bid(client, deadline_at=FIRST.isoformat())
+    bid = noticed(client, db, FIRST)
     body = read(client, queue, bid)
     assert when(body) == DEADLINE
     note = body["deadline"]
@@ -84,12 +93,22 @@ def test_a_postponement_read_in_the_dce_is_applied_to_the_dossier(
     assert datetime.fromisoformat(taken["deadline"]["former"]) == FIRST
 
 
+def test_a_date_typed_by_hand_waits_for_the_user(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: Reviewer
+) -> None:
+    client = signed_in_client(make_client, outbox)
+    bid = new_bid(client, deadline_at=FIRST.isoformat())  # on the form of a new dossier
+    body = read(client, queue, bid)
+    assert when(body) == FIRST and body["deadline"]["state"] == "differs"
+    assert when(take(client, bid, "dce").json()) == DEADLINE
+
+
 def test_an_earlier_date_is_proposed_never_applied_alone(
     make_client: Factory, outbox: Outbox, queue: FakeQueue, model: Reviewer, db: Session
 ) -> None:
     client = signed_in_client(make_client, outbox)
     later = DEADLINE + timedelta(days=5)
-    bid = new_bid(client, deadline_at=later.isoformat())
+    bid = noticed(client, db, later)
     body = read(client, queue, bid)
     assert when(body) == later
     assert body["deadline"]["state"] == "differs"
@@ -107,10 +126,10 @@ def test_an_earlier_date_is_proposed_never_applied_alone(
 
 
 def test_nothing_to_take_is_said(
-    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: Reviewer
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: Reviewer, db: Session
 ) -> None:
     client = signed_in_client(make_client, outbox)
-    bid = new_bid(client, deadline_at=FIRST.isoformat())
+    bid = noticed(client, db, FIRST)
     assert take(client, bid, "dce").status_code == 409
     assert take(client, bid, "former").status_code == 409
     assert take(client, bid, "autre").status_code == 422
