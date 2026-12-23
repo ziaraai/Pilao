@@ -161,6 +161,21 @@
         },
         "required": ["text", "severity", "source"]
       }
+    },
+    "comment_answers": {
+      "type": "array",
+      "description": "Une réponse par commentaire de l'entreprise (<comments>)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": { "type": "string", "pattern": "^C[0-9]+$" },
+          "status": { "enum": ["applied", "contradicted", "not_found"] },
+          "answer": { "type": "string" },
+          "item": { "type": ["string", "null"], "description": "Texte exact de la ligne de la fiche commentée" },
+          "source": { "anyOf": [{ "$ref": "#/$defs/source" }, { "type": "null" }] }
+        },
+        "required": ["ref", "status", "answer", "item", "source"]
+      }
     }
   },
   "required": ["key_info", "site_visit", "award_criteria", "memoir_requirements", "required_documents", "requirements", "watch_points"]

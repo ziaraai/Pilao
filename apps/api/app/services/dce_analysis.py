@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -32,8 +33,8 @@ from app.domain import framework_amounts
 from app.domain import go_no_go as gng
 from app.domain import vault as vault_rules
 from app.domain.trades import TRADES
-from app.schemas.dce_analysis import DceAnalysisData, Source
-from app.services import company_word, credits
+from app.schemas.dce_analysis import CommentAnswer, DceAnalysisData, DceExtraction, Source
+from app.services import comment_carry, company_word, credits
 from app.services import vault as vault_svc
 from app.services.jobs import set_job_status
 from app.workers.queue import ANALYSIS_JOB_TIMEOUT_SECONDS, JobQueue
@@ -58,8 +59,9 @@ SCOPE_NO_REQUIREMENTS = (
     "analysé séparément)."
 )
 SCOPE_REQUIREMENTS = (
-    "ne remplis QUE `requirements` à partir de cet extrait du CCTP ({pages}) ; laisse les "
-    "autres rubriques vides ou nulles."
+    "ne remplis QUE `requirements` à partir de cet extrait du CCTP ({pages}), et "
+    "`comment_answers` pour les commentaires que cet extrait éclaire ; laisse les autres "
+    "rubriques vides ou nulles."
 )
 _GENERAL_SCOPES = (SCOPE_FULL, SCOPE_NO_REQUIREMENTS)
 
@@ -136,8 +138,20 @@ def _sent(doc: Doc, pages: list[tuple[int, str]] | None = None) -> set[tuple[str
     return {(doc.name, p) for p, _ in (pages if pages is not None else doc.pages)}
 
 
-def plan_calls(docs: list[Doc], budget: int, max_calls: int) -> tuple[list[Call], list[str]]:
-    """One call if everything fits; otherwise the RC/CCAP/annexes, then the CCTP in slices."""
+def _pages(doc: Doc, wanted: Collection[tuple[str, int]]) -> list[tuple[int, str]]:
+    return [(p, t) for p, t in doc.pages if (doc.name, p) in wanted]
+
+
+def plan_calls(
+    docs: list[Doc],
+    budget: int,
+    max_calls: int,
+    near: Collection[tuple[str, int]] = (),
+) -> tuple[list[Call], list[str]]:
+    """One call if everything fits; otherwise the RC/CCAP/annexes, then the CCTP in slices.
+
+    ``near``: the (file, page) pairs the company's comments speak of. When the DCE is too long
+    they are read whatever is left out (ADR-074)."""
     warnings: list[str] = []
     if sum(d.size for d in docs) <= budget:
         everything = frozenset(pair for d in docs for pair in _sent(d))
@@ -145,29 +159,44 @@ def plan_calls(docs: list[Doc], budget: int, max_calls: int) -> tuple[list[Call]
 
     others = [d for d in docs if d.kind != "cctp"]
     cctps = [d for d in docs if d.kind == "cctp"]
-    parts, used = [], 0
+    parts, used, full = [], 0, False
     sent: set[tuple[str, int]] = set()
-    for doc in others:
-        if used + doc.size <= budget:
+    for n, doc in enumerate(others):
+        # what the comments speak of in the next documents keeps its room
+        owed = sum(len(t) for later in others[n + 1 :] for _, t in _pages(later, near))
+        room = budget - used - owed
+        if doc.size <= room and not full:
             parts.append(render(doc))
             sent |= _sent(doc)
             used += doc.size
             continue
-        kept, room = [], budget - used
-        for number, text in doc.pages:
+        kept, first = {}, 0
+        for number, text in _pages(doc, near):
+            if len(text) <= room:
+                kept[number] = text
+                room -= len(text)
+        for number, text in doc.pages if not full else []:
+            if number in kept:
+                continue
             if len(text) > room:
                 break
-            kept.append((number, text))
+            kept[number] = text
             room -= len(text)
+            first += 1
+        full = True  # the documents after it only give the pages of the comments
         if kept:
-            parts.append(render(doc, kept))
-            sent |= _sent(doc, kept)
+            pages = sorted(kept.items())
+            parts.append(render(doc, pages))
+            sent |= _sent(doc, pages)
+            used += sum(len(t) for _, t in pages)
             warnings.append(
                 f"« {doc.name} » est trop long : seules ses premières pages ont été analysées."
+                if first
+                else f"« {doc.name} » : seules les pages de vos commentaires ont été analysées,"
+                " le DCE est trop volumineux."
             )
         else:
             warnings.append(f"« {doc.name} » n'a pas pu être analysé : DCE trop volumineux.")
-        used = budget
     calls = (
         [
             Call(
@@ -193,10 +222,17 @@ def plan_calls(docs: list[Doc], budget: int, max_calls: int) -> tuple[list[Call]
         if window:
             calls.append(_cctp_call(doc, window))
     if len(calls) > max_calls:
+        room, slices = max_calls - general, calls[general:]
+        wanted = set(near)
+        order = sorted(range(len(slices)), key=lambda i: (not (slices[i].sent & wanted), i))
+        chosen = sorted(order[:room])
         warnings.append(
-            f"DCE très volumineux : seules les {max_calls - general} premières tranches du CCTP ont été analysées."
+            f"DCE très volumineux : seules les {room} premières tranches du CCTP ont été analysées."
+            if chosen == list(range(room))
+            else f"DCE très volumineux : {room} tranches du CCTP sur {len(slices)} ont été"
+            " analysées, dont celles de vos commentaires."
         )
-        calls = calls[:max_calls]
+        calls = calls[:general] + [slices[i] for i in chosen]
     return calls, warnings
 
 
@@ -257,7 +293,7 @@ def verify(
     """
     src = Sources(docs, sent)
     warnings: list[str] = []
-    out: dict[str, Any] = data.model_dump(mode="json")
+    out: dict[str, Any] = data.model_dump(mode="json", exclude={"comment_answers"})
 
     def sourced_field(container: dict[str, Any], key: str, label: str, obj: Any) -> None:
         if obj is None or obj.value in (None, ""):
@@ -352,6 +388,37 @@ def verify(
     for i, req in enumerate(out["requirements"], start=1):  # stable, gap-free numbering
         req["ref"] = f"CCTP-{i}"
     return out, warnings
+
+
+def comment_answers(
+    results: list[DceExtraction], sources: Sources, numbers: dict[str, uuid.UUID]
+) -> dict[uuid.UUID, comment_carry.Answer]:
+    """One answer per comment, over the parts of a long DCE: the part that found it wins. The
+    DCE is never said to contradict the company without its page."""
+    given: dict[uuid.UUID, list[CommentAnswer]] = {}
+    for result in results:
+        for answer in result.comment_answers:
+            if (comment_id := numbers.get(answer.ref.strip())) is not None:
+                given.setdefault(comment_id, []).append(answer)
+    out = {}
+    for comment_id, all_of_them in given.items():
+        checked = [(a, sources.resolve(a.source)) for a in all_of_them]
+        ranked = sorted(
+            checked,
+            key=lambda pair: (
+                pair[0].status != "applied",
+                pair[0].status != "contradicted" or pair[1] is None,
+            ),
+        )
+        best, source = ranked[0]
+        unproved = best.status == "contradicted" and source is None
+        out[comment_id] = comment_carry.Answer(
+            status="not_found" if unproved else best.status,
+            text=comment_carry.NOT_PROVED if unproved else best.answer.strip()[:1000],
+            item=next((a.item for a, _ in ranked if a.item), None),
+            source=source,
+        )
+    return out
 
 
 def _short(raw: dict[str, Any]) -> str:
@@ -478,22 +545,24 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
     try:
         if not docs:
             raise llm.LlmError("Aucun texte exploitable dans ce DCE.")
-        calls, plan_warnings = plan_calls(docs, s.dce_analysis_max_chars, s.dce_analysis_max_calls)
+        said = company_word.said(db, analysis.bid_id)  # ADR-068, ADR-074
+        calls, plan_warnings = plan_calls(
+            docs, s.dce_analysis_max_chars, s.dce_analysis_max_calls, said.pages
+        )
         warnings += plan_warnings
         if not calls:
             raise llm.LlmError("DCE trop volumineux : aucune pièce n'a pu être analysée.")
         prompt = load_prompt(PROMPT)
         schema = SCHEMA_PATH.read_text(encoding="utf-8")
         company = company_summary(db, org)
-        comments = company_word.for_prompt(db, analysis.bid_id)  # ADR-068
-        results: list[DceAnalysisData] = []
+        results: list[DceExtraction] = []
         model = ""
         for call in calls:
             system, user = prompt.render(
                 company_summary=company,
                 documents=call.documents,
                 scope=call.scope,
-                company_comments=comments,
+                company_comments=said.text,
                 json_schema=schema,
             )
             result = llm.complete(
@@ -502,7 +571,7 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
                 task=TASK,
                 bid_id=analysis.bid_id,
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                response_model=DceAnalysisData,
+                response_model=DceExtraction,
                 prompt_version=prompt.version,
                 max_tokens=MAX_OUTPUT_TOKENS,
             )
@@ -522,7 +591,7 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
 
     general = [r for c, r in zip(calls, results, strict=True) if c.scope in _GENERAL_SCOPES]
     slices = [r for c, r in zip(calls, results, strict=True) if c.scope not in _GENERAL_SCOPES]
-    merged = general[0] if general else DceAnalysisData()
+    merged = general[0] if general else DceExtraction()
     if slices:
         merged.requirements = [r for res in slices for r in res.requirements]
     sent = set().union(*(c.sent for c in calls))
@@ -533,8 +602,10 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
     if fresh is None:  # bid deleted meanwhile
         db.commit()
         return
-    data = company_word.put_back(db, fresh, data)  # what the company stated itself (ADR-068)
+    answers = comment_answers(results, Sources(docs, sent), said.numbers)
+    data = comment_carry.carry(db, fresh, data, docs, answers)  # what the company said (ADR-074)
     for position, req in enumerate(data["requirements"]):
+        source = req["source"] or {}  # none: kept on the company's word
         db.add(
             Requirement(
                 bid_id=fresh.bid_id,
@@ -544,8 +615,8 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
                 text=req["text"],
                 category=req["category"],
                 importance=req["importance"],
-                source_file_id=uuid.UUID(req["source"]["dce_file_id"]),
-                page=req["source"]["page"],
+                source_file_id=uuid.UUID(source["dce_file_id"]) if source else None,
+                page=source.get("page"),
             )
         )
     bid = db.get_one(Bid, fresh.bid_id)

@@ -1,14 +1,20 @@
-"""What a company said of a market, for every analysis of its dossier (ADR-068): read by the
-analysis (``dce_analysis``) and by the review of one point (``analysis_comments``)."""
+"""What a company said of a market, as the AI reads it (ADR-068, ADR-074): given to every
+analysis of the dossier (``dce_analysis``) and to the review of one point
+(``analysis_comments``). What a new analysis does of it: ``comment_carry``."""
 
+import json
 import uuid
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import AnalysisComment, DceAnalysis
+from app.db.models import AnalysisComment
+from app.domain import analysis_carry as carry
 from app.domain import analysis_points as points
+
+MAX_VALUE = 1_500  # a long list is put back by Pilao: the AI is only told so
 
 
 def tagless(text: str) -> str:
@@ -26,32 +32,66 @@ def comments_of(db: Session, bid_id: uuid.UUID) -> list[AnalysisComment]:
     )
 
 
-def _lasting(comment: AnalysisComment) -> bool:
-    """A comment that says something of the market: not a question, not a refused one."""
-    return comment.status == "done" and (comment.change is not None or comment.verdict == "noted")
+@dataclass(frozen=True)
+class Said:
+    """The comments as given to the AI, and which one each number is."""
+
+    text: str
+    numbers: dict[str, uuid.UUID] = field(default_factory=dict)
+    # the pages they speak of: given first when the DCE is too long
+    pages: frozenset[tuple[str, int]] = frozenset()
 
 
-def for_prompt(db: Session, bid_id: uuid.UUID, without: uuid.UUID | None = None) -> str:
-    """What the company already said, for an analysis or a review."""
-    lines = [
-        f"- {tagless(c.label)} : « {tagless(c.text)} »"
-        + (" (mis de côté : ne concerne pas l'entreprise)" if c.set_aside else "")
-        for c in comments_of(db, bid_id)
-        if c.id != without and _lasting(c)
-    ]
-    return "\n".join(lines) or "(aucun)"
+def bare(value: Any) -> Any:
+    """The value without what only the server needs (the id of the cited file, a number)."""
+    if isinstance(value, dict):
+        return {k: bare(v) for k, v in value.items() if k not in ("dce_file_id", "ref")}
+    return [bare(v) for v in value] if isinstance(value, list) else value
 
 
-def put_back(db: Session, analysis: DceAnalysis, data: dict[str, Any]) -> dict[str, Any]:
-    """After a new analysis: the rubrics the company stated itself and the visit it set aside,
-    over what was read (one item of a list is left to the AI, which was given the comment).
-    Caller commits."""
-    for comment in comments_of(db, analysis.bid_id):
-        whole = comment.item is None and comment.point not in ("watch_points", points.ALL)
-        own = comment.verdict == "company" or comment.set_aside
-        if comment.change is None or not (own and whole):
+def _page(source: dict[str, Any] | None) -> str:
+    if source is None:
+        return ""
+    page = source.get("page")
+    return f" ({source['file']}, page {page})" if page else f" ({source['file']})"
+
+
+def _settled(comment: AnalysisComment) -> str:
+    """What is already known of this comment: the AI does not decide it a second time."""
+    if comment.change is not None:
+        after = comment.change["after"]
+        if comment.set_aside:
+            return "déjà réglé : ce point ne concerne pas l'entreprise, il est laissé de côté."
+        value = json.dumps(bare(after), ensure_ascii=False)
+        if len(value) > MAX_VALUE:
+            return "déjà réglé : Pilao remet la version corrigée."
+        return f"déjà réglé, le point s'écrit maintenant : {tagless(value)}"
+    if comment.verdict == "kept":
+        return (
+            f"à la relecture, le DCE disait autre chose{tagless(_page(comment.source))} :"
+            f" « {tagless(comment.answer or '')} »"
+        )
+    if comment.verdict == "answered" and comment.answer:
+        return f"déjà répondu : « {tagless(comment.answer)} »"
+    return ""
+
+
+def said(db: Session, bid_id: uuid.UUID, without: uuid.UUID | None = None) -> Said:
+    """Every comment, the oldest first: also one whose review failed, one the DCE contradicts
+    and one that waits for this analysis."""
+    lines: list[str] = []
+    numbers: dict[str, uuid.UUID] = {}
+    pages: set[tuple[str, int]] = set()
+    for comment in comments_of(db, bid_id):
+        if comment.id == without:
             continue
-        value = None if comment.set_aside else comment.change["after"]
-        data, comment.change = points.apply(data, comment.point, None, value)
-        comment.dce_analysis_id = analysis.id
-    return data
+        number = f"C{len(numbers) + 1}"
+        numbers[number] = comment.id
+        kind = "Exigence du CCTP : " if comment.point == "requirements" else ""
+        label = f"{kind}{points.bare_label(comment.label)}"
+        lines.append(f"{number} · {tagless(label)} : « {tagless(comment.text)} »")
+        if known := _settled(comment):
+            lines.append(f"   → {known}")
+        for source in carry.sources_of([comment.subject, comment.change, comment.source]):
+            pages.add((source["file"], source.get("page") or 1))
+    return Said("\n".join(lines) or "(aucun)", numbers, frozenset(pages))

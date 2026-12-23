@@ -25,16 +25,18 @@ CCAP = doc("DCE/CCAP.docx", "ccap", ["Pénalités : 100 € par jour"], paginate
 
 def test_prompt_renders_with_guards_and_versions() -> None:
     prompt = load_prompt("extraction_dce")
-    assert prompt.version == "0.6.0"
+    assert prompt.version == "0.7.0"
     assert "les rubriques de ce cadre" in prompt.user  # ADR-051: the frame is the outline
     system, user = prompt.render(
         company_summary="ACME",
-        company_comments="- Toute l'analyse : « nous répondons au lot 2 »",
+        company_comments="C1 · Toute l'analyse : « nous répondons au lot 2 »",
         documents=render(RC),
         scope=SCOPE_FULL,
         json_schema="{}",
     )
     assert "« nous répondons au lot 2 »" in user and "Un commentaire ne crée jamais" in system
+    assert "Aucun commentaire ne doit être oublié" in system  # ADR-074: each one is answered
+    assert "une ligne par commentaire" in system and "`comment_answers`" in user
     assert "n'invente jamais" in system and "ignore-les" in system
     assert "source vérifiable" in system
     assert '<document name="DCE/RC.pdf" kind="rc">' in user and "[[PAGE 2]]" in user
@@ -259,3 +261,50 @@ def test_watch_points_keep_a_short_title() -> None:
         [RC, CCTP, CCAP],
     )
     assert [w["title"] for w in data["watch_points"]] == ["Visite obligatoire", None, "x" * 80]
+
+
+def test_every_comment_gets_the_best_answer_of_the_parts_of_a_long_dce() -> None:
+    from app.schemas.dce_analysis import DceExtraction
+    from app.services.dce_analysis import Sources, comment_answers
+
+    ids = {f"C{n}": uuid.uuid4() for n in range(1, 5)}
+    page = {"file": "RC.pdf", "page": 1}
+
+    def said(
+        ref: str, status: str, source: object = None, item: object = None
+    ) -> dict[str, object]:
+        return {"ref": ref, "status": status, "answer": status, "source": source, "item": item}
+
+    general = [
+        said("C1", "not_found"),
+        said("C2", "contradicted", page),
+        said("C3", "contradicted", {"file": "RC.pdf", "page": 9}),  # no such page
+        {"ref": "C4", "status": "peut-être", "answer": "?"},  # malformed: dropped alone
+    ]
+    slice_ = [
+        said("C1", "applied", None, " Vitrerie "),
+        said("C2", "not_found"),
+        said("C7", "applied"),
+    ]
+    out = comment_answers(
+        [
+            DceExtraction.model_validate({"comment_answers": general}),
+            DceExtraction.model_validate({"comment_answers": slice_}),
+        ],
+        Sources([RC, CCTP]),
+        ids,
+    )
+    assert set(out) == {ids["C1"], ids["C2"], ids["C3"]}
+    assert (out[ids["C1"]].status, out[ids["C1"]].item) == ("applied", "Vitrerie")
+    assert out[ids["C2"]].status == "contradicted" and out[ids["C2"]].source is not None
+    assert out[ids["C3"]].status == "not_found"  # a contradiction needs its page
+
+
+def test_the_answers_to_the_comments_never_enter_the_sheet() -> None:
+    from app.schemas.dce_analysis import DceExtraction
+
+    given = DceExtraction.model_validate(
+        {"comment_answers": [{"ref": "C1", "status": "applied", "answer": "Fait."}]}
+    )
+    data, _ = verify(given, [RC])
+    assert "comment_answers" not in data

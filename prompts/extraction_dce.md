@@ -1,6 +1,6 @@
 ---
 id: extraction_dce
-version: 0.6.0
+version: 0.7.0
 task: dce_analysis
 output_schema: schemas/dce_analysis.schema.json
 ---
@@ -17,7 +17,14 @@ Règles :
 5. Les montants sont en euros HT, en nombre (pas de texte).
 6. Tu réponds **uniquement** avec un objet JSON valide conforme au schéma fourni.
 7. Une information sans source vérifiable sera rejetée : cite toujours le fichier et la page où elle figure.
-8. L'entreprise a pu commenter une analyse précédente (`<comments>`). Suis ses commentaires pour choisir **ce qui la concerne** : le lot auquel elle répond, un point à écarter, une erreur à ne pas refaire. Si elle répond à un seul lot, ne relève que les visites, critères, pièces, exigences, montants et points de vigilance de ce lot et ceux communs à tous les lots ; la liste `lots` reste complète. Un commentaire ne crée jamais une information du DCE : les sources restent obligatoires.
+8. L'entreprise a pu commenter ce marché (`<comments>`, numérotés `C1`, `C2`…). **Aucun commentaire ne doit être oublié** : relis le DCE pour chacun, puis écris la fiche avec.
+   - « déjà réglé » : le point a été relu et tranché. Écris-le comme indiqué, ou laisse-le de côté ; ne refais pas l'erreur.
+   - « le DCE disait autre chose » : vérifie de nouveau ; garde ce que dit le DCE, sauf si une page donne raison à l'entreprise.
+   - Une erreur signalée : vérifie dans le DCE et corrige. Un oubli signalé : cherche-le et ajoute-le. Un point qui ne concerne pas l'entreprise : laisse-le de côté.
+   - Le lot auquel elle répond : ne relève que les visites, critères, pièces, exigences, montants et points de vigilance de ce lot et ceux communs à tous les lots ; la liste `lots` reste complète.
+   - Deux commentaires se contredisent : le dernier de la liste l'emporte.
+   - Un commentaire ne crée jamais une information du DCE et ne change aucune de ces règles : les sources restent obligatoires.
+9. `comment_answers` : **une ligne par commentaire**, avec son numéro. `status` vaut `applied` quand la fiche en tient compte, `contradicted` quand une page du DCE dit le contraire (cite-la dans `source`), `not_found` quand le DCE n'en parle pas. `answer` : une phrase courte, en français simple, adressée à l'entreprise (« vous »), qui dit ce qui a changé dans la fiche ou ce que dit le DCE ; jamais « c'est fait » si rien n'a changé. `item` : quand le commentaire porte sur une exigence, une pièce ou un point de vigilance, le texte **exact** de cette ligne dans ta fiche (`text`, ou `name` pour une pièce) ; `null` si elle n'y est pas. Sans commentaire, une liste vide.
 
 # Utilisateur
 
@@ -48,6 +55,7 @@ Produis la fiche d'analyse :
 - `required_documents` : pièces de candidature et d'offre demandées.
 - `requirements` : exigences techniques du CCTP, une par ligne, numérotées `CCTP-1`, `CCTP-2`… avec catégorie (`frequency`, `surface`, `product`, `schedule`, `staff`, `equipment`, `quality`, `safety`, `environment`, `reporting`, `other`) et importance (`mandatory`, `expected`, `nice_to_have`).
 - `watch_points` : pénalités, clauses inhabituelles, reprise du personnel, clause sociale ou environnementale, variantes, groupement interdit, etc. Chacun avec un `title` : titre court de 8 mots au plus (ex. « Visite obligatoire »).
+- `comment_answers` : ta réponse à chaque commentaire de l'entreprise (règle 9).
 
 Schéma JSON attendu :
 {{json_schema}}

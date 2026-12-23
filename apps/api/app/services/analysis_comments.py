@@ -3,7 +3,7 @@
 The company says what is wrong with one point; the AI reads the DCE again for that point only
 (paid, in the background) and the point is corrected in place, with its page. When the DCE says
 otherwise nothing moves until the company insists. What it said is given to every later analysis
-of the dossier, and what it stated itself is put back over it.
+of the dossier, which says what became of it (``comment_carry``, ADR-074).
 """
 
 import json
@@ -38,7 +38,7 @@ from app.schemas.bids import AnalysisCommentIn
 from app.schemas.dce_analysis import DceAnalysisData, PointReview, Source
 from app.services import credits
 from app.services import dce_analysis as analysis_svc
-from app.services.company_word import comments_of, for_prompt, tagless
+from app.services.company_word import bare, comments_of, said, tagless
 from app.services.dce_analysis import Doc
 from app.services.jobs import set_job_status
 from app.workers.queue import JobQueue
@@ -108,13 +108,6 @@ TASK_FORGOTTEN = (
 # ---------- what the AI reads --------------------------------------------------------------
 
 
-def _bare(value: Any) -> Any:
-    """The value without what only the server needs (the id of the cited file)."""
-    if isinstance(value, dict):
-        return {k: _bare(v) for k, v in value.items() if k != "dce_file_id"}
-    return [_bare(v) for v in value] if isinstance(value, list) else value
-
-
 def _sources(value: Any) -> set[tuple[str, int]]:
     """The pages a value already cites: verified by the analysis, they stay valid sources."""
     if isinstance(value, list):
@@ -153,7 +146,7 @@ def pick_pages(
 def _market(data: dict[str, Any]) -> str:
     info = data.get("key_info") or {}
     return json.dumps(
-        _bare({k: info.get(k) for k in ("title", "buyer_name", "lots")}), ensure_ascii=False
+        bare({k: info.get(k) for k in ("title", "buyer_name", "lots")}), ensure_ascii=False
     )
 
 
@@ -226,11 +219,14 @@ def note(db: Session, user: User, bid: Bid, text: str) -> AnalysisComment:
 
 
 def ask(db: Session, user: User, bid: Bid, data: AnalysisCommentIn, queue: JobQueue) -> None:
+    """The AI reads the DCE again for this point now (one credit); ``later``: the comment only
+    waits for the next analysis of the whole DCE (free, ADR-074)."""
     credits.lock_org(db, bid.org_id)  # a second click waits here, then finds the first one
     analysis = _ready(db, bid)
     assert analysis.data is not None
     try:
         label = points.label_of(analysis.data, data.point, data.item)
+        subject = points.read(analysis.data, data.point, data.item) if data.item else None
     except KeyError:
         raise ApiError(409, "point_gone", GONE) from None
     for old in comments_of(db, bid.id):
@@ -252,12 +248,18 @@ def ask(db: Session, user: User, bid: Bid, data: AnalysisCommentIn, queue: JobQu
         item=data.item,
         label=label,
         text=data.text,
-        status="reading",
+        status="done" if data.later else "reading",
+        verdict="noted" if data.later else None,
+        subject=subject,
     )
     db.add(comment)
-    db.add(Job(kind=JOB, ref_id=comment.id, org_id=bid.org_id, status="pending"))
+    if not data.later:
+        db.add(Job(kind=JOB, ref_id=comment.id, org_id=bid.org_id, status="pending"))
     db.flush()
     _audit(db, user, "comment_analysis", comment)
+    if data.later:
+        db.commit()
+        return
     credits.charge(
         db,
         db.get_one(Organization, bid.org_id),
@@ -336,10 +338,10 @@ def _review(db: Session, comment: AnalysisComment) -> None:
     system, user_msg = prompt.render(
         company=tagless(analysis_svc.company_summary(db, db.get_one(Organization, comment.org_id))),
         market=tagless(_market(analysis.data)),
-        previous=for_prompt(db, bid.id, without=comment.id),
+        previous=said(db, bid.id, without=comment.id).text,
         label=tagless(comment.label),
         point=(
-            tagless(json.dumps(_bare(current), ensure_ascii=False))
+            tagless(json.dumps(bare(current), ensure_ascii=False))
             if current is not None
             else "(rien dans la fiche)"
         ),
@@ -396,7 +398,7 @@ def _settle(
         value = _on_word(value, current)
     if verdict != "answer_only" and not aside and value is None:
         verdict = "answer_only"  # nothing usable to put in the sheet: the answer stays
-    comment.answer, comment.source = answer, source
+    comment.answer, comment.source, comment.follow_up = answer, source, None
     comment.wider = review.wider and verdict != "answer_only"
     forgotten = comment.point == "watch_points" and comment.item is None
 
@@ -445,7 +447,7 @@ def _checked(
             given = node.get("source")
             known = isinstance(given, dict) and isinstance(given.get("file"), str)
             if not known or sources.resolve(Source.model_validate(given)) is None:
-                node["source"] = _bare(source)
+                node["source"] = bare(source)
 
     raw = json.loads(json.dumps(value))  # our own copy
     if verdict == "confirmed":  # the page found proves the point
@@ -586,7 +588,8 @@ def keep(db: Session, user: User, bid: Bid, comment_id: uuid.UUID) -> None:
         _put(db, bid, analysis, comment, comment.proposed)
     except KeyError:
         raise ApiError(409, "point_gone", GONE) from None
-    comment.verdict = "company"
+    comment.verdict, comment.follow_up = "company", None
+    comment.confirmed_at = datetime.now(UTC)  # it has seen what the DCE of today says
     _audit(db, user, "keep_comment", comment)
     db.commit()
 

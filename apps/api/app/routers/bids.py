@@ -213,7 +213,8 @@ def run_analysis(
 def comment_analysis(
     bid_id: uuid.UUID, data: AnalysisCommentIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
 ) -> AnalysisOut:
-    """A comment on one point: the AI reads the DCE again for it (ADR-068, paid in credits)."""
+    """A comment on one point: the AI reads the DCE again for it (ADR-068, paid in credits), or
+    the next analysis does (``later``, free, ADR-074)."""
     bid = _bid(db, bid_id)
     comments_svc.ask(db, ctx.user, bid, data, queue)
     return _latest_analysis(db, bid)
@@ -369,6 +370,7 @@ def _comments_out(db: ScopedDb, analysis: DceAnalysis) -> list[AnalysisCommentOu
                 wider=c.wider,
                 undoable=here and c.change is not None,
                 can_keep=here and c.verdict == "kept",
+                follow_up=c.follow_up,
             )
         )
     return out

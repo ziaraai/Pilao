@@ -507,7 +507,7 @@ def test_a_requirement_set_aside_leaves_the_plan_of_the_memoir(
     assert saved.status_code == 200, saved.text
 
 
-def test_a_visit_set_aside_stays_aside_and_no_comment_moves_to_another_requirement(
+def test_a_visit_set_aside_stays_aside_and_a_comment_follows_its_requirement(
     analysed: tuple[TestClient, str], queue: FakeQueue, model: Reviewer
 ) -> None:
     client, bid = analysed
@@ -528,8 +528,8 @@ def test_a_visit_set_aside_stays_aside_and_no_comment_moves_to_another_requireme
     assert body["data"]["site_visit"]["mandatory"] is None  # the DCE still says « obligatoire »
     visit, requirement = body["comments"]
     assert (visit["undoable"], visit["set_aside"]) == (True, True)
-    # numbers are given again at each analysis: CCTP-1 may be another requirement now
-    assert (requirement["item"], requirement["shown_item"]) == ("CCTP-1", None)
+    assert (requirement["item"], requirement["shown_item"]) == ("CCTP-1", "CCTP-1")
+    assert body["requirements"][0]["text"] == "Avant 7h"  # ADR-074
 
 
 @pytest.mark.parametrize("verdict", ["contradicted", "silent"])

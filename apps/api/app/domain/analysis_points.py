@@ -113,10 +113,9 @@ def apply(
         before = read(data, point, None)
         _put(new, point, value)
         return new, {"before": copy.deepcopy(before), "after": value, "place": None}
-    rows = new.setdefault(point, [])
     if item is None:  # something the analysis missed
-        rows.append(value)
-        return new, {"before": None, "after": copy.deepcopy(value), "place": len(rows) - 1}
+        return add(data, point, value)
+    rows = new.setdefault(point, [])
     place = _place(data, point, item)
     before = rows[place]
     if value is None:
@@ -124,6 +123,14 @@ def apply(
     else:
         rows[place] = value
     return new, {"before": before, "after": copy.deepcopy(value), "place": place}
+
+
+def add(data: dict[str, Any], point: str, value: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The sheet with one more line in a list, and what « Annuler » needs."""
+    new = copy.deepcopy(data)
+    rows = new.setdefault(point, [])
+    rows.append(copy.deepcopy(value))
+    return new, {"before": None, "after": copy.deepcopy(value), "place": len(rows) - 1}
 
 
 def undo(data: dict[str, Any], point: str, change: dict[str, Any]) -> dict[str, Any]:
@@ -173,10 +180,19 @@ def label_of(data: dict[str, Any], point: str, item: str | None) -> str:
         return FORGOTTEN if point == "watch_points" else POINTS[point].label
     row = read(data, point, item)
     if point == "requirements":
-        return _cut(f"{row['ref']} · {row['text']}")
+        return numbered(str(row["ref"]), str(row["text"]))
     if point == "watch_points":
         return _cut(row.get("title") or row["text"])
     return _cut(str(row["name"]))
+
+
+def numbered(ref: str, text: str) -> str:
+    return _cut(f"{ref} · {text}")
+
+
+def bare_label(label: str) -> str:
+    """A requirement without its number: it changes at each analysis."""
+    return re.sub(r"^CCTP-\d+ · ", "", label)
 
 
 def _cut(text: str, size: int = 120) -> str:

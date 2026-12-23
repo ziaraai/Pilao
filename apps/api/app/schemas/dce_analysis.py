@@ -258,6 +258,37 @@ _ITEM_MODELS: dict[str, type[BaseModel]] = {
 }
 
 
+class CommentAnswer(BaseModel):
+    """What the analysis did of one comment of the company (ADR-074)."""
+
+    ref: str
+    status: Literal["applied", "contradicted", "not_found"]
+    answer: str = Field(min_length=1)
+    item: str | None = None  # the line of this sheet it is about, word for word
+    source: Source | None = None
+
+    @field_validator("item", mode="before")
+    @classmethod
+    def _item(cls, v: object) -> str | None:
+        return v.strip() or None if isinstance(v, str) else None
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _source(cls, v: object) -> Any:
+        return v if isinstance(v, dict) and isinstance(v.get("file"), str) else None
+
+
+class DceExtraction(DceAnalysisData):
+    """The answer of prompts/extraction_dce.md: the sheet, and one answer per comment."""
+
+    comment_answers: list[CommentAnswer] = Field(default_factory=list)
+
+    @field_validator("comment_answers", mode="before")
+    @classmethod
+    def _answers(cls, v: object) -> Any:
+        return _keep_valid(v, CommentAnswer)
+
+
 class PointReview(BaseModel):
     """The answer of prompts/relecture_point.md: one point read again with the company's comment
     (ADR-068). ``value`` is checked afterwards, as a part of the sheet above."""

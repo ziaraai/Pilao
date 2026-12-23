@@ -1,7 +1,8 @@
 import uuid
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, Text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -78,6 +79,11 @@ class AnalysisComment(IdMixin, TimestampMixin, OrgScoped, Base):
             "verdict in ('fixed','company','kept','answered','noted')",
             name="verdict",
         ),
+        CheckConstraint(
+            "follow_up in ('carried','conflict','newer','gone','applied','contradicted',"
+            "'not_found','silent')",
+            name="follow_up",
+        ),
         Index("ix_analysis_comments_bid_id_created_at", "bid_id", "created_at"),
     )
 
@@ -108,3 +114,13 @@ class AnalysisComment(IdMixin, TimestampMixin, OrgScoped, Base):
     proposed: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     # {before, after, place}: in the analysis now; what « Annuler » puts back
     change: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # ADR-074: the line of a list as it was when commented (found again by its text in the next
+    # analysis), when the company last stood by its version, and what the latest whole analysis
+    # did of the comment. Null: no whole analysis since.
+    #   carried: its correction is in the new analysis; conflict: too, but a page of the DCE
+    #   that came since says otherwise; newer: that page won over a correction read in the old
+    #   DCE; gone: the point left the DCE; applied, contradicted, not_found: the answer of the
+    #   analysis to a comment without a correction; silent: it did not answer
+    subject: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    follow_up: Mapped[str | None] = mapped_column(Text)

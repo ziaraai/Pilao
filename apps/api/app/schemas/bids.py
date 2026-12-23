@@ -197,6 +197,7 @@ class AnalysisCommentIn(BaseModel):
     point: str
     item: str | None = None  # one requirement (its number), document (its name), watch point
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    later: bool = False  # not read now: free, given to the next whole analysis (ADR-074)
 
     @model_validator(mode="after")
     def _known(self) -> "AnalysisCommentIn":
@@ -238,6 +239,20 @@ class AnalysisCommentOut(BaseModel):
     wider: bool
     undoable: bool  # its correction is in the analysis shown
     can_keep: bool  # « Garder ma version »
+    # what the latest whole analysis did of it (ADR-074); None: none ran since
+    follow_up: (
+        Literal[
+            "carried",
+            "conflict",
+            "newer",
+            "gone",
+            "applied",
+            "contradicted",
+            "not_found",
+            "silent",
+        ]
+        | None
+    )
 
 
 class AnalysisOut(BaseModel):
