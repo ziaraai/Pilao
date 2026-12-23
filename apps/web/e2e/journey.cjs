@@ -2908,10 +2908,14 @@ let current; // the page, for a screenshot when a step fails
   await admin.getByRole("button", { name: "Ajouter", exact: true }).click();
   await admin.getByText("10 crédits ajoutés.").waitFor();
   await page.reload();
+  const relaunched = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/analysis"),
+  ); // leaving the page before would cut the request
   await page
     .getByRole("button", { name: "Relancer l'analyse · 2 crédits" })
     .first()
     .click();
+  await relaunched;
   await page.goto(`${WEB}/profil?onglet=formule`);
   await page.getByText("8 crédits").first().waitFor();
   await page.getByRole("cell", { name: "Analyse du DCE" }).first().waitFor();
