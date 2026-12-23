@@ -90,6 +90,7 @@ describe("administration", () => {
     expect(moduleShort("veille")).toBe("Veille");
     expect(moduleShort("reponse")).toBe("Réponse");
     expect(moduleShort("crm")).toBe("crm");
+    expect(moduleShort("assistant")).toBe("Assistant");
   });
 
   it("sums up a journal line's details, never more", () => {

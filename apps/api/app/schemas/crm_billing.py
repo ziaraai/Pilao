@@ -301,6 +301,7 @@ class InvoiceOut(BaseModel):
     payments: list[PaymentOut]
     reminders: list[ReminderOut]
     reminder_due: int | None  # the reminder to propose (1 or 2)
+    by_assistant: bool = False  # drafted by the assistant: said while it is a draft (ADR-069)
     created_at: datetime
 
 

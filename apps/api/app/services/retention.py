@@ -8,7 +8,9 @@ Run every hour with the alerts (unscoped session):
 * single-use links once used or expired. The resend cap counts the links of the last hour
   of an unverified account: those are neither used (unverified) nor expired (48 h);
 * super admin sessions once expired or ended, and the platform audit log after
-  ``ADMIN_AUDIT_RETENTION_DAYS`` (365).
+  ``ADMIN_AUDIT_RETENTION_DAYS`` (365);
+* what was asked to the assistant, ``ASSISTANT_RETENTION_DAYS`` (90) after the conversation's
+  last question (ADR-069). The drafts it made stay, with their mark.
 """
 
 import logging
@@ -20,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.models import (
+    AssistantConversation,
     AuthToken,
     LoginAttempt,
     PlatformAdminSession,
@@ -37,6 +40,7 @@ class RetentionReport:
     tokens: int = 0
     admin_sessions: int = 0
     admin_audit: int = 0
+    assistant: int = 0
 
 
 def _deleted(db: Session, statement: Delete) -> int:
@@ -74,6 +78,13 @@ def purge_expired(db: Session, now: datetime | None = None) -> RetentionReport:
             delete(PlatformAuditLog).where(
                 PlatformAuditLog.at
                 < now - timedelta(days=get_settings().admin_audit_retention_days)
+            ),
+        ),
+        assistant=_deleted(  # its questions and answers go with it
+            db,
+            delete(AssistantConversation).where(
+                AssistantConversation.updated_at
+                < now - timedelta(days=get_settings().assistant_retention_days)
             ),
         ),
     )

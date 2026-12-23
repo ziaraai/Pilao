@@ -8,11 +8,14 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models import (
+    AssistantConversation,
+    AssistantEntry,
     AuthToken,
     LoginAttempt,
     PlatformAdmin,
     PlatformAdminSession,
     PlatformAuditLog,
+    User,
     UserSession,
 )
 from app.services.alerts import run_daily
@@ -80,3 +83,25 @@ def test_the_run_purges_ended_admin_sessions_and_audit_lines_past_a_year(db: Ses
     assert (report.admin_sessions, report.admin_audit) == (2, 1)
     assert list(db.scalars(select(PlatformAdminSession.id))) == [live.id]
     assert list(db.scalars(select(PlatformAuditLog.id))) == [kept.id]
+
+
+def test_the_journal_of_the_assistant_is_kept_ninety_days(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    from app.services.retention import purge_expired
+
+    signed_in_client(make_client, outbox, 1)
+    user = db.scalars(select(User)).one()
+    now = datetime.now(UTC)
+    for days, said in ((91, "le devis Dupont"), (89, "le planning de demain")):
+        talk = AssistantConversation(org_id=user.org_id, user_id=user.id, channel="text")
+        talk.updated_at = now - timedelta(days=days)  # its last question
+        db.add(talk)
+        db.flush()
+        db.add(
+            AssistantEntry(org_id=user.org_id, conversation_id=talk.id, kind="user", text=said)
+        )
+    db.commit()
+
+    assert purge_expired(db, now).assistant == 1
+    assert db.scalars(select(AssistantEntry.text)).all() == ["le planning de demain"]

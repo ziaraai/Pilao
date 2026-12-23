@@ -98,6 +98,7 @@ export function auditLabel(action: string): string {
 const MODULE_SHORT: Record<string, string> = {
   veille: "Veille",
   reponse: "Réponse",
+  assistant: "Assistant",
 };
 
 export function moduleShort(key: string): string {

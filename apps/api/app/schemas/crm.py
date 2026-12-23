@@ -238,6 +238,7 @@ class CrmQuoteOut(QuoteOut):
     costs_missing: bool  # a line without cost price: the margin waits for it
     bid_id: uuid.UUID | None  # a consultation's quote: changed in its dossier
     contract_id: uuid.UUID | None
+    by_assistant: bool = False  # drafted by the assistant: said while it is a draft (ADR-069)
 
 
 class CrmQuoteStatsOut(BaseModel):

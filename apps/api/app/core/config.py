@@ -120,6 +120,7 @@ class Settings(BaseSettings):
     admin_setup_ttl_minutes: int = 30  # validity of the activation link
     admin_login_max_failures: int = 5  # per e-mail, over login_window_minutes
     admin_audit_retention_days: int = 365
+    assistant_retention_days: int = 90  # what was asked to the assistant (ADR-069)
     # DCE retrieval (spec « Récupération des DCE »): the robot on PLACE and Atexo platforms
     dce_robot_enabled: bool = True  # the administration's switch wins (dce_robot.enabled)
     dce_robot_allow_private_hosts: bool = False  # tests and the local journey only

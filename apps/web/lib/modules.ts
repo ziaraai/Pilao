@@ -6,7 +6,7 @@
  */
 import type { IconName } from "@/components/icon";
 
-export type ModuleKey = "veille" | "reponse" | "crm";
+export type ModuleKey = "veille" | "reponse" | "crm" | "assistant";
 export type WorkspaceKey = "appels-offres" | "crm";
 
 export type NavItem = {

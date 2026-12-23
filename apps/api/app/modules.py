@@ -115,7 +115,7 @@ MODULES: tuple[Module, ...] = (
             "Équipe",
         ),
     ),
-    # ADR-068: never given by default; it works on what the other modules hold
+    # ADR-069: never given by default; it works on what the other modules hold
     Module(
         key="assistant",
         name="Assistant",

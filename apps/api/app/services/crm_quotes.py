@@ -116,6 +116,7 @@ def quote_out(db: Session, quote: Quote, labour: int | None, today: date) -> Crm
         costs_missing=missing,
         bid_id=quote.bid_id,
         contract_id=contract,
+        by_assistant=quote.by_assistant,
     )
 
 

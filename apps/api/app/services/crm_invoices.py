@@ -342,6 +342,7 @@ def invoice_out(db: Session, invoice: CrmInvoice, today: date) -> InvoiceOut:
             for r in reminders
         ],
         reminder_due=due,
+        by_assistant=invoice.by_assistant,
         created_at=invoice.created_at,
     )
 
