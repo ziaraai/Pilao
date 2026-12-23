@@ -236,6 +236,57 @@ class DraftQuote(Arguments):
         return [] if value is None else value
 
 
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+ClientType = Annotated[
+    Literal["company", "public", "individual"],
+    Field(description="company : entreprise ; public : acheteur public ; individual : personne."),
+]
+
+
+class NewClient(Arguments):
+    name: Words | None = Field(
+        default=None, description="Le nom du client ou de l'entreprise, en lettres latines."
+    )
+    siret: Words | None = Field(default=None, description="Son SIRET, en chiffres, s'il est dit.")
+    kind: ClientType | None = Field(
+        default=None,
+        description="Si la personne le dit : company, public (mairie, consulat, école…) ou "
+        "individual (un particulier).",
+    )
+    address: Words | None = Field(default=None, description="Numéro et rue, si c'est dit.")
+    postal_code: Words | None = None
+    city: Words | None = Field(default=None, description="Sa ville, si elle est dite.")
+    phone: Words | None = Field(default=None, description="Seulement s'il est dit.")
+    email: Words | None = Field(default=None, description="Seulement s'il est dit.")
+    contact_name: Words | None = Field(default=None, description="Une personne chez ce client.")
+    another: Yes = Field(
+        default=False, description="true : un autre client que celui du même nom, déjà là."
+    )
+    not_in_registry: Yes = Field(
+        default=False, description="true : aucune des entreprises proposées du registre."
+    )
+
+
+class ClientChange(Arguments):
+    what: Words = Field(description=WHAT)
+    name: Words | None = Field(default=None, description="Son nouveau nom.")
+    siret: Words | None = None
+    kind: ClientType | None = None
+    address: Words | None = Field(default=None, description="Numéro et rue.")
+    postal_code: Words | None = None
+    city: Words | None = None
+    phone: Words | None = None
+    email: Words | None = None
+    contact_name: Words | None = Field(
+        default=None, description="Une personne chez ce client : ajoutée, ou complétée."
+    )
+    contact_role: Words | None = None
+    contact_phone: Words | None = None
+    contact_email: Words | None = None
+    note: Text | None = Field(default=None, description="Une note à écrire sur sa fiche.")
+    archive: Yes = Field(default=False, description="true : l'archiver (« supprimer »).")
+
+
 class DraftInvoice(Arguments):
     what: Words = Field(description="Le chantier, le devis accepté ou le contrat à facturer.")
     kind: Literal["project", "quote", "contract"] | None = None

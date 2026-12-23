@@ -23,10 +23,11 @@ from app.db.models import (
     UserSession,
 )
 from app.services.assistant import live
-from app.services.assistant.asker import Next
+from app.services.assistant.asker import Means, Next
 from tests.api.test_credits_race import NullQueue
 
 NUMBER = "conv_course"
+MEANS: Any = Means(NullQueue(), None, None, None)  # type: ignore[arg-type]
 
 
 @pytest.fixture
@@ -107,9 +108,7 @@ def test_the_sentence_completed_takes_over(
     def first() -> None:
         try:
             ends.append(
-                live.reply(
-                    sessions(engine), NullQueue(), NUMBER, messages("Ouvre le devis"), silent
-                )
+                live.reply(sessions(engine), MEANS, NUMBER, messages("Ouvre le devis"), silent)
             )
         except live.Interrupted as exc:
             ends.append(exc)
@@ -127,7 +126,7 @@ def test_the_sentence_completed_takes_over(
         target=lambda: second.append(
             live.reply(
                 sessions(engine),
-                NullQueue(),
+                MEANS,
                 NUMBER,
                 messages("Ouvre le devis", "de Dupont"),
                 told,
@@ -160,8 +159,8 @@ def test_nobody_waits_any_more(
     said = json.dumps({"answer": "Oui."}), 1, 1, 0.0
     monkeypatch.setattr(llm, "_call_provider", lambda *_, **__: said)
     with pytest.raises(live.Interrupted):
-        live.reply(sessions(engine), NullQueue(), NUMBER, messages("Bonjour ?"), gone)
-    again = live.reply(sessions(engine), NullQueue(), NUMBER, messages("Bonjour ?"), silent)
+        live.reply(sessions(engine), MEANS, NUMBER, messages("Bonjour ?"), gone)
+    again = live.reply(sessions(engine), MEANS, NUMBER, messages("Bonjour ?"), silent)
     assert again == live.Reply("Oui.")
     with Session(engine) as db:
         query = select(AssistantEntry.kind).where(AssistantEntry.org_id == org)

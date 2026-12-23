@@ -33,7 +33,7 @@ from app.services import (
     pricing,
 )
 from app.services.assistant import arguments as arg
-from app.services.assistant import comments, company, dossier, drafts, journal
+from app.services.assistant import clients, comments, company, dossier, drafts, journal
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import (
     INVOICE_STATES,
@@ -724,6 +724,20 @@ TOOLS: dict[str, Tool] = {
         arg.PriceList,
         price_list,
         _money,
+    ),
+    "create_client": Tool(
+        "Créer un client : un nom ou un SIRET suffit, Pilao cherche l'entreprise dans le registre "
+        "national et remplit la fiche. Un acheteur public ou un particulier se crée sans SIRET.",
+        arg.NewClient,
+        clients.create_client,
+        _crm,
+    ),
+    "edit_client": Tool(
+        "Compléter ou corriger la fiche d'un client : téléphone, e-mail, adresse, une personne à "
+        "contacter, une note ; ou l'archiver.",
+        arg.ClientChange,
+        clients.edit_client,
+        _crm,
     ),
     "draft_quote": Tool(
         "Préparer le brouillon d'un devis pour un client qui existe, avec les prix de « Ma liste "

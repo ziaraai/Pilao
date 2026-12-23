@@ -44,7 +44,7 @@ def talk(c: TestClient) -> str:
     return str(res.json()["id"])
 
 
-def use(c: TestClient, name: str, conversation: str | None = None, **args: object) -> Any:
+def use(c: TestClient, name: str, conversation: str | None = None, /, **args: object) -> Any:
     url = f"/assistant/conversations/{conversation or talk(c)}/tools"
     res = c.post(url, json={"name": name, "args": args})
     assert res.status_code == 200, res.text

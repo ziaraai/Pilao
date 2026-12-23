@@ -4,16 +4,20 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
+from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from app.core.email import Mailer, get_mailer
 from app.db.models import AssistantConversation, Organization, User
 from app.domain.assistant import number_said
 from app.domain.live import OWN_TONGUE
+from app.integrations.recherche_entreprises import CompanyDirectory, get_company_directory
 from app.modules import has_module
 from app.schemas.crm_search import SearchKind
-from app.workers.queue import JobQueue
+from app.storage.objects import ObjectStorage, get_storage
+from app.workers.queue import JobQueue, get_job_queue
 
 # What comes next: the model is asked, a tool runs, the answer is kept
 Next = Literal["think", "tool", "answer"]
@@ -27,17 +31,40 @@ PRICED: frozenset[str] = frozenset({"quote", "invoice", "order"})  # made of pri
 
 
 @dataclass(frozen=True)
+class Means:
+    """What the screens act with, and the assistant too (ADR-077)."""
+
+    queue: JobQueue
+    mailer: Mailer
+    storage: ObjectStorage
+    directory: CompanyDirectory
+
+
+def get_means(
+    queue: Annotated[JobQueue, Depends(get_job_queue)],
+    mailer: Annotated[Mailer, Depends(get_mailer)],
+    storage: Annotated[ObjectStorage, Depends(get_storage)],
+    directory: Annotated[CompanyDirectory, Depends(get_company_directory)],
+) -> Means:
+    return Means(queue, mailer, storage, directory)
+
+
+@dataclass(frozen=True)
 class Asker:
     db: Session
     org: Organization
     user: User
-    queue: JobQueue
+    means: Means
     talk: AssistantConversation | None  # None: only what is offered is asked
     today: date  # in Paris
     said: tuple[str, ...] = ()  # in writing: the person's own words, to check a dictated price
     # told before each step; live, it raises when the person has gone on speaking
     before: Callable[[Next], None] = _go_on
     tongue: str = OWN_TONGUE  # the language of the answers: the operator's choice, aloud only
+
+    @property
+    def queue(self) -> JobQueue:
+        return self.means.queue
 
     @property
     def crm(self) -> bool:

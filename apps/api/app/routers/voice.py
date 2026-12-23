@@ -25,8 +25,7 @@ from app.core.ratelimit import SlidingWindowLimiter
 from app.db.session import get_sessionmaker
 from app.domain.live import TONGUES
 from app.services.assistant import live
-from app.services.assistant.asker import Next
-from app.workers.queue import JobQueue, get_job_queue
+from app.services.assistant.asker import Means, Next, get_means
 
 logger = logging.getLogger("pilao.live")
 router = APIRouter(prefix="/voice", tags=["voice"])
@@ -132,7 +131,7 @@ async def _spoken(
 def answer(
     body: QuestionIn,
     sessions: Annotated[Callable[[], Session], Depends(get_sessions)],
-    queue: Annotated[JobQueue, Depends(get_job_queue)],
+    means: Annotated[Means, Depends(get_means)],
     authorization: Annotated[str | None, Header()] = None,
     number: Annotated[str, Header(alias=NUMBER_HEADER, max_length=200)] = "",
 ) -> StreamingResponse:
@@ -143,7 +142,7 @@ def answer(
     _limiter.check(number)
 
     def work(told: Callable[[Next], None]) -> live.Reply:
-        return live.reply(sessions, queue, number, body.messages, told)
+        return live.reply(sessions, means, number, body.messages, told)
 
     return StreamingResponse(
         _spoken(work, body.tools, TONGUES[live.tongue()].looking),

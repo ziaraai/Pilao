@@ -35,10 +35,9 @@ from app.modules import has_module
 from app.platform_settings import LIVE_ANSWERS_KEY
 from app.schemas.assistant import LiveAnswerOut, LiveOut, LiveStateOut
 from app.services.assistant import journal, talk
-from app.services.assistant.asker import Asker, Next
+from app.services.assistant.asker import Asker, Means, Next
 from app.services.documents import today_paris
 from app.services.suspension import is_suspended
-from app.workers.queue import JobQueue
 
 logger = logging.getLogger("pilao.live")
 
@@ -229,7 +228,7 @@ def _alone(sessions: Sessions, number: str, still: Callable[[], None]) -> Iterat
 
 def reply(
     sessions: Sessions,
-    queue: JobQueue,
+    means: Means,
     number: str,
     messages: list[object],
     told: Callable[[Next], None],
@@ -269,7 +268,7 @@ def reply(
         with _alone(sessions, number, lambda: still("think")):
             db.refresh(call)
             org, user = account
-            ask = Asker(db, org, user, queue, None, today_paris(), before=still, tongue=tongue())
+            ask = Asker(db, org, user, means, None, today_paris(), before=still, tongue=tongue())
             out = _answer(ask, call, said)
             db.commit()  # nothing held once the next question may start
             return out

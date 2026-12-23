@@ -1,5 +1,5 @@
 """The assistant (ADR-069): its tools, in writing and aloud. Everything asked here is written in
-the journal of the conversation; nothing is ever sent nor deleted."""
+the journal of the conversation; what leaves the company waits for a « oui » (ADR-077)."""
 
 import uuid
 from typing import Annotated
@@ -28,14 +28,13 @@ from app.schemas.assistant import (
     VoiceOut,
 )
 from app.services.assistant import journal, live, talk, tools, voice
-from app.services.assistant.asker import Asker
+from app.services.assistant.asker import Asker, Means, get_means
 from app.services.documents import today_paris
-from app.workers.queue import JobQueue, get_job_queue
 
 router = APIRouter(
     prefix="/assistant", tags=["assistant"], dependencies=[Depends(require_module("assistant"))]
 )
-Queue = Annotated[JobQueue, Depends(get_job_queue)]
+With = Annotated[Means, Depends(get_means)]
 _tools_limiter = SlidingWindowLimiter(max_calls=60, window_seconds=60)
 _questions_limiter = SlidingWindowLimiter(max_calls=20, window_seconds=60)
 _voice_limiter = SlidingWindowLimiter(max_calls=40, window_seconds=60)  # said, then read
@@ -44,15 +43,15 @@ Sound = Annotated[bytes, Body(media_type="audio/wav")]
 
 
 def _asker(
-    ctx: AuthContext, db: ScopedDb, queue: JobQueue, talk: AssistantConversation | None = None
+    ctx: AuthContext, db: ScopedDb, means: Means, talk: AssistantConversation | None = None
 ) -> Asker:
-    return Asker(db, ctx.org, ctx.user, queue, talk, today_paris())
+    return Asker(db, ctx.org, ctx.user, means, talk, today_paris())
 
 
 @router.get("/tools")
-def declared_tools(ctx: CurrentAuth, db: ScopedDb, queue: Queue) -> list[ToolDeclarationOut]:
+def declared_tools(ctx: CurrentAuth, db: ScopedDb, means: With) -> list[ToolDeclarationOut]:
     """What this account may ask for, as the function calls of a model."""
-    return tools.declarations(_asker(ctx, db, queue))
+    return tools.declarations(_asker(ctx, db, means))
 
 
 @router.post("/conversations", status_code=201)
@@ -67,19 +66,19 @@ def history(conversation_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> Histo
 
 @router.post("/conversations/{conversation_id}/tools")
 def use_tool(
-    conversation_id: uuid.UUID, body: ToolIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
+    conversation_id: uuid.UUID, body: ToolIn, ctx: CurrentAuth, db: ScopedDb, means: With
 ) -> ToolOut:
     """One tool, for the voice: the model runs in the browser, Pilao decides here."""
     _tools_limiter.check(str(ctx.user.id))
-    asker = _asker(ctx, db, queue, journal.get(db, ctx.user, conversation_id))
+    asker = _asker(ctx, db, means, journal.get(db, ctx.user, conversation_id))
     return tools.used(asker, body.name, body.args)
 
 
 @router.post("/messages")
-def ask(body: MessageIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue) -> AnswerOut:
+def ask(body: MessageIn, ctx: CurrentAuth, db: ScopedDb, means: With) -> AnswerOut:
     """A written question: the answer, the records found and the screen to open."""
     _questions_limiter.check(str(ctx.user.id))
-    return talk.answer(_asker(ctx, db, queue), body.text, body.conversation_id, body.page)
+    return talk.answer(_asker(ctx, db, means), body.text, body.conversation_id, body.page)
 
 
 @router.get("/voice")
