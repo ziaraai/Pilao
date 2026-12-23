@@ -819,3 +819,19 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - Table `analysis_comments` (migration `0048`), avec le point avant et après.
 - **Alternatives écartées** : relancer toute l'analyse à chaque commentaire (plus cher, plusieurs minutes, et les autres points changent) ; laisser modifier chaque case à la main (rien ne vérifierait le DCE) ; une discussion libre avec l'IA (c'est le rôle de l'assistant).
 - **Statut** : fait. Limites connues : sur un très gros DCE, « le DCE n'en dit rien » vaut pour les pages relues ; un élément d'une liste gardé sur la parole de l'entreprise est redonné à l'IA à l'analyse suivante, mais pas remis d'office ; le prompt n'a pas encore été essayé avec un vrai modèle (phase 0).
+
+## ADR-069 — L'assistant : des outils côté serveur, les mêmes à l'écrit et à la voix
+
+- **Date** : 2026-12-23
+- **Contexte** : deuxième des quatre lots de l'assistant vocal (maquette et plan approuvés le 22/12). Un modèle qui lit la base ou les adresses de l'API voit des identifiants et des centimes, et se trompe ; un modèle à qui l'on dit « ne donne pas les prix » finit par les donner. Conception : `docs/superpowers/specs/2026-12-23-assistant-outils-design.md`.
+- **Décision** :
+  - **Douze outils, exécutés par Pilao** (`app/services/assistant/`) : retrouver, lire, lister, planning, à traiter, chiffres, heures, stock, liste de prix, ouvrir un écran, devis et facture en brouillon. Le modèle choisit l'outil et les mots, Pilao fait le reste avec ses services existants. La voix (lot 3) appellera les mêmes outils par `POST /assistant/conversations/{id}/tools`, avec la session de l'utilisateur.
+  - **Les droits sont dans l'outil, pas dans la consigne** : un outil interdit au compte n'est pas proposé au modèle, et il est refusé s'il est appelé quand même ; les montants d'une fiche permise (contrat, chantier, article) sont retirés avant de partir au modèle.
+  - **Jamais de donnée brute** : « 936,00 € », « mardi 22 décembre 2026 », les totaux comptés par Pilao. Une fiche a une référence courte (`r-1a2b3c4d`), jamais lue à la personne.
+  - **Une fiche, ou une question** : une seule correspondance s'ouvre ; plusieurs, ou aucune, et l'assistant demande.
+  - **Garde des chiffres** : un montant ou un pourcentage de la réponse, absent de ce que Pilao a rendu et de ce que la personne a écrit, fait refaire la réponse une fois ; ensuite une phrase simple la remplace. De même, un prix, un pourcentage ou un montant que la personne n'a pas écrit n'entre pas dans un brouillon : il est redemandé.
+  - **Brouillons seulement**, marqués `by_assistant` (dit sur la page tant que c'est un brouillon) et notés dans le journal de l'entreprise. Rien n'est créé tant qu'il manque quelque chose. La même demande de la même personne en deux minutes ne fait qu'un devis ; un brouillon de facture qui existe s'ouvre.
+  - **Journal** par conversation (question, outil et ce qu'il a rendu, réponse), lu par la seule personne, effacé après 90 jours.
+  - **Module « Assistant »**, éteint au départ, activé par entreprise ; tâche d'IA « Assistant » dans les réglages ; aucun crédit compté pour l'instant (le budget d'IA mensuel de l'entreprise le borne).
+- **Alternatives écartées** : donner l'API au modèle (identifiants, centimes, droits à refaire) ; tout faire dans le moteur vocal d'un fournisseur (rien à l'écrit, et rien sans lui) ; laisser l'assistant créer un client (un nom mal entendu ferait un mauvais client).
+- **Statut** : fait côté serveur ; la fenêtre et la voix sont le lot suivant (VOC-3). Limites connues : la garde des chiffres lit les montants en euros et les pourcentages, pas les nombres ni les dates ; à la voix, le prix dicté ne peut pas être vérifié (il est signalé) ; le prompt n'a pas encore été essayé avec un vrai modèle.

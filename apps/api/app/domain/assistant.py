@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from datetime import date, timedelta
 from decimal import Decimal
 from difflib import SequenceMatcher
+from typing import Any
 
 from app.domain.crm import normalize_name
 
@@ -60,6 +61,18 @@ def duration(minutes: int) -> str:
     if not hours:
         return f"{rest} min"
     return f"{hours} h {rest:02d}" if rest else f"{hours} h"
+
+
+def storable(value: Any) -> Any:
+    """What a person or a model typed, without the characters no database keeps (NUL, half of
+    an emoji): a call must not fail on them."""
+    if isinstance(value, str):
+        return value.encode("utf-8", "ignore").decode().replace("\x00", "")
+    if isinstance(value, dict):
+        return {storable(k): storable(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [storable(v) for v in value]
+    return value
 
 
 # ---------- the days people name -----------------------------------------------------------

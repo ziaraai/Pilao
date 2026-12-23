@@ -7,12 +7,26 @@ import uuid
 from dataclasses import replace
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from app.ai import llm
 from app.ai.prompts import load_prompt
 from app.core.errors import ApiError
-from app.domain.assistant import days_named, long_day, ref_of, screen_of, unknown_figures
+from app.domain.assistant import (
+    days_named,
+    long_day,
+    ref_of,
+    screen_of,
+    storable,
+    unknown_figures,
+)
 from app.schemas.assistant import AnswerOut, CardOut, ToolOut
 from app.services.assistant import journal, tools
 from app.services.assistant.asker import Asker
@@ -41,10 +55,10 @@ class Step(BaseModel):
     answer: str | None = Field(default=None, max_length=1500)
     open: bool = False
 
-    @field_validator("args", mode="before")
+    @field_validator("tool", "args", "answer", mode="before")
     @classmethod
-    def _args(cls, value: object) -> object:
-        return {} if value is None else value
+    def _plain(cls, value: object, info: ValidationInfo) -> object:
+        return {} if value is None and info.field_name == "args" else storable(value)
 
     @field_validator("open", mode="before")
     @classmethod

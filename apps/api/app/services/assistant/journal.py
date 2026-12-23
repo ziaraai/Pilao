@@ -91,7 +91,9 @@ def history(db: Session, user: User, talk: AssistantConversation) -> HistoryOut:
             continue
         text, cards = e.text or "", [CardOut.model_validate(c) for c in e.cards]
         if not user.can_see_prices:
-            cards = [c for c in cards if c.kind not in PRICED]
+            cards = [
+                c for c in cards if c.kind not in PRICED and readable(user, f"{c.title} {c.detail}")
+            ]
             if e.kind == "assistant" and not readable(user, text):
                 text = HIDDEN_ANSWER
         out.append(

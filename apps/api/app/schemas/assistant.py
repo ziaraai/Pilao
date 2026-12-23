@@ -3,9 +3,15 @@
 import uuid
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
 
-Said = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+from app.domain.assistant import storable
+
+Said = Annotated[
+    str,
+    BeforeValidator(storable),
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=2000),
+]
 Channel = Literal["text", "voice"]
 
 
@@ -28,8 +34,8 @@ class ToolOut(BaseModel):
 
 
 class ToolIn(BaseModel):
-    name: Annotated[str, StringConstraints(max_length=50)]
-    args: dict[str, Any] = Field(default_factory=dict)
+    name: Annotated[str, BeforeValidator(storable), StringConstraints(max_length=50)]
+    args: Annotated[dict[str, Any], BeforeValidator(storable)] = Field(default_factory=dict)
 
 
 class ToolDeclarationOut(BaseModel):

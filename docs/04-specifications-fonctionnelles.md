@@ -573,6 +573,30 @@ En tant qu'utilisateur du CRM, je retrouve un devis, un contrat ou un chantier p
 
 ---
 
+## Module 8 — Assistant (ADR-069)
+
+L'assistant répond à une demande en français, écrite ou parlée. La fenêtre et la voix arrivent au lot suivant (VOC-3) ; ce qui suit est fait côté serveur.
+
+**US-8.1 Demander une fiche ou un chiffre**
+En tant qu'utilisateur, je demande « je veux voir le devis Dupont » et la bonne fiche s'ouvre.
+- CA1 Une seule fiche correspond : elle s'ouvre. Plusieurs : l'assistant en donne la liste et demande laquelle, rien ne s'ouvre. Aucune : il propose les noms proches, sans choisir.
+- CA2 Les montants, les dates et les totaux viennent de Pilao, déjà écrits en français. Un montant ou un pourcentage que Pilao n'a pas donné n'est jamais affiché.
+- CA3 « ce chantier », « ce devis » : la fiche de l'écran ouvert.
+- CA4 Un compte sans « Voit les prix » n'obtient aucun prix, ni devis, ni facture, ni commande, quelle que soit la question.
+- CA5 L'IA est indisponible ou le budget du mois est atteint : c'est dit ; ce que Pilao a déjà trouvé reste affiché.
+
+**US-8.2 Faire préparer un devis ou une facture**
+- CA1 Devis : un client qui existe, des prestations et leurs quantités ; les prix viennent de « Ma liste de prix ». Un prix dicté est accepté et signalé « prix dicté : à vérifier ». Un prix que la personne n'a pas écrit est redemandé.
+- CA2 Il manque quelque chose (client, quantité, unité, prix) : tout est demandé d'un coup et **rien n'est créé**.
+- CA3 Facture : d'un chantier (heures pointées et produits, ou son devis : l'assistant demande), d'un devis accepté (acompte, situation, solde), d'un contrat (la période du jour). Un brouillon existe déjà : il s'ouvre.
+- CA4 La page du devis ou de la facture dit « Brouillon créé par l'assistant » tant que c'est un brouillon ; le journal de l'entreprise le garde.
+- CA5 L'assistant n'envoie rien, n'émet rien, ne signe rien, ne supprime rien et ne crée pas de client.
+
+**US-8.3 Mes conversations**
+- CA1 Une conversation n'est lue que par la personne qui l'a eue ; elle est effacée après 90 jours.
+- CA2 Un compte qui a perdu les prix ne relit plus les réponses qui en donnaient.
+- CA3 Le module « Assistant » s'active entreprise par entreprise dans l'administration ; il est éteint au départ.
+
 ## Hors périmètre V1
 
 Téléchargement automatique des DCE hors PLACE et plateformes Atexo (sites à captcha : récupération guidée), heures d'un marché décidées sans l'entreprise (Pilao les propose depuis les surfaces et ses cadences, US-4.11), cadences proposées par Pilao, surfaces relevées sur les plans, dépôt de l'offre, marchés privés, application mobile, analyse DECP, facturation Stripe (prévoir l'emplacement, ne pas coder).

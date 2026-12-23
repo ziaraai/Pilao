@@ -42,7 +42,7 @@ Les mémoires techniques et les prix sont des secrets d'affaires pour nos client
 - Base légale : exécution du contrat (abonnement).
 - Pilao est **sous-traitant** pour les données que les clients déposent : contrat de sous-traitance (DPA) à faire signer.
 - Droits : export et suppression complète des données de l'org sur demande et à la résiliation (job de purge, y compris S3 et index vectoriel). **Fait** (ADR-026) : Profil > Vos données, export ZIP et suppression programmée à 30 jours, purge horaire avec reçu `purge_logs`.
-- Durées de conservation : effacement 30 jours après la demande ou la résiliation (ADR-026) ; tentatives de connexion 30 jours, sessions effacées dès leur fin, liens de confirmation dès leur utilisation ou expiration (purge horaire, ADR-029) ; sessions d'administration dès leur fin, journal de l'administration 12 mois (ADR-040) ; sauvegardes : à fixer (Q15).
+- Durées de conservation : effacement 30 jours après la demande ou la résiliation (ADR-026) ; tentatives de connexion 30 jours, sessions effacées dès leur fin, liens de confirmation dès leur utilisation ou expiration (purge horaire, ADR-029) ; sessions d'administration dès leur fin, journal de l'administration 12 mois (ADR-040) ; conversations avec l'assistant 90 jours après le dernier échange (ADR-069, `assistant_retention_days`) ; sauvegardes : à fixer (Q15).
 - Documents : mentions légales, CGU, politique de confidentialité et accord de traitement (DPA, article 28) **rédigés** (`/mentions-legales`, `/conditions-utilisation`, `/confidentialite`, `/accord-de-traitement`, ADR-029) ; à compléter (`apps/web/lib/legal.ts`) et à faire relire par un juriste avant l'ouverture (Q16). L'acceptation est enregistrée à l'inscription (date et version).
 
 ## Responsabilité

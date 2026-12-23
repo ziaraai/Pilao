@@ -203,3 +203,28 @@ def test_a_conversation_belongs_to_one_person(
     res = colleague.post("/assistant/messages", json={"text": "?", "conversation_id": mine})
     assert res.status_code == 404
     assert len(db.scalars(select(AssistantConversation)).all()) == 1
+
+
+def test_an_account_without_the_prices_sees_no_old_card_with_one(
+    c: TestClient, model: Model, make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    office = colleague_of(c, make_client, outbox, sees_prices=False)
+    model.steps = [{"answer": "Bonjour."}]
+    talk = say(office, "bonjour")["conversation_id"]
+    entry = db.scalars(select(AssistantEntry).where(AssistantEntry.kind == "assistant")).one()
+    card = {"id": str(entry.id), "title": "Relance", "href": "/crm"}  # from before
+    entry.cards = [
+        {**card, "kind": "invoice_late", "detail": "1 200,00 € en retard"},
+        {**card, "kind": "visit_not_clocked", "detail": "Dupont SA"},
+    ]
+    db.commit()
+    shown = office.get(f"/assistant/conversations/{talk}").json()["entries"][1]["cards"]
+    assert [x["kind"] for x in shown] == ["visit_not_clocked"]
+
+
+def test_a_strange_character_does_not_break_the_journal(c: TestClient, model: Model) -> None:
+    odd = "a\u0000b\ud83d"  # no text of a database: NUL, half of an emoji
+    model.steps = [{"tool": "find", "args": {"what": odd}}, {"answer": "Rien trouvé."}]
+    body = json.dumps({"text": f"ouvre {odd}"})  # escaped, as a browser would send it
+    res = c.post("/assistant/messages", content=body, headers={"content-type": "application/json"})
+    assert res.status_code == 200 and res.json()["text"] == "Rien trouvé."

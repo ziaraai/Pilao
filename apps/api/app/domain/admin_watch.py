@@ -49,6 +49,7 @@ TASK_LABELS = {
     "price_read": "Lecture d'un fichier de prix",
     "point_review": "Relecture d'un point de l'analyse",
     "surface_read": "Lecture des surfaces",
+    "assistant": "Assistant",
     "quote_draft": "Prestations d'un devis",
     "embedding": "Indexation",
 }

@@ -330,6 +330,21 @@ analysis_comments (        -- ce que l'entreprise dit d'un point de l'analyse (A
   created_at, updated_at
 )
 
+assistant_conversations (  -- l'assistant (ADR-069, migration 0049) : lue par la seule personne qui l'a eue, effacée après 90 jours
+  id, org_id, user_id, channel ('text' | 'voice'), created_at, updated_at
+)
+
+assistant_entries (
+  id, org_id, conversation_id, seq,   -- l'ordre
+  kind,                    -- user | assistant | tool
+  text null, tool null, args jsonb null,
+  ok, facts jsonb null,    -- ce que l'outil a rendu au modèle
+  cards jsonb, open null,  -- les fiches montrées, l'écran ouvert
+  at
+)
+
+quotes.by_assistant, crm_invoices.by_assistant bool default false  -- « Brouillon créé par l'assistant »
+
 surface_reads (            -- « Heures estimées » : les zones à nettoyer d'un dossier (ADR-062), une par dossier
   id, org_id, bid_id unique,
   status text default 'ready' check (status in ('reading','ready','error')), error null, warnings jsonb,
