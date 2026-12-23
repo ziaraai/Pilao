@@ -30,8 +30,9 @@ import {
   FACTOR_TONE,
   IMPORTANCE,
   REQUIREMENT_CATEGORY,
+  type Tone,
 } from "@/lib/labels";
-import type { Analysis, Source, Sourced } from "@/lib/types";
+import type { Analysis, AnalysisChange, Source, Sourced } from "@/lib/types";
 
 const working = (a: Analysis) =>
   a.status === "pending" || a.status === "processing";
@@ -125,6 +126,50 @@ function NoteList({ notes }: { notes: Note[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+const CHANGE: Record<AnalysisChange["kind"], { label: string; tone: Tone }> = {
+  new: { label: "Nouveau", tone: "info" },
+  changed: { label: "Changé", tone: "warning" },
+  gone: { label: "N'y est plus", tone: "neutral" },
+};
+const CHANGES_SHOWN = 6;
+
+/** What the analysis run again says that the one before did not (ADR-077). */
+function Changes({ changes }: { changes: AnalysisChange[] }) {
+  const [all, setAll] = useState(false);
+  if (!changes.length) return null;
+  const shown = all ? changes : changes.slice(0, CHANGES_SHOWN);
+  return (
+    <Card
+      title="Ce qui a changé depuis l'analyse précédente"
+      color="amber"
+      id="analyse-changements"
+    >
+      <ul className="divide-y divide-slate-100 text-sm">
+        {shown.map((c, i) => (
+          <li key={i} className="space-y-0.5 py-2">
+            <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
+              <Badge tone={CHANGE[c.kind].tone}>{CHANGE[c.kind].label}</Badge>
+              {c.label}
+            </p>
+            <p className="text-slate-800">
+              {c.kind === "gone" ? c.before : c.after}
+              <SourceLink source={c.source} />
+            </p>
+            {c.kind === "changed" && c.before && (
+              <p className="text-slate-600">Avant : {c.before}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!all && changes.length > shown.length && (
+        <Button variant="ghost" onClick={() => setAll(true)}>
+          Voir les {changes.length} changements
+        </Button>
+      )}
+    </Card>
   );
 }
 
@@ -322,6 +367,7 @@ export function AnalysisSection({
         <CommentsProvider {...comments}>
           <div className="space-y-3">
             {rerun.error && <Alert tone="danger">{rerun.error}</Alert>}
+            <Changes changes={a.changes} />
             <Card
               title="L'essentiel du DCE"
               color="blue"

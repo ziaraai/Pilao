@@ -19,6 +19,8 @@ export type Turn = {
   kind: "user" | "assistant";
   text: string;
   cards: AssistantCard[];
+  follow?: boolean; // the end of a work, told by itself: the answer to no question
+  open?: string | null; // of a follow-up: the screen to look at
 };
 
 export type AssistantAnswer = {
@@ -27,9 +29,15 @@ export type AssistantAnswer = {
   text: string;
   open: string | null;
   cards: AssistantCard[];
+  pending: boolean; // something it started is not over: its end will be told here
+  changed: boolean; // something was written: the pages open are out of date
 };
 
-export type AssistantHistory = { id: string; entries: Turn[] };
+export type AssistantHistory = {
+  id: string;
+  entries: Turn[];
+  pending: boolean;
+};
 
 // ---------- what to ask ----------------------------------------------------------------------
 
@@ -150,6 +158,27 @@ export function ideas(
 
 // ---------- the answers ----------------------------------------------------------------------
 
+/** The last thing said by one or the other: what Pilao tells by itself comes beside. */
+export function lastSaid(turns: Turn[]): Turn | undefined {
+  return turns.findLast((t) => !t.follow);
+}
+
+export function answersIn(turns: Turn[]): number {
+  return turns.filter((t) => t.kind === "assistant" && !t.follow).length;
+}
+
+/** What Pilao told by itself since. */
+export function news(history: Turn[], shown: Turn[]): Turn[] {
+  const known = new Set(shown.map((t) => t.id));
+  return history.filter((t) => t.follow && !known.has(t.id));
+}
+
+/** A file asked for, ready at last: it opens by itself, the rest waits for a click. */
+export function awaitedFile(turns: Turn[]): string | null {
+  const found = turns.findLast((t) => t.open?.startsWith("/fichier/"));
+  return inApp(found?.open ?? null);
+}
+
 /** The answer to the last question, when it was made but never arrived here (connection cut,
  * page reloaded): `known` answers are already on the screen. */
 export function answerTo(
@@ -157,12 +186,11 @@ export function answerTo(
   known: number,
   question: string,
 ): Turn | null {
-  const [asked, answer] = history.slice(-2);
-  const answers = history.filter((t) => t.kind === "assistant").length;
+  const [asked, answer] = history.filter((t) => !t.follow).slice(-2);
   return answer?.kind === "assistant" &&
     asked.kind === "user" &&
     asked.text === question &&
-    answers > known
+    answersIn(history) > known
     ? answer
     : null;
 }

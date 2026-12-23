@@ -4,15 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
 import { Modal } from "@/components/crm/invoice-actions";
-import {
-  Alert,
-  Badge,
-  Button,
-  Field,
-  Input,
-  Select,
-  Textarea,
-} from "@/components/ui";
+import { Alert, Badge, Button, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatCents } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -31,7 +23,6 @@ import type {
   CrmOrderLine,
   CrmProjects,
   CrmSupplier,
-  InvoiceEmail,
 } from "@/lib/types";
 
 export function OrderStateBadge({ order }: { order: CrmOrder }) {
@@ -346,97 +337,5 @@ export function CorrectReceivedForm({
         Annuler
       </Button>
     </form>
-  );
-}
-
-/** « Envoyer par e-mail »: the e-mail proposed to the supplier, changed by the user, sent only
- * on their click, the PDF joined. */
-export function OrderMailWindow({
-  order,
-  onDone,
-  onClose,
-}: {
-  order: CrmOrder;
-  onDone: (order: CrmOrder) => void;
-  onClose: () => void;
-}) {
-  const draft = useApi<InvoiceEmail>(`/crm/orders/${order.id}/email`);
-  const [to, setTo] = useState<string | null>(null);
-  const [subject, setSubject] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const send = useAction();
-  const d = draft.data;
-  const toValue = to ?? d?.to ?? "";
-  const subjectValue = subject ?? d?.subject ?? "";
-  const messageValue = message ?? d?.message ?? "";
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const res = await send.run(() =>
-      api<CrmOrder>(`/crm/orders/${order.id}/send`, {
-        json: {
-          to: toValue.trim(),
-          subject: subjectValue.trim(),
-          message: messageValue.trim(),
-        },
-      }),
-    );
-    if (res) {
-      onDone(res);
-      onClose();
-    }
-  }
-
-  return (
-    <Modal id="order-mail" title="Envoyer par e-mail" onClose={onClose}>
-      {draft.error && <Alert tone="danger">{draft.error}</Alert>}
-      {!d ? (
-        <p className="text-sm text-slate-600">Préparation de l&apos;e-mail…</p>
-      ) : (
-        <form onSubmit={submit} noValidate className="space-y-4">
-          <Field label="À" htmlFor="order-mail-to">
-            <Input
-              id="order-mail-to"
-              type="email"
-              value={toValue}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </Field>
-          <Field label="Objet" htmlFor="order-mail-subject">
-            <Input
-              id="order-mail-subject"
-              value={subjectValue}
-              maxLength={200}
-              onChange={(e) => setSubject(e.target.value)}
-            />
-          </Field>
-          <Field label="Message" htmlFor="order-mail-message">
-            <Textarea
-              id="order-mail-message"
-              rows={9}
-              maxLength={5000}
-              value={messageValue}
-              onChange={(e) => setMessage(e.target.value)}
-            />
-          </Field>
-          <p className="text-xs text-slate-600">
-            Le bon de commande (PDF) est joint. Vous recevez une copie.
-          </p>
-          {send.error && <Alert tone="danger">{send.error}</Alert>}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Retour
-            </Button>
-            <Button
-              type="submit"
-              busy={send.busy}
-              disabled={!toValue.trim() || !subjectValue.trim()}
-            >
-              Envoyer
-            </Button>
-          </div>
-        </form>
-      )}
-    </Modal>
   );
 }

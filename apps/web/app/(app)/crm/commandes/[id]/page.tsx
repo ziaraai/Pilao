@@ -5,10 +5,10 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ConfirmWindow } from "@/components/crm/invoice-actions";
+import { OrderMailWindow } from "@/components/crm/mail-window";
 import {
   CorrectReceivedForm,
   ExpectedText,
-  OrderMailWindow,
   OrderStateBadge,
   ReceiveWindow,
 } from "@/components/crm/order-actions";

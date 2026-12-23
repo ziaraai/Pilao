@@ -67,6 +67,7 @@ class AnswerOut(BaseModel):
     open: str | None
     cards: list[CardOut]
     pending: bool = False  # something it started is not over: its end will be told here
+    changed: bool = False  # something was written: the open page reads itself again
 
 
 class EntryOut(BaseModel):
@@ -118,6 +119,7 @@ class LivePageIn(BaseModel):
 class LiveAnswerOut(BaseModel):
     id: uuid.UUID  # of the entry
     open: str | None  # the screen to open
+    changed: bool = False  # something was written: the open page reads itself again
 
 
 class LiveStateOut(BaseModel):
@@ -127,6 +129,7 @@ class LiveStateOut(BaseModel):
     turn: int  # how many times something was asked
     entries: list[EntryOut]
     answer: LiveAnswerOut | None  # to the last question
+    pending: bool = False  # something started is not over: its end will be told here
     problem: str | None  # why there is none
     ended: bool
 

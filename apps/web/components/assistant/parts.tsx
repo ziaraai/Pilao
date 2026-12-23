@@ -104,6 +104,7 @@ export function Said({
     );
   const drafts = turn.cards.filter((c) => removal(c));
   const records = turn.cards.filter((c) => !removal(c));
+  const follow = inApp(turn.open ?? null); // what it told by itself: seen in one touch
   return (
     <div className="space-y-2">
       <p className="text-[15px] leading-relaxed whitespace-pre-line text-slate-900 [overflow-wrap:anywhere]">
@@ -146,6 +147,11 @@ export function Said({
             </li>
           ))}
         </ul>
+      )}
+      {follow && (
+        <Link href={follow} onClick={onOpen} className={PILL_PLAIN}>
+          Ouvrir
+        </Link>
       )}
       <div className="-ml-2 flex">
         {aloud && turn.id && <Listen id={turn.id} aloud={aloud} />}

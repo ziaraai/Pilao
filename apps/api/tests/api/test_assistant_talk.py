@@ -281,7 +281,9 @@ def test_the_yes_does_the_deed_that_was_asked_word_for_word(
     assert asked["open"] is None and [x["id"] for x in asked["cards"]] == [quote["id"]]
 
     model.steps = [{"answer": "C'est fait."}]  # it is not asked to call the tool again
+    assert not asked["changed"]
     done = say(c, "oui vas-y", conversation_id=asked["conversation_id"])
+    assert done["changed"]  # the page beside reads its data again
     assert (done["text"], done["open"]) == ("C'est fait.", "/crm/devis")
     assert "supprimé" in model.last and not c.get("/crm/quotes").json()["items"]
     tools = [e.tool for e in db.scalars(select(AssistantEntry).order_by(AssistantEntry.seq))]

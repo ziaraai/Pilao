@@ -76,4 +76,4 @@ brouillons et le journal de l'entreprise restent.
   entreprise avant les autres, et la question « inclus ou en option » reste ouverte.
 - Pas de crédits comptés pour l'instant : le budget d'IA mensuel de l'entreprise le borne ; les limites sont le lot 4.
 - Le modèle de l'assistant se choisit dans l'admin, tâche « Assistant » ; au départ, celui de la rédaction.
-- L'assistant ne crée pas de client : un nom mal entendu ferait un mauvais client. Il ouvre l'écran « Nouveau client ».
+- L'assistant ne crée pas de client : un nom mal entendu ferait un mauvais client. Il ouvre l'écran « Nouveau client ». (Remplacé par l'ADR-077 : il le crée, après une recherche dans le registre.)

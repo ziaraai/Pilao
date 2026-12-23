@@ -12,6 +12,7 @@ const NOTHING: LiveState = {
   turn: 0,
   entries: [],
   answer: null,
+  pending: false,
   problem: null,
 };
 const answer = (turn: number, open: string | null = null): LiveState => ({
@@ -20,7 +21,8 @@ const answer = (turn: number, open: string | null = null): LiveState => ({
     { kind: "user", text: `question ${turn}`, cards: [] },
     { id: `a${turn}`, kind: "assistant", text: `réponse ${turn}`, cards: [] },
   ],
-  answer: { id: `a${turn}`, open },
+  answer: { id: `a${turn}`, open, changed: false },
+  pending: false,
   problem: null,
 });
 

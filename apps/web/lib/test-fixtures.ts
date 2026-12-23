@@ -33,6 +33,7 @@ export function analysis(over: {
     prompt_version: "0.4.0",
     created_at: "2026-11-14T09:00:00Z",
     comments: [],
+    changes: [],
     memoir_started: false,
     warnings: over.warnings ?? [],
     requirements: Array.from({ length: over.requirements ?? 0 }, (_, i) => ({
@@ -121,6 +122,7 @@ export const visitSetAside: AnalysisComment = {
   set_aside: true,
   wider: false,
   undoable: true,
+  can_validate: false,
   can_keep: false,
   waiting: false,
   follow_up: null,

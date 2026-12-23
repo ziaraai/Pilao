@@ -57,7 +57,8 @@ def review(prompt):
 
 def assistant(talk):
     """The assistant (ADR-069): « un devis pour X : Y à N euros le forfait » and « voir … de X »
-    call a tool, « le planning de demain » opens it; then it says what Pilao gave."""
+    call a tool, « le planning de demain » opens it; an order is done with its tool (ADR-077);
+    then it says what Pilao gave."""
     if "<donnees" in talk[-1]["content"]:
         given = json.loads(re.search(r"<donnees[^>]*>\n(.*)\n</donnees>", talk[-1]["content"], re.S)[1])
         if given.get("a_demander"):
@@ -67,7 +68,7 @@ def assistant(talk):
             return {"answer": str(given.get("probleme", "Je n'ai pas trouvé."))}
         if "montant_ht" in given:
             return {"answer": f"Le brouillon est prêt, {given['montant_ht']} HT : relisez-le."}
-        return {"answer": "Voici, c'est ouvert à côté.", "open": True}
+        return {"answer": str(given.get("fait") or "Voici, c'est ouvert à côté."), "open": True}
     said = talk[1]["content"].split("<question>")[1].split("</question>")[0].strip()
     if draft := re.search(r"devis pour (.+?) : (.+?) à (\d+) euros le forfait", said):
         line = {"service": draft[2], "unit": "forfait", "price_euros": int(draft[3])}
@@ -76,6 +77,17 @@ def assistant(talk):
         kinds = {"le devis": "quote", "la fiche": "client", "le dossier": "bid"}
         kind = next(k for words, k in kinds.items() if words in said)
         return {"tool": "find", "args": {"what": seen[1], "kind": kind}}
+    if note := re.search(r"commentaire sur les pénalités : (.+)", said):
+        return {"tool": "note_on_tender", "args": {
+            "what": "ce dossier", "text": note[1], "point": "watch_points", "item": "pénalités de retard"}}
+    if said == "valide-le":
+        return {"tool": "settle_comment", "args": {"what": "ce dossier", "do": "validate"}}
+    if opened := re.search(r"ouvre le (CCTP) à la page (\d+)", said):
+        return {"tool": "open_file", "args": {"what": "ce dossier", "kind": "bid", "piece": opened[1], "page": int(opened[2])}}
+    if new := re.search(r"ajoute le client public (.+)", said):
+        return {"tool": "create_client", "args": {"name": new[1], "kind": "public"}}
+    if sent := re.search(r"envoie le devis (\S+) à (\S+@\S+)", said):
+        return {"tool": "send_document", "args": {"what": sent[1], "kind": "quote", "to": sent[2]}}
     if "planning de demain" in said:
         tomorrow = re.search(r'"demain": \[?"([\d-]+)"', talk[0]["content"])[1]
         return {"tool": "planning", "args": {"start": tomorrow, "end": tomorrow}}

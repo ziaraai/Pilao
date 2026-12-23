@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { QuoteMailWindow } from "@/components/crm/mail-window";
 import { Alert, Badge, Button, Field, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { LOST_REASONS, QUOTE_FLAG_LABELS, STAGE_LABELS } from "@/lib/crm";
@@ -40,7 +41,7 @@ export function FlagBadges({ quote }: { quote: CrmQuote }) {
 }
 
 /**
- * Where the quote is: « Marquer comme envoyé », « Accepté », « Perdu » (with its reason),
+ * Where the quote is: « Envoyer par e-mail » or « Marquer comme envoyé », « Accepté », « Perdu » (with its reason),
  * then « Créer le contrat » once accepted. A consultation's quote moves here too.
  */
 export function QuoteStagePanel({
@@ -53,6 +54,7 @@ export function QuoteStagePanel({
   const router = useRouter();
   const [losing, setLosing] = useState(false);
   const [copying, setCopying] = useState(false);
+  const [mailing, setMailing] = useState(false);
   const [copyTo, setCopyTo] = useState(quote.client_id ?? "");
   const clients = useApi<CrmClientItem[]>(copying ? "/crm/clients" : null);
   const [reason, setReason] = useState<LostReason | "">("");
@@ -108,7 +110,12 @@ export function QuoteStagePanel({
         <span>Étape :</span>
         <StageBadge stage={quote.stage} />
         <FlagBadges quote={quote} />
-        {quote.sent_at && <span>Envoyé le {formatDate(quote.sent_at)}</span>}
+        {quote.sent_at && (
+          <span>
+            Envoyé le {formatDate(quote.sent_at)}
+            {quote.sent_to ? ` à ${quote.sent_to}` : ""}
+          </span>
+        )}
         {quote.decided_at && quote.stage !== "sent" && (
           <span>
             · {quote.stage === "accepted" ? "Accepté" : "Perdu"} le{" "}
@@ -118,8 +125,21 @@ export function QuoteStagePanel({
         )}
       </div>
       <div className="flex flex-wrap gap-2">
+        {(quote.stage === "draft" || quote.stage === "sent") && (
+          <Button
+            variant={quote.stage === "draft" ? "primary" : "secondary"}
+            disabled={!ready || !quote.has_pdf}
+            title={ready ? undefined : "Le document se prépare."}
+            onClick={() => setMailing(true)}
+          >
+            {quote.stage === "draft"
+              ? "Envoyer par e-mail"
+              : "Renvoyer par e-mail"}
+          </Button>
+        )}
         {quote.stage === "draft" && (
           <Button
+            variant="secondary"
             busy={action.busy}
             disabled={!ready}
             title={ready ? undefined : "Le document se prépare."}
@@ -238,6 +258,13 @@ export function QuoteStagePanel({
         </div>
       )}
       {action.error && <Alert tone="danger">{action.error}</Alert>}
+      {mailing && (
+        <QuoteMailWindow
+          quote={quote}
+          onDone={onChanged}
+          onClose={() => setMailing(false)}
+        />
+      )}
     </div>
   );
 }

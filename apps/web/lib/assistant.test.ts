@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  answersIn,
   answerTo,
+  awaitedFile,
   forget,
   ideas,
   inApp,
   kindIcon,
+  lastSaid,
+  news,
   recall,
   remember,
   removal,
@@ -83,6 +87,41 @@ describe("answerTo", () => {
     // the server never got the second « A »: the first answer is not its answer
     expect(answerTo([user("A"), said("a")], 1, "A")).toBeNull();
     expect(answerTo([], 0, "A")).toBeNull();
+  });
+});
+
+describe("what Pilao tells by itself (ADR-077)", () => {
+  const user: Turn = { kind: "user", text: "Relance l'analyse", cards: [] };
+  const said: Turn = { id: "1", kind: "assistant", text: "Lancée.", cards: [] };
+  const told: Turn = {
+    id: "2",
+    kind: "assistant",
+    text: "L'analyse est refaite.",
+    cards: [],
+    follow: true,
+    open: "/dossiers/1?onglet=analyse",
+  };
+
+  it("answers no question", () => {
+    const next: Turn = { kind: "user", text: "Et après ?", cards: [] };
+    expect(answersIn([user, said, told])).toBe(1);
+    expect(lastSaid([user, said, next, told])).toEqual(next);
+    expect(answerTo([user, said, next, told], 1, "Et après ?")).toBeNull();
+    const answer: Turn = { ...said, id: "3", text: "Rien." };
+    const all = [user, said, next, told, answer];
+    expect(answerTo(all, 1, "Et après ?")).toEqual(answer);
+  });
+
+  it("is shown once", () => {
+    expect(news([user, said, told], [user, said])).toEqual([told]);
+    expect(news([user, said, told], [user, said, told])).toEqual([]);
+  });
+
+  it("opens only a file that was waited for", () => {
+    expect(awaitedFile([told])).toBeNull();
+    const file = { ...told, open: "/fichier/9" };
+    expect(awaitedFile([told, file])).toBe("/fichier/9");
+    expect(awaitedFile([{ ...told, open: null }])).toBeNull();
   });
 });
 

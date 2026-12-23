@@ -277,8 +277,16 @@ def change_work(ask: Asker, args: arg.WorkStep) -> ToolOut:
     if isinstance(item, ToolOut):
         return item
     if args.step == "finish":
+        visits = crm_projects.one_project(ask.db, item.id).visits
+        left = sum(v.status == "planned" for v in visits)
+        if left:
+            what = "le passage encore prévu" if left == 1 else f"les {left} passages encore prévus"
+            question = f"Je termine le chantier « {item.title} » et j'annule {what} ?"
+            waits = _sure(ask, item, question, "finish", "project")
+            if waits is not None:
+                return waits
         crm_projects.finish_project(ask.db, ask.user, item.id)
-        return done(ask, kind, item.id, "Chantier terminé : ses passages prévus sont annulés.")
+        return done(ask, kind, item.id, "Chantier terminé.")
     if args.step == "cancel":
         question = f"J'annule le chantier « {item.title} » et ses passages prévus ?"
         waits = _sure(ask, item, question, "cancel", "project")

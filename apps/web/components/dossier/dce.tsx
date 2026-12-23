@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 import {
@@ -386,7 +387,15 @@ export function DceSection({
                   <tbody>
                     {v.files.map((f) => (
                       <tr key={f.id} className={tableRow}>
-                        <td className="px-3 py-2 break-all">{f.path}</td>
+                        <td className="px-3 py-2 break-all">
+                          <Link
+                            href={`/fichier/${f.file_id}`}
+                            title={`Ouvrir ${f.path}`}
+                            className="text-brand-navy underline hover:no-underline"
+                          >
+                            {f.path}
+                          </Link>
+                        </td>
                         <td className="px-3 py-2">
                           <label htmlFor={`kind-${f.id}`} className="sr-only">
                             Type de {f.path}

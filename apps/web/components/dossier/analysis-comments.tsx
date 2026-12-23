@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { SourceLink } from "@/components/dossier/source";
 import { Icon } from "@/components/icon";
@@ -149,6 +150,12 @@ function CommentCard({
 }) {
   const ctx = useContext(CommentsContext);
   const act = useAction();
+  // written by the assistant, which opens the analysis at it (ADR-077)
+  const wanted = useSearchParams().get("commentaire") === c.id;
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (wanted) card.current?.scrollIntoView({ block: "center" });
+  }, [wanted]);
   if (!ctx) return null;
   const { label, tone } = outcome(c);
   const base = `/bids/${ctx.bidId}/analysis/comments/${c.id}`;
@@ -157,7 +164,10 @@ function CommentCard({
     if (next) ctx.onChange(next);
   };
   return (
-    <div className="max-w-2xl rounded-md bg-slate-50 px-3 py-2 text-sm ring-1 ring-inset ring-slate-200">
+    <div
+      ref={card}
+      className={`max-w-2xl rounded-md bg-slate-50 px-3 py-2 text-sm ring-inset ${wanted ? "ring-2 ring-brand-navy" : "ring-1 ring-slate-200"}`}
+    >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Badge tone={tone}>{label}</Badge>
         {named && <span className="font-semibold">{c.label}</span>}
@@ -181,6 +191,14 @@ function CommentCard({
       )}
       {c.status !== "reading" && (
         <div className="mt-1 flex flex-wrap items-center gap-2">
+          {c.can_validate && (
+            <PaidButton
+              action="point_review"
+              label="Valider"
+              busy={act.busy}
+              onClick={() => run(`${base}/validate`, "POST")}
+            />
+          )}
           {c.can_keep && (
             <Button
               variant="secondary"

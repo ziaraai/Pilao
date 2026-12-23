@@ -12,6 +12,12 @@ export async function downloadFile(fileId: string): Promise<void> {
   window.location.assign(await fileUrl(fileId));
 }
 
+/** The page of an address (« ?page=12 »): a whole number from 1, or none. */
+export function pageAsked(value: string | null): number | null {
+  const n = Number(value);
+  return value !== null && Number.isInteger(n) && n > 0 ? n : null;
+}
+
 export async function uploadFile(file: File): Promise<{ id: string }> {
   const form = new FormData();
   form.append("file", file);

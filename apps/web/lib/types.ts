@@ -239,6 +239,18 @@ export type MissingList = {
   items: MissingItem[];
   profile_gaps: ProfileGaps;
 };
+/** How a file opens on the screen (ADR-077). */
+export type FileView = {
+  id: string;
+  filename: string;
+  shown: "pages" | "image" | "text" | "none";
+  pages: number | null;
+  texts: { page: number; text: string }[];
+  /** Opens in the browser itself; null: it can only be downloaded. */
+  url: string | null;
+  note: string | null;
+};
+
 export type DceFile = {
   id: string;
   file_id: string;
@@ -372,6 +384,14 @@ export type AnalysisData = {
   }[];
 };
 /** What the company says of one point of the analysis (ADR-068). */
+export type AnalysisChange = {
+  kind: "new" | "changed" | "gone";
+  label: string;
+  before: string | null;
+  after: string | null;
+  source: Source | null;
+};
+
 export type AnalysisComment = {
   id: string;
   /** A key of the points of the analysis, or « all ». */
@@ -393,6 +413,8 @@ export type AnalysisComment = {
   wider: boolean;
   undoable: boolean;
   can_keep: boolean;
+  /** Noted, or left without an answer: it can be read again now (ADR-077). */
+  can_validate: boolean;
   /** Not read yet: the next whole analysis takes it (ADR-074). */
   waiting: boolean;
   /** What the latest whole analysis did of it; null: none ran since. */
@@ -423,6 +445,8 @@ export type Analysis = {
     source: Source | null;
   }[];
   comments: AnalysisComment[];
+  /** What this analysis says that the one before did not (ADR-077). */
+  changes: AnalysisChange[];
   /** Chapters are already written: they do not follow a correction by themselves. */
   memoir_started: boolean;
   warnings: string[];
@@ -1604,6 +1628,7 @@ export type CrmQuote = Quote & {
   stage: QuoteStage;
   by_assistant: boolean; // made by the assistant (ADR-069): said while it is a draft
   sent_at: string | null;
+  sent_to: string | null; // sent by e-mail from Pilao (ADR-077)
   decided_at: string | null;
   lost_reason: LostReason | null;
   issued_on: string | null;

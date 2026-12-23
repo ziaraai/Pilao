@@ -602,7 +602,8 @@ En tant qu'utilisateur, je demande dans mon dossier « qu'est-ce qu'il y a dans 
 - CA1 « Ce dossier », ou une question sans nom depuis la page d'un dossier : c'est celui de l'écran.
 - CA2 L'assistant lit l'analyse, les critères, les pièces à fournir, les points de vigilance, les commentaires, le mémoire et ses chapitres, les manques et le chiffrage (avec « Voit les prix »).
 - CA3 Ce que l'analyse ne dit pas est cherché dans les pièces du DCE ; la réponse cite la pièce et la page. Rien trouvé : c'est dit.
-- CA4 « Note que nous répondons seulement au lot 2 » : le commentaire est gardé, gratuitement, pour la prochaine analyse. L'assistant ne lance rien qui coûte un crédit.
+- CA4 « Mets un commentaire sur les pénalités : pas de problème » : le commentaire est écrit sur ce point, gratuitement, et se voit aussitôt à l'écran. « Valide-le » : l'IA relit le point (1 crédit). « Garde ma version », « Efface-le » aussi (ADR-077).
+- CA4 bis « Relance l'analyse » : elle repart avec tous les commentaires ; à la fin, la conversation dit ce qui a changé, et la page a la carte « Ce qui a changé depuis l'analyse précédente » (ADR-077).
 - CA5 Il connaît aussi les annonces de la veille, les échéances, les documents du coffre-fort et le profil. Sur la page d'un dossier, ses quatre idées parlent de ce dossier.
 
 **US-8.2 Faire préparer un devis ou une facture**
@@ -610,7 +611,7 @@ En tant qu'utilisateur, je demande dans mon dossier « qu'est-ce qu'il y a dans 
 - CA2 Il manque quelque chose (client, quantité, unité, prix) : tout est demandé d'un coup et **rien n'est créé**.
 - CA3 Facture : d'un chantier (heures pointées et produits, ou son devis : l'assistant demande), d'un devis accepté (acompte, situation, solde), d'un contrat (la période du jour). Un brouillon existe déjà : il s'ouvre.
 - CA4 La page du devis ou de la facture dit « Brouillon créé par l'assistant » tant que c'est un brouillon ; le journal de l'entreprise le garde.
-- CA5 L'assistant n'envoie rien, n'émet rien, ne signe rien, ne supprime rien et ne crée pas de client.
+- CA5 L'assistant ne signe rien et ne dépose jamais une offre. Ce qu'il envoie, émet, annule ou supprime attend un « oui » (US-8.10).
 
 **US-8.3 Mes conversations**
 - CA1 Une conversation n'est lue que par la personne qui l'a eue ; elle est effacée après 90 jours.
@@ -627,7 +628,7 @@ En tant qu'utilisateur, j'ouvre l'assistant d'un clic et je lui écris comme dan
 - CA6 Fenêtre fermée ou page changée pendant la recherche : aucune page ne s'ouvre toute seule.
 
 **US-8.5 Un brouillon et une panne dans la conversation**
-- CA1 Un brouillon préparé a sa carte : « Relire » ouvre sa page, « Supprimer » l'efface après confirmation. Envoyer un devis ou émettre une facture se fait sur leur page.
+- CA1 Un brouillon préparé a sa carte : « Relire » ouvre sa page, « Supprimer » l'efface après confirmation. Envoyer un devis ou émettre une facture se fait sur leur page, ou en le demandant (US-8.10).
 - CA2 L'IA ne répond pas : le message le dit, « Réessayer » repose la question, écrite une seule fois.
 - CA3 La connexion est coupée pendant la réponse : Pilao cherche d'abord si la réponse existe déjà, et ne prépare jamais deux fois le même brouillon.
 - CA4 Un devis en brouillon se supprime aussi sur sa page, sauf s'il est dans un dossier, ou si un contrat, un chantier ou une facture en vient.
@@ -664,6 +665,16 @@ En tant qu'utilisateur, je touche le micro une fois et je parle avec Pilao comme
 - CA4 Le coût de la minute est affiché ; les conversations sont dans les coûts d'IA de chaque entreprise.
 - CA5 (ADR-076) La langue, la voix (femme ou homme, recherche, extrait à écouter), la vitesse et la réactivité se choisissent dans la carte. Elles sont gardées quand l'essai réussit ; sinon la voix d'avant reste.
 - CA6 (ADR-076) La carte dit quand la dernière conversation s'est ouverte, ou pourquoi elle ne s'est pas ouverte, sans nommer l'entreprise.
+
+**US-8.10 Donner un ordre à l'assistant** (ADR-077)
+En tant qu'utilisateur, je dis ce qu'il faut faire, et c'est fait, sans chercher l'écran.
+- CA1 « Ajoute le client X » : un nom ou un SIRET, dit ou écrit. Pilao cherche l'entreprise dans le registre officiel et crée la fiche ; plusieurs entreprises, ou un client du même nom : il demande laquelle. Un consulat, une mairie ou un particulier se crée sans SIRET.
+- CA2 « Envoie ce devis », « Envoie la facture à claire@… » : l'assistant demande « J'envoie le devis D-… de 936,00 € HT à claire@… ? ». Rien ne part avant « oui » ; « oui, mais à Paul » ne vaut pas un oui. Le PDF est joint, une copie va à la personne. Le même envoi se fait sur la page du devis (« Envoyer par e-mail »).
+- CA3 Émettre, annuler ou supprimer une facture, supprimer un devis, annuler un chantier, arrêter un contrat : la même question d'abord. Le reste (devis accepté, paiement reçu, passage déplacé, stock, chantier, contrat, agent, article, dossier, annonce suivie) se fait tout de suite.
+- CA4 « Ouvre le CCTP à la page 12 », « Montre-moi la facture » : le fichier s'ouvre dans Pilao, à la bonne page (`/fichier/…`). Les pièces du DCE, le coffre-fort et le mémoire en PDF ont aussi leur lien « Ouvrir ».
+- CA5 La page ouverte à côté se met à jour toute seule. Un travail qui dure (analyse, rédaction, export) : la conversation donne la suite quand il finit ; un fichier attendu s'ouvre si la personne n'a pas changé de page.
+- CA6 Un compte sans « Voit les prix » n'envoie, n'ouvre et ne change ni devis, ni facture, ni commande.
+- CA7 Ce qu'il ne fait pas (profil, réglages, utilisateurs, suppression d'un dossier) : il le dit et ouvre l'écran.
 
 ## Hors périmètre V1
 

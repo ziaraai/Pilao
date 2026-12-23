@@ -56,6 +56,8 @@ CLOSED = {
     "/crm/quotes/{quote_id}",
     "/crm/quotes/{quote_id}/copy",
     "/crm/quotes/{quote_id}/stage",
+    "/crm/quotes/{quote_id}/email",
+    "/crm/quotes/{quote_id}/send",
     "/crm/quotes/{quote_id}/download",
     "/crm/quotes/{quote_id}/contract",
     "/crm/quotes/{quote_id}/project",
@@ -347,7 +349,7 @@ def test_an_account_without_the_prices_gets_no_amount_anywhere(company: Company)
     assert shown == [], "these answers hold an amount"
     # the answers this company has nothing for: none of them is about the CRM or a price
     assert not [p for p in empty if p.startswith("/crm")]
-    assert len(empty) <= 21, sorted(empty)
+    assert len(empty) <= 23, sorted(empty)
     # what stays forbidden is the administrators' part, never the prices
     assert {p for _, p, _ in unread} <= {"/organization/data-requests"}
 
@@ -516,6 +518,8 @@ def test_the_files_of_the_prices_do_not_leave(company: Company, db: Session) -> 
         for method, path in (
             ("GET", f"/files/{file_id}"),
             ("GET", f"/files/{file_id}/download-url"),
+            ("GET", f"/files/{file_id}/view"),
+            ("GET", f"/files/{file_id}/pages/1"),
             ("DELETE", f"/files/{file_id}"),
         ):
             res = company.blind.request(method, path)

@@ -8,19 +8,11 @@ import {
   useState,
 } from "react";
 
-import {
-  Alert,
-  Badge,
-  Button,
-  Field,
-  Input,
-  Select,
-  Textarea,
-} from "@/components/ui";
+import { Alert, Badge, Button, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { parisToday } from "@/lib/crm-execution";
 import { centsToInput, formatCents, parseEuros } from "@/lib/format";
-import { useAction, useApi } from "@/lib/hooks";
+import { useAction } from "@/lib/hooks";
 import {
   INVOICE_STATE_LABELS,
   LATE_LABEL,
@@ -29,7 +21,6 @@ import {
 import type { Tone } from "@/lib/labels";
 import type {
   Invoice,
-  InvoiceEmail,
   InvoiceItem,
   InvoiceState,
   PaymentMethod,
@@ -139,132 +130,6 @@ export function ConfirmWindow({
           {confirmLabel}
         </Button>
       </div>
-    </Modal>
-  );
-}
-
-/**
- * « Envoyer par e-mail » or « Relancer »: the e-mail Pilao proposes, read and changed by the
- * user, sent only on their click. The PDF goes with it, a copy to the user.
- */
-export function MailWindow({
-  invoice,
-  purpose,
-  onDone,
-  onClose,
-}: {
-  invoice: Invoice;
-  purpose: "send" | "reminder";
-  onDone: (invoice: Invoice) => void;
-  onClose: () => void;
-}) {
-  const draft = useApi<InvoiceEmail>(
-    `/crm/invoices/${invoice.id}/email?purpose=${purpose}`,
-  );
-  const [to, setTo] = useState<string | null>(null);
-  const [subject, setSubject] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const send = useAction();
-  const d = draft.data;
-  const toValue = to ?? d?.to ?? "";
-  const subjectValue = subject ?? d?.subject ?? "";
-  const messageValue = message ?? d?.message ?? "";
-  const reminder = purpose === "reminder";
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    const json = {
-      to: toValue.trim(),
-      subject: subjectValue.trim(),
-      message: messageValue.trim(),
-    };
-    const next = await send.run(() =>
-      api<Invoice>(
-        `/crm/invoices/${invoice.id}/${reminder ? "reminders" : "send"}`,
-        { json },
-      ),
-    );
-    if (next) {
-      onDone(next);
-      onClose();
-    }
-  }
-
-  const title = reminder
-    ? `Relancer${d?.level ? ` (relance ${d.level})` : ""}`
-    : "Envoyer par e-mail";
-  return (
-    <Modal id={`invoice-mail-${purpose}`} title={title} onClose={onClose}>
-      {draft.error && <Alert tone="danger">{draft.error}</Alert>}
-      {!d ? (
-        <p className="text-sm text-slate-600">Préparation de l&apos;e-mail…</p>
-      ) : (
-        <form onSubmit={onSubmit} noValidate className="space-y-4">
-          <Field label="À" htmlFor="invoice-mail-to">
-            <Input
-              id="invoice-mail-to"
-              type="email"
-              list="invoice-mail-recipients"
-              value={toValue}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </Field>
-          <datalist id="invoice-mail-recipients">
-            {d.recipients.map((r) => (
-              <option key={r.email} value={r.email}>
-                {r.name}
-              </option>
-            ))}
-          </datalist>
-          {d.recipients.length > 1 && (
-            <div className="flex flex-wrap gap-2 text-xs">
-              {d.recipients.map((r) => (
-                <button
-                  key={r.email}
-                  type="button"
-                  className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-800 ring-1 ring-inset ring-slate-300 hover:bg-slate-200"
-                  onClick={() => setTo(r.email)}
-                >
-                  {r.name ? `${r.name} — ${r.email}` : r.email}
-                </button>
-              ))}
-            </div>
-          )}
-          <Field label="Objet" htmlFor="invoice-mail-subject">
-            <Input
-              id="invoice-mail-subject"
-              value={subjectValue}
-              maxLength={200}
-              onChange={(e) => setSubject(e.target.value)}
-            />
-          </Field>
-          <Field label="Message" htmlFor="invoice-mail-message">
-            <Textarea
-              id="invoice-mail-message"
-              rows={9}
-              maxLength={5000}
-              value={messageValue}
-              onChange={(e) => setMessage(e.target.value)}
-            />
-          </Field>
-          <p className="text-xs text-slate-600">
-            Le PDF est joint. Vous recevez une copie.
-          </p>
-          {send.error && <Alert tone="danger">{send.error}</Alert>}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Retour
-            </Button>
-            <Button
-              type="submit"
-              busy={send.busy}
-              disabled={!toValue.trim() || !subjectValue.trim()}
-            >
-              {reminder ? "Envoyer la relance" : "Envoyer"}
-            </Button>
-          </div>
-        </form>
-      )}
     </Modal>
   );
 }

@@ -26,7 +26,8 @@ export function neverWorked(why: LiveEnd, heard: boolean): boolean {
 export type LiveState = {
   turn: number; // how many times something was asked
   entries: Turn[];
-  answer: { id: string; open: string | null } | null; // to the last question
+  answer: { id: string; open: string | null; changed: boolean } | null; // to the last question
+  pending: boolean; // something started is not over
   problem: string | null; // why there is none
 };
 

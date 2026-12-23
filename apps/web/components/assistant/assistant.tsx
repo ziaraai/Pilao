@@ -16,12 +16,16 @@ import { useConversation } from "@/components/assistant/use-conversation";
 import { useVoice } from "@/components/assistant/use-voice";
 import { Icon } from "@/components/icon";
 import {
+  awaitedFile,
   ideas,
   inApp,
+  lastSaid,
   type AssistantAnswer,
   type AssistantCard,
+  type Turn,
 } from "@/lib/assistant";
 import type { LiveState } from "@/lib/live";
+import { announceWritten } from "@/lib/written";
 
 /** Room for the page and the conversation side by side (Tailwind's `xl`). */
 const beside = () => window.matchMedia("(min-width: 1280px)").matches;
@@ -46,7 +50,7 @@ export function Assistant({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const talk = useConversation(userId);
+  const talk = useConversation(userId, told);
   const { open, setOpen, turns, busy, loading, failed } = talk;
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState<string | null>(null); // an answer said while closed
@@ -55,6 +59,7 @@ export function Assistant({
   const box = useRef<HTMLElement>(null);
   const now = useRef({ open, pathname });
   const askedFrom = useRef(pathname); // the screen of the last question said in real time
+  const left = useRef(pathname); // the screen the last answer left the person on
   const voice = useVoice(say, {
     open,
     page: pathname,
@@ -94,6 +99,7 @@ export function Assistant({
   function close() {
     voice.cancel();
     voice.stopReading();
+    left.current = ""; // closed on purpose: no page opens by itself any more
     setOpen(false);
     onWide(false);
     requestAnimationFrame(() => bubble.current?.focus());
@@ -111,18 +117,33 @@ export function Assistant({
 
   /** `live`: a spoken conversation goes on, even folded above the bubble. */
   function act(
-    answer: Pick<AssistantAnswer, "text" | "open"> | null,
+    answer: Pick<AssistantAnswer, "text" | "open" | "changed"> | null,
     from: string,
     live = false,
   ) {
+    left.current = from;
     if (!answer) return;
+    if (answer.changed) announceWritten(); // the page beside shows it at once
     // closed while it was looking: nothing moves under the person
     if (!now.current.open) setNote(answer.text);
     if (!now.current.open && !live) return;
     const screen = inApp(answer.open);
     if (!screen || now.current.pathname !== from) return;
+    left.current = screen.split("?")[0];
     makeRoom(answer.text);
     router.push(screen);
+  }
+
+  /** The end of a work started here, told by itself: the pages follow; a file that was waited
+   * for opens, if the person stayed where they were. */
+  function told(news: Turn[]) {
+    announceWritten();
+    const words = news.at(-1)?.text ?? null;
+    const file = awaitedFile(news);
+    const stayed = now.current.pathname === left.current && !busy;
+    if (!now.current.open) setNote(words);
+    else if (file && stayed) makeRoom(words);
+    if (file && stayed) router.push(file);
   }
 
   async function send(text: string) {
@@ -149,11 +170,11 @@ export function Assistant({
   }
 
   /** The same, in real time: Pilao has written its answer down, and is about to say it. */
-  function answered({ entries, answer, problem }: LiveState) {
-    talk.written(entries, problem);
+  function answered({ entries, answer, problem, pending }: LiveState) {
+    talk.written(entries, problem, pending);
     const said = entries.findLast((entry) => entry.id === answer?.id);
     if (answer && said)
-      act({ ...said, open: answer.open }, askedFrom.current, true);
+      act({ ...answer, text: said.text }, askedFrom.current, true);
     else if (!now.current.open) setNote(problem);
   }
 
@@ -333,7 +354,7 @@ export function Assistant({
               <Failed
                 message={failed}
                 onRetry={
-                  turns.at(-1)?.kind === "user" && !voice.live
+                  lastSaid(turns)?.kind === "user" && !voice.live
                     ? async () => act(await talk.retry(pathname), pathname)
                     : null
                 }
@@ -375,7 +396,7 @@ export function Assistant({
                 ? voice.live
                   ? "En temps réel. Parlez quand vous voulez, même pendant sa réponse. Le son n'est pas gardé."
                   : `${voice.realTime ? "Voix de secours, chacun son tour. " : ""}Parlez : Pilao répond tout seul. Le son n'est pas gardé.`
-                : "L'assistant prépare des brouillons. Rien n'est envoyé sans vous." +
+                : "L'assistant fait ce que vous demandez. Rien n'est envoyé ni supprimé sans votre « oui »." +
                   (voice.realTime && voice.canListen
                     ? " À la voix, c'est une IA : le son passe par ElevenLabs, sans être gardé."
                     : ""))}

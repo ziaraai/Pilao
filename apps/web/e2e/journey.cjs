@@ -2983,6 +2983,85 @@ function fakeMicrophone() {
     "the assistant's window: the AI down then asked again, one draft opened beside the talk, kept by a reload, deleted from its card; on a phone the answer stays above the bubble",
   );
 
+  // ADR-077: it acts. A comment on the very element, seen at once beside; validated, its answer
+  // told by itself; the CCTP opened at its page; a public client without a SIRET; a quote sent
+  // by e-mail after a « oui », and not before.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${bidUrl}?onglet=analyse`);
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  await page.getByRole("button", { name: "Nouvelle conversation" }).click();
+  const order = async (words) => {
+    await page.getByLabel("Votre demande").fill(words);
+    await page.keyboard.press("Enter");
+  };
+  const sheet = page.getByRole("list", { name: "L'essentiel du DCE" });
+  await sheet.waitFor();
+  await order("mets un commentaire sur les pénalités : pas de problème");
+  await sheet.getByText("« pas de problème »").waitFor({ timeout: 20000 });
+  await sheet.getByRole("button", { name: "Valider · 1 crédit" }).waitFor();
+  await page.screenshot({ path: `${S}/assistant-commentaire.png` });
+  await order("valide-le");
+  await sheet
+    .getByRole("button", { name: "Garder ma version" })
+    .waitFor({ timeout: 60000 });
+  await talk
+    .getByText("Le RC renvoie aux pénalités du CCAP.", { exact: false })
+    .waitFor({ timeout: 30000 }); // told by itself, without any question
+  await order("ouvre le CCTP à la page 2");
+  await page.waitForURL("**/fichier/*?page=2");
+  const second = page.getByRole("img", { name: "Page 2" });
+  await second.waitFor();
+  await page.waitForFunction(
+    () => document.querySelector('img[alt="Page 2"]')?.naturalWidth > 0,
+  );
+  await page.screenshot({ path: `${S}/assistant-cctp.png` });
+  const consulate = `Consulat d'essai ${n}`;
+  await order(`ajoute le client public ${consulate}`);
+  await page.waitForURL("**/crm/clients/*");
+  await page.getByRole("heading", { name: consulate }).waitFor();
+  await page.screenshot({ path: `${S}/assistant-client.png` });
+  await order(
+    `un devis pour ${consulate} : Lavage du hall à 300 euros le forfait`,
+  );
+  await page.waitForURL("**/crm/devis/*");
+  const heading = page.getByRole("heading", { name: /Devis n° / });
+  await heading.waitFor();
+  const quoteNumber = (await heading.first().innerText())
+    .replace("Devis n° ", "")
+    .trim();
+  await page
+    .getByRole("button", { name: "Envoyer par e-mail" })
+    .and(page.locator(":enabled"))
+    .waitFor({ timeout: 60000 }); // its PDF is ready
+  await order(`envoie le devis ${quoteNumber} à consulat@example.fr`);
+  await talk.getByText(/J'envoie .*consulat@example\.fr.*\?/).waitFor();
+  await page.getByText("Étape :").waitFor();
+  if (
+    await page
+      .getByText("à consulat@example.fr", { exact: false })
+      .locator("visible=true")
+      .and(page.locator("main *"))
+      .count()
+  )
+    throw new Error("the quote is sent before the yes");
+  await page.screenshot({ path: `${S}/assistant-envoi.png` });
+  await order("oui");
+  await page
+    .getByText(/^Envoyé le .* à consulat@example\.fr$/)
+    .waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "Renvoyer par e-mail" }).click();
+  await page.getByRole("dialog", { name: "Envoyer par e-mail" }).waitFor();
+  await page.screenshot({ path: `${S}/devis-email.png` });
+  await page
+    .getByRole("dialog", { name: "Envoyer par e-mail" })
+    .getByRole("button", { name: "Retour" })
+    .click();
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  step(
+    "the assistant acts: a comment on the element, seen at once and validated, its answer told by itself; the CCTP opened at its page; a public client without a SIRET; a quote sent by e-mail only after « oui »",
+  );
+
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits
   // left this month, the paid buttons are greyed out; Pilao adds credits, the analysis runs.
   await admin.getByRole("link", { name: "Formules", exact: true }).click();

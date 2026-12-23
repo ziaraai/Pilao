@@ -34,9 +34,27 @@ export function Badge({
 }
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "danger" | "ghost";
+  variant?: keyof typeof buttonStyles;
   busy?: boolean;
 };
+
+const buttonStyles = {
+  primary:
+    "bg-brand-navy text-white hover:bg-[#0a2a63] focus-visible:outline-brand-navy",
+  secondary:
+    "bg-white text-brand-navy ring-1 ring-inset ring-slate-400 hover:bg-slate-50",
+  danger:
+    "bg-white text-red-700 ring-1 ring-inset ring-red-300 hover:bg-red-50",
+  ghost: "text-brand-navy hover:bg-slate-100",
+};
+
+/** A link that looks like a button: it goes to a page, it does nothing by itself. */
+export function buttonClass(
+  variant: keyof typeof buttonStyles = "primary",
+  extra = "",
+): string {
+  return `inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${buttonStyles[variant]} ${extra}`;
+}
 
 export function Button({
   variant = "primary",
@@ -46,18 +64,9 @@ export function Button({
   disabled,
   ...rest
 }: ButtonProps) {
-  const styles = {
-    primary:
-      "bg-brand-navy text-white hover:bg-[#0a2a63] focus-visible:outline-brand-navy",
-    secondary:
-      "bg-white text-brand-navy ring-1 ring-inset ring-slate-400 hover:bg-slate-50",
-    danger:
-      "bg-white text-red-700 ring-1 ring-inset ring-red-300 hover:bg-red-50",
-    ghost: "text-brand-navy hover:bg-slate-100",
-  }[variant];
   return (
     <button
-      className={`inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`}
+      className={buttonClass(variant, className)}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       {...rest}

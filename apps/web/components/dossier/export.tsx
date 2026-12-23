@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
-import { Alert, Badge, Button, Card } from "@/components/ui";
+import { Alert, Badge, Button, buttonClass, Card } from "@/components/ui";
 import { api } from "@/lib/api";
 import { downloadFile } from "@/lib/files";
 import { formatDateTime } from "@/lib/format";
@@ -207,9 +208,21 @@ export function ExportCard({
                 {d.warnings.length > 0 && d.status === "ready" && (
                   <Badge tone="warning">exporté avec avertissements</Badge>
                 )}
+                {d.status === "ready" &&
+                  d.file_id &&
+                  d.kind === "memoir_pdf" && (
+                    <Link
+                      href={`/fichier/${d.file_id}`}
+                      className={buttonClass("secondary", "ml-auto py-1")}
+                    >
+                      Ouvrir
+                    </Link>
+                  )}
                 {d.status === "ready" && d.file_id && (
                   <Button
-                    className="ml-auto py-1"
+                    className={
+                      d.kind === "memoir_pdf" ? "py-1" : "ml-auto py-1"
+                    }
                     busy={download.busy}
                     aria-label={`Télécharger ${d.filename ?? ""}`}
                     onClick={() =>

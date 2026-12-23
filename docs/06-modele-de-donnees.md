@@ -345,6 +345,7 @@ assistant_entries (
   text null, tool null, args jsonb null,
   ok, facts jsonb null,    -- ce que l'outil a rendu au modèle
   cards jsonb, open null,  -- les fiches montrées, l'écran ouvert
+  follows uuid[],          -- les travaux lancés, ou celui dont la fin est racontée (ADR-077, migration 0053) ; index GIN
   at
 )
 
@@ -394,7 +395,8 @@ quotes (                   -- le devis de l'entreprise : un par dossier, ou sans
   -- CRM (ADR-058) ; dans added_lines, cost_cents facultatif (coût unitaire, jamais sur le document)
   client_id null, site_id null, title text null,     -- le client, son adresse d'intervention, l'objet
   stage text default 'draft' check (stage in ('draft','sent','accepted','lost')),
-  sent_at null, decided_at null,
+  sent_at null, sent_to null, decided_at null,      -- sent_to : envoyé par e-mail depuis Pilao (ADR-077, migration 0053)
+  mail_waiting jsonb null,  -- l'e-mail demandé avant que le PDF soit prêt : il part avec lui ; aussi sur crm_invoices et crm_orders
   lost_reason text null check (lost_reason in ('price','delay','competitor','no_follow_up','other')),
   issued_on date null, total_ht_cents bigint null   -- date et total du document préparé
 )

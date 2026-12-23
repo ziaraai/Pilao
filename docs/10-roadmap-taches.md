@@ -122,7 +122,7 @@ Un second espace de Pilao, vendu en module : la gestion commerciale de tous les 
 
 ## Assistant vocal
 
-Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne page ou prépare un brouillon ; il n'envoie et ne supprime rien. Fenêtre presque comme celle de ChatGPT, demandée par l'exploitant le 22/12.
+Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne page ou prépare un brouillon ; il n'envoie et ne supprime rien sans un « oui » (ADR-077). Fenêtre presque comme celle de ChatGPT, demandée par l'exploitant le 22/12.
 
 - [x] VOC-1 Le droit « Voit les prix », la recherche du CRM, les filtres dans l'adresse (US-1.7, US-7.19, ADR-066)
 - [x] VOC-2 Les outils de l'assistant côté serveur (lire, ouvrir, préparer un devis ou une facture en brouillon), la question écrite et le journal ; module « Assistant » éteint au départ (US-8.1 à US-8.3, ADR-069)
@@ -133,6 +133,7 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [x] VOC-3d La conversation en temps réel : ElevenLabs écoute et parle, Pilao répond ; on lui coupe la parole en parlant ; la voix directe en secours (US-8.8, US-8.9, ADR-073). Éteinte au départ, à essayer avec une vraie clé
 - [x] VOC-3e L'assistant lit tout le dossier et cherche dans les pièces du DCE, avec la page (US-8.1 bis, ADR-075)
 - [x] VOC-3f La voix en temps réel choisie dans l'administration (voix, langue, vitesse, réactivité), l'écran dit laquelle parle, second chemin quand un réseau bloque (US-8.8, US-8.9, ADR-076)
+- [x] VOC-3g L'assistant agit : commentaire sur un point et sa validation, analyse relancée et ce qui a changé, client créé, devis, facture et commande envoyés après « oui », fichiers ouverts dans Pilao, actions du CRM et des dossiers (US-8.10, ADR-077). À essayer avec un vrai modèle
 - [ ] VOC-4 Trente questions types, limite de minutes, liste des anciennes conversations
 
 ## V2 (après validation)

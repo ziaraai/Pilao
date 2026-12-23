@@ -63,6 +63,19 @@ _LOOKS = frozenset(
         "price_list",
     }
 )
+_ONLY_LOOKS = _LOOKS | {"find", "open_page", "open_file"}
+
+
+def changed(entries: list[AssistantEntry], answer: uuid.UUID) -> bool:
+    """What was asked before this answer wrote something: the pages open are out of date."""
+    wrote = False
+    for e in entries:
+        if e.kind == "user":
+            wrote = False
+        wrote = wrote or (e.kind == "tool" and e.ok is True and e.tool not in _ONLY_LOOKS)
+        if e.id == answer:
+            return wrote
+    return False
 
 
 class Step(BaseModel):
@@ -290,4 +303,5 @@ def answer(ask: Asker, text: str, conversation_id: uuid.UUID | None, page: str |
         open=screen,
         cards=cards,
         pending=any(out.follows for _, out in used),
+        changed=any(out.ok and name not in _ONLY_LOOKS for name, out in used),
     )

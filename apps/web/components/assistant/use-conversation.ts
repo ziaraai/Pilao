@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, ApiError, errorMessage } from "@/lib/api";
 import {
+  answersIn,
   answerTo,
+  lastSaid,
+  news,
   recall,
   remember,
   type AssistantAnswer,
@@ -16,12 +19,11 @@ import {
 const LOST = "La réponse n'est pas arrivée.";
 const LATE_TRIES = 6;
 const LATE_EVERY = 2500; // ms
+const FOLLOW_EVERY = 4000; // ms: the end of a work started here (an analysis, an e-mail)
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const read = (id: string) =>
   api<AssistantHistory>(`/assistant/conversations/${id}`);
-const answers = (turns: Turn[]) =>
-  turns.filter((t) => t.kind === "assistant").length;
 
 /** Cut on the way: the server may have done the work all the same. */
 const cut = (err: unknown) =>
@@ -33,14 +35,14 @@ async function late(
   id: string,
   known: number,
   question: string,
-): Promise<Turn | null> {
+): Promise<{ turn: Turn; pending: boolean } | null> {
   for (let i = 0; i < LATE_TRIES; i++) {
     if (i) await wait(LATE_EVERY);
     try {
-      const { entries } = await read(id);
+      const { entries, pending } = await read(id);
       const found = answerTo(entries, known, question);
-      if (found) return found;
-      const last = entries.at(-1);
+      if (found) return { turn: found, pending };
+      const last = lastSaid(entries);
       if (last?.kind !== "user" || last.text !== question) return null; // never got there
     } catch (err) {
       if (!cut(err)) return null;
@@ -52,9 +54,10 @@ async function late(
 /**
  * One conversation with the assistant, kept from a page to the other and through a reload of
  * the tab. A question is never sent twice: before « Réessayer » sends it again, the answer is
- * looked for in the journal (it may hold a draft already made).
+ * looked for in the journal (it may hold a draft already made). `onTold`: the end of a work
+ * started here came by itself (an analysis, an e-mail that waited for its file).
  */
-export function useConversation(user: string) {
+export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
   const [first] = useState(() => recall(user));
   const id = useRef<string | null>(first.conversation);
   const [open, setOpenState] = useState(first.open);
@@ -62,15 +65,44 @@ export function useConversation(user: string) {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(first.conversation !== null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false); // for the end of something started here
+  const latest = useRef({ turns, onTold });
+  const round = useRef(0); // an answer came: what was read before it is out of date
+  useEffect(() => {
+    latest.current = { turns, onTold };
+  });
+
+  useEffect(() => {
+    if (!waiting) return;
+    let left = false;
+    const look = async () => {
+      const [talk, before] = [id.current, round.current];
+      const state = talk && (await read(talk).catch(() => null));
+      if (left || !state || talk !== id.current || before !== round.current)
+        return;
+      const told = news(state.entries, latest.current.turns);
+      if (told.length) {
+        setTurns((shown) => [...shown, ...news(state.entries, shown)]);
+        latest.current.onTold(told);
+      }
+      if (!state.pending) setWaiting(false);
+    };
+    const timer = setInterval(() => void look(), FOLLOW_EVERY);
+    return () => {
+      left = true;
+      clearInterval(timer);
+    };
+  }, [waiting]);
 
   useEffect(() => {
     if (!first.conversation) return;
     let left = false;
     read(first.conversation)
-      .then(({ entries }) => {
+      .then(({ entries, pending }) => {
         if (left) return;
         setTurns(entries);
-        if (entries.at(-1)?.kind === "user") setFailed(LOST);
+        setWaiting(pending);
+        if (lastSaid(entries)?.kind === "user") setFailed(LOST);
       })
       .catch((err: unknown) => {
         if (left) return;
@@ -132,13 +164,13 @@ export function useConversation(user: string) {
       ...before,
       { kind: "user", text: question, cards: [] },
     ]);
-    return run(question, page, answers(turns), false, spoken);
+    return run(question, page, answersIn(turns), false, spoken);
   }
 
   async function retry(page: string): Promise<AssistantAnswer | null> {
-    const last = turns.at(-1);
+    const last = lastSaid(turns);
     if (busy || last?.kind !== "user") return null;
-    return run(last.text, page, answers(turns), true);
+    return run(last.text, page, answersIn(turns), true);
   }
 
   async function run(
@@ -150,27 +182,28 @@ export function useConversation(user: string) {
   ): Promise<AssistantAnswer | null> {
     setBusy(true);
     setFailed(null);
-    const arrived = (turn: Turn) => setTurns((before) => [...before, turn]);
+    const arrived = (turn: Turn, pending: boolean) => {
+      round.current += 1;
+      setTurns((before) => [...before, turn]);
+      if (pending) setWaiting(true);
+    };
     try {
       if (again && id.current) {
-        const found = answerTo(
-          (await read(id.current)).entries,
-          known,
-          question,
-        );
+        const { entries, pending } = await read(id.current);
+        const found = answerTo(entries, known, question);
         if (found) {
-          arrived(found);
+          arrived(found, pending);
           return null;
         }
       }
       const answer = await post(question, page, spoken);
-      const { id: said, text, cards } = answer;
-      arrived({ id: said, kind: "assistant", text, cards });
+      const { id: said, text, cards, pending } = answer;
+      arrived({ id: said, kind: "assistant", text, cards }, pending);
       return answer;
     } catch (err) {
       const found =
         cut(err) && id.current ? await late(id.current, known, question) : null;
-      if (found) arrived(found);
+      if (found) arrived(found.turn, found.pending);
       else setFailed(errorMessage(err));
       return null;
     } finally {
@@ -185,9 +218,13 @@ export function useConversation(user: string) {
   }
 
   /** What Pilao wrote down of it. */
-  function written(entries: Turn[], problem: string | null) {
+  function written(entries: Turn[], problem: string | null, pending: boolean) {
+    round.current += 1;
+    const told = news(entries, latest.current.turns);
     setTurns(entries);
     setFailed(problem);
+    setWaiting(pending);
+    if (told.length) onTold(told);
   }
 
   /** The conversation this one goes on in. */
@@ -200,8 +237,9 @@ export function useConversation(user: string) {
   async function settle() {
     if (!id.current) return;
     try {
-      const { entries } = await read(id.current);
-      written(entries, entries.at(-1)?.kind === "user" ? LOST : null);
+      const { entries, pending } = await read(id.current);
+      const lost = lastSaid(entries)?.kind === "user";
+      written(entries, lost ? LOST : null, pending);
     } catch {
       // what is on the screen stays
     }
@@ -210,6 +248,7 @@ export function useConversation(user: string) {
   function restart() {
     id.current = null;
     setTurns([]);
+    setWaiting(false);
     setFailed(null);
     remember(user, { conversation: null, open: true });
   }

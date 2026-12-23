@@ -228,7 +228,8 @@ def test_a_project_starts_with_its_visit_moves_and_ends(c: TestClient, db: Sessi
     ref = several["facts"]["plusieurs"][0]["ref"]
     assert use(c, "change_visit", step="done", what=ref)["ok"]
     assert not use(c, "change_visit", step="move", what="Dupont", person="Karim")["ok"]
-    done = use(c, "change_work", what="Dupont", step="finish")
+    # a date is still planned: the yes first
+    _, done = sure(c, db, "change_work", what="Dupont", step="finish")
     assert done["ok"] and [v["status"] for v in _visits(c, later)] == ["done", "cancelled"], done
 
 

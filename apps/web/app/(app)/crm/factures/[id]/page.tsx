@@ -9,9 +9,9 @@ import {
   ChorusWindow,
   ConfirmWindow,
   InvoiceStateBadge,
-  MailWindow,
   PaymentWindow,
 } from "@/components/crm/invoice-actions";
+import { InvoiceMailWindow } from "@/components/crm/mail-window";
 import { InvoiceEditor } from "@/components/crm/invoice-editor";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { api, apiDone } from "@/lib/api";
@@ -519,7 +519,7 @@ function InvoiceView() {
         </ConfirmWindow>
       )}
       {(open === "send" || open === "remind") && (
-        <MailWindow
+        <InvoiceMailWindow
           invoice={inv}
           purpose={open === "send" ? "send" : "reminder"}
           onDone={updated}

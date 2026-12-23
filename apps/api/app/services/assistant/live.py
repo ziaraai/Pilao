@@ -124,11 +124,16 @@ def get(db: Session, user: User, call_id: uuid.UUID) -> AssistantCall:
 
 def state(db: Session, user: User, call: AssistantCall) -> LiveStateOut:
     entry = db.get(AssistantEntry, call.answer_id) if call.answer_id is not None else None
-    answer = LiveAnswerOut(id=entry.id, open=entry.open) if entry is not None else None
     talked = journal.get(db, user, call.conversation_id)
+    answer = None
+    if entry is not None:
+        wrote = talk.changed(journal.entries(db, talked), entry.id)
+        answer = LiveAnswerOut(id=entry.id, open=entry.open, changed=wrote)
+    shown = journal.history(db, user, talked)
     return LiveStateOut(
         turn=call.turn,
-        entries=journal.history(db, user, talked).entries,
+        entries=shown.entries,
+        pending=shown.pending,
         answer=answer,
         problem=call.problem,
         ended=call.ended_at is not None,

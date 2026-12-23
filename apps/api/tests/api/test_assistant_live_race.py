@@ -27,7 +27,7 @@ from app.services.assistant.asker import Means, Next
 from tests.api.test_credits_race import NullQueue
 
 NUMBER = "conv_course"
-MEANS: Any = Means(NullQueue(), None, None, None)  # type: ignore[arg-type]
+MEANS: Any = Means(NullQueue(), None, None, None, None)  # type: ignore[arg-type]
 
 
 @pytest.fixture

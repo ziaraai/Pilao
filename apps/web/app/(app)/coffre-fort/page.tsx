@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { UploadButton } from "@/components/upload";
@@ -7,6 +8,7 @@ import {
   Alert,
   Badge,
   Button,
+  buttonClass,
   Card,
   type Color,
   Empty,
@@ -240,7 +242,13 @@ function VaultItem({
             {doc.issuer ?? "Émetteur non précisé"} — valable jusqu&apos;au{" "}
             {formatDate(doc.valid_until)}
           </span>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/fichier/${doc.file_id}`}
+              className={buttonClass("secondary")}
+            >
+              Ouvrir
+            </Link>
             <Button variant="secondary" onClick={() => setEditing(true)}>
               Modifier
             </Button>

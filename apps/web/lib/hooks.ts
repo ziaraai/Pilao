@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, ApiError, errorMessage } from "./api";
+import { onWritten } from "./written";
 
 type Result<T> = {
   key: string;
@@ -13,7 +14,8 @@ type Result<T> = {
 
 /**
  * Load ``path`` from the API. ``pollWhile`` re-fetches every few seconds while it returns
- * true (background jobs: indexing, AI reading, DCE processing, analysis).
+ * true (background jobs: indexing, AI reading, DCE processing, analysis). What the assistant
+ * writes shows at once: every page open reads its data again.
  */
 export function useApi<T>(
   path: string | null,
@@ -54,6 +56,7 @@ export function useApi<T>(
   }, [path, tick, key]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  useEffect(() => onWritten(reload), [reload]);
   const setData = useCallback((data: T) => setLast(data), []);
   return {
     data: last, // keeps showing the previous data while a reload is in flight

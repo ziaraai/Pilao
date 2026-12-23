@@ -133,6 +133,7 @@ def test_the_page_gets_a_ticket_and_nothing_else(
         "turn": 0,
         "entries": [],
         "answer": None,
+        "pending": False,
         "problem": None,
         "ended": False,
     }
@@ -209,6 +210,7 @@ def test_a_question_is_answered_aloud_and_written_down(
     assert shown["answer"] == {
         "id": shown["entries"][1]["id"],
         "open": f"/crm/devis/{quote['id']}",
+        "changed": False,  # looked at, not written
     }
     assert (shown["turn"], shown["problem"]) == (1, None)
     assert shown["entries"][1]["cards"][0]["title"] == "Vitres"
@@ -268,7 +270,7 @@ def test_the_same_question_asked_twice_is_answered_once(
 ) -> None:
     """Their side may call again for the same words (a retry): never a second draft."""
     new_client(c, "Dupont SA")
-    opened(c)
+    call = opened(c)
     line = {"service": "Lavage des vitres", "unit": "forfait", "price_euros": 250}
     model.steps = [
         {"tool": "draft_quote", "args": {"client": "Dupont", "lines": [line]}},
@@ -280,6 +282,7 @@ def test_the_same_question_asked_twice_is_answered_once(
     again, _, _ = ears.ask(on.numbers[-1])
     assert first == "Je regarde. Le brouillon est prêt." and again == "Le brouillon est prêt."
     assert len(quotes(c)) == 1 and db.scalar(select(Quote.stage)) == "draft"
+    assert state(c, call)["answer"]["changed"]  # the page beside reads itself again
 
 
 def test_a_failure_is_said_and_shown_then_tried_again(
