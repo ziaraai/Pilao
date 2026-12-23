@@ -89,7 +89,8 @@ def said(db: Session, bid_id: uuid.UUID, without: uuid.UUID | None = None) -> Sa
         numbers[number] = comment.id
         kind = "Exigence du CCTP : " if comment.point == "requirements" else ""
         label = f"{kind}{points.bare_label(comment.label)}"
-        lines.append(f"{number} · {tagless(label)} : « {tagless(comment.text)} »")
+        text = " ".join(comment.text.split())  # one line: a new line starts a new comment
+        lines.append(f"{number} · {tagless(label)} : « {tagless(text)} »")
         if known := _settled(comment):
             lines.append(f"   → {known}")
         for source in carry.sources_of([comment.subject, comment.change, comment.source]):

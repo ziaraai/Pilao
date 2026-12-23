@@ -469,7 +469,7 @@ def test_the_analysis_is_told_what_was_settled(
     reviewed(client, bid, queue, "requirements", "c'est 7h", "CCTP-1")
     model.review = {"source": P1, "set_aside": True}
     reviewed(client, bid, queue, "site_visit", "c'est pour la toiture")
-    again(client, bid, queue, "Nous répondons seulement au lot 2")
+    again(client, bid, queue, "Nous répondons seulement\n\nau lot 2")  # one line each
     said = model.prompts[-1].split("<comments>")[1].split("</comments>")[0]
     assert "C1 · Exigence" in said and "CCTP-1" not in said  # a number means nothing any more
     assert '"text": "Nettoyage quotidien des bureaux avant 7h"' in said
