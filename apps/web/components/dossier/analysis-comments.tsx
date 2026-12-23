@@ -9,9 +9,12 @@ import { Alert, Badge, Button, Spinner, Textarea } from "@/components/ui";
 import {
   commentsAt,
   commentsElsewhere,
+  followUp,
   lotSentence,
   outcome,
   placeholder,
+  relaunch,
+  WHOLE,
 } from "@/lib/analysis-comments";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -36,7 +39,8 @@ export function CommentsProvider({
 
 /**
  * « Commenter » beside a point, and under it what was said: the AI reads the DCE again for this
- * point only, then the point is corrected in place.
+ * point only, then the point is corrected in place; or « Noter »: the comment waits, free, for
+ * the next analysis (ADR-074).
  */
 export function PointComment({
   point,
@@ -58,6 +62,18 @@ export function PointComment({
   const thread = commentsAt(ctx.comments, point, item);
   const reading = thread.some((c) => c.status === "reading");
   const failed = thread.find((c) => c.status === "error");
+  const submit = async (later: boolean) => {
+    const next = await send.run(() =>
+      api<Analysis>(`/bids/${ctx.bidId}/analysis/comments`, {
+        method: "POST",
+        json: { point, item: item ?? null, text, later },
+      }),
+    );
+    if (!next) return;
+    setText("");
+    setOpen(false);
+    ctx.onChange(next);
+  };
   return (
     <>
       {!reading && (
@@ -92,26 +108,22 @@ export function PointComment({
               label="Valider"
               busy={send.busy}
               disabled={!text.trim()}
-              onClick={async () => {
-                const next = await send.run(() =>
-                  api<Analysis>(`/bids/${ctx.bidId}/analysis/comments`, {
-                    method: "POST",
-                    json: { point, item: item ?? null, text },
-                  }),
-                );
-                if (!next) return;
-                setText("");
-                setOpen(false);
-                ctx.onChange(next);
-              }}
+              onClick={() => submit(false)}
             />
+            <Button
+              variant="secondary"
+              disabled={send.busy || !text.trim()}
+              onClick={() => submit(true)}
+            >
+              Noter pour plus tard
+            </Button>
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Fermer
             </Button>
           </div>
           <p className="text-xs text-slate-500">
-            L&apos;IA relit le DCE pour ce point, puis le corrige : une minute
-            environ.
+            Valider : l&apos;IA relit ce point maintenant, une minute environ.
+            Noter : gratuit, la prochaine analyse en tiendra compte.
           </p>
           {send.error && <Alert tone="danger">{send.error}</Alert>}
         </div>
@@ -215,12 +227,15 @@ export function AnalysisComments({
   const ctx = useContext(CommentsContext);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  const wait = useAction();
   if (!ctx) return null;
   const apart = commentsElsewhere(
     ctx.comments,
     [...shown, "watch_points"], // the last one: under « Signaler un oubli »
   );
   const corrected = ctx.comments.filter((c) => c.undoable);
+  const after = followUp(ctx.comments);
+  const again = relaunch(ctx.comments);
   const lots = analysis.data?.key_info.lots ?? [];
   return (
     <section
@@ -234,11 +249,15 @@ export function AnalysisComments({
         Écrivez un commentaire à côté du point : l&apos;IA le relit et le
         corrige.
       </p>
-      {corrected.some((c) => c.wider) && (
+      {after && <Alert tone={after.tone}>{after.text}</Alert>}
+      {again && (
         <Alert tone="info">
           <p>
-            Un de vos commentaires touche aussi d&apos;autres points. Relancez
-            l&apos;analyse : elle en tiendra compte partout.
+            {again} Relancez l&apos;analyse : tout le DCE est relu avec{" "}
+            {ctx.comments.length > 1
+              ? `vos ${ctx.comments.length} commentaires`
+              : "votre commentaire"}
+            , et vos corrections restent.
           </p>
           <div className="mt-2">
             <PaidButton
@@ -312,14 +331,36 @@ export function AnalysisComments({
                 if (await onRun(text)) setText("");
               }}
             />
+            <Button
+              variant="secondary"
+              busy={wait.busy}
+              disabled={busy || !text.trim()}
+              onClick={async () => {
+                const next = await wait.run(() =>
+                  api<Analysis>(`/bids/${ctx.bidId}/analysis/comments`, {
+                    method: "POST",
+                    json: { point: WHOLE, text, later: true },
+                  }),
+                );
+                if (!next) return;
+                setText("");
+                setOpen(false);
+                ctx.onChange(next);
+              }}
+            >
+              Noter pour plus tard
+            </Button>
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Fermer
             </Button>
           </div>
           <p className="text-xs text-slate-500">
-            Tout le DCE est relu avec vos commentaires : quelques minutes.
+            Tout le DCE est relu avec tous vos commentaires : quelques minutes.
+            Ce que vous avez déjà corrigé reste.
           </p>
-          {error && <Alert tone="danger">{error}</Alert>}
+          {(error ?? wait.error) && (
+            <Alert tone="danger">{error ?? wait.error}</Alert>
+          )}
         </div>
       )}
       {apart.length > 0 && (

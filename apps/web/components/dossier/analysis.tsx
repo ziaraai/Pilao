@@ -244,6 +244,10 @@ export function AnalysisSection({
           <Alert tone="info">
             {a.error ??
               "Analyse en cours : elle prend quelques minutes pour un gros DCE."}
+            {a.comments.length > 0 &&
+              (a.comments.length > 1
+                ? ` Elle tient compte de vos ${a.comments.length} commentaires.`
+                : " Elle tient compte de votre commentaire.")}
           </Alert>
         ) : (
           <Alert tone={waiting ? "warning" : "danger"}>{a.error}</Alert>

@@ -818,7 +818,7 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - L'avis Go / No-Go est recalculé ; la date limite et l'acheteur du dossier suivent s'ils venaient de l'analyse, jamais sur ce que l'utilisateur a saisi. Les chapitres déjà rédigés ne changent pas tout seuls : l'écran le dit.
   - Table `analysis_comments` (migration `0048`), avec le point avant et après.
 - **Alternatives écartées** : relancer toute l'analyse à chaque commentaire (plus cher, plusieurs minutes, et les autres points changent) ; laisser modifier chaque case à la main (rien ne vérifierait le DCE) ; une discussion libre avec l'IA (c'est le rôle de l'assistant).
-- **Statut** : fait. Limites connues : sur un très gros DCE, « le DCE n'en dit rien » vaut pour les pages relues ; un élément d'une liste gardé sur la parole de l'entreprise est redonné à l'IA à l'analyse suivante, mais pas remis d'office ; le prompt n'a pas encore été essayé avec un vrai modèle (phase 0).
+- **Statut** : fait, complété par l'ADR-074 (ce que deviennent les commentaires à l'analyse suivante). Limites connues : sur un très gros DCE, « le DCE n'en dit rien » vaut pour les pages relues ; le prompt n'a pas encore été essayé avec un vrai modèle (phase 0).
 
 ## ADR-069 — L'assistant : des outils côté serveur, les mêmes à l'écrit et à la voix
 
@@ -894,3 +894,18 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Coût** : environ 0,08 $ la minute, silences compris (`LIVE_USD_PER_MINUTE`), compté dans le budget d'IA de l'entreprise, plus la réponse elle-même. La page ferme après 20 secondes sans personne et avant 15 minutes.
 - **Alternatives écartées** : un agent ElevenLabs avec son propre modèle et nos outils (la garde des chiffres et les droits seraient hors de Pilao, et le contenu des fiches resterait chez lui) ; leur « Speech Engine » (une WebSocket vers notre serveur : réglages Plesk à changer à la main, même prix) ; Gemini Live (ADR-071).
 - **Statut** : fait, éteint au départ. Essayé dans Chromium contre un faux ElevenLabs écrit d'après leurs bibliothèques officielles ; **pas encore avec une vraie clé**, ni sur un iPhone ou un Android réels (naturel de la voix, délai, écho).
+
+## ADR-074 — Une nouvelle analyse reprend chaque commentaire, et dit ce qu'il est devenu
+
+- **Date** : 2026-12-23
+- **Contexte** : l'ADR-068 donnait les commentaires à l'analyse suivante, sans garantie. Des tests l'ont montré : une exigence mise de côté revenait, un oubli ajouté disparaissait, un commentaire contredit ou en échec n'était jamais redonné, et rien ne le disait. Demande de l'exploitant : les commentaires doivent être pris en compte à chaque relance, « au maximum ». Conception : `docs/superpowers/specs/2026-12-23-commentaires-repris-design.md`.
+- **Décision** :
+  - **Tous les commentaires partent à l'IA**, numérotés, avec ce qui est déjà réglé (`extraction_dce` 0.7.0). Elle doit répondre à chacun : pris en compte, contredit (avec la page, sinon « pas trouvé »), pas trouvé, remplacé. Un commentaire sans réponse est « À vérifier », jamais passé sous silence.
+  - **Ce que l'entreprise a corrigé est remis par le serveur**, pas par la bonne volonté du modèle (`app/services/comment_carry.py`). La ligne est retrouvée par ce que l'IA en dit, sinon par son texte ; dans le doute, une ligne est ajoutée, jamais une autre remplacée. « Annuler » marche encore après la nouvelle analyse.
+  - **Une page plus récente que le commentaire** l'emporte sur une correction lue dans l'ancien DCE ; « Garder ma version » reste proposé. La parole de l'entreprise reste, avec un avertissement. Une page se reconnaît à son texte : le même DCE redéposé ne change rien.
+  - **Le dernier commentaire l'emporte** (« pas notre lot », puis « finalement nous répondons au lot 1 »). L'IA peut le dire, mais seulement s'il existe un commentaire plus récent sur ce point ou sur toute l'analyse.
+  - **« Noter pour plus tard »** : gratuit, pour la prochaine analyse, sur un point ou sur toute l'analyse.
+  - **Les pages citées par les commentaires sont relues d'abord** quand le DCE est trop long pour tout lire.
+  - Migration `0051` : `subject`, `confirmed_at`, `follow_up` sur `analysis_comments`.
+- **Alternatives écartées** : relancer une relecture payante par commentaire après chaque analyse (coût et durée multipliés, et la même ligne à retrouver) ; faire confiance à la consigne seule (c'est ce qui perdait les corrections) ; retrouver les lignes par embeddings (un appel de plus, un seuil opaque, pour quelques dizaines de lignes).
+- **Statut** : fait. Limites connues : une ligne réécrite avec d'autres mots, et que l'IA ne désigne pas, peut rester à côté de la correction (doublon visible, à mettre de côté) ; le prompt n'a pas encore été essayé avec un vrai modèle (phase 0).

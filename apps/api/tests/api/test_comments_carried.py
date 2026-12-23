@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai import llm
 from app.db.models import Requirement
 from tests.api.test_analysis import CCTP, SRC_CCTP, SRC_RC, full_answer
 from tests.api.test_analysis_comments import (  # noqa: F401
@@ -43,6 +44,15 @@ def reviewed(client: TestClient, bid: str, queue: FakeQueue, *said: str) -> dict
     queue.drain_reviews()
     comment: dict[str, Any] = shown(client, bid)["comments"][-1]
     return comment
+
+
+def note(client: TestClient, bid: str, point: str, text: str, item: str | None = None) -> None:
+    """« Noter »: free, for the next analysis."""
+    res = client.post(
+        f"/bids/{bid}/analysis/comments",
+        json={"point": point, "item": item, "text": text, "later": True},
+    )
+    assert res.status_code == 202, res.text
 
 
 def requirement(text: str, source: dict[str, Any], ref: str = "CCTP-1") -> dict[str, Any]:
@@ -301,14 +311,120 @@ def test_when_the_new_analysis_agrees_nothing_is_left_to_insist_on(
     assert comment["answer"] == "La nouvelle analyse vous donne raison."
 
 
+def test_a_later_comment_can_undo_what_an_earlier_one_set_aside(
+    analysed: Analysed, queue: FakeQueue, model: Reviewer
+) -> None:
+    """« pas notre lot », then « finalement nous répondons au lot 1 »: a mandatory visit must
+    not stay hidden."""
+    client, bid = analysed
+    model.review = {"source": P2, "set_aside": True}
+    reviewed(client, bid, queue, "site_visit", "la visite est pour le lot 1, pas pour nous")
+    model.extra["comment_answers"] = [
+        {"ref": "C1", "status": "replaced", "answer": "Vous répondez maintenant au lot 1."},
+        {"ref": "C2", "status": "applied", "answer": "La visite du lot 1 est reprise."},
+    ]
+    body = again(client, bid, queue, "finalement nous répondons au lot 1")
+    assert body["data"]["site_visit"]["mandatory"] is True
+    first, second = body["comments"]
+    assert (first["follow_up"], first["undoable"], first["set_aside"]) == ("replaced", False, False)
+    assert first["answer"] == "Vous répondez maintenant au lot 1."
+    assert second["follow_up"] == "applied"
+
+
+def test_nothing_is_replaced_without_a_later_comment(
+    analysed: Analysed, queue: FakeQueue, model: Reviewer
+) -> None:
+    """The AI alone never undoes what the company said."""
+    client, bid = analysed
+    model.review = {"source": P2, "set_aside": True}
+    reviewed(client, bid, queue, "requirements", "pas notre lot", "CCTP-2")
+    reviewed(client, bid, queue, "site_visit", "pas pour nous")
+    model.extra["comment_answers"] = [
+        {"ref": "C1", "status": "applied", "answer": "C'est fait."},
+        {"ref": "C2", "status": "replaced", "answer": "Remplacé."},
+    ]
+    body = again(client, bid, queue)
+    assert [c["follow_up"] for c in body["comments"]] == ["carried", "carried"]
+    assert body["data"]["site_visit"]["mandatory"] is None
+
+
+def test_a_later_note_on_the_same_point_wins_over_the_first_correction(
+    analysed: Analysed, queue: FakeQueue, model: Reviewer
+) -> None:
+    client, bid = analysed
+    model.review = {"source": C1, "value": requirement("Bureaux avant 7h", C1)}
+    reviewed(client, bid, queue, "requirements", "c'est avant 7h", "CCTP-1")
+    note(client, bid, "requirements", "non, avant 6h", "CCTP-1")
+    model.extra["requirements"] = [
+        requirement("Bureaux avant 6h", C1),
+        requirement("Vitrerie intérieure trimestrielle", C2, "CCTP-2"),
+    ]
+    model.extra["comment_answers"] = [
+        {"ref": "C2", "status": "applied", "answer": "Avant 6h.", "item": "Bureaux avant 6h"}
+    ]
+    body = again(client, bid, queue)
+    assert texts(body) == ["Bureaux avant 6h", "Vitrerie intérieure trimestrielle"]
+    assert [c["follow_up"] for c in body["comments"]] == ["replaced", "applied"]
+    assert [c["shown_item"] for c in body["comments"]] == ["CCTP-1", "CCTP-1"]
+
+
+def test_a_line_corrected_twice_is_not_doubled(
+    analysed: Analysed, queue: FakeQueue, model: Reviewer
+) -> None:
+    client, bid = analysed
+    model.review = {"source": C1, "value": requirement("Bureaux avant 7h", C1)}
+    reviewed(client, bid, queue, "requirements", "c'est avant 7h", "CCTP-1")
+    model.review = {"source": C1, "value": requirement("Désinfection des poignées le soir", C1)}
+    reviewed(client, bid, queue, "requirements", "il s'agit des poignées", "CCTP-1")
+    # this time the analysis reads it as the second comment says
+    model.extra["requirements"] = [
+        requirement("Vitrerie intérieure trimestrielle", C2),
+        requirement("Désinfection des poignées, le soir", C1, "CCTP-2"),
+    ]
+    body = again(client, bid, queue)
+    assert texts(body) == [
+        "Vitrerie intérieure trimestrielle",
+        "Désinfection des poignées le soir",
+    ]
+    assert [c["follow_up"] for c in body["comments"]] == ["replaced", "carried"]
+
+
+def test_a_note_on_the_whole_analysis_waits_too(
+    analysed: Analysed, queue: FakeQueue, model: Reviewer
+) -> None:
+    client, bid = analysed
+    before = credits_left(client)
+    note(client, bid, "all", "nous répondons seulement au lot 2")
+    [waiting] = shown(client, bid)["comments"]
+    assert (waiting["waiting"], waiting["label"]) == (True, "Toute l'analyse")
+    assert credits_left(client) == before
+    again(client, bid, queue)
+    assert "C1 · Toute l'analyse : « nous répondons seulement au lot 2 »" in model.prompts[-1]
+    # read now, a comment on the whole analysis is the analysis itself: not here
+    res = client.post(f"/bids/{bid}/analysis/comments", json={"point": "all", "text": "non"})
+    assert res.status_code == 422
+
+
+def test_what_waits_for_the_next_analysis_is_said(
+    analysed: Analysed, queue: FakeQueue, model: Reviewer
+) -> None:
+    client, bid = analysed
+    note(client, bid, "duration", "4 ans en tout")
+    assert [c["waiting"] for c in shown(client, bid)["comments"]] == [True]
+    model.error = llm.LlmProviderError("down")  # the review fails: its comment waits too
+    failed = reviewed(client, bid, queue, "site_visit", "elle est facultative")
+    model.error = None
+    assert (failed["status"], failed["waiting"]) == ("error", True)
+    body = again(client, bid, queue)
+    assert [c["waiting"] for c in body["comments"]] == [False, False]
+
+
 # ---------- every comment is given, and answered --------------------------------------------
 
 
 def test_a_failed_and_a_contradicted_comment_are_given_too(
     analysed: Analysed, queue: FakeQueue, model: Reviewer
 ) -> None:
-    from app.ai import llm
-
     client, bid = analysed
     model.error = llm.LlmProviderError("down")
     assert reviewed(client, bid, queue, "duration", "reconductible trois fois")["status"] == "error"
@@ -372,11 +488,7 @@ def test_a_note_is_free_and_waits_for_the_next_analysis(
         ("requirements", "à vérifier : 7h plutôt", "CCTP-1"),
         ("watch_points", "il manque les pénalités", None),
     ):
-        res = client.post(
-            f"/bids/{bid}/analysis/comments",
-            json={"point": point, "item": item, "text": text, "later": True},
-        )
-        assert res.status_code == 202, res.text
+        note(client, bid, point, text, item)
     assert credits_left(client) == before
     notes = shown(client, bid)["comments"]
     assert [(n["status"], n["verdict"], n["follow_up"]) for n in notes] == [

@@ -152,6 +152,10 @@ En tant qu'utilisateur, quand un point de l'analyse est faux ou ne me concerne p
 - CA5 : « Commenter toute l'analyse » (« nous répondons seulement au lot 2 », un bouton par lot) relance l'analyse avec le commentaire ; les commentaires sont donnés à toutes les analyses suivantes du dossier.
 - CA6 : « Signaler un oubli » ajoute un point de vigilance, avec sa page, si le DCE le porte.
 - CA7 : relecture qui échoue : le point ne change pas, le crédit est rendu, le commentaire peut être renvoyé.
+- CA8 (ADR-074) : « Noter pour plus tard » garde le commentaire sans frais pour la prochaine analyse ; tant qu'il attend, « Relancer avec mes commentaires » est proposé.
+- CA9 (ADR-074) : une nouvelle analyse reprend **tous** les commentaires : ce qui était corrigé, mis de côté ou ajouté le reste, même si l'IA l'oublie ; « Annuler la correction » marche encore.
+- CA10 (ADR-074) : chaque commentaire dit ce qu'il est devenu (pris en compte, pas trouvé dans le DCE, contredit avec la page, remplacé par un plus récent, à vérifier), et l'analyse le résume : « Cette analyse a relu vos 3 commentaires : 1 est à vérifier. »
+- CA11 (ADR-074) : si une page arrivée depuis dit autre chose, la correction lue dans l'ancien DCE cède (« Garder ma version » reste proposé) ; la parole de l'entreprise reste, avec un avertissement et la page.
 
 **Page du dossier — le dossier guidé** (ADR-053, remplace la page en onglets de l'ADR-047)
 

@@ -32,6 +32,19 @@ ANSWER = {
 }
 
 
+def analysis(prompt):
+    """The sheet, and one answer per comment of the company (ADR-074): the staff clause is not
+    in this DCE, the rest is applied."""
+    def said(ref, text):
+        if "reprise du personnel" in text:
+            return {"ref": ref, "status": "not_found", "item": None, "source": None,
+                    "answer": "Le DCE ne parle pas de reprise du personnel."}
+        return {"ref": ref, "status": "applied", "item": None, "source": None,
+                "answer": "La fiche en tient compte."}
+    comments = re.findall(r"^(C\d+) · .+? : « (.+?) »$", prompt, re.M)
+    return {**ANSWER, "comment_answers": [said(*c) for c in comments]}
+
+
 def review(prompt):
     """A commented point (ADR-068): the roofs' visit is not ours; the penalties are written."""
     comment = re.search(r"<commentaire>\n(.*?)\n</commentaire>", prompt, re.S).group(1)
@@ -268,7 +281,7 @@ class H(BaseHTTPRequestHandler):
                   else matches(prompt) if "<services>" in prompt
                   else INCLUSIONS if "<passages>" in prompt
                   else (LOT if "Plâtrerie" in prompt else PRICES) if "<grid>" in prompt
-                  else score(prompt) if "<tender>" in prompt else ANSWER)
+                  else score(prompt) if "<tender>" in prompt else analysis(prompt))
         body = {"id": "x", "object": "chat.completion", "created": 0, "model": "fake",
                 "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": json.dumps(answer)}}],
                 "usage": {"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500}}

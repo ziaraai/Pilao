@@ -383,6 +383,20 @@ export type AnalysisComment = {
   wider: boolean;
   undoable: boolean;
   can_keep: boolean;
+  /** Not read yet: the next whole analysis takes it (ADR-074). */
+  waiting: boolean;
+  /** What the latest whole analysis did of it; null: none ran since. */
+  follow_up:
+    | "carried"
+    | "conflict"
+    | "newer"
+    | "gone"
+    | "applied"
+    | "contradicted"
+    | "not_found"
+    | "replaced"
+    | "silent"
+    | null;
 };
 export type Analysis = {
   id: string;

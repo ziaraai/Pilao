@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   commentsAt,
   commentsElsewhere,
+  followUp,
   lotSentence,
   outcome,
   placeholder,
+  relaunch,
 } from "@/lib/analysis-comments";
 import { analysisNotes } from "@/lib/notes";
 import { analysis, SRC, visitSetAside } from "@/lib/test-fixtures";
@@ -88,6 +90,98 @@ describe("the comments on the analysis", () => {
     expect(outcome(comment({ status: "error", verdict: null })).tone).toBe(
       "danger",
     );
+  });
+
+  it("says what the new analysis did of each comment (ADR-074)", () => {
+    const after = (over: Partial<AnalysisComment>) => outcome(comment(over));
+    // a correction found again keeps its own words
+    expect(after({ follow_up: "carried" }).label).toBe("Corrigé");
+    expect(after({ follow_up: "carried", set_aside: true }).label).toBe(
+      "Mis de côté",
+    );
+    expect(after({ follow_up: "conflict", verdict: "company" })).toEqual({
+      label: "Le DCE a changé : vérifiez",
+      tone: "warning",
+    });
+    expect(after({ follow_up: "newer", verdict: "kept" }).label).toBe(
+      "Le DCE a changé",
+    );
+    expect(after({ follow_up: "gone", verdict: "kept" }).label).toBe(
+      "N'est plus dans le DCE",
+    );
+    expect(after({ follow_up: "applied", verdict: "noted" })).toEqual({
+      label: "Pris en compte",
+      tone: "ok",
+    });
+    expect(after({ follow_up: "contradicted", verdict: "noted" }).tone).toBe(
+      "warning",
+    );
+    expect(after({ follow_up: "not_found", verdict: "noted" }).label).toBe(
+      "Pas trouvé dans le DCE",
+    );
+    expect(after({ follow_up: "replaced", verdict: "noted" })).toEqual({
+      label: "Remplacé",
+      tone: "neutral",
+    });
+    expect(after({ follow_up: "silent", verdict: "noted" })).toEqual({
+      label: "À vérifier",
+      tone: "warning",
+    });
+    expect(after({ waiting: true, verdict: "noted" }).label).toBe(
+      "Noté pour la prochaine analyse",
+    );
+  });
+
+  it("sums up the comments the analysis took, and those to check", () => {
+    expect(followUp([])).toBeNull();
+    expect(followUp([comment({})])).toBeNull(); // no whole analysis since
+    expect(followUp([comment({ follow_up: "carried" })])).toEqual({
+      text: "Votre commentaire est repris dans cette analyse.",
+      tone: "ok",
+    });
+    expect(
+      followUp([
+        comment({ follow_up: "carried" }),
+        comment({ follow_up: "applied", verdict: "noted" }),
+        comment({}),
+      ]),
+    ).toEqual({
+      text: "Vos 2 commentaires sont repris dans cette analyse.",
+      tone: "ok",
+    });
+    expect(
+      followUp([
+        comment({ follow_up: "carried" }),
+        comment({ follow_up: "silent", verdict: "noted" }),
+        comment({ follow_up: "newer", verdict: "kept" }),
+      ]),
+    ).toEqual({
+      text: "Cette analyse a relu vos 3 commentaires : 2 sont à vérifier.",
+      tone: "warning",
+    });
+  });
+
+  it("offers to run the analysis again when a comment waits for it", () => {
+    expect(relaunch([comment({})])).toBeNull();
+    expect(relaunch([comment({ waiting: true })])).toBe(
+      "Un commentaire attend la prochaine analyse.",
+    );
+    expect(
+      relaunch([comment({ waiting: true }), comment({ waiting: true })]),
+    ).toBe("2 commentaires attendent la prochaine analyse.");
+    expect(relaunch([comment({ wider: true })])).toBe(
+      "Un de vos commentaires touche aussi d'autres points.",
+    );
+    // undone: it no longer touches anything
+    expect(relaunch([comment({ wider: true, undoable: false })])).toBeNull();
+  });
+
+  it("lists first the comments to check", () => {
+    const all = [
+      comment({ id: "ok", point: "all", follow_up: "applied" }),
+      comment({ id: "look", point: "all", follow_up: "silent" }),
+    ];
+    expect(commentsElsewhere(all, []).map((c) => c.id)).toEqual(["look", "ok"]);
   });
 
   it("gives an example that fits the point, and a sentence for a lot", () => {

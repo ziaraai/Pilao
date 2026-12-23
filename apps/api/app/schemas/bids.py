@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator
 
-from app.domain.analysis_points import POINTS
+from app.domain.analysis_points import ALL, POINTS
 
 BidStatus = Literal["to_review", "in_progress", "submitted", "won", "lost", "dropped"]
 # a public tender, or a company asking for a quote on part of a lot (ADR-052)
@@ -201,6 +201,8 @@ class AnalysisCommentIn(BaseModel):
 
     @model_validator(mode="after")
     def _known(self) -> "AnalysisCommentIn":
+        if self.later and self.point == ALL and self.item is None:
+            return self
         point = POINTS.get(self.point)
         if point is None:
             raise ValueError("point inconnu")
@@ -239,7 +241,8 @@ class AnalysisCommentOut(BaseModel):
     wider: bool
     undoable: bool  # its correction is in the analysis shown
     can_keep: bool  # « Garder ma version »
-    # what the latest whole analysis did of it (ADR-074); None: none ran since
+    waiting: bool  # not read yet: the next whole analysis takes it (ADR-074)
+    # what the latest whole analysis did of it; None: none ran since
     follow_up: (
         Literal[
             "carried",
@@ -249,6 +252,7 @@ class AnalysisCommentOut(BaseModel):
             "applied",
             "contradicted",
             "not_found",
+            "replaced",
             "silent",
         ]
         | None

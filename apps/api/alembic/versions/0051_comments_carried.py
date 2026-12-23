@@ -34,7 +34,7 @@ def upgrade() -> None:
         op.f("ck_analysis_comments_follow_up"),
         "analysis_comments",
         "follow_up in ('carried','conflict','newer','gone','applied','contradicted',"
-        "'not_found','silent')",
+        "'not_found','replaced','silent')",
     )
 
 

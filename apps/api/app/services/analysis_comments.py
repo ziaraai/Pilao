@@ -554,6 +554,12 @@ def _sync_requirements(db: Session, analysis: DceAnalysis) -> None:
         db.delete(gone)
 
 
+def waiting(comment: AnalysisComment, analysis: DceAnalysis) -> bool:
+    """Said since this analysis, and not in it yet (a note, or a review that failed)."""
+    noted = comment.verdict == "noted" and comment.created_at > analysis.created_at
+    return comment.status == "error" or (noted and comment.follow_up is None)
+
+
 def shown_item(comment: AnalysisComment, analysis_id: uuid.UUID) -> str | None:
     """The item the comment is shown under, by its text of today; None once it left the sheet,
     or when the requirements were numbered again by a later analysis."""

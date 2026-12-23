@@ -169,7 +169,7 @@
         "type": "object",
         "properties": {
           "ref": { "type": "string", "pattern": "^C[0-9]+$" },
-          "status": { "enum": ["applied", "contradicted", "not_found"] },
+          "status": { "enum": ["applied", "contradicted", "not_found", "replaced"] },
           "answer": { "type": "string" },
           "item": { "type": ["string", "null"], "description": "Texte exact de la ligne de la fiche commentée" },
           "source": { "anyOf": [{ "$ref": "#/$defs/source" }, { "type": "null" }] }

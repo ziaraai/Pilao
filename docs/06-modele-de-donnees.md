@@ -327,6 +327,9 @@ analysis_comments (        -- ce que l'entreprise dit d'un point de l'analyse (A
   set_aside, wider,        -- ne concerne pas l'entreprise ; touche d'autres points
   proposed jsonb null,     -- « Garder ma version » : ce que le DCE contredit
   change jsonb null,       -- le point avant et après, pour « Annuler »
+  subject jsonb null,      -- la ligne telle qu'elle était : retrouvée par son texte à l'analyse suivante (ADR-074, migration 0051)
+  confirmed_at null,       -- dernier « Garder ma version » : le DCE de ce jour-là était connu
+  follow_up null,          -- ce que la dernière analyse en a fait : carried | conflict | newer | gone | applied | contradicted | not_found | replaced | silent
   created_at, updated_at
 )
 

@@ -262,7 +262,7 @@ class CommentAnswer(BaseModel):
     """What the analysis did of one comment of the company (ADR-074)."""
 
     ref: str
-    status: Literal["applied", "contradicted", "not_found"]
+    status: Literal["applied", "contradicted", "not_found", "replaced"]
     answer: str = Field(min_length=1)
     item: str | None = None  # the line of this sheet it is about, word for word
     source: Source | None = None

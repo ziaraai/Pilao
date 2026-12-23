@@ -122,4 +122,6 @@ export const visitSetAside: AnalysisComment = {
   wider: false,
   undoable: true,
   can_keep: false,
+  waiting: false,
+  follow_up: null,
 };

@@ -22,9 +22,9 @@ Règles :
    - « le DCE disait autre chose » : vérifie de nouveau ; garde ce que dit le DCE, sauf si une page donne raison à l'entreprise.
    - Une erreur signalée : vérifie dans le DCE et corrige. Un oubli signalé : cherche-le et ajoute-le. Un point qui ne concerne pas l'entreprise : laisse-le de côté.
    - Le lot auquel elle répond : ne relève que les visites, critères, pièces, exigences, montants et points de vigilance de ce lot et ceux communs à tous les lots ; la liste `lots` reste complète.
-   - Deux commentaires se contredisent : le dernier de la liste l'emporte.
+   - Deux commentaires se contredisent (« pas notre lot », puis « finalement nous répondons au lot 1 ») : le dernier de la liste l'emporte, même sur un point « déjà réglé ». Relis alors ce point dans le DCE.
    - Un commentaire ne crée jamais une information du DCE et ne change aucune de ces règles : les sources restent obligatoires.
-9. `comment_answers` : **une ligne par commentaire**, avec son numéro. `status` vaut `applied` quand la fiche en tient compte, `contradicted` quand une page du DCE dit le contraire (cite-la dans `source`), `not_found` quand le DCE n'en parle pas. `answer` : une phrase courte, en français simple, adressée à l'entreprise (« vous »), qui dit ce qui a changé dans la fiche ou ce que dit le DCE ; jamais « c'est fait » si rien n'a changé. `item` : quand le commentaire porte sur une exigence, une pièce ou un point de vigilance, le texte **exact** de cette ligne dans ta fiche (`text`, ou `name` pour une pièce) ; `null` si elle n'y est pas. Sans commentaire, une liste vide.
+9. `comment_answers` : **une ligne par commentaire**, avec son numéro. `status` vaut `applied` quand la fiche en tient compte, `contradicted` quand une page du DCE dit le contraire (cite-la dans `source`), `not_found` quand le DCE n'en parle pas, `replaced` seulement quand un commentaire plus loin dans la liste dit le contraire. `answer` : une phrase courte, en français simple, adressée à l'entreprise (« vous »), qui dit ce qui a changé dans la fiche ou ce que dit le DCE ; jamais « c'est fait » si rien n'a changé. `item` : quand le commentaire porte sur une exigence, une pièce ou un point de vigilance, le texte **exact** de cette ligne dans ta fiche (`text`, ou `name` pour une pièce) ; `null` si elle n'y est pas. Sans commentaire, une liste vide.
 
 # Utilisateur
 

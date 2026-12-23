@@ -509,9 +509,28 @@ function fakeMicrophone() {
   await notes
     .getByRole("button", { name: "Garder ma version" })
     .waitFor({ state: "detached" });
-  await notes.getByRole("button", { name: "Annuler la correction" }).click();
-  await notes.getByText("Facultative", { exact: true }).waitFor();
-  // On the whole analysis: it runs again with the comment, which stays listed
+  // ADR-074: noted for free, for the next analysis
+  await analysisPanel
+    .getByRole("button", { name: "Signaler un oubli" })
+    .click();
+  await analysisPanel
+    .getByLabel("Votre commentaire : ce que l'analyse n'a pas vu")
+    .fill("Il manque la reprise du personnel.");
+  await analysisPanel
+    .getByRole("button", { name: "Noter pour plus tard" })
+    .click();
+  await analysisPanel
+    .getByText("Noté pour la prochaine analyse", { exact: true })
+    .waitFor();
+  await analysisPanel
+    .getByRole("button", { name: "Relancer avec mes commentaires · 2 crédits" })
+    .waitFor();
+  await page.screenshot({
+    path: `${S}/02d-analyse-note.png`,
+    fullPage: true,
+  });
+  // On the whole analysis: it runs again with every comment; the correction stays, and each
+  // comment says what became of it
   await analysisPanel
     .getByRole("button", { name: "Commenter toute l'analyse" })
     .click();
@@ -523,10 +542,26 @@ function fakeMicrophone() {
     .click();
   await analysisPanel.getByText("Analyse en cours", { exact: false }).waitFor();
   await analysisPanel
+    .getByText("Elle tient compte de vos 3 commentaires", { exact: false })
+    .waitFor();
+  await analysisPanel
     .getByText("Pris en compte", { exact: true })
     .waitFor({ timeout: 90000 });
+  await analysisPanel
+    .getByText("Cette analyse a relu vos 3 commentaires : 1 est à vérifier.")
+    .waitFor();
+  await notes.getByText("Ne vous concerne pas", { exact: true }).waitFor();
+  await analysisPanel
+    .getByText("Pas trouvé dans le DCE", { exact: true })
+    .waitFor();
+  await page.screenshot({
+    path: `${S}/02e-analyse-reprise.png`,
+    fullPage: true,
+  });
+  await notes.getByRole("button", { name: "Annuler la correction" }).click();
+  await notes.getByText("Facultative", { exact: true }).waitFor();
   step(
-    "analysis commented: a point corrected by the AI, one the DCE contradicts, undone, the whole analysis run again",
+    "analysis commented: a point corrected by the AI, one the DCE contradicts, a free note, the whole analysis run again: the correction stays, each comment is answered",
   );
 
   // 6b. Memoir outline (P2-01) and references (P2-02)

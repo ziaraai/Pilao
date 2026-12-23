@@ -10,7 +10,8 @@ word, and it is always said.
 import hashlib
 import logging
 import uuid
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -36,6 +37,7 @@ GONE = (
     "La page qui le disait n'est plus dans le DCE, et la nouvelle analyse n'en parle plus :"
     " vérifiez."
 )
+REPLACED = "Un de vos commentaires plus récents l'emporte."
 AGREES = "La nouvelle analyse vous donne raison."
 NOT_PROVED = "Pilao n'a trouvé aucune page du DCE qui en parle : vérifiez."
 SILENT = "La nouvelle analyse n'a pas répondu à ce commentaire : vérifiez ce point."
@@ -45,7 +47,7 @@ SILENT = "La nouvelle analyse n'a pas répondu à ce commentaire : vérifiez ce 
 class Answer:
     """What the new analysis says of one comment, its page already checked."""
 
-    status: str  # applied | contradicted | not_found
+    status: str  # applied | contradicted | not_found | replaced
     text: str
     item: str | None  # the line of its sheet that the comment is about
     source: dict[str, Any] | None
@@ -139,7 +141,8 @@ def carry(
     ).all()
     if not comments:
         return data
-    work = _Carry(db, analysis, data, _Dce(db, analysis.bid_id, docs))
+    work = _Carry(db, analysis, data, _Dce(db, analysis.bid_id, docs), _corrected_again(comments))
+    answers = {**answers, **_replaced(comments, answers)}
     for comment in comments:
         work.follow(comment, answers.get(comment.id))
     logger.info(
@@ -148,14 +151,76 @@ def carry(
     return work.data
 
 
+def _replaced(
+    comments: Sequence[AnalysisComment], answers: dict[uuid.UUID, Answer]
+) -> dict[uuid.UUID, Answer]:
+    """The company changed its mind: a later note on the same point, in the new sheet, wins over
+    an earlier correction; so does one on the whole analysis, when the AI says so. The AI alone
+    never undoes what the company said: without a later comment, its « replaced » is no answer."""
+    out: dict[uuid.UUID, Answer] = {}
+    for n, comment in enumerate(comments):
+        answer = answers.get(comment.id)
+        later = comments[n + 1 :]
+        said = answer is not None and answer.status == "replaced"
+        if said and not any(c.point in (comment.point, points.ALL) for c in later):
+            out[comment.id] = Answer("silent", SILENT, None, None)
+        elif comment.change is not None:
+            for c in later:
+                found = answers.get(c.id)
+                if c.change is not None or found is None or found.status != "applied":
+                    continue
+                if _about(c) == _about(comment):
+                    text = answer.text if said and answer is not None else REPLACED
+                    out[comment.id] = Answer("replaced", text, found.item, None)
+    return out
+
+
+def _corrected_again(comments: Sequence[AnalysisComment]) -> set[uuid.UUID]:
+    """The corrections of a line that a later comment corrected again, or set aside."""
+
+    def line(comment: AnalysisComment, side: str) -> tuple[str, str] | None:
+        row = (comment.change or {}).get(side)
+        if not rules.is_item(comment.point, comment.item) or not isinstance(row, dict):
+            return None
+        return comment.point, rules.text_of(comment.point, row)
+
+    return {
+        comment.id
+        for n, comment in enumerate(comments)
+        if (now := line(comment, "after")) is not None
+        and any(line(later, "before") == now for later in comments[n + 1 :])
+    }
+
+
+def _about(comment: AnalysisComment) -> tuple[Any, ...]:
+    """The point, and the line of the list as it reads on the sheet the comment was last on."""
+    if comment.item is None:
+        # something forgotten: each one is its own point
+        whole = None if comment.point != "watch_points" else comment.id
+        return (comment.point, whole)
+    after = (comment.change or {}).get("after")
+    item = rules.key_of(comment.point, after) if isinstance(after, dict) else comment.item
+    return (comment.point, item, comment.dce_analysis_id)
+
+
 class _Carry:
-    def __init__(self, db: Session, analysis: DceAnalysis, data: dict[str, Any], dce: _Dce) -> None:
+    def __init__(
+        self,
+        db: Session,
+        analysis: DceAnalysis,
+        data: dict[str, Any],
+        dce: _Dce,
+        corrected_again: set[uuid.UUID],
+    ) -> None:
         self.db, self.analysis, self.data, self.dce = db, analysis, data, dce
+        self._corrected_again = corrected_again
         self._sheets: dict[uuid.UUID, dict[str, Any]] = {}
         self._taken: set[str] = set()  # numbers kept for a requirement that may come back
 
     def follow(self, comment: AnalysisComment, answer: Answer | None) -> None:
-        if comment.change is None:
+        if answer is not None and answer.status == "replaced":
+            self._given_up(comment, answer)
+        elif comment.change is None:
             self._word(comment, answer)
         elif not rules.is_item(comment.point, comment.item):
             self._rubric(comment, comment.change)
@@ -214,6 +279,9 @@ class _Carry:
         fixed = comment.verdict == "fixed"
         at = self._place(comment, answer.item if answer else None)
         if at is None:
+            if comment.id in self._corrected_again:  # the later one puts the line back
+                self._given_up(comment, Answer("replaced", REPLACED, None, None))
+                return
             if fixed and lost:
                 comment.verdict, comment.follow_up, comment.answer = "kept", "gone", GONE
                 comment.proposed, comment.change = rules.unsourced(change["after"]), None
@@ -275,6 +343,14 @@ class _Carry:
             comment.item = rules.key_of(comment.point, reading)
             if comment.point == "requirements":
                 self._label(comment, comment.item)
+
+    def _given_up(self, comment: AnalysisComment, answer: Answer) -> None:
+        comment.status, comment.error = "done", None
+        located = replace(answer, status="applied")
+        comment.verdict = "noted"
+        self._word(comment, located)  # finds its line by what it had corrected
+        comment.change, comment.proposed, comment.set_aside = None, None, False
+        comment.follow_up = "replaced"
 
     # ---------- a comment without a correction ----------------------------------------------
 

@@ -370,6 +370,7 @@ def _comments_out(db: ScopedDb, analysis: DceAnalysis) -> list[AnalysisCommentOu
                 wider=c.wider,
                 undoable=here and c.change is not None,
                 can_keep=here and c.verdict == "kept",
+                waiting=ready and comments_svc.waiting(c, analysis),
                 follow_up=c.follow_up,
             )
         )

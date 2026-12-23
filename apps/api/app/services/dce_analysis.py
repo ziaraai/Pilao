@@ -406,6 +406,7 @@ def comment_answers(
         ranked = sorted(
             checked,
             key=lambda pair: (
+                pair[0].status != "replaced",  # it says so of the comments, not of its part
                 pair[0].status != "applied",
                 pair[0].status != "contradicted" or pair[1] is None,
             ),
