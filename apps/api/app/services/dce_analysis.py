@@ -31,12 +31,14 @@ from app.db.models import (
 from app.domain import framework_amounts
 from app.domain import go_no_go as gng
 from app.domain import vault as vault_rules
+from app.domain.analysis_diff import Change, compare, told
 from app.domain.dce import amends
 from app.domain.deadlines import parse_datetime
 from app.domain.trades import TRADES
 from app.schemas.dce_analysis import CommentAnswer, DceAnalysisData, DceExtraction, Source
 from app.services import bid_facts, comment_carry, company_word, credits
 from app.services import vault as vault_svc
+from app.services.assistant import follow
 from app.services.jobs import set_job_status
 from app.workers.queue import ANALYSIS_JOB_TIMEOUT_SECONDS, JobQueue
 
@@ -497,6 +499,38 @@ def close_stale(db: Session, analysis: DceAnalysis) -> None:
     its credits given back (lot 4). Caller commits."""
     analysis.status, analysis.error = "error", INTERRUPTED
     set_job_status(db, JOB_KIND, analysis.id, "error", INTERRUPTED)
+    _tell(db, analysis)
+
+
+def changes(db: Session, analysis: DceAnalysis) -> list[Change] | None:
+    """What this analysis says that the one before did not; None when it is the first."""
+    if analysis.status != "ready" or analysis.data is None:
+        return None
+    before = db.scalars(
+        select(DceAnalysis)
+        .where(
+            DceAnalysis.bid_id == analysis.bid_id,
+            DceAnalysis.status == "ready",
+            DceAnalysis.created_at < analysis.created_at,
+        )
+        .order_by(DceAnalysis.created_at.desc())
+    ).first()
+    if before is None or before.data is None:
+        return None
+    return compare(before.data, analysis.data)
+
+
+def _tell(db: Session, analysis: DceAnalysis) -> None:
+    """The end of the analysis, in the conversation that asked for it (ADR-077)."""
+    title = f"« {db.get_one(Bid, analysis.bid_id).title} »"
+    if analysis.status == "error":
+        text = f"L'analyse de {title} n'a pas abouti, vos crédits sont rendus. {analysis.error}"
+    else:
+        found = changes(db, analysis)
+        text = f"L'analyse de {title} est prête."
+        if found is not None:
+            text += f" {told(found)}"
+    follow.tell(db, analysis.id, text)
 
 
 def rerun(db: Session, bid: Bid, queue: JobQueue, user_id: uuid.UUID) -> DceAnalysis:
@@ -634,6 +668,7 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
     fresh.data, fresh.warnings, fresh.calls = data, warnings, len(calls)
     fresh.model, fresh.prompt_version, fresh.status = model, prompt.version, "ready"
     set_job_status(db, JOB_KIND, analysis_id, "done")
+    _tell(db, fresh)
     db.commit()
 
 
@@ -644,6 +679,8 @@ def _fail(db: Session, analysis_id: uuid.UUID, message: str, retrying: bool = Fa
     if analysis is not None:
         analysis.status, analysis.error = ("processing" if retrying else "error"), message
         set_job_status(db, JOB_KIND, analysis_id, "pending" if retrying else "error", message)
+        if not retrying:
+            _tell(db, analysis)
     db.commit()
 
 

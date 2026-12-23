@@ -7,6 +7,7 @@ the margin keeps following what the agents note as used (lot 2): the two never a
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -22,7 +23,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, IdMixin, OrgScoped, TimestampMixin
@@ -99,6 +100,8 @@ class CrmOrder(IdMixin, TimestampMixin, OrgScoped, Base):
     )
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sent_to: Mapped[str | None] = mapped_column(Text)
+    # ADR-077: {to, subject, message, user_id}: leaves as soon as the PDF is ready
+    mail_waiting: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     sent_how: Mapped[str | None] = mapped_column(Text)
     docx_file_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("files.id", ondelete="SET NULL")

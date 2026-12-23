@@ -191,6 +191,8 @@ class CrmInvoice(IdMixin, TimestampMixin, OrgScoped, Base):
     )
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sent_to: Mapped[str | None] = mapped_column(Text)
+    # ADR-077: {to, subject, message, user_id}: leaves as soon as the PDF is ready
+    mail_waiting: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     sent_how: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")

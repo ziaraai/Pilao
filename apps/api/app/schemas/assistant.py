@@ -31,6 +31,8 @@ class ToolOut(BaseModel):
     facts: dict[str, Any]  # for the model: French, ready to say
     open: str | None = None  # the screen to open
     cards: list[CardOut] = []
+    # the works it started: their end is told in the conversation (never given to the model)
+    follows: list[uuid.UUID] = []
 
 
 class ToolIn(BaseModel):
@@ -64,6 +66,7 @@ class AnswerOut(BaseModel):
     text: str
     open: str | None
     cards: list[CardOut]
+    pending: bool = False  # something it started is not over: its end will be told here
 
 
 class EntryOut(BaseModel):
@@ -71,11 +74,13 @@ class EntryOut(BaseModel):
     kind: Literal["user", "assistant"]
     text: str
     cards: list[CardOut] = []
+    follow: bool = False  # the end of a work, told by itself: the answer to no question
 
 
 class HistoryOut(BaseModel):
     id: uuid.UUID
     entries: list[EntryOut]
+    pending: bool = False
 
 
 class VoiceOut(BaseModel):

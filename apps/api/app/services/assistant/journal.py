@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ApiError
 from app.db.models import AssistantConversation, AssistantEntry, CrmInvoice, Quote, User
 from app.schemas.assistant import CardOut, Channel, EntryOut, HistoryOut, ToolOut
+from app.services.assistant import follow as follow_up
 from app.services.assistant.asker import PRICED
 
 HIDDEN_ANSWER = "Cette réponse parlait de prix : votre compte ne les voit plus."
@@ -80,6 +81,7 @@ def used(
         facts=out.facts,
         cards=kept,
         open=out.open,
+        follows=out.follows,
     )
 
 
@@ -90,7 +92,7 @@ def entries(db: Session, talk: AssistantConversation) -> list[AssistantEntry]:
 
 def unanswered(before: list[AssistantEntry]) -> AssistantEntry | None:
     """The last question, when no answer came: the service failed, or the person went on."""
-    last = next((e for e in reversed(before) if e.kind != "tool"), None)
+    last = next((e for e in reversed(before) if e.kind != "tool" and not e.follows), None)
     return last if last is not None and last.kind == "user" else None
 
 
@@ -116,7 +118,8 @@ def _as_it_is(db: Session, card: CardOut) -> CardOut | None:
 def history(db: Session, user: User, talk: AssistantConversation) -> HistoryOut:
     """What was said, for the screen."""
     out = []
-    for e in entries(db, talk):
+    found = entries(db, talk)
+    for e in found:
         if e.kind == "tool":
             continue
         text = e.text or ""
@@ -129,5 +132,6 @@ def history(db: Session, user: User, talk: AssistantConversation) -> HistoryOut:
             if e.kind == "assistant" and not readable(user, text):
                 text = HIDDEN_ANSWER
         kind: Literal["user", "assistant"] = "user" if e.kind == "user" else "assistant"
-        out.append(EntryOut(id=e.id, kind=kind, text=text, cards=cards))
-    return HistoryOut(id=talk.id, entries=out)
+        follow = kind == "assistant" and bool(e.follows)
+        out.append(EntryOut(id=e.id, kind=kind, text=text, cards=cards, follow=follow))
+    return HistoryOut(id=talk.id, entries=out, pending=follow_up.pending(found))

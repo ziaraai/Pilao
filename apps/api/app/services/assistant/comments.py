@@ -2,6 +2,7 @@
 analysis or on the whole of it, then validated, kept or removed on their word. The same service
 as the screen, with the same price: a note is free, a point read again costs a credit."""
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from app.db.models import AnalysisComment, Bid, DceAnalysis
@@ -95,8 +96,10 @@ def note_on_tender(ask: Asker, args: arg.TenderNote) -> ToolOut:
     else:
         comment, now = same, False
     facts = {"dossier": bid.title} | _told(comment)
+    follows: list[uuid.UUID] = []
     if now:
         facts |= {"etat": READS, "credits": credits_spent(ask, svc.ACTION)}
+        follows = [comment.id]
     elif point == points.ALL:
         facts["pour_l_appliquer"] = (
             "Noté sur toute l'analyse. « Relancer l'analyse » (rerun_analysis) relit tout le DCE "
@@ -107,7 +110,13 @@ def note_on_tender(ask: Asker, args: arg.TenderNote) -> ToolOut:
             "Noté sur ce point, gratuit. Si la personne dit de valider : settle_comment, "
             f"{credits_spent(ask, svc.ACTION, spent=False)}."
         )
-    return ToolOut(ok=True, facts=facts, open=_screen(bid, comment), cards=cards_of(ask, bid))
+    return ToolOut(
+        ok=True,
+        facts=facts,
+        open=_screen(bid, comment),
+        cards=cards_of(ask, bid),
+        follows=follows,
+    )
 
 
 # ---------- validate, keep, remove -----------------------------------------------------------
@@ -198,4 +207,30 @@ def settle_comment(ask: Asker, args: arg.CommentDeed) -> ToolOut:
         facts=said(dossier=bid.title, commentaires=[_told(c) for c in done]) | state,
         open=_screen(bid, done[-1]),
         cards=cards_of(ask, bid),
+        follows=[c.id for c in done] if args.do == "validate" else [],
+    )
+
+
+# ---------- the whole analysis again ---------------------------------------------------------
+
+
+def rerun_analysis(ask: Asker, args: arg.Rerun) -> ToolOut:
+    bid = dossier_of(ask, args.what)
+    if isinstance(bid, ToolOut):
+        return bid
+    analysis = svc.relaunch(ask.db, ask.user, bid, args.comment, ask.queue)
+    if analysis.status == "error":
+        return ToolOut(ok=False, facts={"probleme": analysis.error})
+    return ToolOut(
+        ok=True,
+        facts=said(
+            dossier=bid.title,
+            commentaire_ajoute=args.comment,
+            etat="L'analyse est relancée avec tous les commentaires : quelques minutes. Pilao "
+            "dira ici ce qui a changé.",
+            credits=credits_spent(ask, "dce_analysis"),
+        ),
+        open=_screen(bid),
+        cards=cards_of(ask, bid),
+        follows=[analysis.id],
     )

@@ -33,11 +33,13 @@ from app.db.models import (
     User,
 )
 from app.domain import analysis_points as points
+from app.domain.analysis_diff import where
 from app.domain.dce import normalize
 from app.schemas.bids import AnalysisCommentIn
 from app.schemas.dce_analysis import DceAnalysisData, PointReview, Source
 from app.services import bid_facts, credits
 from app.services import dce_analysis as analysis_svc
+from app.services.assistant import follow
 from app.services.company_word import bare, comments_of, said, tagless
 from app.services.dce_analysis import Doc
 from app.services.jobs import set_job_status
@@ -220,6 +222,20 @@ def note(db: Session, user: User, bid: Bid, text: str) -> AnalysisComment:
     return comment
 
 
+def relaunch(
+    db: Session, user: User, bid: Bid, comment: str | None, queue: JobQueue
+) -> DceAnalysis:
+    """The whole analysis again, with the company's comments and the one given here."""
+    ensure_idle(db, bid)
+    if comment:
+        note(db, user, bid, comment)
+    try:
+        return analysis_svc.rerun(db, bid, queue, user.id)
+    except ApiError:
+        db.rollback()  # refused: the comment is not kept, who wrote it still has its text
+        raise
+
+
 def ask(
     db: Session,
     user: User,
@@ -325,11 +341,33 @@ def close_stale(db: Session, comment: AnalysisComment) -> None:
     """A review left for dead: failed, its credit given back (caller commits)."""
     comment.status, comment.error = "error", INTERRUPTED
     set_job_status(db, JOB, comment.id, "error", INTERRUPTED)
+    _tell(db, comment)
+
+
+_ENDS = {
+    "fixed": "Le point est corrigé dans l'analyse.",
+    "company": "L'analyse suit votre version.",
+    "kept": "Le DCE dit autre chose, rien n'est changé : dites « garde ma version » pour l'imposer.",
+    "answered": "Il n'y avait rien à corriger.",
+}
+
+
+def _tell(db: Session, comment: AnalysisComment) -> None:
+    """How the review ended, in the conversation that asked for it (ADR-077)."""
+    label = f"« {points.bare_label(comment.label)} »"
+    if comment.status == "error":
+        text = f"{label} : la relecture n'a pas abouti, le crédit est rendu. {comment.error}"
+    else:
+        end = "Le point est mis de côté." if comment.set_aside and comment.change else None
+        text = f"{label} : {comment.answer or ''}{where(comment.source)} "
+        text += end or _ENDS.get(comment.verdict or "", "")
+    follow.tell(db, comment.id, " ".join(text.split()))
 
 
 def _fail(db: Session, comment: AnalysisComment, message: str) -> None:
     comment.status, comment.error = "error", message
     set_job_status(db, JOB, comment.id, "error", message)  # gives the credit back
+    _tell(db, comment)
     db.commit()
 
 
@@ -466,6 +504,7 @@ def _settle(
             _fail(db, comment, GONE)
             return
     set_job_status(db, JOB, comment.id, "done")
+    _tell(db, comment)
     logger.info("point %s of %s read again: %s", comment.point, bid.id, comment.verdict)
     db.commit()
 

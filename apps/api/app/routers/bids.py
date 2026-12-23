@@ -20,6 +20,7 @@ from app.db.models import (
 from app.domain import framework_amounts, imposed_font
 from app.routers.files import Storage, _scanner
 from app.schemas.bids import (
+    AnalysisChangeOut,
     AnalysisCommentIn,
     AnalysisCommentOut,
     AnalysisOut,
@@ -207,14 +208,8 @@ def run_analysis(
     """Re-run the AI analysis on the latest ready DCE version (paid in credits, lot 4), with the
     comments of the company and the one given here (ADR-068)."""
     bid = _bid(db, bid_id)
-    comments_svc.ensure_idle(db, bid)
-    if data is not None and data.comment:
-        comments_svc.note(db, ctx.user, bid, data.comment)
-    try:
-        analysis = analysis_svc.rerun(db, bid, queue, ctx.user.id)
-    except ApiError:
-        db.rollback()  # refused: the comment is not kept, the screen still has its text
-        raise
+    comment = data.comment if data is not None else None
+    analysis = comments_svc.relaunch(db, ctx.user, bid, comment, queue)
     return _analysis_out(db, analysis)
 
 
@@ -353,6 +348,16 @@ def _analysis_out(db: ScopedDb, analysis: DceAnalysis) -> AnalysisOut:
         prompt_version=analysis.prompt_version,
         created_at=analysis.created_at,
         comments=_comments_out(db, analysis),
+        changes=[
+            AnalysisChangeOut(
+                kind=x.kind,
+                label=x.label,
+                before=x.before,
+                after=x.after,
+                source=_source_out(x.source),
+            )
+            for x in analysis_svc.changes(db, analysis) or []
+        ],
         memoir_started=db.scalar(
             select(Memoir.id).where(Memoir.bid_id == analysis.bid_id, Memoir.status != "draft")
         )

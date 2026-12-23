@@ -56,6 +56,9 @@ class Quote(IdMixin, TimestampMixin, OrgScoped, Base):
         Text, nullable=False, default="draft", server_default="draft"
     )
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_to: Mapped[str | None] = mapped_column(Text)  # by e-mail from Pilao; null: otherwise
+    # ADR-077: {to, subject, message, user_id}: leaves as soon as the PDF is ready
+    mail_waiting: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     lost_reason: Mapped[str | None] = mapped_column(Text)
     issued_on: Mapped[date | None] = mapped_column(Date)  # the date of its document (Paris)

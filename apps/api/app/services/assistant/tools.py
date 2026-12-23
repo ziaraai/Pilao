@@ -669,6 +669,13 @@ TOOLS: dict[str, Tool] = {
         comments.settle_comment,
         _bids_open,
     ),
+    "rerun_analysis": Tool(
+        "Relancer (ou lancer) l'analyse de tout le DCE d'un dossier, avec les commentaires. "
+        "Payant en crédits : seulement si la personne le demande.",
+        arg.Rerun,
+        comments.rerun_analysis,
+        _bids_open,
+    ),
     "notices": Tool(
         "Les annonces trouvées par la veille : proposées, suivies ou écartées, avec leur note.",
         arg.Notices,

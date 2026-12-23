@@ -14,7 +14,7 @@ from app.db.models import MemoirSection
 from tests.api.crm_helpers import crm_company, set_modules
 from tests.api.test_analysis import CCTP, DEADLINE, RC, SRC_CCTP, SRC_RC
 from tests.api.test_analysis_comments import P1, P2, Reviewer, model
-from tests.api.test_assistant_tools import ALL, offered, use
+from tests.api.test_assistant_tools import ALL, offered, talk, use
 from tests.api.test_bids import deposit, new_bid, zipped
 from tests.api.test_dossier_follows import noticed
 from tests.api.test_price_right import colleague_of
@@ -122,7 +122,7 @@ def test_the_comments_are_read_and_one_is_noted_for_free(c: TestClient, bid: str
     before = c.get("/credits").json()["total"]
     out = use(c, "note_on_tender", what="hospitalier", text="Nous répondons au lot 2")
     assert out["ok"] and "relanc" in out["facts"]["pour_l_appliquer"].lower()
-    assert out["open"] == f"/dossiers/{bid}?onglet=analyse"
+    assert out["open"].startswith(f"/dossiers/{bid}?onglet=analyse")
     assert c.get("/credits").json()["total"] == before
     (told,) = part(c, "comments")["commentaires"]
     assert "Nous répondons au lot 2" in told["commentaire"] and told["etat"]
@@ -331,3 +331,101 @@ def test_the_tools_follow_the_modules(make_client: Factory, outbox: Outbox, db: 
     assert not (tender | {"notices"}) & offered(crm)
     bids = crm_company(make_client, outbox, db, n=2, modules=("reponse", "assistant"))
     assert tender | {"to_do", "company"} <= offered(bids) and "notices" not in offered(bids)
+
+
+# ---------- the analysis again, and what changed (ADR-077) ----------------------------------
+
+
+def told_later(c: TestClient, talk_id: str) -> list[dict[str, Any]]:
+    entries = c.get(f"/assistant/conversations/{talk_id}").json()["entries"]
+    return [e for e in entries if e["follow"]]
+
+
+def test_the_analysis_runs_again_and_tells_what_changed(
+    c: TestClient, queue: FakeQueue, model: Reviewer, bid: str
+) -> None:
+    first = part(c, "changes")
+    assert "première" in first["changements"]
+    prices = {p["action"]: p["credits"] for p in c.get("/credits").json()["prices"]}
+    price = prices["dce_analysis"]
+    left = c.get("/credits").json()["total"]
+    talk_id = talk(c)
+    said = {"what": "hospitalier", "comment": "Nous répondons au lot 2"}
+    out = use(c, "rerun_analysis", talk_id, **said)
+    assert out["ok"], out
+    assert out["open"] == f"/dossiers/{bid}?onglet=analyse"
+    assert c.get("/credits").json()["total"] == left - price
+    assert f"{price} crédit" in str(out["facts"])
+    assert [x["text"] for x in comments(c, bid)] == ["Nous répondons au lot 2"]
+    assert c.get(f"/assistant/conversations/{talk_id}").json()["pending"] is True
+    again = use(c, "rerun_analysis", talk_id, **said)  # heard twice
+    assert not again["ok"] and c.get("/credits").json()["total"] == left - price
+
+    model.extra = EXTRA | {
+        "site_visit": {"mandatory": False, "dates": [], "details": None, "source": P2},
+        "watch_points": [
+            *EXTRA["watch_points"],
+            {
+                "title": "Reprise du personnel",
+                "text": "Onze agents à reprendre, annexe 7",
+                "severity": "warning",
+                "source": P2,
+            },
+        ],
+    }
+    queue.drain_analyses()
+    (told,) = told_later(c, talk_id)
+    assert "est prête" in told["text"]
+    assert "Visite : pas obligatoire, avant c'était obligatoire" in told["text"]
+    assert "Reprise du personnel" in told["text"]
+    assert told["cards"][0]["id"] == bid
+    assert c.get(f"/assistant/conversations/{talk_id}").json()["pending"] is False
+    changed = part(c, "changes")["changements"]
+    assert [x.split(" : ")[0] for x in changed] == ["Visite", "Nouveau, point de vigilance"]
+    sheet = c.get(f"/bids/{bid}/analysis").json()
+    assert [(x["kind"], x["label"], x["before"], x["after"]) for x in sheet["changes"]] == [
+        ("changed", "Visite", "obligatoire", "pas obligatoire"),
+        (
+            "new",
+            "Point de vigilance",
+            None,
+            "Reprise du personnel : Onze agents à reprendre, annexe 7",
+        ),
+    ]
+    assert sheet["changes"][0]["source"]["page"] == 2
+
+
+def test_an_analysis_that_fails_is_told_too(
+    c: TestClient, queue: FakeQueue, model: Reviewer, bid: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.ai import llm
+
+    talk_id = talk(c)
+    left = c.get("/credits").json()["total"]
+    assert use(c, "rerun_analysis", talk_id, what="hospitalier")["ok"]
+
+    def broke(*a: Any, **k: Any) -> Any:
+        raise llm.LlmError("Aucun modèle d'IA configuré.")
+
+    monkeypatch.setattr(llm, "complete", broke)
+    queue.drain_analyses()
+    (told,) = told_later(c, talk_id)
+    assert "n'a pas abouti" in told["text"] and "Aucun modèle" in told["text"]
+    assert c.get("/credits").json()["total"] == left
+
+
+def test_a_validated_comment_tells_what_the_dce_says(
+    c: TestClient, queue: FakeQueue, model: Reviewer, bid: str
+) -> None:
+    talk_id = talk(c)
+    said = {"what": "hospitalier", "item": "la visite", "text": "Lot 1", "apply_now": True}
+    assert use(c, "note_on_tender", talk_id, **said)["ok"]
+    model.review = {
+        "answer": "La visite ne vaut que pour le lot 1.",
+        "source": P2,
+        "value": {"mandatory": False, "dates": [], "details": "Lot 1", "source": P2},
+    }
+    queue.drain_reviews()
+    (told,) = told_later(c, talk_id)
+    assert told["text"].startswith("« Visite » : La visite ne vaut que pour le lot 1. (RC.pdf")
+    assert "corrigé" in told["text"]

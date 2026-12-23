@@ -279,6 +279,16 @@ class AnalysisCommentOut(BaseModel):
     )
 
 
+class AnalysisChangeOut(BaseModel):
+    """What this analysis says that the one before did not (ADR-077)."""
+
+    kind: Literal["new", "changed", "gone"]
+    label: str
+    before: str | None
+    after: str | None
+    source: SourceOut | None
+
+
 class AnalysisOut(BaseModel):
     id: uuid.UUID
     status: Literal["pending", "processing", "ready", "error", "waiting_credits"]
@@ -295,4 +305,5 @@ class AnalysisOut(BaseModel):
     framework_amounts: FrameworkAmountsOut | None = None
     imposed_font: ImposedFontOut | None = None  # read from the memoir format constraints
     comments: list[AnalysisCommentOut] = Field(default_factory=list)  # ADR-068
+    changes: list[AnalysisChangeOut] = Field(default_factory=list)  # since the one before
     memoir_started: bool = False  # its chapters already written do not follow a correction

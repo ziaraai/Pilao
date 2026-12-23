@@ -14,7 +14,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, IdMixin, OrgScoped, TimestampMixin
@@ -44,6 +44,7 @@ class AssistantEntry(IdMixin, OrgScoped, Base):
         CheckConstraint("kind in ('user','assistant','tool')", name="kind"),
         CheckConstraint("(kind = 'tool') = (tool is not null)", name="tool"),
         Index("ix_assistant_entries_conversation_id_seq", "conversation_id", "seq"),
+        Index("ix_assistant_entries_follows", "follows", postgresql_using="gin"),
     )
 
     conversation_id: Mapped[uuid.UUID] = mapped_column(
@@ -62,6 +63,11 @@ class AssistantEntry(IdMixin, OrgScoped, Base):
         JSONB, nullable=False, default=list, server_default="[]"
     )
     open: Mapped[str | None] = mapped_column(Text)  # the screen it opened
+    # ADR-077: of a tool, the works it started (an analysis, a comment read, an e-mail to send);
+    # of an answer, the work whose end it tells: nobody asked for that one
+    follows: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), nullable=False, default=list, server_default="{}"
+    )
     at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

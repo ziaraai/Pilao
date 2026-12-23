@@ -1,5 +1,5 @@
 """A written question (ADR-069): the model picks a tool and the words to give it, Pilao does the
-work with the rights of the person, the model says it in a sentence. Six tools at most, and no
+work with the rights of the person, the model says it in a sentence. Eight tools at most, and no
 figure of the model's own: it is asked again once, then replaced by a plain sentence."""
 
 import json
@@ -36,15 +36,32 @@ from app.services.company_word import tagless
 from app.services.crm_search import by_kind
 
 TASK = "assistant"
-MAX_TOOLS = 6  # a dossier: read it, search its pieces, search again with other words
+MAX_TOOLS = 8  # a dossier: read it, search its pieces, search again with other words
 HISTORY = 12  # entries of the conversation given again: about the last three questions
 FACTS_KEPT = 3000  # characters of an earlier result: enough for its references
 ANSWER_TOKENS = 1200
 FOUND = "Voici ce que j'ai trouvé."
 NOT_FOUND = "Je n'ai pas trouvé. Pouvez-vous le dire autrement ?"
 UNAVAILABLE = "L'assistant est momentanément indisponible. Réessayez dans un instant."
-# these are asked to be seen; the others open their screen only when the person wants it
-_OPENS = frozenset({"find", "open_page", "draft_quote", "draft_invoice", "note_on_tender"})
+# these only look something up: their screen opens when the person wants it. What the others did
+# is shown
+_LOOKS = frozenset(
+    {
+        "read",
+        "read_tender",
+        "search_tender",
+        "read_chapter",
+        "notices",
+        "company",
+        "list",
+        "planning",
+        "to_do",
+        "figures",
+        "hours",
+        "stock",
+        "price_list",
+    }
+)
 
 
 class Step(BaseModel):
@@ -141,7 +158,7 @@ def _shown(used: list[tuple[str, ToolOut]]) -> list[CardOut]:
 
 def _screen(used: list[tuple[str, ToolOut]], wanted: bool) -> str | None:
     for name, out in reversed(used):
-        if out.ok and out.open and (name in _OPENS or wanted):
+        if out.ok and out.open and (name not in _LOOKS or wanted):
             return out.open
     return None
 
@@ -233,4 +250,11 @@ def answer(ask: Asker, text: str, conversation_id: uuid.UUID | None, page: str |
     screen = _screen(used, wanted)
     cards = _shown(used)
     entry = journal.answered(ask.db, talk, sentence, cards, screen)
-    return AnswerOut(conversation_id=talk.id, id=entry.id, text=sentence, open=screen, cards=cards)
+    return AnswerOut(
+        conversation_id=talk.id,
+        id=entry.id,
+        text=sentence,
+        open=screen,
+        cards=cards,
+        pending=any(out.follows for _, out in used),
+    )

@@ -20,6 +20,7 @@ from app.db.models import (
     Requirement,
 )
 from app.domain import framework_amounts
+from app.domain.analysis_diff import line
 from app.domain.assistant import euros
 from app.domain.dce import normalize
 from app.domain.deadlines import parse_datetime
@@ -405,6 +406,18 @@ def _comments(ask: Asker, bid: Bid) -> Facts:
     return {"nombre": len(told), "commentaires": told[-ROWS:]}
 
 
+def _changes(ask: Asker, bid: Bid) -> Facts:
+    analysis = analysis_of(ask, bid)
+    if analysis is None or analysis.status != "ready":
+        return {"analyse": _state(analysis)}
+    found = dce_analysis.changes(ask.db, analysis)
+    if found is None:
+        return {"changements": "c'est la première analyse de ce dossier : rien à comparer"}
+    if not found:
+        return {"changements": "rien n'a changé par rapport à l'analyse d'avant"}
+    return {"nombre": len(found), "changements": [line(c) for c in found[:ROWS]]}
+
+
 def _memoir(ask: Asker, bid: Bid) -> Facts:
     memoir = missing.latest_memoir(ask.db, bid)
     analysis = analysis_of(ask, bid)
@@ -498,14 +511,14 @@ def _prices(ask: Asker, bid: Bid) -> Facts:
                 lignes_sans_prix=sheet.missing_count or None,
                 lignes=[
                     said(
-                        quoi=line.label,
-                        quantite=line.quantity,
-                        unite=line.unit,
-                        heures=line.hours,
-                        total_ht=euros(line.total_cents),
+                        quoi=x.label,
+                        quantite=x.quantity,
+                        unite=x.unit,
+                        heures=x.hours,
+                        total_ht=euros(x.total_cents),
                     )
-                    for line in sheet.lines
-                    if not line.excluded
+                    for x in sheet.lines
+                    if not x.excluded
                 ][:ROWS],
             )
         )
@@ -521,6 +534,7 @@ _READ: dict[str, tuple[Callable[[Asker, Bid, Data], Facts], str]] = {
 }
 _PLAIN: dict[str, tuple[Callable[[Asker, Bid], Facts], str]] = {
     "comments": (_comments, "analyse"),
+    "changes": (_changes, "analyse"),
     "memoir": (_memoir, "memoire"),
     "missing": (_missing, "memoire"),
     "files": (_files_part, "dce"),

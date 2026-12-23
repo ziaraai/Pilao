@@ -49,6 +49,7 @@ TenderPart = Literal[
     "documents",
     "watch_points",
     "comments",
+    "changes",
     "memoir",
     "missing",
     "files",
@@ -72,7 +73,7 @@ class Tender(Arguments):
         description="summary : l'essentiel ; conditions : dates, montant, durée, lots, visite, "
         "plateforme ; criteria : critères de notation ; requirements : exigences du CCTP ; "
         "documents : pièces à fournir ; watch_points : avis et points de vigilance ; comments : "
-        "ce que l'entreprise a commenté ; memoir : le mémoire et ses chapitres ; missing : ce "
+        "ce que l'entreprise a commenté ; changes : ce que la dernière analyse a changé ; memoir : le mémoire et ses chapitres ; missing : ce "
         "qu'il manque ; files : les fichiers du DCE ; prices : le chiffrage.",
     )
 
@@ -130,6 +131,14 @@ class TenderNote(Arguments):
         description="true si la personne demande aussi de valider : l'IA relit ce point tout de "
         "suite et le corrige.",
     )
+
+
+class Rerun(Arguments):
+    what: Words = Field(description=WHAT)
+    comment: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+        | None
+    ) = Field(default=None, description="Ce que la personne précise sur le marché, s'il y a.")
 
 
 class CommentDeed(Arguments):
