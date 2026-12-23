@@ -48,6 +48,7 @@ from app.exports.dc_forms import FORMS, PROOF_LABELS, french_date
 from app.exports.frame_docx import fill_frame
 from app.exports.memoir_docx import Chapter, MemoirExportData, RequirementRow, build_memoir
 from app.exports.pdf import PdfConverter, PdfUnavailable
+from app.services.assistant import follow
 from app.services.documents import (
     DOCX_MIME,
     PARIS,
@@ -422,6 +423,7 @@ def run_export(
         failed.status = "error"
         failed.error = f"{exc} Téléchargez le Word et enregistrez-le en PDF depuis Word."
         set_job_status(db, JOB_EXPORT, doc_id, "error", failed.error)
+        follow.tell(db, doc_id, failed.error)
         db.commit()
         return
 
@@ -429,3 +431,6 @@ def run_export(
     memoir.status = "exported"
     set_job_status(db, JOB_EXPORT, doc_id, "done")
     save_file(db, org, doc, content, f"{base}.{ext}", mime, ext, storage)
+    text = f"« {base}.{ext} » est prêt : relisez-le avant de le déposer."
+    follow.tell(db, doc_id, text, f"/fichier/{doc.file_id}")  # asked to the assistant (ADR-077)
+    db.commit()

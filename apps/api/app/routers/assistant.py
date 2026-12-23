@@ -2,6 +2,7 @@
 the journal of the conversation; what leaves the company waits for a « oui » (ADR-077)."""
 
 import uuid
+from dataclasses import replace
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, Response
@@ -71,7 +72,7 @@ def use_tool(
     """One tool, for the voice: the model runs in the browser, Pilao decides here."""
     _tools_limiter.check(str(ctx.user.id))
     asker = _asker(ctx, db, means, journal.get(db, ctx.user, conversation_id))
-    return tools.used(asker, body.name, body.args)
+    return tools.used(replace(asker, said=journal.words(db, asker.talk)), body.name, body.args)
 
 
 @router.post("/messages")

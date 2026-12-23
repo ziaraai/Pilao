@@ -1,6 +1,7 @@
 """What each tool takes. A model gives « » or null for what it was not told: both are None."""
 
-from datetime import date
+import re
+from datetime import date, time
 from decimal import Decimal
 from typing import Annotated, Any, Literal, get_args, get_origin
 
@@ -20,6 +21,25 @@ Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 ListKind = Literal["quote", "invoice", "contract", "project", "order", "client", "bid"]
 Day = Annotated[date, Field(description="AAAA-MM-JJ")]
 WHAT = "Les mots de l'utilisateur (« Dupont »), un numéro, ou la référence courte r-… d'une fiche."
+
+
+def _number(value: object) -> object:
+    """« 1 250,50 » as a model may write it."""
+    if isinstance(value, str):
+        return "".join(value.replace(",", ".").split())
+    return value
+
+
+def _clock(value: object) -> object:
+    """« 8h30 », « 8 h », « 08:30 »."""
+    if isinstance(value, str) and (said := _HOUR.fullmatch(value.strip().lower())):
+        return f"{int(said[1]):02d}:{said[2] or '00'}"
+    return value
+
+
+_HOUR = re.compile(r"(\d{1,2})\s*(?:h|:)\s*(\d{2})?(?::00)?")
+Clock = Annotated[time, BeforeValidator(_clock), Field(description="HH:MM")]
+Minutes = Annotated[int, Field(ge=15, le=24 * 60)]
 
 
 def _yes(value: object) -> object:
@@ -345,6 +365,212 @@ class DraftInvoice(Arguments):
         return value.replace(",", ".").replace(" ", "") if isinstance(value, str) else value
 
 
+class QuoteStep(Arguments):
+    what: Words = Field(description=WHAT)
+    step: Literal["sent", "accepted", "lost", "draft", "copy", "delete", "project", "contract"] = (
+        Field(
+            description="sent : remis au client autrement que par Pilao ; accepted ; lost ; "
+            "draft : le remettre en brouillon ; copy : en faire un nouveau, pareil ; delete : "
+            "supprimer un brouillon ; project : planifier son chantier ; contract : en faire un "
+            "contrat d'entretien."
+        )
+    )
+    reason: Literal["price", "delay", "competitor", "no_follow_up", "other"] | None = Field(
+        default=None,
+        description="Perdu parce que… price : trop cher ; delay : délai ; competitor : un "
+        "concurrent ; no_follow_up : sans suite ; other.",
+    )
+
+
+class InvoiceStep(Arguments):
+    what: Words = Field(description=WHAT)
+    step: Literal["issue", "paid", "sent", "cancel", "copy", "delete"] = Field(
+        description="issue : l'émettre (numéro définitif) ; paid : noter un paiement reçu ; "
+        "sent : remise autrement que par Pilao ; cancel : l'annuler par un avoir ; copy ; "
+        "delete : supprimer un brouillon."
+    )
+    amount_euros: Decimal | None = Field(
+        default=None, gt=0, le=Decimal(10**8), description="Reçu, TTC. Rien : tout le reste dû."
+    )
+    method: Literal["transfer", "cheque", "cash", "card", "direct_debit"] | None = Field(
+        default=None, description="virement, chèque, espèces, carte, prélèvement."
+    )
+    day: Day | None = Field(default=None, description="Le jour du paiement. Rien : aujourd'hui.")
+
+    @field_validator("amount_euros", mode="before")
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+
+class OrderStep(Arguments):
+    step: Literal["prepare", "place", "received", "cancel", "delete"] = Field(
+        description="prepare : préparer les commandes de ce qui manque au stock ; place : la "
+        "passer ; received : tout est arrivé ; cancel ; delete : supprimer un brouillon."
+    )
+    what: Words | None = Field(default=None, description="La commande. " + WHAT)
+
+
+class StockChange(Arguments):
+    what: Words = Field(description="Le nom de l'article.")
+    counted: Decimal | None = Field(default=None, ge=0, description="Compté : ce qu'il y a.")
+    added: Decimal | None = Field(default=None, gt=0, description="Ajouté au stock.")
+    removed: Decimal | None = Field(default=None, gt=0, description="Sorti du stock.")
+
+    @field_validator("counted", "added", "removed", mode="before")
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+
+class WorkStep(Arguments):
+    what: Words = Field(description="Le chantier ou le contrat. " + WHAT)
+    step: Literal["finish", "cancel", "pause", "resume", "stop"] = Field(
+        description="Un chantier : finish (terminé) ou cancel. Un contrat : pause, resume "
+        "(reprendre) ou stop (arrêté)."
+    )
+
+
+class NewProject(Arguments):
+    client: Words = Field(description="Le client, déjà dans Pilao. " + WHAT)
+    title: Words = Field(description="Ce qu'il y a à faire.")
+    day: Day | None = Field(default=None, description="Son premier passage.")
+    time: Clock | None = None
+    minutes: Minutes | None = None
+    agents: list[Words] = Field(default_factory=list, max_length=20)
+
+
+class NewContract(Arguments):
+    client: Words = Field(description="Le client, déjà dans Pilao. " + WHAT)
+    title: Words = Field(description="La prestation : « Entretien des bureaux ».")
+    amount_euros: Decimal | None = Field(default=None, gt=0, le=Decimal(10**8), description="HT.")
+    per: Literal["month", "quarter", "year"] | None = Field(
+        default=None, description="Ce montant est par mois, par trimestre ou par an."
+    )
+    start: Day | None = None
+    end: Day | None = None
+    times: int | None = Field(default=None, ge=1, le=1000, description="Passages : combien…")
+    times_per: Literal["week", "month", "year"] | None = Field(
+        default=None, description="… par semaine, par mois ou par an."
+    )
+
+    @field_validator("amount_euros", mode="before")
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+
+class VisitStep(Arguments):
+    step: Literal["move", "cancel", "restore", "done", "add"] = Field(
+        description="move : changer le jour, l'heure, la durée ou les agents ; cancel ; "
+        "restore : le rétablir ; done : fait ; add : ajouter un passage à un chantier ou un "
+        "contrat."
+    )
+    what: Words | None = Field(default=None, description="Le client, le chantier ou le contrat.")
+    day: Day | None = Field(default=None, description="Le jour du passage dont on parle.")
+    person: Words | None = Field(default=None, description="L'agent qui y est prévu.")
+    new_day: Day | None = None
+    new_time: Clock | None = None
+    minutes: Minutes | None = Field(default=None, description="Sa durée, en minutes.")
+    agents: list[Words] = Field(
+        default_factory=list, max_length=20, description="Les agents qui y vont désormais."
+    )
+
+
+class NewAgent(Arguments):
+    name: Words = Field(description="Prénom et nom.")
+    phone: Words | None = None
+    role: Words | None = Field(default=None, description="« Agent d'entretien »…")
+
+
+class NewProduct(Arguments):
+    name: Words
+    unit: Words | None = Field(default=None, description="litre, bidon, boîte, u…")
+    quantity: Decimal | None = Field(default=None, ge=0, description="Ce qu'il y a en stock.")
+    cost_euros: Decimal | None = Field(default=None, ge=0, le=Decimal(10**6))
+
+    @field_validator("quantity", "cost_euros", mode="before")
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+
+# ---------- the tenders ----------------------------------------------------------------------
+
+
+class NewTender(Arguments):
+    title: Words
+    buyer: Words | None = None
+    day: Day | None = Field(default=None, description="La date limite de remise.")
+    time: Clock | None = Field(default=None, description="Son heure.")
+    reference: Words | None = None
+    consultation: Yes = Field(
+        default=False, description="true : une entreprise demande un devis, pas un marché public."
+    )
+
+
+class TenderChange(Arguments):
+    what: Words = Field(description="Le dossier. " + WHAT)
+    status: Literal["to_review", "in_progress", "submitted", "won", "lost", "dropped"] | None = (
+        Field(
+            default=None,
+            description="to_review : à étudier ; in_progress : on répond ; submitted : offre "
+            "déposée ; won ; lost ; dropped : on ne répond pas.",
+        )
+    )
+    amount_euros: Decimal | None = Field(
+        default=None, gt=0, le=Decimal(10**10), description="Le montant HT de l'offre déposée."
+    )
+    day: Day | None = Field(default=None, description="Sa nouvelle date limite.")
+    time: Clock | None = None
+    title: Words | None = Field(default=None, description="Son nouvel intitulé.")
+    buyer: Words | None = None
+    reference: Words | None = None
+
+    @field_validator("amount_euros", mode="before")
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+
+class TenderWork(Arguments):
+    what: Words = Field(description="Le dossier. " + WHAT)
+    step: Literal[
+        "get_dce", "prepare_memoir", "write_memoir", "forms", "pdf", "word", "zip", "frame"
+    ] = Field(
+        description="get_dce : récupérer le DCE ; prepare_memoir : préparer le plan du mémoire ; "
+        "write_memoir : le rédiger (crédits) ; forms : préparer DC1, DC2, listes et planning ; "
+        "pdf, word : le mémoire en PDF ou en Word ; zip : tout le dossier de réponse ; frame : "
+        "le cadre de l'acheteur rempli."
+    )
+    form: (
+        Literal["dc1", "dc2", "staff_list", "equipment_list", "references_list", "planning"] | None
+    ) = Field(default=None, description="Avec forms, un seul document.")
+
+
+class ChapterRewrite(Arguments):
+    what: Words = Field(description="Le dossier. " + WHAT)
+    chapter: Words = Field(description="Le titre ou des mots du titre du chapitre.")
+    instruction: Text | None = Field(default=None, description="Ce qu'il faut y changer.")
+
+
+class MissingFilled(Arguments):
+    what: Words = Field(description="Le dossier. " + WHAT)
+    missing: Words = Field(description="Les mots du manque, comme read_tender missing le dit.")
+    answer: Text | None = Field(default=None, description="La réponse de la personne.")
+    remove: Yes = Field(
+        default=False, description="true : retirer la phrase, l'entreprise ne l'a pas."
+    )
+
+
+class NoticeStep(Arguments):
+    what: Words = Field(description="Des mots de l'annonce : son objet ou l'acheteur.")
+    step: Literal["follow", "dismiss", "restore"] = Field(
+        description="follow : la suivre (ouvre un dossier) ; dismiss : l'écarter ; restore."
+    )
+    reason: Words | None = Field(default=None, description="Pourquoi on l'écarte.")
+
+
 # ---------- the same, declared to a model ---------------------------------------------------
 
 
@@ -367,10 +593,17 @@ def _declared(annotation: Any) -> dict[str, Any]:
     return {"type": kinds.get(annotation, "string")}
 
 
+_USUAL = {
+    **dict.fromkeys(("start", "end", "day", "new_day"), "AAAA-MM-JJ"),
+    **dict.fromkeys(("time", "new_time"), "HH:MM"),
+    "minutes": "Sa durée en minutes : 2 heures = 120.",
+}
+
+
 def declared(model: type[BaseModel]) -> dict[str, Any]:
     properties = {}
     for name, field in model.model_fields.items():
-        described = field.description or ("AAAA-MM-JJ" if name in ("start", "end") else None)
+        described = field.description or _USUAL.get(name)
         properties[name] = _declared(field.annotation) | (
             {"description": described} if described else {}
         )

@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from app.ai.embeddings import Embedder, get_embedder
 from app.core.email import Mailer, get_mailer
 from app.db.models import AssistantConversation, Organization, User
 from app.domain.assistant import number_said
@@ -38,6 +39,7 @@ class Means:
     mailer: Mailer
     storage: ObjectStorage
     directory: CompanyDirectory
+    embedder: Embedder
 
 
 def get_means(
@@ -45,8 +47,9 @@ def get_means(
     mailer: Annotated[Mailer, Depends(get_mailer)],
     storage: Annotated[ObjectStorage, Depends(get_storage)],
     directory: Annotated[CompanyDirectory, Depends(get_company_directory)],
+    embedder: Annotated[Embedder, Depends(get_embedder)],
 ) -> Means:
-    return Means(queue, mailer, storage, directory)
+    return Means(queue, mailer, storage, directory, embedder)
 
 
 @dataclass(frozen=True)

@@ -34,6 +34,7 @@ from app.integrations.atexo import MESSAGES, DceRobot, Identity, RobotError, Rob
 from app.integrations.robot_net import url_allowed
 from app.platform_settings import DCE_ROBOT
 from app.services import bid_facts
+from app.services.assistant import follow
 from app.services.jobs import set_job_status
 from app.storage.antivirus import VirusScanner
 from app.storage.objects import ObjectStorage
@@ -332,6 +333,8 @@ def _close(
     fetch.finished_at = datetime.now(UTC)
     job_status = "error" if status == "error" and outcome in FAILURES else "done"
     set_job_status(db, JOB_KIND, fetch.id, job_status, message if job_status == "error" else None)
+    text = message or "Le DCE est arrivé dans le dossier : Pilao le lit, puis l'analyse suit."
+    follow.tell(db, fetch.id, text)  # asked to the assistant (ADR-077)
     db.commit()
 
 

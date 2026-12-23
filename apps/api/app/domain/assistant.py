@@ -116,6 +116,8 @@ def days_named(today: date) -> dict[str, tuple[str, str]]:
 
 _FILLER = frozenset(
     [
+        "annonce",
+        "annonces",
         "le",
         "la",
         "les",

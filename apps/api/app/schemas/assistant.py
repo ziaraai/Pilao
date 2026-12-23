@@ -75,6 +75,7 @@ class EntryOut(BaseModel):
     text: str
     cards: list[CardOut] = []
     follow: bool = False  # the end of a work, told by itself: the answer to no question
+    open: str | None = None  # the screen of a follow-up: opened when the person waits for it
 
 
 class HistoryOut(BaseModel):

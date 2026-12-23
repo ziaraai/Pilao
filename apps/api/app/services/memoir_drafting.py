@@ -39,6 +39,7 @@ from app.domain.memoir_checks import check_chapter, flag_dicts, force_title, mar
 from app.domain.trades import TRADES
 from app.schemas.drafting import ChapterOut, MatrixOut
 from app.services import company_word, credits
+from app.services.assistant import follow
 from app.services.jobs import set_job_status
 from app.services.knowledge import search_chunks
 from app.services.memoir_editing import add_revision
@@ -441,6 +442,7 @@ def run_draft_section(
     add_revision(db, fresh, "generated", None, instruction=fresh.instruction)
     fresh.status, fresh.error, fresh.edited_by_user, fresh.instruction = "ready", None, False, None
     set_job_status(db, JOB_SECTION, section_id, "done")
+    follow.tell(db, section_id, f"Le chapitre « {fresh.title} » est rédigé : à relire.")
     db.commit()
     maybe_finish(db, fresh.memoir_id, queue)
 
@@ -456,9 +458,21 @@ def _fail_section(
     section.status = "generating" if retrying else "error"  # a retry is scheduled: not finished
     section.error = message
     set_job_status(db, JOB_SECTION, section_id, "pending" if retrying else "error", message)
+    if not retrying:
+        follow.tell(db, section_id, f"Le chapitre « {section.title} » n'a pas pu être rédigé.")
     db.commit()
     if not retrying:
         maybe_finish(db, section.memoir_id, queue)
+
+
+def _finished(statuses: list[str]) -> str:
+    failed = sum(s == "error" for s in statuses)
+    if not failed:
+        return "Le mémoire est rédigé : relisez-le, et complétez ce qui manque."
+    if failed == len(statuses):
+        return "La rédaction du mémoire n'a pas abouti : relancez-la dans l'étape Mémoire."
+    chapters = "1 chapitre est" if failed == 1 else f"{failed} chapitres sont"
+    return f"Le mémoire est rédigé, mais {chapters} à relancer dans l'étape Mémoire."
 
 
 def maybe_finish(db: Session, memoir_id: uuid.UUID, queue: JobQueue) -> None:
@@ -481,6 +495,7 @@ def maybe_finish(db: Session, memoir_id: uuid.UUID, queue: JobQueue) -> None:
     ):  # lot 4: nothing was ever written, the drafting gives its credits back
         credits.refund_latest(db, "memoir_generation", memoir_id, None, credits.DRAFTING_REFUND)
     start = all(s == "ready" for s in statuses)
+    follow.tell(db, memoir_id, _finished(statuses))  # asked to the assistant (ADR-077)
     if start:
         memoir.conformity_status, memoir.conformity_error = "pending", None
         db.add(Job(kind=JOB_CONFORMITY, ref_id=memoir.id, org_id=memoir.org_id, status="pending"))

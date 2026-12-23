@@ -37,11 +37,14 @@ from app.services.assistant import (
     clients,
     comments,
     company,
+    crm_acts,
     dossier,
     drafts,
     files,
     journal,
     sending,
+    tender_acts,
+    visits,
 )
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import (
@@ -52,7 +55,7 @@ from app.services.assistant.facts import (
     unit_price,
     visit_facts,
 )
-from app.services.assistant.records import NAMES, Picked, card, doubt, pick
+from app.services.assistant.records import NAMES, Picked, card, doubt, one_of, pick
 from app.services.crm_clients import BID_NAMES, CONTRACT_NAMES, STAGE_NAMES
 from app.services.crm_search import CLIENT_KINDS, ORDER_NAMES, PROJECT_NAMES
 from app.services.documents import PARIS
@@ -388,10 +391,7 @@ def list_records(ask: Asker, args: arg.Listing) -> ToolOut:
 
 
 def _person(ask: Asker, name: str | None) -> SearchItemOut | ToolOut | None:
-    if name is None:
-        return None
-    picked = pick(ask, name, ["agent"])
-    return picked.one or doubt(name, picked)
+    return None if name is None else one_of(ask, name, ["agent"])
 
 
 def planning(ask: Asker, args: arg.Planning) -> ToolOut:
@@ -768,6 +768,109 @@ TOOLS: dict[str, Tool] = {
         arg.Sending,
         sending.send_document,
         _money,
+    ),
+    "change_quote": Tool(
+        "Faire avancer un devis : noté envoyé, accepté ou perdu, remis en brouillon, copié, "
+        "supprimé, ou devenu un chantier ou un contrat.",
+        arg.QuoteStep,
+        crm_acts.change_quote,
+        _money,
+    ),
+    "change_invoice": Tool(
+        "Faire avancer une facture : l'émettre, noter un paiement reçu, l'annuler par un avoir, "
+        "la copier, supprimer un brouillon.",
+        arg.InvoiceStep,
+        crm_acts.change_invoice,
+        _money,
+    ),
+    "change_order": Tool(
+        "Les commandes aux fournisseurs : préparer ce qui manque au stock, passer une commande, "
+        "la noter reçue, l'annuler, supprimer un brouillon.",
+        arg.OrderStep,
+        crm_acts.change_order,
+        _money,
+    ),
+    "change_stock": Tool(
+        "Corriger le stock d'un article : ce qui est compté, ce qui entre ou ce qui sort.",
+        arg.StockChange,
+        crm_acts.change_stock,
+        _crm,
+    ),
+    "change_visit": Tool(
+        "Le planning : déplacer un passage, changer ses agents, l'annuler, le rétablir, le noter "
+        "fait, ou en ajouter un à un chantier ou un contrat.",
+        arg.VisitStep,
+        visits.change_visit,
+        _crm,
+    ),
+    "create_project": Tool(
+        "Créer un chantier pour un client, avec son premier passage si le jour est dit.",
+        arg.NewProject,
+        crm_acts.new_project,
+        _crm,
+    ),
+    "create_contract": Tool(
+        "Créer un contrat d'entretien pour un client : prestation, montant, date de début.",
+        arg.NewContract,
+        crm_acts.new_contract,
+        _money,
+    ),
+    "change_work": Tool(
+        "Terminer ou annuler un chantier ; mettre en pause, reprendre ou arrêter un contrat.",
+        arg.WorkStep,
+        crm_acts.change_work,
+        _crm,
+    ),
+    "create_agent": Tool(
+        "Ajouter une personne à l'équipe du planning.",
+        arg.NewAgent,
+        crm_acts.new_agent,
+        _crm,
+    ),
+    "create_product": Tool(
+        "Ajouter un article au stock.",
+        arg.NewProduct,
+        crm_acts.new_product,
+        _crm,
+    ),
+    "create_tender": Tool(
+        "Ouvrir un dossier : un appel d'offres, ou une consultation (un devis demandé par une "
+        "entreprise).",
+        arg.NewTender,
+        tender_acts.new_tender,
+        _bids_open,
+    ),
+    "change_tender": Tool(
+        "Changer un dossier : son état (on répond, déposé, gagné, perdu, abandonné), sa date "
+        "limite, son intitulé, son acheteur, le montant déposé.",
+        arg.TenderChange,
+        tender_acts.change_tender,
+        _bids_open,
+    ),
+    "work_on_tender": Tool(
+        "Faire avancer la réponse : récupérer le DCE, préparer ou rédiger le mémoire, préparer "
+        "DC1, DC2 et les listes, faire le PDF, le Word ou le ZIP du dossier.",
+        arg.TenderWork,
+        tender_acts.work_on_tender,
+        _bids_open,
+    ),
+    "rewrite_chapter": Tool(
+        "Faire rédiger de nouveau un chapitre du mémoire, avec ce qu'il faut y changer.",
+        arg.ChapterRewrite,
+        tender_acts.rewrite_chapter,
+        _bids_open,
+    ),
+    "fill_missing": Tool(
+        "Compléter une information qui manque dans le mémoire, ou retirer sa phrase.",
+        arg.MissingFilled,
+        tender_acts.fill_missing,
+        _bids_open,
+    ),
+    "follow_notice": Tool(
+        "Suivre une annonce (ouvre son dossier), l'écarter ou la remettre dans la liste.",
+        arg.NoticeStep,
+        tender_acts.follow_notice,
+        lambda ask: "veille" in ask.org.modules,
     ),
     "open_file": Tool(
         "Ouvrir un fichier à l'écran pour que la personne le voie : une pièce du DCE (CCTP, RC, "

@@ -17,15 +17,9 @@ def tell(db: Session, work: uuid.UUID, text: str, screen: str | None = None) -> 
     """The work ``work`` is over: ``text`` in each conversation that started it, once. The
     caller commits."""
     entries = db.scalars(select(AssistantEntry).where(AssistantEntry.follows.contains([work])))
-    asked: dict[uuid.UUID, AssistantEntry] = {}
-    told: set[uuid.UUID] = set()
-    for entry in entries:
-        if entry.kind == "tool":
-            asked[entry.conversation_id] = entry
-        else:
-            told.add(entry.conversation_id)
-    for conversation_id, entry in asked.items():
-        if conversation_id in told:
+    last = {e.conversation_id: e for e in sorted(entries, key=lambda e: e.at)}
+    for conversation_id, entry in last.items():
+        if entry.kind != "tool":  # already told, and not asked again since
             continue
         db.add(
             AssistantEntry(
@@ -44,8 +38,6 @@ def tell(db: Session, work: uuid.UUID, text: str, screen: str | None = None) -> 
 
 def pending(entries: list[AssistantEntry]) -> bool:
     """Something started here is not over yet."""
-    told = {work for e in entries if e.kind == "assistant" for work in e.follows}
     since = datetime.now(UTC) - LONGEST
-    return any(
-        work not in told for e in entries if e.kind == "tool" and e.at > since for work in e.follows
-    )
+    last = {work: e for e in sorted(entries, key=lambda e: e.at) for work in e.follows}
+    return any(e.kind == "tool" and e.at > since for e in last.values())

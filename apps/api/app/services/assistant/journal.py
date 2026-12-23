@@ -90,6 +90,12 @@ def entries(db: Session, talk: AssistantConversation) -> list[AssistantEntry]:
     return list(db.scalars(query.order_by(AssistantEntry.seq)))
 
 
+def words(db: Session, talk: AssistantConversation | None) -> tuple[str, ...]:
+    """What the person said so far: the numbers they dictated are checked against it."""
+    said = entries(db, talk) if talk is not None else []
+    return tuple(e.text or "" for e in said if e.kind == "user")
+
+
 def unanswered(before: list[AssistantEntry]) -> AssistantEntry | None:
     """The last question, when no answer came: the service failed, or the person went on."""
     last = next((e for e in reversed(before) if e.kind != "tool" and not e.follows), None)
@@ -133,5 +139,14 @@ def history(db: Session, user: User, talk: AssistantConversation) -> HistoryOut:
                 text = HIDDEN_ANSWER
         kind: Literal["user", "assistant"] = "user" if e.kind == "user" else "assistant"
         follow = kind == "assistant" and bool(e.follows)
-        out.append(EntryOut(id=e.id, kind=kind, text=text, cards=cards, follow=follow))
+        out.append(
+            EntryOut(
+                id=e.id,
+                kind=kind,
+                text=text,
+                cards=cards,
+                follow=follow,
+                open=e.open if follow else None,
+            )
+        )
     return HistoryOut(id=talk.id, entries=out, pending=follow_up.pending(found))

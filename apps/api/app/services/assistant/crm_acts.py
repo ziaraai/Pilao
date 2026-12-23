@@ -1,0 +1,417 @@
+"""What the person orders on the CRM's records (ADR-077), through the services of the screens and
+with their refusals. What can be undone is done at once and told; what is final (a number given,
+a credit note, a deletion) waits for their « oui »."""
+
+import uuid
+from decimal import Decimal
+from typing import Any
+
+from app.core.errors import ApiError
+from app.db.models import CrmClient
+from app.domain.assistant import euros, long_day, number_said
+from app.domain.crm import normalize_name
+from app.domain.crm_billing import round_cents
+from app.schemas.assistant import ToolOut
+from app.schemas.crm import ContractIn, QuoteCopyIn, StageIn
+from app.schemas.crm_billing import MarkSentIn, PaymentIn
+from app.schemas.crm_execution import AgentIn, ProductIn, ProjectIn
+from app.schemas.crm_logistics import AdjustIn, CountIn, ReceiveIn, ReceiveLineIn
+from app.schemas.crm_search import SearchItemOut, SearchKind
+from app.services import (
+    crm_contracts,
+    crm_invoice_mail,
+    crm_invoices,
+    crm_orders,
+    crm_projects,
+    crm_quotes,
+    crm_stock,
+    crm_team,
+)
+from app.services.assistant import arguments as arg
+from app.services.assistant import consent
+from app.services.assistant.asker import Asker
+from app.services.assistant.facts import quantity, said
+from app.services.assistant.records import again, card, one_of
+from app.services.assistant.visits import add_to, agents_named
+
+BY_VOICE = "Dit à l'assistant"
+_WHY = "Perdu pourquoi : trop cher, délai, un concurrent, sans suite, autre raison ?"
+_HOW = "Payée comment : virement, chèque, espèces, carte ou prélèvement ?"
+
+
+def done(ask: Asker, kind: SearchKind, record_id: uuid.UUID, text: str, **facts: Any) -> ToolOut:
+    """What was done, and the record as it is now, opened."""
+    item = again(ask, kind, record_id)
+    return ToolOut(
+        ok=True,
+        facts=said(
+            fait=text,
+            fiche=item.title if item else None,
+            detail=item.detail if item else None,
+            **facts,
+        ),
+        open=item.href if item else None,
+        cards=[card(item)] if item else [],
+    )
+
+
+def asks(question: str, item: SearchItemOut | None = None, **facts: Any) -> ToolOut:
+    cards = [card(item)] if item else []
+    return ToolOut(ok=False, facts=said(a_demander=question, **facts), cards=cards)
+
+
+def _sure(ask: Asker, item: SearchItemOut, question: str, *deed: object) -> ToolOut | None:
+    waits = consent.first(ask, question, *deed, item.id)
+    return waits.model_copy(update={"cards": [card(item)]}) if waits is not None else None
+
+
+# ---------- the quotes ---------------------------------------------------------------------
+
+
+def _from_quote(ask: Asker, item: SearchItemOut, step: str) -> ToolOut:
+    quote = crm_quotes.get_quote(ask.db, item.id)
+    if step == "project":
+        project, made = crm_projects.from_quote(ask.db, ask.user, quote)
+        text = "Chantier créé : il reste à lui donner ses dates." if made else "Déjà créé."
+        return done(ask, "project", project.id, text)
+    contract, made = crm_contracts.from_quote(ask.db, ask.user, quote)
+    text = "Contrat créé avec le montant du devis, compté à l'année : à relire." if made else ""
+    return done(ask, "contract", contract.id, text or "Déjà créé.")
+
+
+def change_quote(ask: Asker, args: arg.QuoteStep) -> ToolOut:
+    item = one_of(ask, args.what, ["quote"])
+    if isinstance(item, ToolOut):
+        return item
+    if args.step in ("project", "contract"):
+        return _from_quote(ask, item, args.step)
+    if args.step == "copy":
+        copied = crm_quotes.copy_quote(ask.db, ask.user, item.id, QuoteCopyIn(), ask.queue)
+        return done(ask, "quote", copied.id, "Copié : un nouveau brouillon, au numéro suivant.")
+    if args.step == "delete":
+        question = f"Je supprime « {item.title} » ({item.detail}) ?"
+        waits = _sure(ask, item, question, "delete", "quote")
+        if waits is not None:
+            return waits
+        crm_quotes.delete_quote(ask.db, ask.user, item.id, ask.means.storage)
+        facts = {"fait": f"Devis « {item.title} » supprimé."}
+        return ToolOut(ok=True, facts=facts, open="/crm/devis")
+    if args.step == "lost" and args.reason is None:
+        return asks(_WHY, item)
+    stage = StageIn(stage=args.step, lost_reason=args.reason)
+    crm_quotes.set_stage(ask.db, ask.user, item.id, stage)
+    text = {
+        "sent": "Noté comme envoyé.",
+        "accepted": "Noté comme accepté.",
+        "lost": "Noté comme perdu.",
+        "draft": "Remis en brouillon.",
+    }[args.step]
+    more = (
+        "planifier le chantier, faire le contrat ou facturer" if stage.stage == "accepted" else None
+    )
+    return done(ask, "quote", item.id, text, ensuite_possible=more)
+
+
+# ---------- the invoices -------------------------------------------------------------------
+
+
+def _paid(ask: Asker, item: SearchItemOut, args: arg.InvoiceStep) -> ToolOut:
+    invoice = crm_invoices.one_invoice(ask.db, item.id)
+    amount = invoice.remaining_cents
+    if args.amount_euros is not None:
+        if ask.told(args.amount_euros) is None:
+            return asks("Quel montant est arrivé ?", item)
+        amount = round_cents(args.amount_euros * 100)
+    if invoice.status == "issued" and invoice.remaining_cents <= 0:
+        return asks("Cette facture est déjà payée en entier.", item)
+    if args.method is None and invoice.status == "issued":
+        return asks(_HOW, item, reste_a_payer=euros(invoice.remaining_cents))
+    paid = PaymentIn(
+        paid_on=args.day or ask.today,
+        amount_cents=max(amount, 1),
+        method=args.method or "transfer",
+        note=BY_VOICE,
+    )
+    now = crm_invoices.add_payment(ask.db, ask.user, item.id, paid)
+    left = now.remaining_cents
+    return done(
+        ask,
+        "invoice",
+        item.id,
+        f"Paiement de {euros(amount)} noté au {long_day(paid.paid_on)}.",
+        reste_a_payer=euros(left) if left else "rien, elle est payée",
+    )
+
+
+def change_invoice(ask: Asker, args: arg.InvoiceStep) -> ToolOut:
+    item = one_of(ask, args.what, ["invoice"])
+    if isinstance(item, ToolOut):
+        return item
+    if args.step == "paid":
+        return _paid(ask, item, args)
+    if args.step == "sent":
+        crm_invoice_mail.mark_sent(ask.db, ask.user, item.id, MarkSentIn(how="manual"))
+        return done(ask, "invoice", item.id, "Notée comme envoyée.")
+    if args.step == "copy":
+        copied = crm_invoices.copy(ask.db, ask.user, item.id)
+        return done(ask, "invoice", copied.id, "Copiée : un nouveau brouillon.")
+    invoice = crm_invoices.one_invoice(ask.db, item.id)
+    named = f"la facture {invoice.number or ''} de {invoice.client_name}".replace("  ", " ")
+    amount = f"{euros(invoice.total_ttc_cents)} TTC"
+    if args.step == "issue":
+        if invoice.status == "draft" and invoice.missing:
+            labels = ", ".join(m.label for m in invoice.missing)
+            return asks(f"Avant d'émettre cette facture, il manque : {labels}.", item)
+        question = f"J'émets {named} ({amount}) avec son numéro définitif ?"
+        if invoice.status == "draft":  # already issued: the service says so
+            waits = _sure(ask, item, question, "issue", invoice.total_ttc_cents)
+            if waits is not None:
+                return waits
+        issued = crm_invoices.issue(ask.db, ask.user, item.id, ask.queue)
+        text = f"Facture émise : {issued.number}. Son PDF se prépare."
+        return done(ask, "invoice", item.id, text, ensuite_possible="l'envoyer par e-mail")
+    if args.step == "cancel":
+        question = f"J'annule {named} ({amount}) par un avoir ?"
+        waits = _sure(ask, item, question, "credit", invoice.total_ttc_cents)
+        if waits is not None:
+            return waits
+        credit = crm_invoices.cancel(ask.db, ask.user, item.id, ask.queue)
+        return done(ask, "invoice", credit.id, f"Avoir {credit.number} émis.")
+    waits = _sure(
+        ask, item, f"Je supprime ce brouillon : {named} ({amount}) ?", "delete", "invoice"
+    )
+    if waits is not None:
+        return waits
+    crm_invoices.delete_invoice(ask.db, ask.user, item.id)
+    return ToolOut(ok=True, facts={"fait": "Brouillon supprimé."}, open="/crm/factures")
+
+
+# ---------- the orders and the stock -------------------------------------------------------
+
+
+def _prepared(ask: Asker) -> ToolOut:
+    out = crm_orders.prepare(ask.db, ask.user)
+    if not out.orders and not out.without_supplier:
+        return ToolOut(ok=True, facts={"fait": "Rien à commander."}, open="/crm/commandes")
+    found = [i for o in out.orders if (i := again(ask, "order", o.id)) is not None]
+    return ToolOut(
+        ok=True,
+        facts=said(
+            fait=f"{len(out.orders)} commande(s) en brouillon : à relire avant de les passer.",
+            commandes=[f"{o.supplier.name} : {euros(o.total_ht_cents)} HT" for o in out.orders],
+            sans_fournisseur=out.without_supplier or None,
+        ),
+        open=found[0].href if len(found) == 1 else "/crm/commandes",
+        cards=[card(i) for i in found[:5]],
+    )
+
+
+def change_order(ask: Asker, args: arg.OrderStep) -> ToolOut:
+    if args.step == "prepare":
+        return _prepared(ask)
+    if args.what is None:
+        return asks("Quelle commande ?")
+    item = one_of(ask, args.what, ["order"])
+    if isinstance(item, ToolOut):
+        return item
+    order = crm_orders.one_order(ask.db, item.id)
+    named = f"la commande {order.number or ''} à {order.supplier.name}".replace("  ", " ")
+    amount = f"{euros(order.total_ht_cents)} HT"
+    deeds = {
+        "place": f"Je passe {named} ({amount}) ?",
+        "received": f"Tout est arrivé pour {named} : j'ajoute le reste au stock ?",
+        "cancel": f"J'annule {named} ({amount}) ?",
+        "delete": f"Je supprime ce brouillon : {named} ({amount}) ?",
+    }
+    waits = _sure(ask, item, deeds[args.step], args.step, order.total_ht_cents)
+    if waits is not None:
+        return waits
+    if args.step == "place":
+        placed = crm_orders.place(ask.db, ask.user, item.id, ask.queue)
+        text = f"Commande passée : {placed.number}. Son bon de commande se prépare."
+        return done(ask, "order", item.id, text, ensuite_possible="l'envoyer au fournisseur")
+    if args.step == "received":
+        left = {ln.id: Decimal(ln.quantity) - Decimal(ln.received_qty) for ln in order.lines}
+        lines = [ReceiveLineIn(line_id=k, quantity=q) for k, q in left.items() if q > 0]
+        if not lines:
+            raise ApiError(409, "nothing_left", "Il ne reste rien à recevoir sur cette commande.")
+        crm_orders.receive(ask.db, ask.user, item.id, ReceiveIn(lines=lines))
+        return done(ask, "order", item.id, "Commande reçue en entier : le stock est à jour.")
+    if args.step == "cancel":
+        crm_orders.cancel(ask.db, ask.user, item.id)
+        return done(ask, "order", item.id, "Commande annulée.")
+    crm_orders.delete_draft(ask.db, ask.user, item.id)
+    return ToolOut(ok=True, facts={"fait": "Brouillon supprimé."}, open="/crm/commandes")
+
+
+def change_stock(ask: Asker, args: arg.StockChange) -> ToolOut:
+    item = one_of(ask, args.what, ["product"])
+    if isinstance(item, ToolOut):
+        return item
+    given = [n for n in (args.counted, args.added, args.removed) if n is not None]
+    if len(given) != 1 or not _heard(ask, given[0]):
+        return asks("Quelle quantité, et est-ce ce qu'il y a, ce qui entre ou ce qui sort ?", item)
+    if args.counted is not None:
+        data = CountIn(quantity=args.counted, note=BY_VOICE)
+        now, text = crm_stock.count(ask.db, ask.user, item.id, data), "Compté."
+    else:
+        signed = args.added if args.added is not None else -(args.removed or Decimal(0))
+        change = AdjustIn(quantity=signed, note=BY_VOICE)
+        now = crm_stock.adjust(ask.db, ask.user, item.id, change)
+        text = "Ajouté au stock." if signed > 0 else "Sorti du stock."
+    left = f"{quantity(now.stock_qty)} {now.unit}" if now.stock_qty is not None else None
+    return done(ask, "product", item.id, text, en_stock=left)
+
+
+def _heard(ask: Asker, number: Decimal) -> bool:
+    """A quantity is the person's own, in writing; aloud, there are no words to check."""
+    return not ask.said or number == 0 or number_said(number, ask.said)
+
+
+# ---------- the works, the contracts -------------------------------------------------------
+
+
+def change_work(ask: Asker, args: arg.WorkStep) -> ToolOut:
+    kind: SearchKind = "project" if args.step in ("finish", "cancel") else "contract"
+    item = one_of(ask, args.what, [kind])
+    if isinstance(item, ToolOut):
+        return item
+    if args.step == "finish":
+        crm_projects.finish_project(ask.db, ask.user, item.id)
+        return done(ask, kind, item.id, "Chantier terminé : ses passages prévus sont annulés.")
+    if args.step == "cancel":
+        question = f"J'annule le chantier « {item.title} » et ses passages prévus ?"
+        waits = _sure(ask, item, question, "cancel", "project")
+        if waits is not None:
+            return waits
+        crm_projects.cancel_project(ask.db, ask.user, item.id)
+        return done(ask, kind, item.id, "Chantier annulé.")
+    if not ask.prices:
+        return ToolOut(ok=False, facts={"probleme": "Ce compte ne change pas les contrats."})
+    if args.step == "stop":
+        question = f"J'arrête le contrat « {item.title} » et je retire ses passages à venir ?"
+        waits = _sure(ask, item, question, "stop", "contract")
+        if waits is not None:
+            return waits
+    contract = crm_contracts.get_contract(ask.db, item.id)
+    data = {f: getattr(contract, f) for f in ContractIn.model_fields}
+    data["status"] = {"pause": "paused", "resume": "active", "stop": "stopped"}[args.step]
+    crm_contracts.update_contract(ask.db, ask.user, item.id, ContractIn(**data))
+    text = {
+        "pause": "Contrat en pause : ses passages à venir sont retirés.",
+        "resume": "Contrat repris : ses passages sont replanifiés.",
+        "stop": "Contrat arrêté.",
+    }[args.step]
+    return done(ask, kind, item.id, text)
+
+
+def _client(ask: Asker, words: str) -> CrmClient | ToolOut:
+    item = one_of(ask, words, ["client"])
+    if not isinstance(item, ToolOut):
+        return ask.db.get_one(CrmClient, item.id)
+    if not item.cards:  # nobody of that name: the client comes first
+        item.facts["a_demander"] = (
+            f"« {words} » n'est pas dans les clients : faut-il créer sa fiche d'abord ?"
+        )
+    return item
+
+
+def new_project(ask: Asker, args: arg.NewProject) -> ToolOut:
+    client = _client(ask, args.client)
+    if isinstance(client, ToolOut):
+        return client
+    if args.day is not None and (args.time is None or args.minutes is None):
+        return asks("À quelle heure, et pour combien de temps ?")
+    agents = agents_named(ask, args.agents)
+    if isinstance(agents, ToolOut):
+        return agents
+    for running in crm_projects.list_projects(ask.db, client_id=client.id).items:
+        same = normalize_name(running.title) == normalize_name(args.title)
+        if same and running.status in ("planned", "in_progress"):
+            return done(ask, "project", running.id, "Ce chantier existe déjà : rien n'est créé.")
+    made = crm_projects.create_project(
+        ask.db, ask.user, ProjectIn(client_id=client.id, title=args.title)
+    )
+    if args.day is None or args.time is None or args.minutes is None:
+        return done(ask, "project", made.id, "Chantier créé : il reste à lui donner ses dates.")
+    when = add_to(ask, "project", made.id, args.day, args.time, args.minutes, agents)
+    return done(ask, "project", made.id, "Chantier créé.", passage=when.facts)
+
+
+_YEARLY = {"month": 12, "quarter": 4, "year": 1}
+_BILLED = {"month": "monthly", "quarter": "quarterly", "year": "yearly"}
+
+
+def new_contract(ask: Asker, args: arg.NewContract) -> ToolOut:
+    client = _client(ask, args.client)
+    if isinstance(client, ToolOut):
+        return client
+    missing = []
+    if args.amount_euros is None or ask.told(args.amount_euros) is None or args.per is None:
+        missing.append("quel montant HT, par mois ou par an ?")
+    if args.start is None:
+        missing.append("à partir de quel jour ?")
+    if missing or args.amount_euros is None or args.per is None or args.start is None:
+        return asks("Pour ce contrat : " + " ".join(missing))
+    for known in crm_contracts.list_contracts(ask.db, ask.org.id, client_id=client.id).items:
+        if known.status != "stopped" and normalize_name(known.title) == normalize_name(args.title):
+            return done(ask, "contract", known.id, "Ce contrat existe déjà : rien n'est créé.")
+    regular = args.times is not None and args.times_per is not None
+    made = crm_contracts.create_contract(
+        ask.db,
+        ask.user,
+        ContractIn(
+            client_id=client.id,
+            title=args.title,
+            annual_price_cents=round_cents(args.amount_euros * 100) * _YEARLY[args.per],
+            billing=_BILLED[args.per],
+            starts_on=args.start,
+            ends_on=args.end,
+            frequency_count=args.times if regular else None,
+            frequency_period=args.times_per if regular else None,
+        ),
+    )
+    return done(
+        ask,
+        "contract",
+        made.id,
+        "Contrat créé.",
+        montant_par_an=f"{euros(made.annual_price_cents)} HT",
+        a_partir_du=long_day(args.start),
+        reste_a_faire="son rythme (jours, heures, agents), sur sa page",
+    )
+
+
+# ---------- the team, the articles ---------------------------------------------------------
+
+
+def new_agent(ask: Asker, args: arg.NewAgent) -> ToolOut:
+    for known in crm_team.list_agents(ask.db):
+        if normalize_name(known.name) == normalize_name(args.name):
+            return done(ask, "agent", known.id, "Déjà dans l'équipe : rien n'est créé.")
+    made = crm_team.create_agent(
+        ask.db, ask.user, AgentIn(name=args.name, phone=args.phone, qualification=args.role)
+    )
+    return done(ask, "agent", made.id, "Ajouté à l'équipe.", telephone=made.phone)
+
+
+def new_product(ask: Asker, args: arg.NewProduct) -> ToolOut:
+    for known in crm_team.list_products(ask.db):
+        if normalize_name(known.name) == normalize_name(args.name):
+            return done(ask, "product", known.id, "Cet article existe déjà : rien n'est créé.")
+    if args.unit is None:
+        return asks(f"« {args.name} » : compté en quoi (litre, bidon, boîte, unité…) ?")
+    cost = args.cost_euros if ask.prices and args.cost_euros is not None else None
+    if cost is not None and ask.told(cost) is None:
+        return asks(f"« {args.name} » : à quel prix d'achat ?")
+    made = crm_team.create_product(
+        ask.db,
+        ask.user,
+        ProductIn(
+            name=args.name,
+            unit=args.unit,
+            cost_cents=round_cents((cost or Decimal(0)) * 100),
+            stock_qty=args.quantity,
+        ),
+    )
+    return done(ask, "product", made.id, "Article créé.")

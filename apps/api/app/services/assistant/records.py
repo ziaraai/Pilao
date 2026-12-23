@@ -1,6 +1,7 @@
 """Which record the words name: one, or a question. Nothing is opened on a doubt."""
 
 import re
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -66,6 +67,8 @@ def pick(ask: Asker, said: str, kinds: Sequence[SearchKind]) -> Picked:
     found = _all(ask, kinds, words)
     if number:
         found = [i for i in found if holds_words(words, _texts(i))]
+        own = [i for i in found if holds_words(words, [i.detail])]
+        found = own if len(own) == 1 else found  # « Avoir sur F-2026-0001 » only mentions it
     if len(found) > 1:
         same = [i for i in found if normalize_name(i.title) == words]
         whole = [i for i in found if holds_words(words, _texts(i))]
@@ -86,6 +89,17 @@ def card(item: SearchItemOut, draft: bool = False) -> CardOut:
 def told(item: SearchItemOut) -> dict[str, str]:
     """A record in a few words, with the reference the model gives back to choose it."""
     return {"ref": ref_of(item.id), "quoi": item.title, "detail": item.detail}
+
+
+def one_of(ask: Asker, what: str, kinds: Sequence[SearchKind]) -> SearchItemOut | ToolOut:
+    """The record named, or the question to ask."""
+    picked = pick(ask, what, [k for k in kinds if k in ask.kinds])
+    return picked.one or doubt(what, picked)
+
+
+def again(ask: Asker, kind: SearchKind, record_id: uuid.UUID) -> SearchItemOut | None:
+    """The same record as it is now, after it was changed."""
+    return next((i for i in by_kind(ask.db, kind, "") if i.id == record_id), None)
 
 
 def doubt(said: str, picked: Picked) -> ToolOut:
