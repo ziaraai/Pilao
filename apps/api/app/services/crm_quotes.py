@@ -12,7 +12,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
-from app.db.models import AuditLog, Bid, CrmClient, CrmContract, CrmSite, Job, Quote, User
+from app.db.models import (
+    AuditLog,
+    Bid,
+    CrmClient,
+    CrmContract,
+    CrmInvoice,
+    CrmProject,
+    CrmSite,
+    File,
+    Job,
+    Quote,
+    User,
+)
 from app.domain.crm import (
     line_cost_cents,
     matches,
@@ -34,11 +46,16 @@ from app.schemas.crm import (
 from app.services import credits, quotes
 from app.services import pricing as pricing_svc
 from app.services.documents import PARIS
+from app.services.files import delete_file
+from app.services.jobs import set_job_status
+from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
 
 NOT_FOUND = "Devis introuvable."
 ARCHIVED = "Ce client est archivé."
 IN_DOSSIER = "Ce devis se modifie dans son dossier."
+NOT_DRAFT = "Seul un devis en brouillon se supprime."
+USED = "Un contrat, un chantier ou une facture vient de ce devis : il ne se supprime pas."
 BAD_SITE = "Cette adresse n'est pas celle de ce client."
 YEAR_WINDOW = timedelta(days=365)
 
@@ -298,6 +315,28 @@ def copy_quote(
     _audit(db, user, "copy", source, {"to": str(quote.id)})
     _make_files(db, user, quote, "create", queue)
     return one_quote(db, quote.id)
+
+
+def delete_quote(db: Session, user: User, quote_id: uuid.UUID, storage: ObjectStorage) -> None:
+    """Only a draft goes, with its files: a quote sent, or from which something was made, stays."""
+    credits.lock_org(db, user.org_id)
+    quote = get_quote(db, quote_id)
+    if quote.bid_id is not None:
+        raise ApiError(409, "in_dossier", IN_DOSSIER)
+    if quote.stage != "draft":
+        raise ApiError(409, "quote_not_draft", NOT_DRAFT)
+    made = (CrmContract, CrmProject, CrmInvoice)
+    if any(db.scalar(select(m.id).where(m.quote_id == quote.id).limit(1)) for m in made):
+        raise ApiError(409, "quote_used", USED)
+    files = [f for f in (quote.file_id, quote.docx_file_id, quote.zip_file_id) if f]
+    _audit(db, user, "delete", quote, {"number": quote.number})
+    set_job_status(db, quotes.JOB_DRAFT, quote.id, "done")  # nothing left to prepare
+    db.delete(quote)
+    db.commit()
+    for file_id in files:
+        record = db.get(File, file_id)
+        if record is not None:
+            delete_file(db, user, record, storage)
 
 
 def set_stage(db: Session, user: User, quote_id: uuid.UUID, data: StageIn) -> CrmQuoteOut:

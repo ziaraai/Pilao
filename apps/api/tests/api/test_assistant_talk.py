@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.ai import llm
 from app.core.config import get_settings
-from app.db.models import AiCall, AssistantConversation, AssistantEntry, User
+from app.db.models import AiCall, AssistantConversation, AssistantEntry, Quote, User
 from app.services.assistant.journal import HIDDEN_ANSWER
 from tests.api.crm_helpers import Factory, crm_company, new_client
 from tests.api.test_assistant_drafts import PRICES, quotes
@@ -228,3 +228,40 @@ def test_a_strange_character_does_not_break_the_journal(c: TestClient, model: Mo
     body = json.dumps({"text": f"ouvre {odd}"})  # escaped, as a browser would send it
     res = c.post("/assistant/messages", content=body, headers={"content-type": "application/json"})
     assert res.status_code == 200 and res.json()["text"] == "Rien trouvé."
+
+
+def test_a_question_asked_again_is_written_once(c: TestClient, model: Model) -> None:
+    talk = c.post("/assistant/conversations", json={"channel": "text"}).json()["id"]
+    model.steps = [llm.LlmProviderError("down")]
+    body = {"text": "Mes impayés ?", "conversation_id": talk}
+    assert c.post("/assistant/messages", json=body).status_code == 503
+    model.steps = [{"answer": "Lesquels ?"}, {"answer": "Toujours lesquels ?"}]
+    say(c, "Mes impayés ?", conversation_id=talk)
+    entries = c.get(f"/assistant/conversations/{talk}").json()["entries"]
+    assert [e["text"] for e in entries] == ["Mes impayés ?", "Lesquels ?"]
+    assert "Mes impayés ?" not in model.last.split("<question>")[0]  # nor given twice
+    say(c, "Mes impayés ?", conversation_id=talk)  # answered: asked anew
+    assert len(c.get(f"/assistant/conversations/{talk}").json()["entries"]) == 4
+
+
+def test_the_history_shows_what_became_of_a_draft(c: TestClient, model: Model, db: Session) -> None:
+    new_client(c, "Dupont SA")
+    line = {"service": "Lavage des bardages", "unit": "forfait", "price_euros": 480}
+    draft = {"client": "Dupont", "lines": [line]}
+    model.steps = [{"tool": "draft_quote", "args": draft}, {"answer": "Le devis est prêt."}]
+    out = say(c, "un devis pour Dupont : lavage des bardages à 480 euros le forfait")
+    assert [card["draft"] for card in out["cards"]] == [True]
+    history = f"/assistant/conversations/{out['conversation_id']}"
+
+    def cards() -> list[Any]:
+        return list(c.get(history).json()["entries"][-1]["cards"])
+
+    assert [card["draft"] for card in cards()] == [True]
+    quote = db.scalars(select(Quote)).one()
+    quote.stage = "sent"
+    db.commit()
+    assert [card["draft"] for card in cards()] == [False]  # a record like another
+    quote.stage = "draft"
+    db.commit()
+    assert c.delete(f"/crm/quotes/{quote.id}").status_code == 204
+    assert cards() == []  # nothing left to open

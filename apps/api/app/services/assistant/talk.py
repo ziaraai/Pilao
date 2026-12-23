@@ -19,6 +19,7 @@ from pydantic import (
 from app.ai import llm
 from app.ai.prompts import load_prompt
 from app.core.errors import ApiError
+from app.db.models import AssistantEntry
 from app.domain.assistant import (
     days_named,
     long_day,
@@ -79,11 +80,10 @@ def _data(value: object) -> str:
     return tagless(json.dumps(value, ensure_ascii=False))
 
 
-def _history(ask: Asker) -> str:
+def _history(ask: Asker, before: list[AssistantEntry]) -> str:
     """The last exchanges, with what the tools gave: « le deuxième » needs its reference."""
-    assert ask.talk is not None
     lines = []
-    for e in journal.entries(ask.db, ask.talk)[-HISTORY:]:
+    for e in before[-HISTORY:]:
         if e.kind == "tool":
             facts = _data(e.facts)
             if not journal.readable(ask.user, facts):
@@ -108,7 +108,9 @@ def _page(ask: Asker, page: str | None) -> str:
     return tagless(f"{item.title} ({item.detail}), référence {ref_of(item.id)}")
 
 
-def _messages(ask: Asker, text: str, page: str | None) -> tuple[list[dict[str, Any]], str]:
+def _messages(
+    ask: Asker, text: str, page: str | None, before: list[AssistantEntry]
+) -> tuple[list[dict[str, Any]], str]:
     prompt = load_prompt(TASK)
     declared = [t.model_dump() for t in tools.declarations(ask)]
     system, user = prompt.render(
@@ -118,7 +120,7 @@ def _messages(ask: Asker, text: str, page: str | None) -> tuple[list[dict[str, A
         days=json.dumps(days_named(ask.today), ensure_ascii=False),
         tools="\n".join(json.dumps(t, ensure_ascii=False) for t in declared),
         page=_page(ask, page),
-        history=_history(ask),
+        history=_history(ask, before),
         question=tagless(text),
     )
     return [
@@ -210,11 +212,16 @@ def answer(ask: Asker, text: str, conversation_id: uuid.UUID | None, page: str |
         if conversation_id is not None
         else journal.start(ask.db, ask.user, "text")
     )
-    said = [e.text or "" for e in journal.entries(ask.db, talk) if e.kind == "user"]
+    before = journal.entries(ask.db, talk)
+    again = bool(before) and before[-1].kind == "user" and before[-1].text == text
+    if again:  # « Réessayer » after a failure: the question is in the journal already
+        before = before[:-1]
+    said = [e.text or "" for e in before if e.kind == "user"]
     ask = replace(ask, talk=talk, said=(*said, text))
-    messages, version = _messages(ask, text, page)
+    messages, version = _messages(ask, text, page, before)
     history = str(messages[1]["content"])  # what was said before, the question, the open screen
-    journal.asked(ask.db, talk, text)
+    if not again:
+        journal.asked(ask.db, talk, text)
     sentence, wanted, used = _think(ask, messages, version, [history])
     screen = _screen(used, wanted)
     cards = _shown(used)

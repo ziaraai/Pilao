@@ -4,7 +4,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 
 from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_module
 from app.schemas.crm import (
@@ -61,6 +61,12 @@ def update_quote(
     quote_id: uuid.UUID, data: CrmQuoteIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
 ) -> CrmQuoteOut:
     return svc.update_quote(db, ctx.user, quote_id, data, queue)
+
+
+@router.delete("/quotes/{quote_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_quote(quote_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, storage: Storage) -> Response:
+    svc.delete_quote(db, ctx.user, quote_id, storage)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/quotes/{quote_id}/copy", status_code=status.HTTP_201_CREATED)

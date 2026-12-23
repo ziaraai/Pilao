@@ -6,9 +6,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Quote
+from app.db.models import AuditLog, Job, Quote
 from tests.api.crm_helpers import (
     BILLING,
     Factory,
@@ -513,3 +514,69 @@ def test_a_quote_to_a_person_names_the_mediator(
     text = docx_text(downloaded_crm(c, storage, second, "docx"))
     assert "Médiateur de la consommation : CM2C, 75017 Paris" in text
     assert "Médiateur" not in docx_text(downloaded_crm(c, storage, company, "docx"))
+
+
+def test_a_draft_quote_is_deleted_with_its_files(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    queue: FakeQueue,
+    converter: FakeConverter,
+    storage: MemoryStorage,
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    quote = new_quote(c, new_client(c, "Martin"))["id"]
+    queue.drain_quotes(converter)
+    assert len(storage.objects) == 3  # the Word, the PDF, the ZIP
+    assert c.delete(f"/crm/quotes/{quote}").status_code == 204
+    assert c.get(f"/crm/quotes/{quote}").status_code == 404
+    assert storage.objects == {}
+    log = db.scalars(select(AuditLog).where(AuditLog.entity == "quote")).all()
+    assert "delete" in [entry.action for entry in log]
+
+
+def test_a_quote_deleted_while_its_files_are_made(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    queue: FakeQueue,
+    converter: FakeConverter,
+    storage: MemoryStorage,
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    quote = new_quote(c, new_client(c, "Martin"))["id"]
+
+    class Slow(FakeConverter):
+        def convert(self, docx: bytes) -> bytes:
+            assert c.delete(f"/crm/quotes/{quote}").status_code == 204  # meanwhile
+            return super().convert(docx)
+
+    queue.drain_quotes(Slow())
+    assert storage.objects == {}  # nothing left behind
+    later = new_quote(c, new_client(c, "Dupont"))["id"]
+    assert c.delete(f"/crm/quotes/{later}").status_code == 204
+    queue.drain_quotes(converter)  # its work finds nothing to do
+    assert db.scalars(select(Job.status).where(Job.status.in_(("pending", "running")))).all() == []
+
+
+def test_a_quote_that_counts_is_never_deleted(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    queue: FakeQueue,
+    converter: FakeConverter,
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    quote = accepted_quote(c, queue, converter, new_client(c, "Martin"))
+    res = c.delete(f"/crm/quotes/{quote}")
+    assert res.status_code == 409 and res.json()["error"]["code"] == "quote_not_draft"
+    assert c.post(f"/crm/quotes/{quote}/project").status_code in (200, 201)
+    stage(c, quote, "draft")  # back to a draft, but its project stays
+    res = c.delete(f"/crm/quotes/{quote}")
+    assert res.status_code == 409 and res.json()["error"]["code"] == "quote_used"
+    bid = consultation_quote(c, queue, converter, "Mairie")
+    in_dossier = c.get(f"/bids/{bid}/quote").json()["quote"]["id"]
+    res = c.delete(f"/crm/quotes/{in_dossier}")
+    assert res.status_code == 409 and res.json()["error"]["code"] == "in_dossier"
+    other = crm_company(make_client, outbox, db, 2)
+    assert other.delete(f"/crm/quotes/{quote}").status_code == 404

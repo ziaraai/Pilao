@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
-from app.db.models import AssistantConversation, AssistantEntry, User
+from app.db.models import AssistantConversation, AssistantEntry, CrmInvoice, Quote, User
 from app.schemas.assistant import CardOut, Channel, EntryOut, HistoryOut, ToolOut
 from app.services.assistant.asker import PRICED
 
@@ -83,13 +83,29 @@ def readable(user: User, text: str) -> bool:
     return user.can_see_prices or not _MONEY.search(text)
 
 
+def _as_it_is(db: Session, card: CardOut) -> CardOut | None:
+    """A draft as it is today: sent or issued since, it is a record like another; deleted,
+    there is nothing left to open."""
+    if not card.draft:
+        return card
+    if card.kind == "quote":
+        quote = db.get(Quote, card.id)
+        state = quote.stage if quote is not None else None
+    else:
+        invoice = db.get(CrmInvoice, card.id)
+        state = invoice.status if invoice is not None else None
+    return None if state is None else card.model_copy(update={"draft": state == "draft"})
+
+
 def history(db: Session, user: User, talk: AssistantConversation) -> HistoryOut:
     """What was said, for the screen."""
     out = []
     for e in entries(db, talk):
         if e.kind == "tool":
             continue
-        text, cards = e.text or "", [CardOut.model_validate(c) for c in e.cards]
+        text = e.text or ""
+        kept = (_as_it_is(db, CardOut.model_validate(c)) for c in e.cards)
+        cards = [c for c in kept if c is not None]
         if not user.can_see_prices:
             cards = [
                 c for c in cards if c.kind not in PRICED and readable(user, f"{c.title} {c.detail}")

@@ -611,7 +611,9 @@ def run_draft_quote(
         else:
             logger.exception("quote %s failed", quote_id)
             message = FAILED
-        _fail(db, db.get_one(Quote, quote_id), message)
+        failed = db.get(Quote, quote_id)
+        if failed is not None:  # None: deleted while its files were made
+            _fail(db, failed, message)
         return
     for file_id in previous:
         record = db.get(File, file_id)
