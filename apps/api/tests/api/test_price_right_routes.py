@@ -17,7 +17,15 @@ from openpyxl import load_workbook
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import AssistantEntry, CrmOrder, CrmProduct, PriceSheet, Quote
+from app.db.models import (
+    AssistantCall,
+    AssistantConversation,
+    AssistantEntry,
+    CrmOrder,
+    CrmProduct,
+    PriceSheet,
+    Quote,
+)
 from app.main import app
 from tests.api.crm_helpers import (
     ALL,
@@ -232,7 +240,19 @@ class Company:
             ],
         )
         db.add(asked)
+        db.flush()
+        # and the live conversation (ADR-073) in which it was said
+        call = AssistantCall(
+            org_id=asked.org_id,
+            user_id=db.get_one(AssistantConversation, asked.conversation_id).user_id,
+            conversation_id=asked.conversation_id,
+            number="conv_1",
+            turn=1,
+            answer_id=asked.id,
+        )
+        db.add(call)
         db.commit()
+        self.call = str(call.id)
 
     def url(self, path: str) -> str:
         """The route's address, with the company's own things in it."""
@@ -251,6 +271,7 @@ class Company:
             "sheet_id": self.sheet,
             "dce_file_id": self.dce_file,
             "conversation_id": self.talk,
+            "call_id": self.call,
             "version": "1",
         }
         for name in [p[1:].split("}")[0] for p in path.split("/") if p.startswith("{")]:
