@@ -167,12 +167,15 @@ const WORKSPACES: Record<
 export const DEFAULT_MODULES: string[] = ["veille", "reponse"];
 
 /** The modules of the registry, in its order (lot 4: plan form). */
-export const MODULE_KEYS: string[] = ["veille", "reponse", "crm"];
+export const MODULE_KEYS: string[] = ["veille", "reponse", "crm", "assistant"];
+/** What a new plan has at first: the assistant is ticked on purpose (ADR-069). */
+export const NEW_PLAN_MODULES = MODULE_KEYS.filter((k) => k !== "assistant");
 
 const MODULE_NAMES: Record<string, string> = {
   veille: "Veille des annonces",
   reponse: "Réponse aux appels d'offres",
   crm: "CRM",
+  assistant: "Assistant",
 };
 
 export function moduleName(key: string): string {

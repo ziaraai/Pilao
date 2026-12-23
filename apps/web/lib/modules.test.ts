@@ -6,7 +6,9 @@ import {
   hasModule,
   homeFor,
   menuGroups,
+  MODULE_KEYS,
   moduleName,
+  NEW_PLAN_MODULES,
   openWorkspace,
   redirectFor,
   visibleNav,
@@ -19,6 +21,11 @@ const ALL = ["veille", "reponse", "crm"];
 const labels = (modules: string[]) => visibleNav(modules).map((n) => n.label);
 
 describe("modules", () => {
+  it("can put the assistant in a plan, never ticked by default", () => {
+    expect(MODULE_KEYS).toContain("assistant");
+    expect(NEW_PLAN_MODULES).toEqual(["veille", "reponse", "crm"]);
+  });
+
   it("keeps the usual menu without the CRM", () => {
     expect(labels(["veille", "reponse"])).toEqual([
       "Tableau de bord",
@@ -70,6 +77,7 @@ describe("modules", () => {
 
   it("names the CRM", () => {
     expect(moduleName("crm")).toBe("CRM");
+    expect(moduleName("assistant")).toBe("Assistant");
   });
 
   it("tells whether a module is active", () => {

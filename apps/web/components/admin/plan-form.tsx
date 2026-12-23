@@ -7,13 +7,13 @@ import { Alert, Button, Field, Input } from "@/components/ui";
 import { useAdminAction } from "@/lib/admin-auth";
 import { api } from "@/lib/api";
 import { creditInput } from "@/lib/credits";
-import { MODULE_KEYS, moduleName } from "@/lib/modules";
+import { MODULE_KEYS, moduleName, NEW_PLAN_MODULES } from "@/lib/modules";
 import type { AdminPlan, AdminPlanIn } from "@/lib/types";
 
 const EMPTY: AdminPlanIn = {
   name: "",
   description: "",
-  modules: [...MODULE_KEYS],
+  modules: [...NEW_PLAN_MODULES],
   monthly_credits: 0,
   welcome_credits: 0,
   price_note: "",
