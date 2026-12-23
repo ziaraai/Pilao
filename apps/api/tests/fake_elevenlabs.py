@@ -114,12 +114,16 @@ class ElevenLabs:
             return 200, {"voices": found[size * page : size * (page + 1)], "has_more": more}
         if what.startswith("voices/add/"):
             source = what.rsplit("/", 1)[1]
+            shared = next(v for v in self.shared if v["voice_id"] == source)
             self.voices.append(
                 {
                     "voice_id": f"mine-{source}",
                     "name": body["new_name"],
-                    "category": "professional",
-                    "labels": {"language": "fr", "accent": "parisian", "gender": "female"},
+                    "category": shared["category"],
+                    "is_owner": False,
+                    "labels": {k: shared[k] for k in ("language", "accent", "gender", "age")},
+                    "description": shared["description"],
+                    "preview_url": shared["preview_url"],
                     "sharing": {"original_voice_id": source},
                 }
             )
