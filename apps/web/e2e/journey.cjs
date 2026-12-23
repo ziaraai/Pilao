@@ -45,6 +45,7 @@ const receiveMail = (to, subject, text, attachment) => {
 };
 const S = process.argv[2];
 const WEB = "http://localhost:3000";
+const API = "http://localhost:8000";
 
 function luhnSiret(prefix) {
   for (let c = 0; c < 10; c++) {
@@ -2820,6 +2821,36 @@ let current; // the page, for a screenshot when a step fails
   current = page;
   step(
     "a colleague without the prices: not one amount on 13 screens, six pages closed by their address, no « Prix » step, an article changed with its cost kept; the box ticked gives the prices back",
+  );
+
+  // 16 septies. ADR-069: the assistant, turned on for this company; a written request makes a
+  // draft quote with the dictated price, said on its page; before that, the route is closed.
+  const askAssistant = (text) =>
+    page.request.post(`${API}/assistant/messages`, {
+      headers: { origin: WEB },
+      data: { text },
+    });
+  if ((await askAssistant("bonjour")).status() !== 403)
+    throw new Error("the assistant answers without its module");
+  await admin.goto(`${WEB}/admin/entreprises`);
+  await admin
+    .getByRole("link", { name: "Nettoyage E2E", exact: true })
+    .first()
+    .click();
+  await admin.getByRole("button", { name: "Activer Assistant" }).click();
+  await admin.getByText("« Assistant » activé.").waitFor();
+  const said = await askAssistant(
+    `un devis pour Tilleuls : Lavage des halls à 480 euros le forfait`,
+  );
+  const reply = await said.json();
+  if (!said.ok() || !/480,00 €/.test(reply.text) || !reply.cards[0]?.draft)
+    throw new Error(`the assistant: ${JSON.stringify(reply)}`);
+  await page.goto(`${WEB}${reply.open}`);
+  await page.getByText("Brouillon créé par l'assistant.").waitFor();
+  await page.getByText("Lavage des halls").first().waitFor();
+  await page.screenshot({ path: `${S}/assistant-devis.png`, fullPage: true });
+  step(
+    "the assistant turned on for one company: a written request makes a draft quote with the dictated price, marked on its page",
   );
 
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits

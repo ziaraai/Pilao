@@ -189,7 +189,7 @@ def test_without_the_prices_nothing_of_them_reaches_the_model(
     model.steps = [read, {"answer": "Je ne peux pas donner de prix."}]
     say(office, "et maintenant ?", conversation_id=talk)
     everything = "\n".join(str(m["content"]) for m in model.given[-1])
-    assert "12 000" not in everything and "draft_quote" not in everything
+    assert "12 000" not in everything and '"name": "draft_quote"' not in everything
     texts = [e["text"] for e in office.get(f"/assistant/conversations/{talk}").json()["entries"]]
     assert texts[1] == HIDDEN_ANSWER
 

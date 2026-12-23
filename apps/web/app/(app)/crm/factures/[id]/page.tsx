@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { AssistantNote } from "@/components/crm/assistant-note";
 import {
   ChorusWindow,
   ConfirmWindow,
@@ -213,6 +214,8 @@ function InvoiceView() {
         color="green"
         actions={<InvoiceStateBadge invoice={inv} />}
       />
+
+      {inv.by_assistant && draft && <AssistantNote what="facture" />}
 
       <Card title={credit ? "L'avoir" : "La facture"} color="green">
         <div className="space-y-5">

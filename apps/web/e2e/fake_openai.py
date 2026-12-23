@@ -42,6 +42,21 @@ def review(prompt):
             "source": {"file": RC, "page": 1}, "set_aside": True, "wider": False, "value": None}
 
 
+def assistant(talk):
+    """The assistant (ADR-069): « un devis pour X : Y à N euros le forfait » calls the tool, then
+    says it with what Pilao gave."""
+    if "<donnees" in talk[-1]["content"]:
+        amount = re.search(r'"montant_ht": "([^"]+)"', talk[-1]["content"])
+        return {"answer": f"Le brouillon est prêt, {amount[1]} HT : relisez-le." if amount
+                else "Il me manque une information."}
+    asked = re.search(r"devis pour (.+?) : (.+?) à (\d+) euros le forfait",
+                      talk[1]["content"].split("<question>")[1])
+    if not asked:
+        return {"answer": "Que voulez-vous faire ?"}
+    line = {"service": asked[2], "unit": "forfait", "price_euros": int(asked[3])}
+    return {"tool": "draft_quote", "args": {"client": asked[1], "lines": [line]}}
+
+
 def chapter(prompt):
     """A careful writer: answers its requirements, never invents a number (CCTP-3 needs asking)."""
     title = re.search(r"Chapitre à rédiger : \*\*(.+?)\*\*", prompt).group(1)
@@ -204,7 +219,9 @@ class H(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
         prompt = request["messages"][1]["content"] if len(request.get("messages", [])) > 1 else ""
         system = request["messages"][0]["content"] if request.get("messages") else ""
-        answer = ({"ok": True} if '{"ok": true}' in system  # lot 5: a model's trial
+        talk = request.get("messages", [])
+        answer = (assistant(talk) if len(talk) > 1 and "<question>" in str(talk[1]["content"])
+                  else {"ok": True} if '{"ok": true}' in system  # lot 5: a model's trial
                   else review(prompt) if "<commentaire>" in prompt
                   else SURFACES if "<lignes>" in prompt
                   else CONSULTATION if "<files>" in prompt

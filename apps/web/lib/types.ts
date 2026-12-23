@@ -1515,6 +1515,7 @@ export type CrmQuote = Quote & {
   site_id: string | null;
   title: string | null;
   stage: QuoteStage;
+  by_assistant: boolean; // made by the assistant (ADR-069): said while it is a draft
   sent_at: string | null;
   decided_at: string | null;
   lost_reason: LostReason | null;
@@ -1883,6 +1884,7 @@ export type Invoice = {
   status: InvoiceStatus;
   state: InvoiceState;
   late: boolean;
+  by_assistant: boolean; // made by the assistant (ADR-069)
   number: string | null;
   title: string;
   client_id: string;

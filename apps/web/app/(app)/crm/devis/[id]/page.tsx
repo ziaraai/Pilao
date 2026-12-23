@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 
+import { AssistantNote } from "@/components/crm/assistant-note";
 import { QuoteBillingCard } from "@/components/crm/quote-billing";
 import { QuoteEditor } from "@/components/crm/quote-editor";
 import { QuoteStagePanel } from "@/components/crm/quote-stage";
@@ -121,6 +122,8 @@ export default function QuotePage() {
           )
         }
       />
+
+      {q.by_assistant && q.stage === "draft" && <AssistantNote what="devis" />}
 
       <Card title="Le devis" color="green">
         <div className="space-y-5">
