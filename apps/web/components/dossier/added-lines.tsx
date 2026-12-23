@@ -62,7 +62,7 @@ export function AddedLines({
               className="rounded-md bg-slate-50 p-3 ring-1 ring-inset ring-slate-200"
             >
               <div
-                className={`grid gap-2 ${withCost ? "sm:grid-cols-[minmax(0,1fr)_7rem_6rem_8rem_8rem]" : "sm:grid-cols-[minmax(0,1fr)_7rem_6rem_8rem]"}`}
+                className={`grid gap-2 ${withCost ? "@2xl/page:grid-cols-[minmax(0,1fr)_7rem_6rem_8rem_8rem]" : "@2xl/page:grid-cols-[minmax(0,1fr)_7rem_6rem_8rem]"}`}
               >
                 <Input
                   aria-label={`Désignation de la ligne ${i + 1}`}

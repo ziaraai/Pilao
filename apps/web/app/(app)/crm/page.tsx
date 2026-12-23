@@ -43,7 +43,7 @@ function FirstSteps() {
       <p className="mb-4 text-sm text-slate-700">
         Votre CRM est vide. Pour démarrer :
       </p>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 @2xl/page:grid-cols-3">
         <Link href="/crm/clients?nouveau=1" className={STEP_LINK}>
           <span className="font-semibold text-brand-navy">
             Ajouter un client
@@ -87,7 +87,7 @@ export default function CrmDashboardPage() {
 function MoneyTiles({ cards }: { cards: CrmDashboard["cards"] }) {
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
         <StatTile
           label="Devis en attente"
           value={formatCents(cards.pending_ht_cents)}
@@ -111,7 +111,7 @@ function MoneyTiles({ cards }: { cards: CrmDashboard["cards"] }) {
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
         <StatTile
           label="À facturer"
           value={formatCents(cards.draft_ht_cents)}

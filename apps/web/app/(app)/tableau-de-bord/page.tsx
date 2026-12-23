@@ -66,11 +66,11 @@ const TILE: Record<Color, string> = {
 const ROW = "px-5 py-3 even:bg-slate-50";
 const TILE_COLUMNS = [
   "",
-  "lg:grid-cols-1",
-  "lg:grid-cols-2",
-  "lg:grid-cols-3",
-  "lg:grid-cols-4",
-  "lg:grid-cols-5",
+  "@2xl/page:grid-cols-1",
+  "@2xl/page:grid-cols-2",
+  "@2xl/page:grid-cols-3",
+  "@2xl/page:grid-cols-4",
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-5",
 ];
 const CREDIT_TILE: Record<CreditLevel, Color> = {
   ok: "violet",
@@ -117,7 +117,7 @@ export default function DashboardPage() {
       </div>
 
       <div
-        className={`grid grid-cols-2 gap-3 lg:gap-4 ${TILE_COLUMNS[1 + (veille ? 1 : 0) + (reponse ? 2 : 0) + (me.credits ? 1 : 0)]}`}
+        className={`grid grid-cols-2 gap-3 @2xl/page:gap-4 ${TILE_COLUMNS[1 + (veille ? 1 : 0) + (reponse ? 2 : 0) + (me.credits ? 1 : 0)]}`}
       >
         <Tile
           href="#a-faire"
@@ -364,7 +364,8 @@ function GettingStarted({ steps }: { steps: DashboardStep[] }) {
 }
 
 // fixed side columns: every row is its own grid, the column titles must line up
-const TENDER_GRID = "md:grid md:grid-cols-[4.5rem_minmax(0,1fr)_9.5rem_9.5rem]";
+const TENDER_GRID =
+  "@2xl/page:grid @2xl/page:grid-cols-[4.5rem_minmax(0,1fr)_9.5rem_9.5rem]";
 
 function Tenders({ d, onTracked }: { d: Dashboard; onTracked: () => void }) {
   return (
@@ -458,7 +459,7 @@ function TenderRow({
   ].filter(Boolean);
   return (
     <li
-      className={`flex flex-wrap items-center gap-x-3 gap-y-2 md:gap-x-4 ${TENDER_GRID} ${ROW}`}
+      className={`flex flex-wrap items-center gap-x-3 gap-y-2 @2xl/page:gap-x-4 ${TENDER_GRID} ${ROW}`}
     >
       <Score score={t.score} />
       <div className="min-w-0 flex-1">
@@ -471,11 +472,11 @@ function TenderRow({
           </p>
         )}
       </div>
-      <p className="w-full text-sm text-slate-800 md:w-auto">
-        <span className="md:hidden">Date limite : </span>
+      <p className="w-full text-sm text-slate-800 @2xl/page:w-auto">
+        <span className="@2xl/page:hidden">Date limite : </span>
         {formatDateTimeShort(t.deadline_at)}
       </p>
-      <div className="flex gap-2 md:justify-end">
+      <div className="flex gap-2 @2xl/page:justify-end">
         <ButtonLink href="/annonces">Voir</ButtonLink>
         <button
           type="button"
@@ -500,7 +501,8 @@ function TenderRow({
   );
 }
 
-const BID_GRID = "xl:grid xl:grid-cols-[minmax(0,1fr)_9rem_20rem_7.5rem]";
+const BID_GRID =
+  "@[58rem]/page:grid @[58rem]/page:grid-cols-[minmax(0,1fr)_9rem_20rem_7.5rem]";
 
 function Bids({ bids }: { bids: BidProgress[] }) {
   return (
@@ -563,7 +565,9 @@ function BidRow({ bid }: { bid: BidProgress }) {
     ? null
     : stages.find((s) => !bid.done.includes(s.key))?.key;
   return (
-    <li className={`grid gap-x-4 gap-y-2 xl:items-center ${BID_GRID} ${ROW}`}>
+    <li
+      className={`grid gap-x-4 gap-y-2 @[58rem]/page:items-center ${BID_GRID} ${ROW}`}
+    >
       <div className="min-w-0">
         <Link
           href={`/dossiers/${bid.id}`}
@@ -582,10 +586,10 @@ function BidRow({ bid }: { bid: BidProgress }) {
           </p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-2 xl:block">
+      <div className="flex flex-wrap items-center gap-x-2 @[58rem]/page:block">
         <Countdown bid={bid} />
         {bid.deadline_at && !submitted && (
-          <p className="text-xs text-slate-600 xl:mt-1">
+          <p className="text-xs text-slate-600 @[58rem]/page:mt-1">
             {formatDateTimeShort(bid.deadline_at)}
           </p>
         )}
@@ -623,7 +627,7 @@ function BidRow({ bid }: { bid: BidProgress }) {
           );
         })}
       </ol>
-      <div className="xl:text-right">
+      <div className="@[58rem]/page:text-right">
         <ButtonLink href={`/dossiers/${bid.id}`} primary={!submitted}>
           {submitted ? "Ouvrir" : "Continuer"}
         </ButtonLink>
@@ -660,7 +664,7 @@ function Results({ d }: { d: Dashboard }) {
       icon="results"
       title="Vos résultats"
     >
-      <dl className="grid grid-cols-2 gap-3 p-5 sm:grid-cols-3 lg:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-3 p-5 sm:grid-cols-3 @[58rem]/page:grid-cols-5">
         {items.map(([label, value]) => (
           <div
             key={label}

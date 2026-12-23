@@ -25,7 +25,8 @@ import { useApi } from "@/lib/hooks";
 import { isNarrowed } from "@/lib/list-filters";
 import type { CrmProjects } from "@/lib/types";
 
-const GRID = "md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_9rem_7rem_6rem]";
+const GRID =
+  "@[45rem]/page:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_9rem_7rem_6rem]";
 
 export default function ProjectsPage() {
   return (
@@ -88,7 +89,7 @@ function Projects() {
         >
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 @[45rem]/page:grid ${GRID} ${tableHead}`}
           >
             <span>Client</span>
             <span>Objet</span>
@@ -100,7 +101,7 @@ function Projects() {
             {items.map((p) => (
               <li
                 key={p.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${GRID} ${tableRow}`}
+                className={`grid gap-x-4 gap-y-1 px-5 py-3 @[45rem]/page:items-center ${GRID} ${tableRow}`}
               >
                 <p className="text-sm text-slate-800">{p.client_name}</p>
                 <Link
@@ -110,11 +111,15 @@ function Projects() {
                   {p.title}
                 </Link>
                 <p className="text-sm text-slate-800">
-                  <span className="md:hidden">Prochaine date : </span>
+                  <span className="@[45rem]/page:hidden">
+                    Prochaine date :{" "}
+                  </span>
                   {p.next_day ? dayText(p.next_day) : "—"}
                 </p>
-                <p className="text-sm text-slate-800 md:text-right">
-                  <span className="md:hidden">Heures pointées : </span>
+                <p className="text-sm text-slate-800 @[45rem]/page:text-right">
+                  <span className="@[45rem]/page:hidden">
+                    Heures pointées :{" "}
+                  </span>
                   {durationText(p.worked_minutes)}
                 </p>
                 <p>

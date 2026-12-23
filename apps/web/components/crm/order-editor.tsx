@@ -210,7 +210,7 @@ export function OrderEditor({
       {(save.error || remove.error) && (
         <Alert tone="danger">{save.error ?? remove.error}</Alert>
       )}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 @2xl/page:grid-cols-3">
         <Field label="Fournisseur" htmlFor="order-supplier">
           <Select
             id="order-supplier"
@@ -297,7 +297,7 @@ export function OrderEditor({
           {lines.map((l, i) => (
             <li
               key={l.key}
-              className="grid gap-2 rounded-md border border-slate-200 p-3 md:grid-cols-[minmax(0,1fr)_7rem_6rem_6rem_7rem_6rem_auto] md:items-end"
+              className="grid gap-2 rounded-md border border-slate-200 p-3 @2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[minmax(0,1fr)_7rem_6rem_6rem_7rem_6rem_auto] @2xl/page:items-end"
             >
               <Field label="Désignation" htmlFor={`${l.key}-label`}>
                 <Input
@@ -339,7 +339,7 @@ export function OrderEditor({
                   onChange={(e) => set(l.key, { price: e.target.value })}
                 />
               </Field>
-              <p className="pb-2 text-sm font-semibold md:text-right">
+              <p className="pb-2 text-sm font-semibold @[58rem]/page:text-right">
                 {(() => {
                   const q = qtyInput(l.quantity);
                   const c = parseEuros(l.price);

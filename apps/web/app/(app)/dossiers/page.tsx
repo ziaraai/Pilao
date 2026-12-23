@@ -28,7 +28,7 @@ import { useSending } from "@/lib/use-sending";
 import { BID_STATUS } from "@/lib/labels";
 import type { Bid, BidKind } from "@/lib/types";
 
-const GRID = "md:grid-cols-[minmax(0,1fr)_9.5rem_7rem_6rem]";
+const GRID = "@2xl/page:grid-cols-[minmax(0,1fr)_9.5rem_7rem_6rem]";
 const STATUS_COLOR: Record<string, string> = {
   to_review: "bg-slate-100 text-slate-700 ring-slate-300",
   in_progress: "bg-blue-100 text-blue-800 ring-blue-300",
@@ -222,7 +222,7 @@ export default function BidsPage() {
         >
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 @2xl/page:grid ${GRID} ${tableHead}`}
           >
             <span>Dossier</span>
             <span>Date limite</span>
@@ -233,7 +233,7 @@ export default function BidsPage() {
             {bids.data.map((b) => (
               <li
                 key={b.id}
-                className={`grid items-center gap-x-4 gap-y-1 px-5 py-3 md:grid ${GRID} ${tableRow}`}
+                className={`grid items-center gap-x-4 gap-y-1 px-5 py-3 @2xl/page:grid ${GRID} ${tableRow}`}
               >
                 <div className="min-w-0">
                   <Link
@@ -255,7 +255,7 @@ export default function BidsPage() {
                   </p>
                 </div>
                 <p className="text-sm text-slate-800">
-                  <span className="md:hidden">Date limite : </span>
+                  <span className="@2xl/page:hidden">Date limite : </span>
                   {formatDateTimeShort(b.deadline_at)}
                 </p>
                 <div>
@@ -265,7 +265,7 @@ export default function BidsPage() {
                     {BID_STATUS[b.status] ?? b.status}
                   </span>
                 </div>
-                <div className="md:text-right">
+                <div className="@2xl/page:text-right">
                   <Link
                     href={`/dossiers/${b.id}`}
                     aria-label={`Ouvrir le dossier ${b.title}`}

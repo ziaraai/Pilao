@@ -24,9 +24,10 @@ import { useApi } from "@/lib/hooks";
 import { isNarrowed } from "@/lib/list-filters";
 import type { CrmClientItem } from "@/lib/types";
 
-const GRID = "md:grid-cols-[minmax(0,1fr)_8rem_8rem_5rem_5rem_7rem_7rem_7rem]";
+const GRID =
+  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_8rem_8rem_5rem_5rem_7rem_7rem_7rem]";
 const GRID_WITHOUT_PRICES =
-  "md:grid-cols-[minmax(0,1fr)_10rem_10rem_7rem_7rem]";
+  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_10rem_10rem_7rem_7rem]";
 
 /** The panel open on arrival: the CRM's first steps link to « nouveau » and « importer ». */
 function panelFrom(params: URLSearchParams): "none" | "new" | "import" {
@@ -134,7 +135,7 @@ function Clients() {
         >
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${grid} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 @5xl/page:grid ${grid} ${tableHead}`}
           >
             <span>Client</span>
             <span>Ville</span>
@@ -153,7 +154,7 @@ function Clients() {
             {clients.data.map((c) => (
               <li
                 key={c.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${grid} ${tableRow}`}
+                className={`grid gap-x-4 gap-y-1 px-5 py-3 @5xl/page:items-center ${grid} ${tableRow}`}
               >
                 <div className="min-w-0">
                   <Link
@@ -176,28 +177,32 @@ function Clients() {
                     "—"
                   )}
                 </p>
-                <p className="text-sm text-slate-800 md:text-right">
-                  <span className="md:hidden">Devis en cours : </span>
+                <p className="text-sm text-slate-800 @5xl/page:text-right">
+                  <span className="@5xl/page:hidden">Devis en cours : </span>
                   {c.open_quotes}
                 </p>
-                <p className="text-sm text-slate-800 md:text-right">
-                  <span className="md:hidden">Contrats actifs : </span>
+                <p className="text-sm text-slate-800 @5xl/page:text-right">
+                  <span className="@5xl/page:hidden">Contrats actifs : </span>
                   {c.active_contracts}
                 </p>
                 {seesPrices && (
                   <>
-                    <p className="text-sm font-semibold text-slate-900 md:text-right">
-                      <span className="font-normal md:hidden">Signé HT : </span>
+                    <p className="text-sm font-semibold text-slate-900 @5xl/page:text-right">
+                      <span className="font-normal @5xl/page:hidden">
+                        Signé HT :{" "}
+                      </span>
                       {formatCents(c.signed_ht_cents)}
                     </p>
-                    <p className="text-sm text-slate-800 md:text-right">
-                      <span className="md:hidden">Facturé sur 12 mois : </span>
+                    <p className="text-sm text-slate-800 @5xl/page:text-right">
+                      <span className="@5xl/page:hidden">
+                        Facturé sur 12 mois :{" "}
+                      </span>
                       {formatCents(c.invoiced_12m_ht_cents)}
                     </p>
                     <p
-                      className={`text-sm md:text-right ${c.to_collect_ttc_cents ? "font-semibold text-slate-900" : "text-slate-800"}`}
+                      className={`text-sm @5xl/page:text-right ${c.to_collect_ttc_cents ? "font-semibold text-slate-900" : "text-slate-800"}`}
                     >
-                      <span className="font-normal md:hidden">
+                      <span className="font-normal @5xl/page:hidden">
                         À encaisser :{" "}
                       </span>
                       {c.to_collect_ttc_cents

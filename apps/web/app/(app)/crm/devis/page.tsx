@@ -22,7 +22,7 @@ import { isNarrowed } from "@/lib/list-filters";
 import type { CrmQuote, CrmQuotes } from "@/lib/types";
 
 const GRID =
-  "md:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_7rem_minmax(7rem,auto)]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_7rem_minmax(7rem,auto)]";
 
 /** The amount of a quote: its total, else « prix unitaires » (a price file without totals). */
 function amount(q: CrmQuote): string {
@@ -61,7 +61,7 @@ function Quotes() {
         }
       />
       {stats && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
           <StatTile
             label="En attente de réponse"
             value={formatCents(stats.pending_ht_cents)}
@@ -118,7 +118,7 @@ function Quotes() {
         >
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 @[58rem]/page:grid ${GRID} ${tableHead}`}
           >
             <span>Numéro</span>
             <span>Client et objet</span>
@@ -132,7 +132,7 @@ function Quotes() {
             {quotes.data.items.map((q) => (
               <li
                 key={q.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${GRID} ${tableRow}`}
+                className={`grid gap-x-4 gap-y-1 px-5 py-3 @[58rem]/page:items-center ${GRID} ${tableRow}`}
               >
                 <Link
                   href={`/crm/devis/${q.id}`}
@@ -157,18 +157,20 @@ function Quotes() {
                   )}
                 </div>
                 <p className="text-sm text-slate-800">
-                  <span className="md:hidden">Fait le </span>
+                  <span className="@[58rem]/page:hidden">Fait le </span>
                   {formatDate(q.issued_on)}
                 </p>
                 <p className="text-sm text-slate-800">
-                  <span className="md:hidden">Valable jusqu&apos;au </span>
+                  <span className="@[58rem]/page:hidden">
+                    Valable jusqu&apos;au{" "}
+                  </span>
                   {formatDate(q.valid_until)}
                 </p>
-                <p className="text-sm font-semibold text-slate-900 md:text-right">
+                <p className="text-sm font-semibold text-slate-900 @[58rem]/page:text-right">
                   {amount(q)}
                 </p>
-                <p className="text-sm text-slate-800 md:text-right">
-                  <span className="md:hidden">Marge : </span>
+                <p className="text-sm text-slate-800 @[58rem]/page:text-right">
+                  <span className="@[58rem]/page:hidden">Marge : </span>
                   {marginText(q.margin_bp, q.costs_missing)}
                 </p>
                 <div className="flex flex-wrap gap-1">

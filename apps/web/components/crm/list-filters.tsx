@@ -78,7 +78,7 @@ export function SearchBox({
   onChange,
   label,
   placeholder,
-  className = "w-full md:w-72",
+  className = "w-full @2xl/page:w-72",
 }: {
   value: string;
   onChange: (q: string) => void;
@@ -139,7 +139,7 @@ export function ListFilterBar({
 }) {
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-3 @2xl/page:flex-row @2xl/page:items-center @2xl/page:justify-between">
         <div role="group" aria-label={label} className="flex flex-wrap gap-2">
           {options.map((o) => (
             <button

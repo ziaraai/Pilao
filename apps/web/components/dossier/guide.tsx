@@ -21,7 +21,7 @@ export function KeyFacts({ tiles }: { tiles: Tile[] }) {
   return (
     <section
       aria-label="Chiffres clés"
-      className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+      className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4"
     >
       {tiles.map((t) => (
         <StatTile key={t.label} {...t} />

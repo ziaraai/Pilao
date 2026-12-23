@@ -102,7 +102,7 @@ function PriceListForm({
         {rows.map((r, i) => (
           <li
             key={i}
-            className={`grid gap-2 rounded-md border border-slate-200 p-3 ${withCost ? "sm:grid-cols-[2fr_6rem_7rem_7rem_auto]" : "sm:grid-cols-[2fr_6rem_7rem_auto]"}`}
+            className={`grid gap-2 rounded-md border border-slate-200 p-3 ${withCost ? "@2xl/page:grid-cols-[2fr_6rem_7rem_7rem_auto]" : "@2xl/page:grid-cols-[2fr_6rem_7rem_auto]"}`}
           >
             <Input
               aria-label={`Prestation ${i + 1}`}

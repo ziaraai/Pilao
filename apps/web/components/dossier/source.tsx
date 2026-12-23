@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { Alert, Button, Loading } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
@@ -53,7 +54,8 @@ function SourcePanel({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return (
+  // outside the page: some browsers would keep a fixed panel inside a measured one
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -92,6 +94,7 @@ function SourcePanel({
           </p>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

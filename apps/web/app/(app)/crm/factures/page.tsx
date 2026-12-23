@@ -26,7 +26,7 @@ import { isNarrowed } from "@/lib/list-filters";
 import type { Invoices } from "@/lib/types";
 
 const GRID =
-  "md:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_7rem_minmax(7rem,auto)]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_7rem_minmax(7rem,auto)]";
 
 function AccountingExport() {
   const today = parisToday();
@@ -119,7 +119,7 @@ function InvoicesList() {
         }
       />
       {stats && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
           <StatTile
             label="À facturer"
             value={formatCents(stats.draft_ht_cents)}
@@ -177,7 +177,7 @@ function InvoicesList() {
         >
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 @[58rem]/page:grid ${GRID} ${tableHead}`}
           >
             <span>Numéro</span>
             <span>Client et objet</span>
@@ -191,7 +191,7 @@ function InvoicesList() {
             {invoices.data.items.map((i) => (
               <li
                 key={i.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${GRID} ${tableRow}`}
+                className={`grid gap-x-4 gap-y-1 px-5 py-3 @[58rem]/page:items-center ${GRID} ${tableRow}`}
               >
                 <Link
                   href={`/crm/factures/${i.id}`}
@@ -213,10 +213,10 @@ function InvoicesList() {
                 >
                   {i.due_on ? formatDate(i.due_on) : "—"}
                 </span>
-                <span className="text-sm md:text-right">
+                <span className="text-sm @[58rem]/page:text-right">
                   {formatCents(i.total_ttc_cents)}
                 </span>
-                <span className="text-sm font-semibold md:text-right">
+                <span className="text-sm font-semibold @[58rem]/page:text-right">
                   {i.remaining_cents ? formatCents(i.remaining_cents) : "—"}
                 </span>
                 <span>

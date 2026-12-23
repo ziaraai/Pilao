@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { AssistantNote } from "@/components/crm/assistant-note";
+import { ConfirmWindow } from "@/components/crm/invoice-actions";
 import { QuoteBillingCard } from "@/components/crm/quote-billing";
 import { QuoteEditor } from "@/components/crm/quote-editor";
 import { QuoteStagePanel } from "@/components/crm/quote-stage";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, apiDone } from "@/lib/api";
 import { vatLabel } from "@/lib/consultation";
 import { marginText, validUntilText } from "@/lib/crm";
 import { parisToday } from "@/lib/crm-execution";
@@ -71,7 +72,9 @@ export default function QuotePage() {
     `/crm/quotes/${id}`,
     (q) => q.status === "drafting",
   );
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const download = useAction();
 
   async function get(format: "pdf" | "docx") {
@@ -187,9 +190,16 @@ export default function QuotePage() {
           color="green"
           actions={
             !editing && (
-              <Button variant="secondary" onClick={() => setEditing(true)}>
-                Modifier
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {q.stage === "draft" && (
+                  <Button variant="danger" onClick={() => setDeleting(true)}>
+                    Supprimer le brouillon
+                  </Button>
+                )}
+                <Button variant="secondary" onClick={() => setEditing(true)}>
+                  Modifier
+                </Button>
+              </div>
             )
           }
         >
@@ -208,6 +218,21 @@ export default function QuotePage() {
             </p>
           )}
         </Card>
+      )}
+      {deleting && (
+        <ConfirmWindow
+          id="quote-delete"
+          title="Supprimer le brouillon"
+          confirmLabel="Supprimer le brouillon"
+          danger
+          onConfirm={async () => {
+            await apiDone(`/crm/quotes/${id}`, { method: "DELETE" });
+            router.replace("/crm/devis");
+          }}
+          onClose={() => setDeleting(false)}
+        >
+          <p>Le brouillon et ses documents sont supprimés.</p>
+        </ConfirmWindow>
       )}
     </div>
   );

@@ -26,7 +26,14 @@ export type IconName =
   | "orders"
   | "bell"
   | "chevron"
-  | "comment";
+  | "comment"
+  | "assistant"
+  | "send"
+  | "compose"
+  | "expand"
+  | "shrink"
+  | "copy"
+  | "check";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   dashboard: (
@@ -171,6 +178,27 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <path d="M6.5 16.5v-5.5a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14l1.5-2ZM10 21h4M12 3.5v2" />
   ),
   chevron: <path d="m9 6 6 6-6 6" />,
+  assistant: (
+    <>
+      <path d="M11 4.5c.8 4.5 2.7 6.4 7.2 7.2-4.5.8-6.4 2.7-7.2 7.2-.8-4.5-2.7-6.4-7.2-7.2 4.5-.8 6.4-2.7 7.2-7.2Z" />
+      <path d="M19 3.5v4M17 5.5h4" />
+    </>
+  ),
+  send: <path d="M12 19V5.5M6 11.5l6-6 6 6" />,
+  compose: (
+    <path d="M12 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V12M17.2 3.9a1.7 1.7 0 0 1 2.4 2.4l-7.1 7.1-3.2.8.8-3.2Z" />
+  ),
+  expand: <path d="M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5l-6 6M4.5 19.5l6-6" />,
+  shrink: (
+    <path d="M19 10.5h-5.5V5M5 13.5h5.5V19M13.5 10.5l6-6M10.5 13.5l-6 6" />
+  ),
+  copy: (
+    <>
+      <rect x="9" y="9" width="10.5" height="10.5" rx="2.5" />
+      <path d="M15 9V6.5a2 2 0 0 0-2-2H6.5a2 2 0 0 0-2 2V13a2 2 0 0 0 2 2H9" />
+    </>
+  ),
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   comment: (
     <path d="M5.5 5h13a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 4v-4h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5Z" />
   ),

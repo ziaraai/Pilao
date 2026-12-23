@@ -133,7 +133,7 @@ export function ProjectFiguresCard({ projectId }: { projectId: string }) {
         <Loading />
       ) : (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 @2xl/page:grid-cols-4">
             <StatTile
               label="Heures vendues"
               value={

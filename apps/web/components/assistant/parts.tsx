@@ -1,0 +1,356 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { Icon, type IconName } from "@/components/icon";
+import { Spinner } from "@/components/ui";
+import { ApiError, apiDone, errorMessage } from "@/lib/api";
+import {
+  inApp,
+  kindIcon,
+  removal,
+  type AssistantCard,
+  type Idea,
+  type Turn,
+} from "@/lib/assistant";
+
+const PILL =
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:opacity-50";
+const PILL_MAIN = `${PILL} bg-brand-navy text-white hover:bg-[#0a2a63]`;
+const PILL_PLAIN = `${PILL} border border-slate-200 bg-white text-slate-900 hover:bg-slate-50`;
+
+export function RoundButton({
+  icon,
+  label,
+  onClick,
+  disabled,
+  className = "",
+}: {
+  icon: IconName;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      disabled={disabled}
+      className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand-navy disabled:opacity-40 ${className}`}
+    >
+      <Icon name={icon} />
+    </button>
+  );
+}
+
+// ---------- a conversation not started ---------------------------------------------------------
+
+export function Welcome({
+  ideas,
+  onPick,
+}: {
+  ideas: Idea[];
+  onPick: (idea: Idea) => void;
+}) {
+  return (
+    <div className="flex flex-1 flex-col justify-center gap-6 py-6">
+      <h2 className="text-center text-2xl font-semibold text-slate-900">
+        Que puis-je faire pour vous ?
+      </h2>
+      <div className="grid gap-2 @xl:grid-cols-2">
+        {ideas.map((idea) => (
+          <button
+            key={idea.label}
+            type="button"
+            onClick={() => onPick(idea)}
+            className="min-h-13 rounded-2xl border border-slate-200 px-4 py-2.5 text-left text-[15px] text-slate-600 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand-navy"
+          >
+            <strong className="font-semibold text-slate-900">
+              {idea.label}
+            </strong>{" "}
+            {idea.detail}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- what was said ------------------------------------------------------------------------
+
+export function Said({
+  turn,
+  onOpen,
+  onRemoved,
+}: {
+  turn: Turn;
+  onOpen: () => void;
+  onRemoved: (card: AssistantCard, list: string) => void;
+}) {
+  if (turn.kind === "user")
+    return (
+      <p className="ml-14 self-end rounded-3xl bg-slate-100 px-4 py-2.5 text-[15px] whitespace-pre-line text-slate-900 [overflow-wrap:anywhere]">
+        {turn.text}
+      </p>
+    );
+  const drafts = turn.cards.filter((c) => removal(c));
+  const records = turn.cards.filter((c) => !removal(c));
+  return (
+    <div className="space-y-2">
+      <p className="text-[15px] leading-relaxed whitespace-pre-line text-slate-900 [overflow-wrap:anywhere]">
+        {turn.text}
+      </p>
+      {drafts.map((card) => (
+        <Draft
+          key={card.id}
+          card={card}
+          onOpen={onOpen}
+          onRemoved={onRemoved}
+        />
+      ))}
+      {records.length > 0 && (
+        <ul className="overflow-hidden rounded-2xl border border-slate-200">
+          {records.map((card) => (
+            <li
+              key={`${card.kind}-${card.id}`}
+              className="border-b border-slate-200 last:border-b-0"
+            >
+              <Link
+                href={inApp(card.href) ?? "/accueil"}
+                onClick={onOpen}
+                className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-navy"
+              >
+                <Icon
+                  name={kindIcon(card.kind)}
+                  className="h-5 w-5 text-slate-500"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-slate-900">
+                    {card.title}
+                  </span>
+                  <span className="block truncate text-[13px] text-slate-600">
+                    {card.detail}
+                  </span>
+                </span>
+                <Icon name="chevron" className="h-4 w-4 text-slate-400" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Copy text={turn.text} />
+    </div>
+  );
+}
+
+function Copy({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setDone(false), 2000);
+    return () => clearTimeout(timer);
+  }, [done]);
+  return (
+    <button
+      type="button"
+      aria-label={done ? "Réponse copiée" : "Copier la réponse"}
+      title={done ? "Copié" : "Copier"}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(
+          () => setDone(true),
+          () => undefined, // refused by the browser: the text can still be selected
+        );
+      }}
+      className="-ml-2 grid h-9 w-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-navy"
+    >
+      <Icon name={done ? "check" : "copy"} className="h-[18px] w-[18px]" />
+    </button>
+  );
+}
+
+/** A quote or an invoice the assistant wrote. Sending or issuing it stays on its own page. */
+function Draft({
+  card,
+  onOpen,
+  onRemoved,
+}: {
+  card: AssistantCard;
+  onOpen: () => void;
+  onRemoved: (card: AssistantCard, list: string) => void;
+}) {
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    const where = removal(card);
+    if (!where) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiDone(where.path, { method: "DELETE" });
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404)) {
+        setError(errorMessage(err));
+        setBusy(false);
+        return;
+      } // already gone
+    }
+    onRemoved(card, where.list);
+  }
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
+      <div>
+        <p className="text-[15px] font-semibold text-slate-900">{card.title}</p>
+        <p className="text-sm text-slate-600">{card.detail}</p>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      {sure ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="w-full text-sm text-slate-900">
+            Supprimer ce brouillon ?
+          </p>
+          <button
+            type="button"
+            onClick={remove}
+            disabled={busy}
+            className={`${PILL} border border-red-300 bg-white text-red-700 hover:bg-red-50`}
+          >
+            {busy && <Spinner />}
+            Oui, supprimer
+          </button>
+          <button
+            type="button"
+            onClick={() => setSure(false)}
+            disabled={busy}
+            className={PILL_PLAIN}
+          >
+            Garder
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={inApp(card.href) ?? "/accueil"}
+            onClick={onOpen}
+            className={PILL_MAIN}
+          >
+            Relire
+          </Link>
+          <button
+            type="button"
+            onClick={() => setSure(true)}
+            className={PILL_PLAIN}
+          >
+            Supprimer
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Thinking() {
+  return (
+    <p
+      role="status"
+      className="flex items-center gap-2.5 text-[15px] text-slate-600"
+    >
+      <span
+        aria-hidden="true"
+        className="h-3 w-3 rounded-full bg-brand-navy motion-safe:animate-pulse"
+      />
+      Je cherche…
+    </p>
+  );
+}
+
+export function Failed({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: (() => void) | null;
+}) {
+  return (
+    <div role="alert" className="space-y-2">
+      <p className="text-[15px] text-red-700">{message}</p>
+      {onRetry && (
+        <button type="button" onClick={onRetry} className={PILL_PLAIN}>
+          Réessayer
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------- the bar --------------------------------------------------------------------------------
+
+export function Composer({
+  value,
+  onChange,
+  onSend,
+  busy,
+  field,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onSend: () => void;
+  busy: boolean;
+  field: React.RefObject<HTMLTextAreaElement | null>;
+}) {
+  const ready = !busy && value.trim() !== "";
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ready) onSend();
+      }}
+      className="flex items-end gap-1 rounded-[28px] border border-slate-200 bg-white py-1.5 pr-1.5 pl-5 shadow-[0_2px_12px_rgba(15,23,42,0.07)] focus-within:border-slate-400"
+    >
+      {/* the copy under the field gives it its height as it is written, up to the limit */}
+      <div className="grid max-h-40 min-w-0 flex-1 overflow-y-auto">
+        <span
+          aria-hidden="true"
+          className="invisible py-2.5 text-base leading-6 whitespace-pre-wrap [grid-area:1/1] [overflow-wrap:anywhere]"
+        >
+          {`${value} `}
+        </span>
+        <textarea
+          ref={field}
+          rows={1}
+          value={value}
+          maxLength={2000}
+          aria-label="Votre demande"
+          placeholder="Demandez à Pilao"
+          enterKeyHint="send"
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing)
+              return;
+            e.preventDefault();
+            if (ready) onSend();
+          }}
+          className="w-full resize-none overflow-hidden bg-transparent py-2.5 [grid-area:1/1] text-base leading-6 text-slate-900 outline-none placeholder:text-slate-500"
+        />
+      </div>
+      <button
+        type="submit"
+        aria-label="Envoyer"
+        disabled={!ready}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-navy text-white hover:bg-[#0a2a63] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:bg-slate-200 disabled:text-slate-500"
+      >
+        <Icon name="send" />
+      </button>
+    </form>
+  );
+}

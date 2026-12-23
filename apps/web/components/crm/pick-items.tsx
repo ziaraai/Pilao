@@ -172,7 +172,7 @@ function PickItemsForm({
         {rows.map((r, i) => (
           <li
             key={r.key}
-            className="grid gap-2 md:grid-cols-[minmax(0,1fr)_7rem_minmax(0,14rem)_auto] md:items-end"
+            className="grid gap-2 @2xl/page:grid-cols-[minmax(0,1fr)_7rem_minmax(0,14rem)_auto] @2xl/page:items-end"
           >
             <Field label="Article" htmlFor={`${r.key}-product`}>
               <Select

@@ -43,18 +43,30 @@ def review(prompt):
 
 
 def assistant(talk):
-    """The assistant (ADR-069): « un devis pour X : Y à N euros le forfait » calls the tool, then
-    says it with what Pilao gave."""
+    """The assistant (ADR-069): « un devis pour X : Y à N euros le forfait » and « voir … de X »
+    call a tool, « le planning de demain » opens it; then it says what Pilao gave."""
     if "<donnees" in talk[-1]["content"]:
-        amount = re.search(r'"montant_ht": "([^"]+)"', talk[-1]["content"])
-        return {"answer": f"Le brouillon est prêt, {amount[1]} HT : relisez-le." if amount
-                else "Il me manque une information."}
-    asked = re.search(r"devis pour (.+?) : (.+?) à (\d+) euros le forfait",
-                      talk[1]["content"].split("<question>")[1])
-    if not asked:
-        return {"answer": "Que voulez-vous faire ?"}
-    line = {"service": asked[2], "unit": "forfait", "price_euros": int(asked[3])}
-    return {"tool": "draft_quote", "args": {"client": asked[1], "lines": [line]}}
+        given = json.loads(re.search(r"<donnees[^>]*>\n(.*)\n</donnees>", talk[-1]["content"], re.S)[1])
+        if given.get("a_demander"):
+            asked = given["a_demander"]
+            return {"answer": " ".join(asked) if isinstance(asked, list) else asked}
+        if not given["ok"]:
+            return {"answer": str(given.get("probleme", "Je n'ai pas trouvé."))}
+        if "montant_ht" in given:
+            return {"answer": f"Le brouillon est prêt, {given['montant_ht']} HT : relisez-le."}
+        return {"answer": "Voici, c'est ouvert à côté.", "open": True}
+    said = talk[1]["content"].split("<question>")[1].split("</question>")[0].strip()
+    if draft := re.search(r"devis pour (.+?) : (.+?) à (\d+) euros le forfait", said):
+        line = {"service": draft[2], "unit": "forfait", "price_euros": int(draft[3])}
+        return {"tool": "draft_quote", "args": {"client": draft[1], "lines": [line]}}
+    if seen := re.search(r"voir (?:le devis|la fiche|le dossier) (?:de )?(.+)", said):
+        kinds = {"le devis": "quote", "la fiche": "client", "le dossier": "bid"}
+        kind = next(k for words, k in kinds.items() if words in said)
+        return {"tool": "find", "args": {"what": seen[1], "kind": kind}}
+    if "planning de demain" in said:
+        tomorrow = re.search(r'"demain": \[?"([\d-]+)"', talk[0]["content"])[1]
+        return {"tool": "planning", "args": {"start": tomorrow, "end": tomorrow}}
+    return {"answer": "Que voulez-vous faire ?"}
 
 
 def chapter(prompt):

@@ -36,7 +36,7 @@ type DownloadUrl = { url: string; expires_in: number };
 type Win = "mail" | "receive" | "receive-all" | "close" | "cancel" | "other";
 
 const LINE_GRID =
-  "md:grid-cols-[7rem_minmax(0,1fr)_7rem_7rem_7rem_7rem_minmax(0,8rem)]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[7rem_minmax(0,1fr)_7rem_7rem_7rem_7rem_minmax(0,8rem)]";
 
 export default function OrderPage() {
   const { id } = useParams<{ id: string }>();
@@ -128,7 +128,7 @@ function Placed({
       )}
 
       <Card color="green">
-        <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-5">
+        <dl className="grid gap-4 text-sm sm:grid-cols-2 @2xl/page:grid-cols-3 @[58rem]/page:grid-cols-5">
           <div>
             <dt className="text-slate-600">Commandée le</dt>
             <dd className="font-semibold">
@@ -263,7 +263,7 @@ function Placed({
       <Card title={`Lignes (${o.lines.length})`} color="green" flush>
         <div
           aria-hidden="true"
-          className={`hidden gap-x-4 px-5 py-2 md:grid ${LINE_GRID} ${tableHead}`}
+          className={`hidden gap-x-4 px-5 py-2 @[58rem]/page:grid ${LINE_GRID} ${tableHead}`}
         >
           <span>Référence</span>
           <span>Désignation</span>
@@ -279,7 +279,7 @@ function Placed({
             return (
               <li key={l.id} className={tableRow}>
                 <div
-                  className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${LINE_GRID}`}
+                  className={`grid gap-x-4 gap-y-1 px-5 py-3 @[58rem]/page:items-center ${LINE_GRID}`}
                 >
                   <span className="text-sm text-slate-700">
                     {l.supplier_ref ?? "—"}
@@ -293,22 +293,22 @@ function Placed({
                       </span>
                     )}
                   </span>
-                  <span className="text-sm md:text-right">
+                  <span className="text-sm @[58rem]/page:text-right">
                     {quantityText(l.quantity, l.unit)}
                   </span>
                   <span
-                    className={`text-sm md:text-right ${Number(left) > 0 ? "text-slate-700" : "font-semibold text-green-800"}`}
+                    className={`text-sm @[58rem]/page:text-right ${Number(left) > 0 ? "text-slate-700" : "font-semibold text-green-800"}`}
                   >
-                    <span className="md:hidden">Reçu : </span>
+                    <span className="@[58rem]/page:hidden">Reçu : </span>
                     {quantityText(l.received_qty, l.unit)}
                   </span>
-                  <span className="text-sm md:text-right">
+                  <span className="text-sm @[58rem]/page:text-right">
                     {formatCents(l.unit_cost_cents)}
                   </span>
-                  <span className="text-sm font-semibold md:text-right">
+                  <span className="text-sm font-semibold @[58rem]/page:text-right">
                     {formatCents(l.total_cents)}
                   </span>
-                  <span className="md:text-right">
+                  <span className="@[58rem]/page:text-right">
                     {o.status !== "cancelled" && Number(l.received_qty) > 0 && (
                       <Button
                         variant="ghost"
@@ -430,7 +430,7 @@ function Terms({
     <Card color="green">
       <form onSubmit={submit} className="space-y-4">
         {save.error && <Alert tone="danger">{save.error}</Alert>}
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 @2xl/page:grid-cols-3">
           <Field label="Date souhaitée" htmlFor="terms-expected">
             <Input
               id="terms-expected"
@@ -439,7 +439,7 @@ function Terms({
               onChange={(e) => setExpected(e.target.value)}
             />
           </Field>
-          <div className="md:col-span-2">
+          <div className="@2xl/page:col-span-2">
             <Field
               label="Note pour le fournisseur"
               htmlFor="terms-note"

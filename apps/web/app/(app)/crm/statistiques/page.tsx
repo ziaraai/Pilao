@@ -491,7 +491,7 @@ function Statistics() {
         <Loading />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
             <StatTile
               label="CA facturé"
               value={formatCents(s.figures.revenue_ht_cents)}
@@ -540,7 +540,7 @@ function Statistics() {
             )}
           </Card>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-6 @[45rem]/page:grid-cols-2">
             <Card title="D'où vient l'argent" color="green">
               <Sources stats={s} />
             </Card>
@@ -591,7 +591,7 @@ function Statistics() {
             <Profitability rows={s.profitability} />
           </Card>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-6 @[45rem]/page:grid-cols-2">
             <Card title="Devis" color="green" icon="quotes">
               <dl className="grid grid-cols-2 gap-3 text-sm">
                 <div>

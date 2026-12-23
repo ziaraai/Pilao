@@ -26,9 +26,10 @@ import { formatCents } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { Payroll } from "@/lib/types";
 
-const GRID = "md:grid-cols-[minmax(0,1fr)_6rem_6rem_6rem_6rem_4rem_7rem_6rem]";
+const GRID =
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[minmax(0,1fr)_6rem_6rem_6rem_6rem_4rem_7rem_6rem]";
 const GRID_WITHOUT_PRICES =
-  "md:grid-cols-[minmax(0,1fr)_6rem_6rem_6rem_6rem_4rem_6rem]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[minmax(0,1fr)_6rem_6rem_6rem_6rem_4rem_6rem]";
 
 function monthTitle(month: string): string {
   const text = new Intl.DateTimeFormat("fr-FR", {
@@ -89,7 +90,7 @@ export function PayrollPanel() {
         <Card title="Heures du mois" color="green" icon="team" flush>
           <div
             aria-hidden="true"
-            className={`hidden gap-x-3 px-5 py-2 md:grid ${grid} ${tableHead}`}
+            className={`hidden gap-x-3 px-5 py-2 @[58rem]/page:grid ${grid} ${tableHead}`}
           >
             <span>Agent</span>
             <span className="text-right">Heures</span>
@@ -110,36 +111,36 @@ export function PayrollPanel() {
                     onClick={() =>
                       setOpen(open === a.agent_id ? null : a.agent_id)
                     }
-                    className={`grid w-full gap-x-3 gap-y-1 px-5 py-3 text-left text-sm hover:bg-slate-50 md:items-center ${grid}`}
+                    className={`grid w-full gap-x-3 gap-y-1 px-5 py-3 text-left text-sm hover:bg-slate-50 @[58rem]/page:items-center ${grid}`}
                   >
                     <span className="font-semibold text-brand-navy underline">
                       {a.name}
                     </span>
-                    <span className="tabular-nums md:text-right">
-                      <span className="md:hidden">Heures : </span>
+                    <span className="tabular-nums @[58rem]/page:text-right">
+                      <span className="@[58rem]/page:hidden">Heures : </span>
                       {durationText(a.minutes)}
                     </span>
-                    <span className="tabular-nums md:text-right">
-                      <span className="md:hidden">Nuit : </span>
+                    <span className="tabular-nums @[58rem]/page:text-right">
+                      <span className="@[58rem]/page:hidden">Nuit : </span>
                       {a.night_minutes ? durationText(a.night_minutes) : "—"}
                     </span>
-                    <span className="tabular-nums md:text-right">
-                      <span className="md:hidden">Dimanche : </span>
+                    <span className="tabular-nums @[58rem]/page:text-right">
+                      <span className="@[58rem]/page:hidden">Dimanche : </span>
                       {a.sunday_minutes ? durationText(a.sunday_minutes) : "—"}
                     </span>
-                    <span className="tabular-nums md:text-right">
-                      <span className="md:hidden">Fériés : </span>
+                    <span className="tabular-nums @[58rem]/page:text-right">
+                      <span className="@[58rem]/page:hidden">Fériés : </span>
                       {a.holiday_minutes
                         ? durationText(a.holiday_minutes)
                         : "—"}
                     </span>
-                    <span className="tabular-nums md:text-right">
-                      <span className="md:hidden">Jours : </span>
+                    <span className="tabular-nums @[58rem]/page:text-right">
+                      <span className="@[58rem]/page:hidden">Jours : </span>
                       {a.days}
                     </span>
                     {seesPrices && (
-                      <span className="tabular-nums md:text-right">
-                        <span className="md:hidden">Coût : </span>
+                      <span className="tabular-nums @[58rem]/page:text-right">
+                        <span className="@[58rem]/page:hidden">Coût : </span>
                         {a.cost_cents == null
                           ? "Taux à compléter"
                           : formatCents(a.cost_cents)}

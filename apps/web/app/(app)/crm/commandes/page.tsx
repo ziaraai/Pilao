@@ -31,9 +31,9 @@ import { ORDER_FILTERS, ordersPath } from "@/lib/logistics";
 import type { CrmOrder, CrmSupplier, PreparedOrders } from "@/lib/types";
 
 const GRID =
-  "md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_8rem_7rem_7rem_8rem]";
+  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_8rem_7rem_7rem_8rem]";
 const SUPPLIER_GRID =
-  "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_6rem_6rem_minmax(0,12rem)]";
+  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_6rem_6rem_minmax(0,12rem)]";
 
 export default function OrdersPage() {
   return (
@@ -164,7 +164,7 @@ function OrderList() {
         >
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 @5xl/page:grid ${GRID} ${tableHead}`}
           >
             <span>Numéro</span>
             <span>Fournisseur</span>
@@ -182,7 +182,7 @@ function OrderList() {
               return (
                 <li
                   key={o.id}
-                  className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${GRID} ${tableRow}`}
+                  className={`grid gap-x-4 gap-y-1 px-5 py-3 @5xl/page:items-center ${GRID} ${tableRow}`}
                 >
                   <Link
                     href={`/crm/commandes/${o.id}`}
@@ -220,7 +220,7 @@ function OrderList() {
                       </>
                     )}
                   </span>
-                  <span className="text-sm md:text-right">
+                  <span className="text-sm @5xl/page:text-right">
                     {formatCents(o.total_ht_cents)}
                   </span>
                   <span>
@@ -288,7 +288,7 @@ function Suppliers() {
         <Card title={`Fournisseurs (${active.length})`} color="green" flush>
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${SUPPLIER_GRID} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 @5xl/page:grid ${SUPPLIER_GRID} ${tableHead}`}
           >
             <span>Fournisseur</span>
             <span>Contact</span>
@@ -301,7 +301,7 @@ function Suppliers() {
             {active.map((s) => (
               <li key={s.id} className={tableRow}>
                 <div
-                  className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${SUPPLIER_GRID}`}
+                  className={`grid gap-x-4 gap-y-1 px-5 py-3 @5xl/page:items-center ${SUPPLIER_GRID}`}
                 >
                   <p className="font-semibold text-slate-900">{s.name}</p>
                   <p className="text-sm text-slate-800">
@@ -315,7 +315,7 @@ function Suppliers() {
                     {s.delay_days != null ? `${s.delay_days} j` : "—"}
                   </p>
                   <p className="text-sm text-slate-800">{s.orders}</p>
-                  <div className="flex flex-wrap gap-2 md:justify-end">
+                  <div className="flex flex-wrap gap-2 @5xl/page:justify-end">
                     <Button
                       variant="ghost"
                       aria-expanded={editing === s.id}

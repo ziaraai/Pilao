@@ -129,7 +129,7 @@ export function ArticleForm({
           </label>
         ))}
       </fieldset>
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 @2xl/page:grid-cols-4">
         <Field label="Article" htmlFor={`${id}-name`}>
           <Input
             id={`${id}-name`}
@@ -444,7 +444,7 @@ export function MovesList({ product }: { product: CrmProduct }) {
         {items.map((m) => (
           <li
             key={m.id}
-            className={`grid gap-x-4 gap-y-0.5 px-3 py-2 text-sm md:grid-cols-[8rem_6rem_6rem_minmax(0,1fr)_9rem] ${tableRow}`}
+            className={`grid gap-x-4 gap-y-0.5 px-3 py-2 text-sm @2xl/page:grid-cols-[8rem_6rem_6rem_minmax(0,1fr)_9rem] ${tableRow}`}
           >
             <span className="text-slate-600">
               {formatDateTimeShort(m.created_at)}

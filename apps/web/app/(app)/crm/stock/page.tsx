@@ -42,7 +42,8 @@ import type {
   StockRow,
 } from "@/lib/types";
 
-const GRID = "md:grid-cols-[minmax(0,1fr)_5rem_7rem_5rem_6rem_6rem_7rem]";
+const GRID =
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[minmax(0,1fr)_5rem_7rem_5rem_6rem_6rem_7rem]";
 
 type Panel = "edit" | "count" | "moves" | "adjust";
 
@@ -250,7 +251,7 @@ function Stock() {
         >
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${GRID} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 @[58rem]/page:grid ${GRID} ${tableHead}`}
           >
             <span>Article</span>
             <span>Rangement</span>
@@ -317,7 +318,9 @@ function Row({
   const negative = Number(p.stock_qty) < 0;
   return (
     <li className={tableRow}>
-      <div className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${GRID}`}>
+      <div
+        className={`grid gap-x-4 gap-y-1 px-5 py-3 @[58rem]/page:items-center ${GRID}`}
+      >
         <div className="min-w-0">
           <p className="font-semibold text-slate-900">
             {p.name} {equipment && <Badge tone="info">Matériel</Badge>}
@@ -329,25 +332,25 @@ function Row({
           )}
         </div>
         <p className="text-sm text-slate-800">
-          <span className="md:hidden">Rangement : </span>
+          <span className="@[58rem]/page:hidden">Rangement : </span>
           {p.storage ?? "—"}
         </p>
         <p
-          className={`text-sm font-semibold md:text-right ${negative ? "text-red-700" : "text-slate-900"}`}
+          className={`text-sm font-semibold @[58rem]/page:text-right ${negative ? "text-red-700" : "text-slate-900"}`}
         >
-          <span className="font-normal md:hidden">Au dépôt : </span>
+          <span className="font-normal @[58rem]/page:hidden">Au dépôt : </span>
           {quantityText(p.stock_qty, p.unit)}
         </p>
-        <p className="text-sm text-slate-800 md:text-right">
-          <span className="md:hidden">Seuil : </span>
+        <p className="text-sm text-slate-800 @[58rem]/page:text-right">
+          <span className="@[58rem]/page:hidden">Seuil : </span>
           {p.alert_qty ? qtyText(p.alert_qty) : "—"}
         </p>
-        <p className="text-sm text-slate-800 md:text-right">
-          <span className="md:hidden">Besoin sur 7 jours : </span>
+        <p className="text-sm text-slate-800 @[58rem]/page:text-right">
+          <span className="@[58rem]/page:hidden">Besoin sur 7 jours : </span>
           {Number(row.need) ? qtyText(row.need) : "—"}
         </p>
-        <p className="text-sm text-slate-800 md:text-right">
-          <span className="md:hidden">En commande : </span>
+        <p className="text-sm text-slate-800 @[58rem]/page:text-right">
+          <span className="@[58rem]/page:hidden">En commande : </span>
           {Number(row.on_order) ? qtyText(row.on_order) : "—"}
         </p>
         <p className="text-sm">

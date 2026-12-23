@@ -495,7 +495,7 @@ export default function ClientPage() {
         )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @[45rem]/page:grid-cols-2">
         <LinesCard<CrmContact>
           title="Contacts"
           idPrefix="contact"

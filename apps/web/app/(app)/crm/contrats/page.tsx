@@ -27,9 +27,9 @@ import { isNarrowed } from "@/lib/list-filters";
 import type { CrmContracts } from "@/lib/types";
 
 const GRID =
-  "md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_8rem_6rem_7rem_minmax(7rem,auto)]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_8rem_6rem_7rem_minmax(7rem,auto)]";
 const GRID_WITHOUT_PRICES =
-  "md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_7rem_minmax(7rem,auto)]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_7rem_minmax(7rem,auto)]";
 
 export default function ContractsPage() {
   return (
@@ -70,7 +70,7 @@ function Contracts() {
       />
       {stats && (
         <div
-          className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${seesPrices ? "lg:grid-cols-5" : "lg:grid-cols-3"}`}
+          className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${seesPrices ? "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-5" : "@2xl/page:grid-cols-3"}`}
         >
           <StatTile
             label="Contrats actifs"
@@ -141,7 +141,7 @@ function Contracts() {
         >
           <div
             aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 md:grid ${grid} ${tableHead}`}
+            className={`hidden gap-x-4 px-5 py-2 @[58rem]/page:grid ${grid} ${tableHead}`}
           >
             <span>Numéro</span>
             <span>Client et prestation</span>
@@ -157,7 +157,7 @@ function Contracts() {
             {contracts.data.items.map((c) => (
               <li
                 key={c.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 md:items-center ${grid} ${tableRow}`}
+                className={`grid gap-x-4 gap-y-1 px-5 py-3 @[58rem]/page:items-center ${grid} ${tableRow}`}
               >
                 <Link
                   href={`/crm/contrats/${c.id}`}
@@ -184,19 +184,21 @@ function Contracts() {
                   </p>
                 </div>
                 {seesPrices && (
-                  <p className="text-sm font-semibold text-slate-900 md:text-right">
+                  <p className="text-sm font-semibold text-slate-900 @[58rem]/page:text-right">
                     {formatCents(c.annual_price_cents)}
                   </p>
                 )}
                 <p
-                  className="text-sm tabular-nums text-slate-800 md:text-right"
+                  className="text-sm tabular-nums text-slate-800 @[58rem]/page:text-right"
                   title="Passages faits / prévus cette année"
                 >
-                  <span className="md:hidden">Passages de l&apos;année : </span>
+                  <span className="@[58rem]/page:hidden">
+                    Passages de l&apos;année :{" "}
+                  </span>
                   {c.visits_year_done} / {c.visits_year_planned}
                 </p>
                 <p className="text-sm text-slate-800">
-                  <span className="md:hidden">Échéance : </span>
+                  <span className="@[58rem]/page:hidden">Échéance : </span>
                   {formatDate(c.term_end)}
                 </p>
                 <div className="flex flex-wrap gap-1">

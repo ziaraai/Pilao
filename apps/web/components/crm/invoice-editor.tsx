@@ -190,7 +190,7 @@ export function InvoiceEditor({
               key={i}
               className={`rounded-md p-3 ring-1 ring-inset ${r.flag === "no_price" ? "bg-amber-50 ring-amber-300" : "bg-slate-50 ring-slate-200"}`}
             >
-              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_6rem_8rem_6rem]">
+              <div className="grid gap-2 @2xl/page:grid-cols-[minmax(0,1fr)_7rem_6rem_8rem_6rem]">
                 <Input
                   aria-label={`Désignation de la ligne ${i + 1}`}
                   value={r.label}

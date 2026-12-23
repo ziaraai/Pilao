@@ -1,0 +1,203 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { api, ApiError, errorMessage } from "@/lib/api";
+import {
+  answerTo,
+  recall,
+  remember,
+  type AssistantAnswer,
+  type AssistantCard,
+  type AssistantHistory,
+  type Turn,
+} from "@/lib/assistant";
+
+const LOST = "La réponse n'est pas arrivée.";
+const LATE_TRIES = 6;
+const LATE_EVERY = 2500; // ms
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const read = (id: string) =>
+  api<AssistantHistory>(`/assistant/conversations/${id}`);
+const answers = (turns: Turn[]) =>
+  turns.filter((t) => t.kind === "assistant").length;
+
+/** Cut on the way: the server may have done the work all the same. */
+const cut = (err: unknown) =>
+  err instanceof ApiError &&
+  (err.status === 0 || (err.status >= 500 && err.code === "unexpected"));
+
+/** The answer to a question that reached the server, waited for a few seconds. */
+async function late(
+  id: string,
+  known: number,
+  question: string,
+): Promise<Turn | null> {
+  for (let i = 0; i < LATE_TRIES; i++) {
+    if (i) await wait(LATE_EVERY);
+    try {
+      const { entries } = await read(id);
+      const found = answerTo(entries, known, question);
+      if (found) return found;
+      const last = entries.at(-1);
+      if (last?.kind !== "user" || last.text !== question) return null; // never got there
+    } catch (err) {
+      if (!cut(err)) return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * One conversation with the assistant, kept from a page to the other and through a reload of
+ * the tab. A question is never sent twice: before « Réessayer » sends it again, the answer is
+ * looked for in the journal (it may hold a draft already made).
+ */
+export function useConversation(user: string) {
+  const [first] = useState(() => recall(user));
+  const id = useRef<string | null>(first.conversation);
+  const [open, setOpenState] = useState(first.open);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(first.conversation !== null);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!first.conversation) return;
+    let left = false;
+    read(first.conversation)
+      .then(({ entries }) => {
+        if (left) return;
+        setTurns(entries);
+        if (entries.at(-1)?.kind === "user") setFailed(LOST);
+      })
+      .catch((err: unknown) => {
+        if (left) return;
+        // erased after 90 days, or nothing to read right now: a new conversation then
+        id.current = null;
+        if (!(err instanceof ApiError && err.status === 404))
+          setFailed(errorMessage(err));
+      })
+      .finally(() => {
+        if (!left) setLoading(false);
+      });
+    return () => {
+      left = true;
+    };
+  }, [first]);
+
+  const setOpen = useCallback(
+    (next: boolean) => {
+      setOpenState(next);
+      remember(user, { conversation: id.current, open: next });
+    },
+    [user],
+  );
+
+  async function post(text: string, page: string): Promise<AssistantAnswer> {
+    for (let renewed = false; ; renewed = true) {
+      if (id.current === null) {
+        const made = await api<{ id: string }>("/assistant/conversations", {
+          json: { channel: "text" },
+        });
+        id.current = made.id;
+        remember(user, { conversation: made.id, open: true });
+      }
+      try {
+        return await api<AssistantAnswer>("/assistant/messages", {
+          json: { text, conversation_id: id.current, page },
+        });
+      } catch (err) {
+        const gone = err instanceof ApiError && err.status === 404;
+        if (!gone || renewed) throw err;
+        id.current = null; // erased since: the question starts a new one
+      }
+    }
+  }
+
+  /** Ask; gives the answer to act on (its screen to open), or null. */
+  async function ask(
+    text: string,
+    page: string,
+  ): Promise<AssistantAnswer | null> {
+    const question = text.trim();
+    if (!question || busy) return null;
+    setTurns((before) => [
+      ...before,
+      { kind: "user", text: question, cards: [] },
+    ]);
+    return run(question, page, answers(turns), false);
+  }
+
+  async function retry(page: string): Promise<AssistantAnswer | null> {
+    const last = turns.at(-1);
+    if (busy || last?.kind !== "user") return null;
+    return run(last.text, page, answers(turns), true);
+  }
+
+  async function run(
+    question: string,
+    page: string,
+    known: number,
+    again: boolean,
+  ): Promise<AssistantAnswer | null> {
+    setBusy(true);
+    setFailed(null);
+    const arrived = (turn: Turn) => setTurns((before) => [...before, turn]);
+    try {
+      if (again && id.current) {
+        const found = answerTo(
+          (await read(id.current)).entries,
+          known,
+          question,
+        );
+        if (found) {
+          arrived(found);
+          return null;
+        }
+      }
+      const answer = await post(question, page);
+      arrived({ kind: "assistant", text: answer.text, cards: answer.cards });
+      return answer;
+    } catch (err) {
+      const found =
+        cut(err) && id.current ? await late(id.current, known, question) : null;
+      if (found) arrived(found);
+      else setFailed(errorMessage(err));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function restart() {
+    id.current = null;
+    setTurns([]);
+    setFailed(null);
+    remember(user, { conversation: null, open: true });
+  }
+
+  /** A draft deleted from the conversation: its card says so. */
+  function removed(card: AssistantCard) {
+    setTurns((before) =>
+      before.map((turn) => ({
+        ...turn,
+        cards: turn.cards.filter((c) => c.id !== card.id),
+      })),
+    );
+  }
+
+  return {
+    open,
+    setOpen,
+    turns,
+    busy,
+    loading,
+    failed,
+    ask,
+    retry,
+    restart,
+    removed,
+  };
+}

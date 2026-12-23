@@ -167,7 +167,7 @@ function Today({ open }: { open: (id: string) => string }) {
   if (!t) return <Loading />;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
         <StatTile
           label="Passages"
           value={String(t.count)}
@@ -265,7 +265,7 @@ function Week({
         <Empty>Aucun passage cette semaine.</Empty>
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-lg border border-slate-300 bg-white md:block">
+          <div className="hidden overflow-x-auto rounded-lg border border-slate-300 bg-white @2xl/page:block">
             <table className="w-full table-fixed border-collapse text-sm">
               <thead>
                 <tr className="bg-slate-50 text-left text-xs font-semibold text-slate-600">
@@ -312,7 +312,7 @@ function Week({
               </tbody>
             </table>
           </div>
-          <div className="space-y-4 md:hidden">
+          <div className="space-y-4 @2xl/page:hidden">
             {days.map((d) => {
               const of = visits.data?.filter((v) => v.day === d) ?? [];
               if (of.length === 0) return null;

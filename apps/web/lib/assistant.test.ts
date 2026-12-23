@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  answerTo,
+  forget,
+  ideas,
+  inApp,
+  kindIcon,
+  recall,
+  remember,
+  removal,
+  type AssistantCard,
+  type Turn,
+} from "./assistant";
+
+const card = (kind: string, draft = false): AssistantCard => ({
+  kind,
+  id: "11111111-1111-4111-8111-111111111111",
+  title: "Vitres",
+  detail: "Brouillon",
+  href: "/crm/devis/11111111-1111-4111-8111-111111111111",
+  draft,
+});
+
+describe("ideas", () => {
+  const texts = (modules: string[], prices: boolean) =>
+    ideas(modules, prices).map((i) => `${i.label} ${i.detail}`);
+
+  it("gives four ideas the account can really ask", () => {
+    expect(texts(["crm", "assistant"], true)).toEqual([
+      "Ouvrir un devis celui d'un client",
+      "Faire un devis en brouillon",
+      "Suivre les impayés de ce mois",
+      "Voir le planning de demain",
+    ]);
+    expect(texts(["veille", "reponse", "assistant"], true)).toEqual([
+      "Ouvrir un dossier d'appel d'offres",
+      "Dates limites des 7 prochains jours",
+      "Voir les annonces du moment",
+      "Voir le coffre-fort et ses attestations",
+    ]);
+  });
+
+  it("never speaks of prices to an account that does not see them", () => {
+    const all = ideas(["crm", "reponse", "assistant"], false);
+    expect(all).toHaveLength(4);
+    expect(JSON.stringify(all)).not.toMatch(/devis|facture|impayé|prix/i);
+  });
+
+  it("mixes both workspaces, and leaves an unfinished idea to be completed", () => {
+    const both = ideas(["crm", "reponse", "veille", "assistant"], true);
+    expect(both).toHaveLength(4);
+    expect(both.map((i) => i.label)).toContain("Ouvrir un dossier");
+    for (const idea of both) expect(idea.text.endsWith(" ")).toBe(!idea.sent);
+  });
+
+  it("still proposes something with one module only", () => {
+    expect(ideas(["veille", "assistant"], true).length).toBeGreaterThan(0);
+  });
+});
+
+describe("answerTo", () => {
+  const user = (text: string): Turn => ({ kind: "user", text, cards: [] });
+  const said = (text: string): Turn => ({ kind: "assistant", text, cards: [] });
+
+  it("finds the answer that arrived while the connection was cut", () => {
+    const turns = [user("A"), said("a"), user("B"), said("b")];
+    expect(answerTo(turns, 1, "B")).toEqual(said("b"));
+  });
+
+  it("knows an unanswered question, and an older one with the same words", () => {
+    expect(answerTo([user("A"), said("a"), user("B")], 1, "B")).toBeNull();
+    // the server never got the second « A »: the first answer is not its answer
+    expect(answerTo([user("A"), said("a")], 1, "A")).toBeNull();
+    expect(answerTo([], 0, "A")).toBeNull();
+  });
+});
+
+describe("inApp", () => {
+  it("only opens a screen of Pilao", () => {
+    expect(inApp("/crm/devis/1?x=2")).toBe("/crm/devis/1?x=2");
+    for (const bad of [null, "", "https://a.fr", "//a.fr", "/\\a.fr", "crm"])
+      expect(inApp(bad)).toBeNull();
+  });
+});
+
+describe("a draft", () => {
+  it("is removed at its own address, and leaves its page for the list", () => {
+    const quote = card("quote", true);
+    expect(removal(quote)).toEqual({
+      path: `/crm/quotes/${quote.id}`,
+      list: "/crm/devis",
+    });
+    expect(removal(card("invoice", true))?.list).toBe("/crm/factures");
+    expect(removal(card("quote"))).toBeNull(); // no longer a draft
+    expect(removal(card("client", true))).toBeNull();
+  });
+
+  it("has the icon of its kind", () => {
+    expect(kindIcon("quote")).toBe("quotes");
+    expect(kindIcon("autre")).toBe("documents");
+  });
+});
+
+describe("the memory of the tab", () => {
+  let store: Record<string, string>;
+  beforeEach(() => {
+    store = {};
+    vi.stubGlobal("window", {
+      sessionStorage: {
+        getItem: (k: string) => store[k] ?? null,
+        setItem: (k: string, v: string) => void (store[k] = v),
+        removeItem: (k: string) => void delete store[k],
+      },
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the conversation of one account only", () => {
+    remember("ana", { conversation: "c1", open: true });
+    expect(recall("ana")).toEqual({ conversation: "c1", open: true });
+    expect(recall("bob")).toEqual({ conversation: null, open: false });
+    forget();
+    expect(recall("ana")).toEqual({ conversation: null, open: false });
+  });
+
+  it("survives a broken or forbidden storage", () => {
+    store.pilao_assistant = "{oops";
+    expect(recall("ana")).toEqual({ conversation: null, open: false });
+    vi.stubGlobal("window", {
+      get sessionStorage(): never {
+        throw new Error("denied");
+      },
+    });
+    expect(recall("ana")).toEqual({ conversation: null, open: false });
+    expect(() =>
+      remember("ana", { conversation: "c", open: true }),
+    ).not.toThrow();
+  });
+});

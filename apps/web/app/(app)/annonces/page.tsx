@@ -148,7 +148,7 @@ export default function TendersPage() {
       </div>
       <Card title="Filtres" color="slate">
         <form
-          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+          className="grid gap-3 sm:grid-cols-2 @2xl/page:grid-cols-4"
           onSubmit={(e) => {
             e.preventDefault();
             setFilters(draft);
@@ -239,7 +239,7 @@ export default function TendersPage() {
               onChange={set("maxAmount")}
             />
           </Field>
-          <div className="flex gap-2 sm:col-span-2 lg:col-span-4">
+          <div className="flex gap-2 sm:col-span-2 @2xl/page:col-span-4">
             <Button type="submit">Filtrer</Button>
             <Button
               type="button"
