@@ -18,6 +18,7 @@ from app.services.consultation_read import run_read_consultation
 from app.services.crm_invoice_files import run_invoice_file
 from app.services.crm_invoice_sources import prepare_contracts as prepare_contract_invoices
 from app.services.crm_order_files import run_order_file
+from app.services.crm_post import send_waiting
 from app.services.crm_visits import plan_all as plan_crm_visits
 from app.services.crm_visits import today as paris_today
 from app.services.dce import run_process_dce
@@ -245,18 +246,21 @@ def read_surfaces_job(read_id: str) -> None:
 def draft_quote_job(quote_id: str, summarize: bool) -> None:
     with get_sessionmaker()() as db:
         run_draft_quote(db, uuid.UUID(quote_id), get_storage(), get_pdf_converter(), summarize)
+        send_waiting(db, "quote", uuid.UUID(quote_id), get_mailer(), get_storage())
 
 
 def invoice_file_job(invoice_id: str) -> None:
     """CRM (ADR-060): the Word and the Factur-X PDF of an issued invoice."""
     with get_sessionmaker()() as db:
         run_invoice_file(db, uuid.UUID(invoice_id), get_storage(), get_archive_converter())
+        send_waiting(db, "invoice", uuid.UUID(invoice_id), get_mailer(), get_storage())
 
 
 def order_file_job(order_id: str) -> None:
     """CRM (ADR-061): the Word and the PDF of a bon de commande."""
     with get_sessionmaker()() as db:
         run_order_file(db, uuid.UUID(order_id), get_storage(), get_pdf_converter())
+        send_waiting(db, "order", uuid.UUID(order_id), get_mailer(), get_storage())
 
 
 def fill_marker_job(fill_id: str) -> None:

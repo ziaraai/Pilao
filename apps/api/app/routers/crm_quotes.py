@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response, status
 
 from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_module
+from app.core.email import Mailer, get_mailer
 from app.schemas.crm import (
     CrmQuoteIn,
     CrmQuoteOut,
@@ -15,9 +16,11 @@ from app.schemas.crm import (
     QuoteStage,
     StageIn,
 )
+from app.schemas.crm_billing import EmailDraftOut, InvoiceMailIn
 from app.schemas.crm_search import From, Search, To
 from app.schemas.files import DownloadUrlOut
 from app.schemas.quotes import QuoteDownloadIn
+from app.services import crm_quote_mail as mail_svc
 from app.services import crm_quotes as svc
 from app.services import quotes
 from app.storage.objects import ObjectStorage, get_storage
@@ -79,6 +82,24 @@ def copy_quote(
 @router.put("/quotes/{quote_id}/stage")
 def set_stage(quote_id: uuid.UUID, data: StageIn, ctx: CurrentAuth, db: ScopedDb) -> CrmQuoteOut:
     return svc.set_stage(db, ctx.user, quote_id, data)
+
+
+@router.get("/quotes/{quote_id}/email")
+def quote_email(quote_id: uuid.UUID, _: CurrentAuth, db: ScopedDb) -> EmailDraftOut:
+    """The e-mail proposed, to read and change before it is sent."""
+    return mail_svc.one_draft(db, quote_id)
+
+
+@router.post("/quotes/{quote_id}/send")
+def send_quote(
+    quote_id: uuid.UUID,
+    data: InvoiceMailIn,
+    ctx: CurrentAuth,
+    db: ScopedDb,
+    mailer: Annotated[Mailer, Depends(get_mailer)],
+    storage: Storage,
+) -> CrmQuoteOut:
+    return mail_svc.send(db, ctx.user, quote_id, data, mailer, storage)
 
 
 @router.post("/quotes/{quote_id}/download")

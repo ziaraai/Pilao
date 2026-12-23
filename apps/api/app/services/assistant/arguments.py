@@ -243,6 +243,25 @@ ClientType = Annotated[
 ]
 
 
+class Sending(Arguments):
+    what: Words = Field(description="Le devis, la facture ou la commande : " + WHAT)
+    kind: Literal["quote", "invoice", "order"] | None = Field(
+        default=None, description="quote : devis ; invoice : facture ; order : bon de commande."
+    )
+    to: Words | None = Field(
+        default=None,
+        description="L'adresse e-mail dite, ou le nom de la personne à qui l'envoyer chez ce "
+        "client. Rien : l'adresse de sa fiche.",
+    )
+    note: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+        | None
+    ) = Field(default=None, description="Une phrase à ajouter au message, si elle est dite.")
+    reminder: Yes = Field(
+        default=False, description="true : relancer le client pour une facture pas encore payée."
+    )
+
+
 class NewClient(Arguments):
     name: Words | None = Field(
         default=None, description="Le nom du client ou de l'entreprise, en lettres latines."

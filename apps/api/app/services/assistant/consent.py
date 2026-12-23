@@ -21,12 +21,12 @@ def _code(key: tuple[object, ...]) -> str:
     return hashlib.sha256("|".join(map(str, key)).encode()).hexdigest()[:12]
 
 
-def _said_yes(ask: Asker, code: str) -> AssistantEntry | None:
-    """The question asked for this deed, when the person's last words are a yes to it."""
+def _said_yes(ask: Asker, code: str) -> list[AssistantEntry]:
+    """The questions asked for this deed, when the person's last words are a yes to it."""
     if ask.talk is None:
-        return None
+        return []
     mine = AssistantEntry.conversation_id == ask.talk.id
-    question = ask.db.scalars(
+    questions = ask.db.scalars(
         select(AssistantEntry)
         .where(
             mine,
@@ -36,25 +36,26 @@ def _said_yes(ask: Asker, code: str) -> AssistantEntry | None:
         )
         .order_by(AssistantEntry.seq.desc())
         .with_for_update()
-    ).first()
-    if question is None:
-        return None
+    ).all()
+    if not questions:
+        return []
     last = ask.db.scalars(
         select(AssistantEntry)
-        .where(mine, AssistantEntry.kind == "user", AssistantEntry.seq > question.seq)
+        .where(mine, AssistantEntry.kind == "user", AssistantEntry.seq > questions[0].seq)
         .order_by(AssistantEntry.seq.desc())
     ).first()
-    return question if last is not None and agrees(last.text or "") else None
+    return list(questions) if last is not None and agrees(last.text or "") else []
 
 
-def first(ask: Asker, question: str, *deed: object, **more: object) -> ToolOut | None:
+def first(ask: Asker, wording: str, *deed: object, **more: object) -> ToolOut | None:
     """None: the person said yes to this question; the deed may run, once. Else the question.
     ``deed``: what is done, to which record, for whom: another recipient is another question."""
     code = _code(deed)
     asked = _said_yes(ask, code)
-    if asked is not None:
+    if asked:
         # used up with the deed itself: refused, both are undone and the yes still holds
-        asked.facts = {k: v for k, v in (asked.facts or {}).items() if k != _KEY}
+        for question in asked:
+            question.facts = {k: v for k, v in (question.facts or {}).items() if k != _KEY}
         ask.db.flush()
         return None
-    return ToolOut(ok=False, facts={"a_demander": question, "si_oui": AGAIN, **more, _KEY: code})
+    return ToolOut(ok=False, facts={"a_demander": wording, "si_oui": AGAIN, **more, _KEY: code})

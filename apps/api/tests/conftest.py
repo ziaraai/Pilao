@@ -207,6 +207,7 @@ class FakeQueue:
     ) -> None:
         self._conn, self._storage, self._embedder = conn, storage, embedder
         self._scanner = scanner
+        self.outbox: Outbox | None = None
         self.pending: list[uuid.UUID] = []
         self.pending_reads: list[uuid.UUID] = []
         self.pending_dce: list[uuid.UUID] = []
@@ -464,6 +465,13 @@ class FakeQueue:
             raise ConnectionError("redis down")
         self.pending_quotes.append((quote_id, summarize))
 
+    def _post(self, session: Session, kind: Any, record_id: uuid.UUID) -> None:
+        """As the worker does once a file is made: the e-mail that waited for it leaves."""
+        from app.services.crm_post import send_waiting
+
+        if self.outbox is not None:
+            send_waiting(session, kind, record_id, self.outbox, self._storage)
+
     def drain_quotes(self, converter) -> None:  # type: ignore[no-untyped-def]
         from app.services.quotes import run_draft_quote
 
@@ -471,6 +479,7 @@ class FakeQueue:
             quote_id, summarize = self.pending_quotes.pop(0)
             with _new_session(self._conn) as session:
                 run_draft_quote(session, quote_id, self._storage, converter, summarize)
+                self._post(session, "quote", quote_id)
 
     def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None:
         if self.down:
@@ -484,6 +493,7 @@ class FakeQueue:
             invoice_id = self.pending_invoice_files.pop(0)
             with _new_session(self._conn) as session:
                 run_invoice_file(session, invoice_id, self._storage, converter)
+                self._post(session, "invoice", invoice_id)
 
     def enqueue_order_file(self, order_id: uuid.UUID) -> None:
         if self.down:
@@ -497,6 +507,7 @@ class FakeQueue:
             order_id = self.pending_order_files.pop(0)
             with _new_session(self._conn) as session:
                 run_order_file(session, order_id, self._storage, converter)
+                self._post(session, "order", order_id)
 
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None:
         if self.down:

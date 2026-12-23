@@ -33,7 +33,7 @@ from app.services import (
     pricing,
 )
 from app.services.assistant import arguments as arg
-from app.services.assistant import clients, comments, company, dossier, drafts, journal
+from app.services.assistant import clients, comments, company, dossier, drafts, journal, sending
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import (
     INVOICE_STATES,
@@ -751,6 +751,13 @@ TOOLS: dict[str, Tool] = {
         "Rien n'est envoyé.",
         arg.DraftInvoice,
         drafts.draft_invoice,
+        _money,
+    ),
+    "send_document": Tool(
+        "Envoyer par e-mail un devis, une facture (émise d'abord si c'est un brouillon) ou un bon "
+        "de commande, avec son PDF ; ou relancer une facture en retard. Demande un « oui » avant.",
+        arg.Sending,
+        sending.send_document,
         _money,
     ),
     "open_page": Tool("Ouvrir un écran de Pilao.", arg.Screen, open_page, lambda _: True),

@@ -45,6 +45,7 @@ from app.schemas.crm import (
 )
 from app.services import credits, quotes
 from app.services import pricing as pricing_svc
+from app.services.assistant import follow
 from app.services.documents import PARIS
 from app.services.files import delete_file
 from app.services.jobs import set_job_status
@@ -57,6 +58,7 @@ IN_DOSSIER = "Ce devis se modifie dans son dossier."
 NOT_DRAFT = "Seul un devis en brouillon se supprime."
 USED = "Un contrat, un chantier ou une facture vient de ce devis : il ne se supprime pas."
 BAD_SITE = "Cette adresse n'est pas celle de ce client."
+CHANGED = "Le devis {} a changé entre-temps : il n'est pas parti."
 YEAR_WINDOW = timedelta(days=365)
 
 
@@ -124,6 +126,7 @@ def quote_out(db: Session, quote: Quote, labour: int | None, today: date) -> Crm
         title=quote.title or (bid.title if bid else None),
         stage=quote.stage,
         sent_at=quote.sent_at,
+        sent_to=quote.sent_to,
         decided_at=quote.decided_at,
         lost_reason=quote.lost_reason,
         issued_on=quote.issued_on,
@@ -221,6 +224,9 @@ def _make_files(db: Session, user: User, quote: Quote, action: str, queue: JobQu
     """The Word and PDF made (again) by the worker: free, nothing is read."""
     quote.status, quote.error = "drafting", None
     quote.updated_at = datetime.now(UTC)
+    if quote.mail_waiting is not None:  # changed since the « oui »: it does not leave by itself
+        follow.tell(db, uuid.UUID(quote.mail_waiting["work"]), CHANGED.format(quote.number))
+        quote.mail_waiting = None
     db.flush()
     db.add(Job(kind=quotes.JOB_DRAFT, ref_id=quote.id, org_id=quote.org_id, status="pending"))
     _audit(db, user, action, quote, {"number": quote.number})
@@ -350,6 +356,7 @@ def set_stage(db: Session, user: User, quote_id: uuid.UUID, data: StageIn) -> Cr
         quote.sent_at, quote.decided_at, quote.lost_reason = now, None, None
     elif data.stage == "draft":
         quote.sent_at, quote.decided_at, quote.lost_reason = None, None, None
+        quote.sent_to = None
     else:
         quote.decided_at, quote.lost_reason = now, data.lost_reason
     quote.stage = data.stage

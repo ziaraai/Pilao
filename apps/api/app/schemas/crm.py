@@ -229,6 +229,7 @@ class CrmQuoteOut(QuoteOut):
     title: str | None
     stage: QuoteStage
     sent_at: datetime | None
+    sent_to: str | None = None  # by e-mail, from Pilao
     decided_at: datetime | None
     lost_reason: LostReason | None
     issued_on: date | None
