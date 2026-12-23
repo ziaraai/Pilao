@@ -368,14 +368,17 @@ export function Assistant({
           )}
           <p
             role="status"
-            className="mt-2.5 text-center text-xs text-slate-600"
+            className="mt-2.5 text-center text-xs text-balance text-slate-600"
           >
             {voice.note ??
               (talking
                 ? voice.live
                   ? "Parlez quand vous voulez, même pendant sa réponse. Le son n'est pas gardé."
                   : "Parlez : Pilao répond tout seul. Le son n'est pas gardé."
-                : "L'assistant prépare des brouillons. Rien n'est envoyé sans vous.")}
+                : "L'assistant prépare des brouillons. Rien n'est envoyé sans vous." +
+                  (voice.realTime && voice.canListen
+                    ? " À la voix, c'est une IA : le son passe par ElevenLabs, sans être gardé."
+                    : ""))}
           </p>
         </div>
       </section>

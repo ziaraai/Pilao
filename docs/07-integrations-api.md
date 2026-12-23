@@ -98,6 +98,7 @@ Les appels d'IA passent par LiteLLM (`app/ai/llm.py`). L'administration (lot 5, 
 ## 7 bis. ElevenLabs — la conversation en temps réel (ADR-073)
 
 Formats lus dans leurs bibliothèques officielles (Python et `@elevenlabs/client` 1.44.1) le 2026-12-23, **à vérifier au premier vrai essai** (« Essayer la conversation » le fait de bout en bout). Tout passe par `app/ai/realtime.py`, en-tête `xi-api-key`, adresse `ELEVENLABS_API_URL`.
+- Réglages de l'agent et adresses comparés à leur description publique (`api.elevenlabs.io/openapi.json`) le 23/12/2026 : conformes. Leurs conditions (`elevenlabs.io/agents-terms`, 3.5) demandent de dire avant de parler que c'est une IA et que la voix passe par ElevenLabs : c'est écrit sous la barre de l'assistant.
 - `GET /v1/convai/agents` : vérifie la clé et son accès aux agents. `GET /v1/voices` puis `GET /v1/shared-voices` et `POST /v1/voices/add/{…}/{…}` : la voix française.
 - `POST /v1/convai/secrets` : notre clé, gardée chez eux comme secret ; `POST /v1/convai/agents/create` : l'agent (`llm: custom-llm`, sans modèle de secours, sans enregistrement) ; `PATCH` des deux à l'essai suivant.
 - `GET /v1/convai/conversation/token` (WebRTC, le navigateur) et `/get-signed-url` (WebSocket, l'essai), avec `include_conversation_id=true` : une entrée, pour une conversation, et son numéro.

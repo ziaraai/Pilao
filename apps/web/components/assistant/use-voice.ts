@@ -346,6 +346,7 @@ export function useVoice(ask: Ask, view: View) {
   return {
     ready,
     speaks: ready || realTime,
+    realTime, // said before one speaks: ElevenLabs asks for it, and people have a right to know
     canListen: (ready && canRecord()) || (realTime && canTalk()),
     phase,
     live,
