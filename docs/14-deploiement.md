@@ -161,6 +161,16 @@ Les fichiers de « Tous les DCE » (dossier `library/`, ADR-063) ne sont **pas**
 - `DCE_ROBOT_ALLOW_PRIVATE_HOSTS` reste faux (le serveur refuse de démarrer sinon).
 - Premier contrôle après la mise en ligne : dans un dossier d'essai, coller le lien d'une consultation PLACE ouverte, « Récupérer le DCE » en anonyme, vérifier les pièces, puis supprimer le dossier. En cas de souci avec une plateforme : Admin › Réglages › « Robot de récupération des DCE » coupé (le mode guidé reste).
 
+### Conversation en temps réel (ADR-073)
+
+Rien à changer sur le serveur ni dans nginx (Pilao demande lui-même une réponse sans tampon). Une fois :
+
+1. Un compte payant sur elevenlabs.io ; y couper l'entraînement : « Terms and Privacy », « Data use », « Improve the models for everyone ».
+2. « Developers », « API Keys » : une clé avec l'accès en écriture aux agents (« ElevenAgents ») et aux voix.
+3. `/admin`, « Réglages », « Conversation en temps réel » : coller la clé, le code de l'application d'authentification, puis « Essayer la conversation », écouter, et allumer. Jamais la clé dans une discussion, ni dans GitHub.
+
+Si l'essai dit qu'ElevenLabs n'a pas obtenu de réponse de Pilao, le pare-feu web de Plesk (ModSecurity) arrête sans doute ses questions : l'étape « ElevenLabs can ask its questions to the API » du dernier déploiement le dit aussi.
+
 ## Avant d'ouvrir aux clients
 
 - [ ] Compléter `apps/web/lib/legal.ts` (éditeur, hébergeur, e-mails, sauvegardes, prix, plafond de responsabilité, tribunal). Les pages légales affichent `[À COMPLÉTER : …]` pour tout ce qui manque, et `missingFacts()` en donne la liste.

@@ -4,4 +4,4 @@ Change it with the text of the pages (``apps/web/lib/legal.ts``, same value): a 
 that both say the same version.
 """
 
-TERMS_VERSION = "2026-11-05"
+TERMS_VERSION = "2026-12-23"

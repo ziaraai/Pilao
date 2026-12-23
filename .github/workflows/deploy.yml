@@ -163,6 +163,19 @@ jobs:
           echo "::error::$SITE does not answer. The server runs the new version: check the nginx block of Plesk (infra/server/nginx-plesk.conf) and the certificate (docs/14)."
           exit 1
 
+      - name: ElevenLabs can ask its questions to the API
+        # The live conversation (ADR-073): without the key the API answers 401. Anything else
+        # means a web firewall of Plesk (ModSecurity) stops them; the rest of the site works,
+        # and « Essayer la conversation » in the administration says so: a warning is enough.
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -X POST \
+            -H 'Content-Type: application/json' -H 'Authorization: Bearer none' \
+            --data '{"model":"pilao","stream":true,"messages":[{"role":"user","content":"essai"}]}' \
+            "$SITE/api/voice/chat/completions" || echo 000)
+          if [ "$code" = 401 ]; then echo "the questions reach the API"
+          else echo "::warning::The live conversation cannot work: its questions are stopped before the API ($code), see docs/14."; fi
+
       - name: A part of a big file gets through to the API
         # A DCE is sent in raw parts of 2 MB (ADR-065, ADR-067). Without a session the API answers
         # 401: anything else (403, 413, 406…) means nginx or a web firewall of Plesk

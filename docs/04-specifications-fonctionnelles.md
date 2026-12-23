@@ -573,7 +573,7 @@ En tant qu'utilisateur du CRM, je retrouve un devis, un contrat ou un chantier p
 
 ---
 
-## Module 8 — Assistant (ADR-069, ADR-070, ADR-071)
+## Module 8 — Assistant (ADR-069 à ADR-073)
 
 L'assistant répond à une demande écrite ou dite en français, dans une fenêtre ouverte depuis toutes les pages.
 
@@ -627,6 +627,21 @@ En tant qu'utilisateur, je touche le micro une fois, et je parle avec Pilao comm
 - CA1 « Essayer la voix » fait dire une phrase, la fait réécrire et la compare : l'exploitant entend la voix et lit la phrase comprise. Les premiers modèles qui réussissent sont gardés.
 - CA2 L'interrupteur ne s'allume qu'après un essai réussi ; il est éteint au départ et vaut pour toutes les entreprises qui ont le module « Assistant ».
 - CA3 Un essai raté dit pourquoi, et garde le réglage d'avant.
+
+**US-8.8 Parler avec Pilao en temps réel** (ADR-073)
+En tant qu'utilisateur, je touche le micro une fois et je parle avec Pilao comme au téléphone, sans attendre mon tour.
+- CA1 Le même micro, au même endroit. Je parle quand je veux ; si je parle pendant la réponse, Pilao se tait et m'écoute. « Interrompre Pilao » fait de même.
+- CA2 Pilao répond comme à l'écrit : mêmes fiches ouvertes, mêmes brouillons, mêmes chiffres vérifiés, mêmes droits. L'écran montre la réponse exacte de Pilao.
+- CA3 Une recherche longue : Pilao dit « Je regarde. », une fois. Je complète ma phrase pendant qu'il cherche : il répond à la phrase entière, et rien n'est préparé deux fois.
+- CA4 « Merci », « au revoir », la croix, « Échap », la page quittée ou cachée, 20 secondes sans personne ou 15 minutes terminent la conversation ; le micro est rendu aussitôt.
+- CA5 Sur téléphone, elle continue dans la note quand une fiche s'ouvre. « Couper la voix » garde les réponses écrites.
+- CA6 Elle ne s'ouvre pas : la voix directe (US-8.6) répond dans le même geste, sans message ; si elle n'est pas activée, c'est dit. Coupée en route : c'est dit, et une question restée sans réponse a « Réessayer ».
+
+**US-8.9 Activer la conversation en temps réel** (administration, Réglages, carte « Conversation en temps réel »)
+- CA1 La clé ElevenLabs est vérifiée, demande le code de l'application d'authentification et la confirmation que l'entraînement des modèles est coupé dans le compte ; elle n'est jamais réaffichée (4 derniers caractères). « Retirer la clé » coupe la conversation.
+- CA2 « Essayer la conversation » pose une vraie question par ElevenLabs et fait entendre la réponse de Pilao. L'interrupteur ne s'allume qu'après un essai réussi ; il est éteint au départ.
+- CA3 Un essai raté dit pourquoi (clé refusée, droit manquant, Pilao non joint). Une nouvelle version qui change les réglages demande un nouvel essai.
+- CA4 Le coût de la minute est affiché ; les conversations sont dans les coûts d'IA de chaque entreprise.
 
 ## Hors périmètre V1
 

@@ -95,6 +95,15 @@ Les appels d'IA passent par LiteLLM (`app/ai/llm.py`). L'administration (lot 5, 
 - Prix relevés le 2026-12-23 : environ 0,004 $ la minute écoutée et 13 $ le million de signes lus (Voxtral, de Mistral). Voix françaises de Voxtral 3 : Marie (`voice_592`), Manon, Léa, Camille ; pas de voix d'homme en français parmi les voix prêtes.
 - `provider.data_collection: "deny"` est envoyé aussi : si aucun fournisseur ne l'accepte, l'essai échoue et la voix reste éteinte.
 
+## 7 bis. ElevenLabs — la conversation en temps réel (ADR-073)
+
+Formats lus dans leurs bibliothèques officielles (Python et `@elevenlabs/client` 1.44.1) le 2026-12-23, **à vérifier au premier vrai essai** (« Essayer la conversation » le fait de bout en bout). Tout passe par `app/ai/realtime.py`, en-tête `xi-api-key`, adresse `ELEVENLABS_API_URL`.
+- `GET /v1/convai/agents` : vérifie la clé et son accès aux agents. `GET /v1/voices` puis `GET /v1/shared-voices` et `POST /v1/voices/add/{…}/{…}` : la voix française.
+- `POST /v1/convai/secrets` : notre clé, gardée chez eux comme secret ; `POST /v1/convai/agents/create` : l'agent (`llm: custom-llm`, sans modèle de secours, sans enregistrement) ; `PATCH` des deux à l'essai suivant.
+- `GET /v1/convai/conversation/token` (WebRTC, le navigateur) et `/get-signed-url` (WebSocket, l'essai), avec `include_conversation_id=true` : une entrée, pour une conversation, et son numéro.
+- **Leur appel chez nous** : `POST {API_PUBLIC_URL}/voice/chat/completions` ([custom LLM](https://elevenlabs.io/docs/eleven-agents/customization/llm/custom-llm)), `Authorization: Bearer <notre clé>` et l'en-tête `x-pilao-conversation` (variable `system__conversation_id`) ; réponse en `text/event-stream`. Outils système `end_call` et `skip_turn` rendus en `tool_calls`.
+- Prix : [0,08 $ la minute](https://elevenlabs.io/pricing/api). Vie privée : [réglages de l'agent](https://elevenlabs.io/docs/eleven-agents/customization/privacy) ; [hébergement en Europe](https://elevenlabs.io/docs/overview/administration/data-residency) avec l'offre Enterprise ; [entraînement des modèles](https://elevenlabs.io/privacy-policy) à couper dans le compte (« Terms and Privacy », « Data use »).
+
 ## 8. Plateformes des acheteurs (DCE) — vérifié le 2026-11-13
 
 Essai réel depuis GitHub (ADR-045), 250 avis TED récents :

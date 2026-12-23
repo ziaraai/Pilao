@@ -87,6 +87,8 @@ function totp(secret, offsetSteps = 0) {
 
 let current; // the page, for a screenshot when a step fails
 const consoleErrors = [];
+const LABS = "http://127.0.0.1:5588"; // tests/fake_elevenlabs.py
+const LABS_KEY = "sk_fake_elevenlabs";
 
 /** In the page: a microphone that speaks when told, `say(seconds)`, over the hiss of a room. */
 function fakeMicrophone() {
@@ -3035,10 +3037,11 @@ function fakeMicrophone() {
   await admin.getByRole("button", { name: "Essayer la voix" }).click();
   await admin.getByText("Enregistrez d'abord la clé OpenRouter.").waitFor();
   await admin.getByLabel("Remplacer la clé").fill("sk-or-v1-e2e-test-0000abcd");
+  await admin.locator("#openrouter-key-code").fill(recovery[2]); // asked again: the key sees every prompt
   await admin
-    .getByLabel("Code de l'application d'authentification")
-    .fill(recovery[2]); // asked again: the key sees every prompt
-  await admin.getByRole("button", { name: "Vérifier et enregistrer" }).click();
+    .getByRole("button", { name: "Vérifier et enregistrer" })
+    .first()
+    .click();
   await admin.getByText("•••• abcd — réglée ici", { exact: false }).waitFor();
   await admin.getByText("3,68 $ restants sur 5,00 $").waitFor();
   if ((await admin.content()).includes("sk-or-v1-e2e-test"))
@@ -3165,6 +3168,62 @@ function fakeMicrophone() {
   await page.getByRole("button", { name: "Fermer", exact: true }).click();
   step(
     "the assistant's voice: refused until tried, tried and switched on by Pilao; one tap, two questions said and answered aloud, each end found by itself, the microphone given back",
+  );
+
+  // 18 ter. ADR-073: the same in real time, with a stand-in for ElevenLabs that really asks
+  // Pilao. The operator's key, a trial, the switch; then one tap, a question, a second one said
+  // over Pilao's answer, and « merci ».
+  const live = admin.locator("#temps-reel");
+  await admin.goto(`${WEB}/admin/reglages`);
+  await live.getByText("Coupée — clé ElevenLabs à enregistrer").waitFor();
+  await live.getByLabel("Clé ElevenLabs", { exact: true }).fill(LABS_KEY);
+  await live.getByLabel("Code de l'application").fill(recovery[3]);
+  const save = live.getByRole("button", { name: "Vérifier et enregistrer" });
+  if (await save.isEnabled())
+    throw new Error("the key is taken without a word about the training");
+  await live.getByLabel("J'ai coupé l'entraînement").check();
+  await save.click();
+  await live.getByText("À essayer avant de l'activer").waitFor();
+  if ((await admin.content()).includes(LABS_KEY))
+    throw new Error("the key of ElevenLabs is shown again");
+  await live.getByRole("button", { name: "Essayer la conversation" }).click();
+  await live.getByText("La conversation marche.").waitFor({ timeout: 40_000 });
+  await live.getByLabel("Conversation en temps réel active").click();
+  await live.getByText("Activée : on parle à Pilao en temps réel").waitFor();
+  await live.screenshot({ path: `${S}/admin-temps-reel.png` });
+
+  await page.request.post(`${LABS}/script`, {
+    data: {
+      sentences: [
+        "Je veux voir la fiche de Tilleuls",
+        "Je veux voir la fiche de Tilleuls",
+        "Merci, au revoir.",
+      ],
+    },
+  });
+  await page.goto(`${WEB}/crm`);
+  await page.getByText("Contrats actifs").waitFor();
+  if (!(await mic.isVisible()))
+    await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  await mic.click();
+  await turnOf("Je vous écoute").waitFor();
+  await page.getByText("Parlez quand vous voulez").waitFor();
+  const already = await said.count();
+  await page.evaluate(() => window.say(1.5));
+  await page.waitForURL("**/crm/clients/*");
+  await turnOf("Je vous réponds…").waitFor();
+  await page.evaluate(() => window.say(1)); // over his voice
+  await said.nth(already + 1).waitFor(); // he stopped, and listened
+  await page.screenshot({ path: `${S}/assistant-temps-reel.png` });
+  await turnOf("Je vous réponds…").waitFor();
+  await turnOf("Je vous écoute").waitFor();
+  await page.evaluate(() => window.say(1));
+  await mic.waitFor(); // « Merci, au revoir. »
+  if (await page.evaluate(() => window.microphone.readyState !== "ended"))
+    throw new Error("the microphone stays open after « au revoir »");
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  step(
+    "the conversation in real time: ElevenLabs' key with a code, a trial that comes back to Pilao, switched on; a record opened by voice, Pilao interrupted by speaking, « merci » ends it",
   );
 
   // 18b. « Tous les DCE » (ADR-063): two notices the robot takes (one only gives the platform's

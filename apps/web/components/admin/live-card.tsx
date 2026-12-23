@@ -24,6 +24,7 @@ export function LiveCard({
 }) {
   const [typed, setTyped] = useState("");
   const [code, setCode] = useState("");
+  const [noTraining, setNoTraining] = useState(false);
   const [result, setResult] = useState<AdminLiveTest | null>(null);
   const save = useAdminAction();
   const trial = useAdminAction();
@@ -85,6 +86,7 @@ export function LiveCard({
             if (done) {
               setTyped("");
               setCode("");
+              setNoTraining(false);
               onChanged();
             }
           }}
@@ -129,11 +131,24 @@ export function LiveCard({
               </Field>
             </div>
           </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0"
+              checked={noTraining}
+              onChange={(e) => setNoTraining(e.target.checked)}
+            />
+            <span>
+              J&apos;ai coupé l&apos;entraînement dans ce compte ElevenLabs («
+              Terms and Privacy », « Data use », « Improve the models for
+              everyone »). Notre page « Confidentialité » le promet aux clients.
+            </span>
+          </label>
           <Button
             type="submit"
             variant={hasKey ? "secondary" : "primary"}
             busy={save.busy}
-            disabled={!typed.trim() || !code.trim()}
+            disabled={!typed.trim() || !code.trim() || !noTraining}
           >
             Vérifier et enregistrer
           </Button>

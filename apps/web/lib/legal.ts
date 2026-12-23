@@ -7,7 +7,7 @@
  * (`apps/api/app/core/legal.py`, checked by a test).
  */
 
-export const TERMS_VERSION = "2026-11-05";
+export const TERMS_VERSION = "2026-12-23";
 
 export type LegalFacts = {
   publisher: {

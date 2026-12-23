@@ -128,6 +128,7 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [ ] Essai avec un vrai modèle : l'exploitant active l'assistant pour sa seule entreprise et pose de vraies questions ; corrections avant de l'ouvrir à un client
 - [x] VOC-3b La voix : micro dans la barre, question écrite, réponse lue, « Écouter », « Essayer la voix » dans l'administration (US-8.6, US-8.7, ADR-071). Éteinte au départ ; premier essai réel par l'exploitant
 - [x] VOC-3c La conversation directe : un seul toucher, la fin de la phrase trouvée par la page, la réponse lue, puis de nouveau l'écoute (US-8.6, ADR-072)
+- [x] VOC-3d La conversation en temps réel : ElevenLabs écoute et parle, Pilao répond ; on lui coupe la parole en parlant ; la voix directe en secours (US-8.8, US-8.9, ADR-073). Éteinte au départ, à essayer avec une vraie clé
 - [ ] VOC-4 Trente questions types, limite de minutes, voix d'homme ou de femme au choix, liste des anciennes conversations
 
 ## V2 (après validation)

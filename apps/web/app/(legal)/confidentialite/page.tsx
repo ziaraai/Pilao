@@ -100,12 +100,23 @@ export default function Privacy() {
             <strong>L&apos;assistant et sa voix</strong> : vos questions, et ce
             que Pilao trouve pour y répondre, sont envoyés à ces modèles. Le
             micro ne s&apos;ouvre que lorsque vous le touchez, le temps
-            d&apos;une conversation : Pilao n&apos;écoute pas pendant qu&apos;il
-            cherche et qu&apos;il répond, et le micro se ferme quand vous
-            terminez, quand plus personne ne parle ou quand vous quittez la
-            page. Ce que vous dites est transformé en texte, et la réponse en
-            voix, par un modèle choisi avec la même option ; Pilao ne garde
-            aucun son.
+            d&apos;une conversation ; il se ferme quand vous terminez, quand
+            plus personne ne parle ou quand vous quittez la page. Pilao
+            n&apos;écoute pas pendant qu&apos;il cherche et qu&apos;il répond,
+            sauf en temps réel (ci-dessous). Ce que vous dites est transformé en
+            texte, et la réponse en voix, par un modèle choisi avec la même
+            option ; Pilao ne garde aucun son.
+          </li>
+          <li>
+            <strong>La conversation en temps réel</strong>, quand elle vous est
+            proposée : le micro reste ouvert jusqu&apos;à la fin de la
+            conversation, même quand Pilao répond, pour que vous puissiez lui
+            couper la parole. ElevenLabs écoute et parle ; c&apos;est Pilao qui
+            répond. Le son de votre voix, ce que vous dites et la réponse
+            passent donc par ElevenLabs. Pilao lui demande de ne rien
+            enregistrer et de tout effacer dès la fin de la conversation, y
+            refuse l&apos;entraînement des modèles, et n&apos;y joint ni votre
+            nom, ni votre e-mail, ni celui de votre entreprise.
           </li>
           <li>
             <strong>
@@ -136,6 +147,18 @@ export default function Privacy() {
             <Fact>
               {
                 "[À COMPLÉTER : garanties du transfert — clauses contractuelles types de la Commission européenne ou adhésion au Data Privacy Framework]"
+              }
+            </Fact>
+            .
+          </li>
+          <li>
+            Conversation en temps réel avec l&apos;assistant, seulement quand
+            elle vous est proposée : ElevenLabs (États-Unis), qui traite le son
+            et le texte de la conversation aux États-Unis, dans l&apos;Union
+            européenne ou à Singapour. Garanties du transfert :{" "}
+            <Fact>
+              {
+                "[À COMPLÉTER : accord de traitement signé avec ElevenLabs et clauses contractuelles types]"
               }
             </Fact>
             .

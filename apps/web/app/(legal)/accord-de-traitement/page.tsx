@@ -113,6 +113,18 @@ export default function ProcessingAgreement() {
             .
           </li>
           <li>
+            Voix de la conversation en temps réel avec l&apos;assistant, quand
+            elle est proposée : ElevenLabs (États-Unis), sans enregistrement ni
+            conservation, et sans entraînement de ses modèles. Garanties du
+            transfert :{" "}
+            <Fact>
+              {
+                "[À COMPLÉTER : accord de traitement signé avec ElevenLabs et clauses contractuelles types]"
+              }
+            </Fact>
+            .
+          </li>
+          <li>
             E-mails transactionnels :{" "}
             <Fact>
               {fact(
