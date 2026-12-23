@@ -211,7 +211,9 @@ def _make_files(db: Session, user: User, quote: Quote, action: str, queue: JobQu
     quotes._enqueue(db, quote, False, queue)
 
 
-def create_quote(db: Session, user: User, data: CrmQuoteIn, queue: JobQueue) -> CrmQuoteOut:
+def create_quote(
+    db: Session, user: User, data: CrmQuoteIn, queue: JobQueue, *, by_assistant: bool = False
+) -> CrmQuoteOut:
     credits.lock_org(db, user.org_id)  # a second click waits here; numbers never collide
     client = client_for(db, data.client_id)
     site_id = site_for(db, client, data.site_id)
@@ -230,6 +232,7 @@ def create_quote(db: Session, user: User, data: CrmQuoteIn, queue: JobQueue) -> 
         vat_bp=data.vat_bp,
         global_price=data.global_price,
         created_by=user.id,
+        by_assistant=by_assistant,
     )
     number = data.number
     if number is None:  # the number after the company's own last one (30/11)

@@ -32,7 +32,7 @@ from app.services import (
     pricing,
 )
 from app.services.assistant import arguments as arg
-from app.services.assistant import journal
+from app.services.assistant import drafts, journal
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import (
     INVOICE_STATES,
@@ -655,6 +655,20 @@ TOOLS: dict[str, Tool] = {
         "Les prestations et leurs prix dans « Ma liste de prix ».",
         arg.PriceList,
         price_list,
+        _money,
+    ),
+    "draft_quote": Tool(
+        "Préparer le brouillon d'un devis pour un client qui existe, avec les prix de « Ma liste "
+        "de prix ». Rien n'est envoyé.",
+        arg.DraftQuote,
+        drafts.draft_quote,
+        _money,
+    ),
+    "draft_invoice": Tool(
+        "Préparer le brouillon d'une facture depuis un chantier, un devis accepté ou un contrat. "
+        "Rien n'est envoyé.",
+        arg.DraftInvoice,
+        drafts.draft_invoice,
         _money,
     ),
     "open_page": Tool("Ouvrir un écran de Pilao.", arg.Screen, open_page, lambda _: True),

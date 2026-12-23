@@ -183,9 +183,9 @@ def contract_draft(
     return invoice
 
 
-def contract_invoice(db: Session, user: User, contract_id: uuid.UUID, day: date) -> InvoiceOut:
-    """« Facturer une période » on a contract: the period that holds ``day``; a paused contract
-    too, never a stopped one."""
+def contract_period_draft(db: Session, user: User, contract_id: uuid.UUID, day: date) -> CrmInvoice:
+    """The draft of the period that holds ``day``; a paused contract too, never a stopped one.
+    Flushed, not committed."""
     contract = get_contract(db, contract_id)
     credits.lock_org(db, contract.org_id)
     if contract.status == "stopped":
@@ -193,7 +193,12 @@ def contract_invoice(db: Session, user: User, contract_id: uuid.UUID, day: date)
     last = last_planned_day(contract.ends_on, contract.tacit_renewal)
     if day < contract.starts_on or (last is not None and day > last):
         raise ApiError(422, "out_of_contract", OUT_OF_CONTRACT)
-    invoice = contract_draft(db, user, contract, billing_period(day, contract.billing))
+    return contract_draft(db, user, contract, billing_period(day, contract.billing))
+
+
+def contract_invoice(db: Session, user: User, contract_id: uuid.UUID, day: date) -> InvoiceOut:
+    """« Facturer une période » on a contract."""
+    invoice = contract_period_draft(db, user, contract_id, day)
     db.commit()
     return invoice_out(db, invoice, paris_today())
 
