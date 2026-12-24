@@ -36,6 +36,7 @@ def test_order_file_then_email(
     number = order["number"]
     res = c.post(f"/crm/orders/{oid}/download", json={"format": "pdf"})
     assert res.status_code == 200 and res.json()["url"]
+    assert c.get(f"/files/{res.json()['file_id']}/view").json()["shown"] == "pages"
     assert c.post(f"/crm/orders/{oid}/download", json={"format": "docx"}).status_code == 200
     draft = c.get(f"/crm/orders/{oid}/email").json()
     wished = (paris_today() + timedelta(days=3)).strftime("%d/%m/%Y")

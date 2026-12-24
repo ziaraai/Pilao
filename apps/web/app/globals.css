@@ -32,3 +32,16 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
 }
+
+/* PDF.js measures its pages without their border: Tailwind's `border-box` would shift the text
+   (selected, searched) from its picture. */
+.pdfViewer,
+.pdfViewer * {
+  box-sizing: content-box;
+}
+
+/* The words found in a PDF: yellow, the one looked at in orange (over the sheet of PDF.js). */
+.pdfViewer .textLayer .highlight {
+  --highlight-bg-color: rgb(253 224 71 / 0.42);
+  --highlight-selected-bg-color: rgb(249 115 22 / 0.42);
+}

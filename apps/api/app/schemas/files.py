@@ -18,6 +18,7 @@ class FileOut(BaseModel):
 class DownloadUrlOut(BaseModel):
     url: str
     expires_in: int
+    file_id: uuid.UUID | None = None  # a document of the company: the reader opens it too
 
 
 class TextPageOut(BaseModel):

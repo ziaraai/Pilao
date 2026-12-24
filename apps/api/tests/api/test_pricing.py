@@ -156,6 +156,7 @@ def test_read_type_hours_and_download_the_filled_file(
     assert ws["B32"].value == 400 and ws["H32"].value == 400  # the broken link repaired
     assert ws["B6"].value == 0  # missing: left as the buyer gave it
     assert ws["H5"].value == "=B5" and ws["J47"].value == "=SUM(J5:J42)"
+    assert c.get(f"/files/{link.json()['file_id']}/view").json()["shown"] == "sheets"
     files = db.scalar(select(func.count()).select_from(File))
     assert c.post(f"/price-sheets/{sheet['id']}/export").status_code == 200
     assert db.scalar(select(func.count()).select_from(File)) == files  # the old copy is gone

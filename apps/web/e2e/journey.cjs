@@ -3258,10 +3258,12 @@ function fakeMicrophone() {
   await inHand.goto(`${WEB}/crm`);
   await inHand.getByRole("button", { name: "Ouvrir l'assistant" }).click();
   for (const photo of ["devis_papier_1.jpg", "devis_papier_2.jpg"]) {
-    await inHand.getByRole("button", { name: "Joindre un devis" }).click();
+    await inHand
+      .getByRole("button", { name: "Ajouter un fichier ou une photo" })
+      .click();
     const [camera] = await Promise.all([
       inHand.waitForEvent("filechooser"),
-      inHand.getByRole("button", { name: "Prendre une photo" }).click(),
+      inHand.getByRole("menuitem", { name: "Prendre une photo" }).click(),
     ]);
     await camera.setFiles(`${S}/${photo}`);
   }

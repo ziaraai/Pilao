@@ -31,8 +31,8 @@ import { formatCents, formatDate, formatDateTimeShort } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { leftToReceive, quantityText } from "@/lib/logistics";
 import type { CrmOrder } from "@/lib/types";
+import { useMadeFile } from "@/lib/use-made-file";
 
-type DownloadUrl = { url: string; expires_in: number };
 type Win = "mail" | "receive" | "receive-all" | "close" | "cancel" | "other";
 
 const LINE_GRID =
@@ -94,7 +94,7 @@ function Placed({
   const [correcting, setCorrecting] = useState<string | null>(null);
   const [editingTerms, setEditingTerms] = useState(false);
   const act = useAction();
-  const download = useAction();
+  const download = useMadeFile(`/crm/orders/${o.id}/download`);
   const today = parisToday();
   const open = o.status === "ordered" || o.status === "partial";
   const anyReceived = o.lines.some((l) => Number(l.received_qty) > 0);
@@ -107,13 +107,6 @@ function Placed({
     if (res) onChange(res);
     return res;
   }
-  async function get(format: "pdf" | "docx") {
-    const link = await download.run(() =>
-      api<DownloadUrl>(`/crm/orders/${o.id}/download`, { json: { format } }),
-    );
-    if (link) window.location.assign(link.url);
-  }
-
   return (
     <>
       <PageTitle
@@ -223,15 +216,22 @@ function Placed({
         {o.file_status === "ready" && (
           <>
             <Button
+              variant="secondary"
+              onClick={() => download.see()}
+              busy={download.busy}
+            >
+              Voir le bon
+            </Button>
+            <Button
               variant="ghost"
-              onClick={() => get("pdf")}
+              onClick={() => download.save()}
               busy={download.busy}
             >
               Télécharger le PDF
             </Button>
             <Button
               variant="ghost"
-              onClick={() => get("docx")}
+              onClick={() => download.save({ format: "docx" })}
               busy={download.busy}
             >
               Télécharger le Word

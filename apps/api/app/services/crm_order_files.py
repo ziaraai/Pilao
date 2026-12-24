@@ -147,7 +147,7 @@ def download(
         raise ApiError(409, "not_ready", NOT_READY)
     ttl = get_settings().signed_url_ttl_seconds
     url = storage.signed_download_url(record.storage_key, record.filename, ttl)
-    return DownloadUrlOut(url=url, expires_in=ttl)
+    return DownloadUrlOut(url=url, expires_in=ttl, file_id=record.id)
 
 
 def draft_email(db: Session, order_id: uuid.UUID) -> EmailDraftOut:

@@ -24,8 +24,8 @@ import {
   vatLabel,
 } from "@/lib/invoices";
 import type { BillingSettings, Invoice } from "@/lib/types";
+import { useMadeFile } from "@/lib/use-made-file";
 
-type DownloadUrl = { url: string; expires_in: number };
 type Win = "issue" | "delete" | "send" | "remind" | "pay" | "chorus" | "cancel";
 
 const SENT_HOW = {
@@ -143,7 +143,7 @@ function InvoiceView() {
   const settings = useApi<BillingSettings>("/crm/billing-settings");
   const [win, setWin] = useState<Win | null>(null);
   const [dismissed, setDismissed] = useState(false);
-  const download = useAction();
+  const download = useMadeFile(`/crm/invoices/${id}/download`);
   const act = useAction();
 
   if (invoice.error && !invoice.data)
@@ -168,13 +168,6 @@ function InvoiceView() {
   const title = draft
     ? "Brouillon de facture"
     : `${credit ? "Avoir" : "Facture"} ${inv.number ?? ""}`;
-
-  async function get(format: "pdf" | "docx") {
-    const link = await download.run(() =>
-      api<DownloadUrl>(`/crm/invoices/${id}/download`, { json: { format } }),
-    );
-    if (link) window.location.assign(link.url);
-  }
   async function post(path: string, json?: unknown) {
     return act.run(() =>
       api<Invoice>(`/crm/invoices/${id}/${path}`, {
@@ -326,10 +319,20 @@ function InvoiceView() {
             <div className="flex flex-wrap gap-2">
               {has("download") && (
                 <>
-                  <Button busy={download.busy} onClick={() => get("pdf")}>
+                  <Button busy={download.busy} onClick={() => download.see()}>
+                    Voir
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    busy={download.busy}
+                    onClick={() => download.save()}
+                  >
                     Télécharger le PDF
                   </Button>
-                  <Button variant="secondary" onClick={() => get("docx")}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => download.save({ format: "docx" })}
+                  >
                     Télécharger le Word
                   </Button>
                 </>

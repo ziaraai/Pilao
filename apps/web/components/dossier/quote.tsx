@@ -21,8 +21,8 @@ import type { TabId } from "@/lib/dossier";
 import { formatCents, formatDateTime } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import type { Inclusion, Quote, QuoteState } from "@/lib/types";
+import { useMadeFile } from "@/lib/use-made-file";
 
-type DownloadUrl = { url: string; expires_in: number };
 export const VAT_RATES = [2000, 1000, 550, 0];
 
 const drafting = (s: QuoteState) => s.quote?.status === "drafting";
@@ -206,7 +206,7 @@ function ReadyQuote({
   const [added, setAdded] = useState("");
   const [bad, setBad] = useState<string | null>(null);
   const save = useAction();
-  const download = useAction();
+  const download = useMadeFile(`/bids/${bidId}/quote/download`);
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
@@ -235,15 +235,6 @@ function ReadyQuote({
       }),
     );
     if (done) onSaved();
-  }
-
-  async function get(format: "pdf" | "docx" | "zip") {
-    const link = await download.run(() =>
-      api<DownloadUrl>(`/bids/${bidId}/quote/download`, {
-        json: { format },
-      }),
-    );
-    if (link) window.location.assign(link.url);
   }
 
   return (
@@ -296,14 +287,28 @@ function ReadyQuote({
           <Button
             busy={download.busy}
             disabled={!quote.has_pdf}
-            onClick={() => get("pdf")}
+            onClick={() => download.see()}
+          >
+            Voir
+          </Button>
+          <Button
+            variant="secondary"
+            busy={download.busy}
+            disabled={!quote.has_pdf}
+            onClick={() => download.save()}
           >
             Télécharger le PDF
           </Button>
-          <Button variant="secondary" onClick={() => get("docx")}>
+          <Button
+            variant="secondary"
+            onClick={() => download.save({ format: "docx" })}
+          >
             Télécharger le Word
           </Button>
-          <Button variant="secondary" onClick={() => get("zip")}>
+          <Button
+            variant="secondary"
+            onClick={() => download.save({ format: "zip" })}
+          >
             Devis et fichier du client (ZIP)
           </Button>
         </div>

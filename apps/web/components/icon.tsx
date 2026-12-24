@@ -39,7 +39,15 @@ export type IconName =
   | "mic"
   | "listen"
   | "mute"
-  | "stop";
+  | "stop"
+  | "minus"
+  | "back"
+  | "up"
+  | "down"
+  | "rotate"
+  | "panel"
+  | "download"
+  | "photo";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   dashboard: (
@@ -221,6 +229,25 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  back: <path d="m15 6-6 6 6 6" />,
+  up: <path d="m6 15 6-6 6 6" />,
+  down: <path d="m6 9 6 6 6-6" />,
+  rotate: <path d="M19.5 5v4.5H15M19 9.5A7.5 7.5 0 1 0 19.5 13" />,
+  panel: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <path d="M9.5 4.5v15M5.8 8h1.4M5.8 11h1.4" />
+    </>
+  ),
+  download: <path d="M12 4.5v10M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />,
+  photo: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <circle cx="8.5" cy="9.5" r="1.5" />
+      <path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4" />
+    </>
+  ),
   camera: (
     <>
       <path d="M4.5 8h3.2l1.5-2.5h5.6L16.3 8h3.2A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-8A1.5 1.5 0 0 1 4.5 8Z" />

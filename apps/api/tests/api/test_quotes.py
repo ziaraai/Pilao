@@ -337,8 +337,10 @@ def test_deleting_the_dossier_deletes_its_quote_files(
     queue.drain_quotes(converter)
     keys = []
     for fmt in ("pdf", "docx", "zip"):
-        url = c.post(f"/bids/{bid}/quote/download", json={"format": fmt}).json()["url"]
-        keys.append(url.split("https://storage.test/")[1].split("?")[0])
+        link = c.post(f"/bids/{bid}/quote/download", json={"format": fmt}).json()
+        seen = c.get(f"/files/{link['file_id']}/view").json()  # « Voir » (ADR-082)
+        assert seen["filename"].endswith(f".{fmt}")
+        keys.append(link["url"].split("https://storage.test/")[1].split("?")[0])
     assert all(k in storage.objects for k in keys)
     assert c.delete(f"/bids/{bid}").status_code == 204
     assert not any(k in storage.objects for k in keys)

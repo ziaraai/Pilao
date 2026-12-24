@@ -1,10 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { AskButton } from "@/components/assistant/ask-button";
 import { DocumentLines } from "@/components/dossier/document-lines";
-import { Alert, Badge, Button, Card, Loading } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  buttonClass,
+  Card,
+  Loading,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import {
   documentQuestion,
@@ -130,6 +138,15 @@ function DocumentRow({
           >
             {latest ? "Régénérer" : "Générer"}
           </Button>
+          {latest?.file_id && (
+            <Link
+              href={`/fichier/${latest.file_id}`}
+              aria-label={`Voir ${doc.label}`}
+              className={buttonClass("secondary")}
+            >
+              Voir
+            </Link>
+          )}
           {latest?.file_id && (
             <Button
               busy={download.busy}

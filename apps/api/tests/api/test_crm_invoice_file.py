@@ -36,6 +36,9 @@ def test_the_issued_invoice_gets_its_factur_x(
     assert root.findtext("rsm:ExchangedDocument/ram:ID", namespaces=NS) == inv["number"]
     word, word_name = downloaded_invoice(c, storage, str(inv["id"]), "docx")
     assert word.startswith(b"PK") and word_name.endswith(".docx")
+    # « Voir » opens the same file in the reader (ADR-082)
+    link = c.post(f"/crm/invoices/{inv['id']}/download", json={"format": "pdf"}).json()
+    assert c.get(f"/files/{link['file_id']}/view").json()["shown"] == "pages"
 
 
 def test_a_failed_pdf_is_said_and_made_again(

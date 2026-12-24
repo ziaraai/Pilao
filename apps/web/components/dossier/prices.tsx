@@ -49,8 +49,7 @@ import type {
   Prices,
   Rates,
 } from "@/lib/types";
-
-type DownloadUrl = { url: string; expires_in: number };
+import { useMadeFile } from "@/lib/use-made-file";
 
 const reading = (p: Prices) =>
   p.surfaces.status === "reading" ||
@@ -271,7 +270,7 @@ function SheetEditor({
     setCurrent(sheet);
   }
   const save = useAction();
-  const download = useAction();
+  const filled = useMadeFile(`/price-sheets/${current.id}/export`);
   const rate = current.rate_cents ?? rates.hourly_rate_cents;
 
   async function send(body: Record<string, unknown>) {
@@ -377,18 +376,16 @@ function SheetEditor({
       </div>
       {save.error && <Alert tone="danger">{save.error}</Alert>}
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          busy={download.busy}
-          onClick={async () => {
-            const link = await download.run(() =>
-              api<DownloadUrl>(`/price-sheets/${current.id}/export`, {
-                method: "POST",
-              }),
-            );
-            if (link) window.location.assign(link.url);
-          }}
-        >
+        <Button busy={filled.busy} onClick={() => filled.save({})}>
           {downloadLabel(current.mode)}
+        </Button>
+        <Button
+          variant="secondary"
+          busy={filled.busy}
+          aria-label="Voir le fichier rempli"
+          onClick={() => filled.see({})}
+        >
+          Voir
         </Button>
         {readAgain}
         <span className="text-xs text-slate-600">
@@ -398,7 +395,7 @@ function SheetEditor({
             : "Les prix manquants restent tels que l'acheteur les a laissés."}
         </span>
       </div>
-      {download.error && <Alert tone="danger">{download.error}</Alert>}
+      {filled.error && <Alert tone="danger">{filled.error}</Alert>}
     </div>
   );
 }

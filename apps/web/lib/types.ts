@@ -241,12 +241,16 @@ export type MissingList = {
   items: MissingItem[];
   profile_gaps: ProfileGaps;
 };
-/** How a file opens on the screen (ADR-077). */
+/** The link of a document Pilao made: `file_id` opens it in the reader. */
+export type FileLink = { url: string; expires_in: number; file_id: string };
+
+/** How a file opens on the screen (ADR-082): « word » through the PDF made of it. */
 export type FileView = {
   id: string;
   filename: string;
-  shown: "pages" | "image" | "text" | "none";
+  shown: "pages" | "word" | "sheets" | "image" | "text" | "none";
   pages: number | null;
+  /** What Pilao read in it: shown when it cannot be drawn. */
   texts: { page: number; text: string }[];
   /** Opens in the browser itself; null: it can only be downloaded. */
   url: string | null;

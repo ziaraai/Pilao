@@ -210,18 +210,19 @@ export function ExportCard({
                 )}
                 {d.status === "ready" &&
                   d.file_id &&
-                  d.kind === "memoir_pdf" && (
+                  !d.filename?.endsWith(".zip") && (
                     <Link
                       href={`/fichier/${d.file_id}`}
+                      aria-label={`Voir ${d.filename ?? ""}`}
                       className={buttonClass("secondary", "ml-auto py-1")}
                     >
-                      Ouvrir
+                      Voir
                     </Link>
                   )}
                 {d.status === "ready" && d.file_id && (
                   <Button
                     className={
-                      d.kind === "memoir_pdf" ? "py-1" : "ml-auto py-1"
+                      d.filename?.endsWith(".zip") ? "ml-auto py-1" : "py-1"
                     }
                     busy={download.busy}
                     aria-label={`Télécharger ${d.filename ?? ""}`}

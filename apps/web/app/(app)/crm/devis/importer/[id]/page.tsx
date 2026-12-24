@@ -41,7 +41,7 @@ function Original({ item }: { item: QuoteImport }) {
       {file.error && <Alert tone="danger">{file.error}</Alert>}
       {download.error && <Alert tone="danger">{download.error}</Alert>}
       {file.data ? (
-        <div className="max-h-[75vh] overflow-y-auto">
+        <div className="h-[75vh] min-h-96">
           <FileContent file={file.data} />
         </div>
       ) : (

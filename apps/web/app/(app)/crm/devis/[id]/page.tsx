@@ -15,10 +15,9 @@ import { vatLabel } from "@/lib/consultation";
 import { marginText, validUntilText } from "@/lib/crm";
 import { parisToday } from "@/lib/crm-execution";
 import { formatCents, formatDate } from "@/lib/format";
-import { useAction, useApi } from "@/lib/hooks";
+import { useApi } from "@/lib/hooks";
 import type { CrmQuote } from "@/lib/types";
-
-type DownloadUrl = { url: string; expires_in: number };
+import { useMadeFile } from "@/lib/use-made-file";
 
 function Totals({ quote }: { quote: CrmQuote }) {
   return (
@@ -75,14 +74,7 @@ export default function QuotePage() {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const download = useAction();
-
-  async function get(format: "pdf" | "docx") {
-    const link = await download.run(() =>
-      api<DownloadUrl>(`/crm/quotes/${id}/download`, { json: { format } }),
-    );
-    if (link) window.location.assign(link.url);
-  }
+  const download = useMadeFile(`/crm/quotes/${id}/download`);
 
   if (quote.error && !quote.data)
     return <Alert tone="danger">{quote.error}</Alert>;
@@ -147,11 +139,22 @@ export default function QuotePage() {
               <Button
                 busy={download.busy}
                 disabled={!q.has_pdf}
-                onClick={() => get("pdf")}
+                onClick={() => download.see()}
+              >
+                Voir
+              </Button>
+              <Button
+                variant="secondary"
+                busy={download.busy}
+                disabled={!q.has_pdf}
+                onClick={() => download.save()}
               >
                 Télécharger le PDF
               </Button>
-              <Button variant="secondary" onClick={() => get("docx")}>
+              <Button
+                variant="secondary"
+                onClick={() => download.save({ format: "docx" })}
+              >
                 Télécharger le Word
               </Button>
             </div>

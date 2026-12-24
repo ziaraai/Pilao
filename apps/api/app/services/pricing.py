@@ -749,7 +749,9 @@ def export_filled(
         delete_file(db, user, previous, storage)
     ttl = get_settings().signed_url_ttl_seconds
     return DownloadUrlOut(
-        url=storage.signed_download_url(record.storage_key, record.filename, ttl), expires_in=ttl
+        url=storage.signed_download_url(record.storage_key, record.filename, ttl),
+        expires_in=ttl,
+        file_id=record.id,
     )
 
 

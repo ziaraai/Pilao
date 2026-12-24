@@ -651,4 +651,4 @@ def download_file(db: Session, quote: Quote, fmt: str, storage: ObjectStorage) -
         raise ApiError(409, "no_pdf", NO_PDF)
     ttl = get_settings().signed_url_ttl_seconds
     url = storage.signed_download_url(record.storage_key, record.filename, ttl)
-    return DownloadUrlOut(url=url, expires_in=ttl)
+    return DownloadUrlOut(url=url, expires_in=ttl, file_id=record.id)
