@@ -83,7 +83,7 @@ MODULES: tuple[Module, ...] = (
             PaidAction("quote_draft", "Préparer un devis", 1, "quote_draft"),
         ),
     ),
-    # Module CRM, lot 1 (ADR-058): sold apart, never given by default; no AI, no credit
+    # Module CRM, lot 1 (ADR-058): sold apart, never given by default
     Module(
         key="crm",
         name="CRM",
@@ -115,6 +115,10 @@ MODULES: tuple[Module, ...] = (
             "Factures",
             "Statistiques",
             "Équipe",
+        ),
+        actions=(
+            # « Importer un devis » (ADR-080): a quote made before, read by the AI
+            PaidAction("quote_import", "Lire un devis importé", 1, "quote_import"),
         ),
     ),
     # ADR-069: never given by default; it works on what the other modules hold

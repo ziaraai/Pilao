@@ -35,6 +35,7 @@ def test_paid_actions() -> None:
         ("price_read", "Lire un fichier de prix", 1, "price_read"),
         ("surface_read", "Lire les surfaces", 1, "surface_read"),
         ("quote_draft", "Préparer un devis", 1, "quote_draft"),
+        ("quote_import", "Lire un devis importé", 1, "quote_import"),
     ]
     assert set(ACTION_BY_KEY) == {a.key for a in PAID_ACTIONS}
 
@@ -57,6 +58,25 @@ def test_marker_fill_is_a_free_paid_action() -> None:
     )
 
 
+def test_quote_import_is_wired_everywhere() -> None:
+    from app.domain.admin_watch import JOB_LABELS, TASK_LABELS
+    from app.domain.ai_catalogue import NEEDS_IMAGES
+    from app.modules import MODULE_OF_ACTION
+    from app.platform_settings import MODEL_LABELS, TASK_MODELS
+    from app.services.credits import REFUNDED_JOBS
+
+    assert MODULE_OF_ACTION["quote_import"] == "crm"
+    assert TASK_MODELS["quote_import"] == "llm_model_vision"  # a photo of a paper quote
+    assert "quote_import" in NEEDS_IMAGES
+    assert MODEL_LABELS["quote_import"] == "Lecture des devis importés"
+    assert TASK_LABELS["quote_import"] == "Lecture d'un devis importé"
+    assert JOB_LABELS["import_quote"] == "Lecture d'un devis importé"
+    assert REFUNDED_JOBS["import_quote"] == (
+        "quote_import",
+        "Remboursé : la lecture du devis n'a pas abouti.",
+    )
+
+
 def test_surface_read_is_wired_everywhere() -> None:
     from app.domain.admin_watch import JOB_LABELS, TASK_LABELS
     from app.modules import MODULE_OF_ACTION
@@ -74,9 +94,10 @@ def test_surface_read_is_wired_everywhere() -> None:
     )
 
 
-def test_the_crm_is_a_module_without_paid_action() -> None:
+def test_the_crm_is_a_module_with_one_paid_action() -> None:
     crm = BY_KEY["crm"]
-    assert (crm.name, crm.actions) == ("CRM", ())
+    assert crm.name == "CRM"
+    assert [a.key for a in crm.actions] == ["quote_import"]  # its other pages cost nothing
     assert DEFAULT_MODULES == ("veille", "reponse")  # never given by default
 
 

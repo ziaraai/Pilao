@@ -186,6 +186,9 @@ class InlineQueue:
     def enqueue_read_prices(self, sheet_id: uuid.UUID) -> None:
         pass  # nor price files
 
+    def enqueue_import_quote(self, import_id: uuid.UUID) -> None:
+        pass  # nor quotes made before
+
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None:
         pass  # nor consultations
 

@@ -269,8 +269,10 @@ def _set_number(db: Session, quote: Quote, number: str | None) -> None:
 def _following_number(db: Session, org_id: uuid.UUID, year: int) -> str | None:
     """The number after the company's own last one (30/11): « EG-2026-118 » → « EG-2026-119 »,
     skipping one already taken; None when its last quote has Pilao's number."""
-    quotes = list(
-        db.scalars(select(Quote).where(Quote.org_id == org_id).order_by(Quote.created_at.desc()))
+    quotes = sorted(  # by their own date: an old quote imported today is not the last one
+        db.scalars(select(Quote).where(Quote.org_id == org_id)),
+        key=lambda q: (q.dated_on or q.created_at.astimezone(PARIS).date(), q.created_at),
+        reverse=True,
     )
     if not quotes or not quotes[0].custom_number:
         return None
@@ -494,7 +496,7 @@ def _doc_data(
     client, contact = _client_lines(db, quote, bid)
     return QuoteDocData(
         number=quote.number,
-        issued=quote.updated_at.astimezone(PARIS).date(),
+        issued=quote.issued_on or quote.updated_at.astimezone(PARIS).date(),
         validity_days=quote.validity_days,
         vat_bp=quote.vat_bp,
         company=Company(
@@ -564,7 +566,7 @@ def run_draft_quote(
         if summarize and bid is not None:
             _summarize(db, quote, bid, org, table)
         quote.updated_at = datetime.now(UTC)  # the quote's date, and newer than its prices
-        quote.issued_on = quote.updated_at.astimezone(PARIS).date()
+        quote.issued_on = quote.dated_on or quote.updated_at.astimezone(PARIS).date()
         quote.total_ht_cents = table.total_ht_cents if table.has_totals else None
         docx = build_quote(
             _doc_data(db, quote, bid, org, table, storage, client_file=found is not None)

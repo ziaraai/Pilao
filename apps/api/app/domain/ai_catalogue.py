@@ -2,7 +2,8 @@
 
 from app.ai.openrouter import CatalogueModel
 
-NEEDS_IMAGES = {"compliance_reading"}  # the reading of attestations sends page images
+# an attestation, a quote on paper: their pages are sent as images
+NEEDS_IMAGES = {"compliance_reading", "quote_import"}
 
 
 def usable(m: CatalogueModel, needs_images: bool) -> bool:

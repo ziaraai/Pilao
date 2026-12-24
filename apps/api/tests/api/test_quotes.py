@@ -551,7 +551,8 @@ def test_bad_added_lines_are_refused(
     bid = new_bid(c, kind="consultation", title="Bureaux")
     for bad in (
         dict(FORFAIT, unit="kg"),
-        dict(FORFAIT, price_cents=-1),
+        dict(FORFAIT, price_cents=-1, keep=True),  # a discount is no price of the list
+        dict(FORFAIT, price_cents=-1, option=True),
         dict(FORFAIT, label="  "),
         dict(FORFAIT, quantity="0"),
     ):

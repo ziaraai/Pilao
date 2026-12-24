@@ -62,6 +62,11 @@ class Quote(IdMixin, TimestampMixin, OrgScoped, Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     lost_reason: Mapped[str | None] = mapped_column(Text)
     issued_on: Mapped[date | None] = mapped_column(Date)  # the date of its document (Paris)
+    # a quote made before Pilao (ADR-080): its own date, kept, and the file it came from
+    dated_on: Mapped[date | None] = mapped_column(Date)
+    source_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("files.id", ondelete="SET NULL")
+    )
     total_ht_cents: Mapped[int | None] = mapped_column(BigInteger)  # set with its files
     year: Mapped[int] = mapped_column(Integer, nullable=False)
     seq: Mapped[int] = mapped_column(Integer, nullable=False)

@@ -31,6 +31,7 @@ from app.workers.jobs import (
     purge_dce_library_job,
     purge_dce_mail_job,
     purge_dce_uploads_job,
+    purge_quote_imports_job,
     share_dces_job,
     sweep_stale_works_job,
     watch_dces_job,
@@ -52,6 +53,7 @@ cron.register(prepare_invoices_job, queue_name="default", cron="50 0 * * *", job
 # 21:10 in Paris in winter, until 5:00 UTC at the latest: « Tous les DCE » (ADR-063)
 cron.register(collect_dces_job, queue_name="default", cron="10 20 * * *", job_timeout=300)
 cron.register(purge_dce_library_job, queue_name="default", cron="27 2 * * *", job_timeout=900)
+cron.register(purge_quote_imports_job, queue_name="default", cron="37 2 * * *", job_timeout=900)
 cron.register(purge_dce_uploads_job, queue_name="default", cron="47 * * * *", job_timeout=600)
 cron.register(
     share_dces_job, queue_name="default", cron="12,42 * * * *", job_timeout=300

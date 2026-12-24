@@ -147,6 +147,7 @@ def test_action_prices_and_their_real_cost(
         "price_read",
         "surface_read",
         "quote_draft",
+        "quote_import",
     ]
     analysis = rows["dce_analysis"]
     assert (

@@ -33,6 +33,7 @@ from app.services.memoir_drafting import run_conformity, run_draft_section
 from app.services.org_data import run_org_export
 from app.services.pricing import run_read_prices
 from app.services.profile_prefill import run_profile_prefill
+from app.services.quote_import import run_import_quote
 from app.services.quotes import run_draft_quote
 from app.services.stale_works import sweep_stale_works
 from app.services.surfaces import run_read_surfaces
@@ -229,6 +230,11 @@ def read_prices_job(sheet_id: str) -> None:
         run_read_prices(db, uuid.UUID(sheet_id), get_storage())
 
 
+def import_quote_job(import_id: str) -> None:
+    with get_sessionmaker()() as db:
+        run_import_quote(db, uuid.UUID(import_id), get_storage())
+
+
 def read_consultation_job(read_id: str) -> None:
     with get_sessionmaker()() as db:
         run_read_consultation(db, uuid.UUID(read_id), get_job_queue())
@@ -327,6 +333,14 @@ def poll_dce_mail_job() -> None:
         box.close()
     if result.read or result.stopped:
         logging.getLogger("pilao.dce_mail").info("DCE mailbox: %s", result)
+
+
+def purge_quote_imports_job() -> None:
+    """Every night (ADR-080): the quotes read and never saved, with their files."""
+    from app.services import quote_import
+
+    with get_sessionmaker()() as db:  # unscoped: every company
+        quote_import.purge(db, get_storage())
 
 
 def purge_dce_mail_job() -> None:

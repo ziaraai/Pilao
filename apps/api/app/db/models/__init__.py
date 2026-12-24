@@ -67,6 +67,7 @@ from app.db.models.profile import (
 )
 from app.db.models.profile_suggestion import ProfileSuggestion
 from app.db.models.quote import Quote
+from app.db.models.quote_import import QuoteImport
 from app.db.models.tender import (
     NOTICE_TYPES,
     Notification,
@@ -157,6 +158,7 @@ __all__ = [
     "ProfileSuggestion",
     "PurgeLog",
     "Quote",
+    "QuoteImport",
     "Requirement",
     "SurfaceRead",
     "Tender",

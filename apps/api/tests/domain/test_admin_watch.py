@@ -117,6 +117,7 @@ def test_labels() -> None:
         "price_read",
         "surface_read",
         "quote_draft",
+        "quote_import",
         "embedding",
     }
     assert TASK_LABELS["settings_check"] == "Essai d'un modèle"  # lot 5

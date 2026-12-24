@@ -19,6 +19,7 @@ from app.db.models import (
     Organization,
     PriceSheet,
     Quote,
+    QuoteImport,
     User,
 )
 from app.domain.filetypes import ALLOWED, detect, label
@@ -36,7 +37,8 @@ def price_file_ids(db: Session) -> set[uuid.UUID]:
     They do not leave for an account without the prices, even by their id (ADR-066)."""
     ids: set[uuid.UUID] = set()
     for columns in (
-        (Quote.file_id, Quote.docx_file_id, Quote.zip_file_id),
+        (Quote.file_id, Quote.docx_file_id, Quote.zip_file_id, Quote.source_file_id),
+        (QuoteImport.file_id,),
         (CrmInvoice.pdf_file_id, CrmInvoice.docx_file_id),
         (CrmOrder.pdf_file_id, CrmOrder.docx_file_id),
         (PriceSheet.filled_file_id,),

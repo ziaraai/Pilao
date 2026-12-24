@@ -196,6 +196,12 @@ QuoteStage = Literal["draft", "sent", "accepted", "lost"]
 LostReason = Literal["price", "delay", "competitor", "no_follow_up", "other"]
 
 
+def no_total_below_zero(lines: list[AddedLineIn]) -> None:
+    """A discount never exceeds the quote."""
+    if sum(line.quantity * line.price_cents for line in lines if not line.option) < 0:
+        raise ValueError("La remise dépasse le montant du devis.")
+
+
 class CrmQuoteIn(BaseModel):
     """A quote made in the CRM: a client, an object and its lines (a lump-sum quote)."""
 
@@ -207,6 +213,12 @@ class CrmQuoteIn(BaseModel):
     vat_bp: int = Field(default=2000, ge=0, le=10_000)  # 2000 = 20 %
     number: QuoteNumber | None = None  # the company's own number; "" goes back to Pilao's
     global_price: bool = False
+    dated_on: date | None = None  # the date of a quote imported (ADR-080); ignored otherwise
+
+    @model_validator(mode="after")
+    def _not_below_zero(self) -> "CrmQuoteIn":
+        no_total_below_zero(self.lines)
+        return self
 
 
 class StageIn(BaseModel):
@@ -240,6 +252,7 @@ class CrmQuoteOut(QuoteOut):
     bid_id: uuid.UUID | None  # a consultation's quote: changed in its dossier
     contract_id: uuid.UUID | None
     by_assistant: bool = False  # drafted by the assistant: said while it is a draft (ADR-069)
+    source_file_id: uuid.UUID | None = None  # the file of a quote imported (ADR-080)
 
 
 class CrmQuoteStatsOut(BaseModel):

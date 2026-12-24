@@ -21,6 +21,7 @@ from app.db.models import (
     MemoirSection,
     PriceSheet,
     Quote,
+    QuoteImport,
     SurfaceRead,
 )
 from app.services import analysis_comments as comments_svc
@@ -32,6 +33,7 @@ from app.services import memoir_comments as changes_svc
 from app.services import memoir_drafting as drafting
 from app.services import pricing as pricing_svc
 from app.services import profile_prefill as prefill
+from app.services import quote_import as imports_svc
 from app.services import quotes as quotes_svc
 from app.services import surfaces as surfaces_svc
 from app.services.assistant import live as live_svc
@@ -128,6 +130,14 @@ def sweep_stale_works(db: Session, queue: JobQueue, now: datetime | None = None)
     ).all()
     for change in changes:
         changes_svc.close_stale(db, change)
+    imports = db.scalars(  # a quote made before left « en lecture » (ADR-080)
+        select(QuoteImport).where(
+            QuoteImport.status == "reading",
+            QuoteImport.updated_at < now - imports_svc.STALE_AFTER,
+        )
+    ).all()
+    for item in imports:
+        imports_svc.close_stale(db, item)
     db.commit()
     calls = live_svc.close_quiet(db, now)  # a live conversation whose page is gone (ADR-073)
     for memoir_id in {s.memoir_id for s in sections}:
@@ -144,5 +154,6 @@ def sweep_stale_works(db: Session, queue: JobQueue, now: datetime | None = None)
         + len(surface_reads)
         + len(reviews)
         + len(changes)
+        + len(imports)
         + calls
     )

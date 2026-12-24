@@ -24,6 +24,7 @@ TASK_MODELS = {
     "price_read": "llm_model_extraction",  # the cells to price in a BPU / DPGF / DQE (ADR-049)
     "point_review": "llm_model_extraction",  # a commented point of the analysis (ADR-068)
     "surface_read": "llm_model_extraction",  # the surfaces to clean in a DCE (ADR-062)
+    "quote_import": "llm_model_vision",  # a quote made before, read to be kept (ADR-080)
     "quote_draft": "llm_model_generation",  # a quote's « Prestations comprises » (ADR-052)
     "assistant": "llm_model_generation",  # the written questions to the assistant (ADR-069)
 }
@@ -40,6 +41,7 @@ MODEL_LABELS = {
     "price_read": "Lecture des fichiers de prix",
     "point_review": "Relecture d'un point de l'analyse",
     "surface_read": "Lecture des surfaces",
+    "quote_import": "Lecture des devis importés",
     "quote_draft": "Prestations des devis",
     "assistant": "Assistant (questions écrites)",
 }

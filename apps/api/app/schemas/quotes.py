@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 
 class InclusionItem(BaseModel):
@@ -33,7 +33,7 @@ class AddedLineIn(BaseModel):
     label: str = Field(min_length=1, max_length=300)
     unit: str
     quantity: Decimal = Field(default=Decimal(1), gt=0, le=Decimal(10**9), decimal_places=3)
-    price_cents: int = Field(ge=0, le=10**11)
+    price_cents: int = Field(ge=-(10**11), le=10**11)  # below zero: a discount (ADR-080)
     option: bool = False  # priced apart, out of the total
     keep: bool = False  # « Garder dans ma liste de prix »
     cost_cents: int | None = Field(default=None, ge=0, le=10**11)  # CRM: its unit cost
@@ -56,6 +56,16 @@ class AddedLineIn(BaseModel):
     @classmethod
     def _comma(cls, value: object) -> object:
         return value.replace(",", ".").strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def _discount(self) -> "AddedLineIn":
+        if self.price_cents < 0:
+            if self.keep:
+                raise ValueError("une remise ne se garde pas dans la liste de prix")
+            if self.option:
+                raise ValueError("une remise ne se met pas en option")
+            self.cost_cents = 0  # it costs nothing: the margin stays known
+        return self
 
     def stored(self) -> dict[str, object]:
         line: dict[str, object] = {

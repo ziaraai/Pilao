@@ -137,6 +137,7 @@ def quote_out(db: Session, quote: Quote, labour: int | None, today: date) -> Crm
         bid_id=quote.bid_id,
         contract_id=contract,
         by_assistant=quote.by_assistant,
+        source_file_id=quote.source_file_id,
     )
 
 
@@ -280,6 +281,8 @@ def update_quote(
     quote.site_id = site_for(db, client, data.site_id)
     quote.client_id, quote.title = client.id, data.title
     quote.validity_days, quote.vat_bp = data.validity_days, data.vat_bp
+    if quote.dated_on is not None and data.dated_on is not None:  # a quote imported (ADR-080)
+        quote.dated_on = data.dated_on
     quotes._set_number(db, quote, data.number)
     quotes._apply(db, quote, data.lines, data.global_price)
     _make_files(db, user, quote, "update", queue)
@@ -334,7 +337,8 @@ def delete_quote(db: Session, user: User, quote_id: uuid.UUID, storage: ObjectSt
     made = (CrmContract, CrmProject, CrmInvoice)
     if any(db.scalar(select(m.id).where(m.quote_id == quote.id).limit(1)) for m in made):
         raise ApiError(409, "quote_used", USED)
-    files = [f for f in (quote.file_id, quote.docx_file_id, quote.zip_file_id) if f]
+    made_files = (quote.file_id, quote.docx_file_id, quote.zip_file_id, quote.source_file_id)
+    files = [f for f in made_files if f]
     _audit(db, user, "delete", quote, {"number": quote.number})
     set_job_status(db, quotes.JOB_DRAFT, quote.id, "done")  # nothing left to prepare
     db.delete(quote)

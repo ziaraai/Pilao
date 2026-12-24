@@ -91,12 +91,18 @@ def _same_siret(
         raise ApiError(409, "duplicate", f"Ce client existe déjà : {other.name}.")
 
 
-def create_client(db: Session, user: User, data: ClientIn) -> ClientOut:
+def add_client(db: Session, user: User, data: ClientIn) -> CrmClient:
+    """A new client. Caller commits."""
     _same_siret(db, user.org_id, data.siret)
     client = CrmClient(org_id=user.org_id, created_by=user.id, **data.model_dump())
     db.add(client)
     db.flush()
     _audit(db, user, "create", "crm_client", client.id)
+    return client
+
+
+def create_client(db: Session, user: User, data: ClientIn) -> ClientOut:
+    client = add_client(db, user, data)
     db.commit()
     return client_out(db, client)
 

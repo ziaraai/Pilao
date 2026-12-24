@@ -49,6 +49,7 @@ from app.routers import (
     organization,
     pricing,
     profile,
+    quote_imports,
     quotes,
     surfaces,
     tenders,
@@ -105,6 +106,7 @@ app.include_router(crm_search.router)
 app.include_router(assistant.router)
 app.include_router(voice.router)
 app.include_router(crm_quotes.router)
+app.include_router(quote_imports.router)
 app.include_router(crm_contracts.router)
 app.include_router(crm_team.router)
 app.include_router(crm_planning.router)

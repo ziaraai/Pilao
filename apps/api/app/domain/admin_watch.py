@@ -35,6 +35,7 @@ JOB_LABELS = {
     "review_point": "Relecture d'un point de l'analyse",
     "read_surfaces": "Lecture des surfaces",
     "draft_quote": "Préparation d'un devis",
+    "import_quote": "Lecture d'un devis importé",
 }
 
 # ``ai_calls.task`` -> the same, for the AI costs.
@@ -57,6 +58,7 @@ TASK_LABELS = {
     "assistant_live": "Assistant : conversation en temps réel",
     "voice_check": "Essai de la voix",
     "quote_draft": "Prestations d'un devis",
+    "quote_import": "Lecture d'un devis importé",
     "embedding": "Indexation",
 }
 

@@ -225,6 +225,7 @@ class FakeQueue:
         self.pending_prefill: list[uuid.UUID] = []
         self.pending_fills: list[uuid.UUID] = []
         self.pending_price_reads: list[uuid.UUID] = []
+        self.pending_quote_imports: list[uuid.UUID] = []
         self.pending_consultation_reads: list[uuid.UUID] = []
         self.pending_surface_reads: list[uuid.UUID] = []
         self.pending_reviews: list[uuid.UUID] = []
@@ -464,6 +465,11 @@ class FakeQueue:
             raise ConnectionError("redis down")
         self.pending_price_reads.append(sheet_id)
 
+    def enqueue_import_quote(self, import_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_quote_imports.append(import_id)
+
     def enqueue_draft_quote(self, quote_id: uuid.UUID, summarize: bool) -> None:
         if self.down:
             raise ConnectionError("redis down")
@@ -525,6 +531,14 @@ class FakeQueue:
             read_id = self.pending_consultation_reads.pop(0)
             with _new_session(self._conn) as session:
                 run_read_consultation(session, read_id, self)
+
+    def drain_quote_imports(self) -> None:
+        from app.services.quote_import import run_import_quote
+
+        while self.pending_quote_imports:
+            import_id = self.pending_quote_imports.pop(0)
+            with _new_session(self._conn) as session:
+                run_import_quote(session, import_id, self._storage)
 
     def drain_price_reads(self) -> None:
         from app.services.pricing import run_read_prices
