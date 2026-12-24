@@ -1,6 +1,7 @@
 """The assistant (ADR-069): what a tool gives, the written conversation."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
@@ -33,6 +34,44 @@ class ToolOut(BaseModel):
     cards: list[CardOut] = []
     # the works it started: their end is told in the conversation (never given to the model)
     follows: list[uuid.UUID] = []
+
+
+class BriefLineOut(BaseModel):
+    kind: str
+    title: str
+    detail: str
+    href: str | None
+    id: uuid.UUID | None  # of a reminder: « C'est fait »
+
+
+class BriefOut(BaseModel):
+    """« Le point du jour » (ADR-086), shown when the window opens on a new conversation."""
+
+    day: str  # « jeudi 24 décembre 2026 »
+    lines: list[BriefLineOut]
+    more: int  # not shown
+    more_href: str
+
+
+class ReminderOut(BaseModel):
+    id: uuid.UUID
+    text: str
+    when: str  # « lundi 4 janvier à 8 h 30 »
+    due: bool  # its time has come
+    href: str | None
+
+
+class NoteOut(BaseModel):
+    id: uuid.UUID
+    text: str
+
+
+class PastOut(BaseModel):
+    """A conversation of the last 90 days, by its first question."""
+
+    id: uuid.UUID
+    title: str
+    at: datetime
 
 
 class ToolIn(BaseModel):

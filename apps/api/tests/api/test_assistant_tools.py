@@ -232,7 +232,8 @@ def test_each_tool_needs_its_module(make_client: Factory, outbox: Outbox, db: Se
         "fill_missing",
     }
     tenders |= {"place_files", "read_file"}
-    assert offered(bids) == {"find", "list", "read", "open_page", "to_do"} | tenders
+    everyone = {"remind", "change_reminder", "remember"}  # the person's own (ADR-087)
+    assert offered(bids) == {"find", "list", "read", "open_page", "to_do"} | everyone | tenders
     assert use(bids, "planning")["ok"] is False
     none = crm_company(make_client, outbox, db, 3, modules=("crm",))
     assert none.get("/assistant/tools").status_code == 403

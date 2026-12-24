@@ -34,6 +34,7 @@ from app.services import (
 )
 from app.services.assistant import arguments as arg
 from app.services.assistant import (
+    brief,
     clients,
     comments,
     company,
@@ -46,9 +47,11 @@ from app.services.assistant import (
     journal,
     line_changes,
     memoir_acts,
+    notes,
     place_files,
     price_acts,
     quote_files,
+    reminders,
     sending,
     tender_acts,
     visits,
@@ -62,7 +65,15 @@ from app.services.assistant.facts import (
     unit_price,
     visit_facts,
 )
-from app.services.assistant.records import NAMES, Picked, card, doubt, one_of, pick
+from app.services.assistant.records import (
+    NAMES,
+    Picked,
+    card,
+    doubt,
+    one_of,
+    pick,
+    refused,
+)
 from app.services.crm_clients import BID_NAMES, CONTRACT_NAMES, STAGE_NAMES
 from app.services.crm_search import CLIENT_KINDS, ORDER_NAMES, PROJECT_NAMES
 from app.services.documents import PARIS
@@ -71,14 +82,6 @@ logger = logging.getLogger("pilao.assistant")
 ROWS = 10  # of a list, for the model: the screen has them all
 VISITS = 15
 FAILED = "Pilao n'a pas pu faire cette recherche."
-
-
-def refused(why: str, **more: Any) -> ToolOut:
-    return ToolOut(ok=False, facts={"probleme": why, **more})
-
-
-def ask_for(what: str | list[str], **more: Any) -> ToolOut:
-    return ToolOut(ok=False, facts={"a_demander": what, **more})
 
 
 def _address(path: str, **query: str | None) -> str:
@@ -461,7 +464,8 @@ def hours(ask: Asker, args: arg.Hours) -> ToolOut:
 
 
 def to_do(ask: Asker, _: arg.Nothing) -> ToolOut:
-    """What waits on both sides: the tenders and their papers, then the CRM."""
+    """What waits on both sides: the tenders and their papers, then the CRM; beside them, the
+    person's reminders, the visits of the day and the new notices."""
     now = datetime.now(UTC)
     tenders = dashboard.build(ask.db, ask.org).actions if ask.bids else []
     crm = crm_dashboard.build(ask.db, ask.org, now, ask.prices).todo if ask.crm else []
@@ -471,6 +475,7 @@ def to_do(ask: Asker, _: arg.Nothing) -> ToolOut:
         facts={
             "nombre": len(tenders) + len(crm),
             "a_traiter": told + [{"quoi": t.title, "detail": t.detail} for t in crm[:ROWS]],
+            **brief.beside(ask, now),
         },
         open="/crm" if crm or not ask.bids else "/tableau-de-bord",
         cards=[
@@ -718,10 +723,31 @@ TOOLS: dict[str, Tool] = {
         _crm,
     ),
     "to_do": Tool(
-        "Ce qu'il y a à traiter : dates limites des dossiers, attestations, relances, retards.",
+        "Le point du jour, ce qu'il y a à traiter : dates limites des dossiers, attestations, "
+        "relances, retards, passages du jour, nouvelles annonces, et les rappels demandés.",
         arg.Nothing,
         to_do,
         lambda ask: ask.bids or ask.crm,
+    ),
+    "remind": Tool(
+        "Rappeler quelque chose à la personne au moment qu'elle dit, une seule fois, dans Pilao "
+        "et par e-mail. Un rappel qui se répète n'existe pas : le dire.",
+        arg.Reminder,
+        reminders.remind,
+        lambda _: True,
+    ),
+    "change_reminder": Tool(
+        "Un rappel déjà demandé : c'est fait, le déplacer, le supprimer.",
+        arg.ReminderChange,
+        reminders.change_reminder,
+        lambda _: True,
+    ),
+    "remember": Tool(
+        "Retenir pour toutes les prochaines conversations ce que la personne demande de retenir "
+        "(« retiens que… », « à partir de maintenant… »), ou l'oublier.",
+        arg.Memory,
+        notes.remember,
+        lambda _: True,
     ),
     "figures": Tool(
         "Le chiffre d'affaires, la marge et les encaissements d'une année.",

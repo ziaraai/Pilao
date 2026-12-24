@@ -40,6 +40,7 @@ from app.services.assistant import (
     follow,
     joined,
     journal,
+    notes,
     place_files,
     price_acts,
     quote_files,
@@ -219,6 +220,7 @@ def _messages(
         tools=tools.written(ask),
         page=_page(ask, page),
         history=_history(ask, before),
+        memory=notes.told(ask.db, ask.user),
         files=joined.described(ask, files),
         question=tagless(text),
     )
@@ -437,7 +439,9 @@ def answer(
         before = [e for e in before if e is not again]
         given = [CardOut.model_validate(c) for c in again.cards]
     said = [e.text or "" for e in before if e.kind == "user"]
-    ask = replace(ask, talk=talk, page=page, said=(*said, text))
+    # a price they asked to be remembered is one they said
+    known = [n.text for n in notes.all_of(ask.db, ask.user)]
+    ask = replace(ask, talk=talk, page=page, said=(*known, *said, text))
     messages, version = _messages(ask, text, page, before, given)
     history = str(messages[1]["content"])  # what was said before, the question, the open screen
     if again is None:

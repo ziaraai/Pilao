@@ -14,6 +14,7 @@ from app.db.models import AssistantConversation
 from app.routers.files import _scanner
 from app.schemas.assistant import (
     AnswerOut,
+    BriefOut,
     ConversationIn,
     ConversationOut,
     GivenFileOut,
@@ -25,12 +26,25 @@ from app.schemas.assistant import (
     LivePageIn,
     LiveStateOut,
     MessageIn,
+    NoteOut,
+    PastOut,
+    ReminderOut,
     ToolDeclarationOut,
     ToolIn,
     ToolOut,
     VoiceOut,
 )
-from app.services.assistant import joined, journal, live, talk, tools, voice
+from app.services.assistant import (
+    brief,
+    joined,
+    journal,
+    live,
+    notes,
+    reminders,
+    talk,
+    tools,
+    voice,
+)
 from app.services.assistant.asker import Asker, Means, get_means
 from app.services.documents import today_paris
 from app.storage.antivirus import VirusScanner
@@ -62,6 +76,50 @@ def declared_tools(ctx: CurrentAuth, db: ScopedDb, means: With) -> list[ToolDecl
 @router.post("/conversations", status_code=201)
 def start(body: ConversationIn, ctx: CurrentAuth, db: ScopedDb) -> ConversationOut:
     return ConversationOut(id=journal.start(db, ctx.user, body.channel).id)
+
+
+@router.get("/conversations")
+def past(ctx: CurrentAuth, db: ScopedDb) -> list[PastOut]:
+    """The person's earlier conversations (90 days)."""
+    return journal.past(db, ctx.user)
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+def remove_conversation(conversation_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> None:
+    journal.remove(db, ctx.user, conversation_id)
+
+
+@router.get("/brief")
+def brief_of_the_day(ctx: CurrentAuth, db: ScopedDb, means: With) -> BriefOut:
+    """« Le point du jour » (ADR-086), when the window opens on a new conversation."""
+    return brief.of_the_day(_asker(ctx, db, means))
+
+
+@router.get("/reminders")
+def list_reminders(ctx: CurrentAuth, db: ScopedDb) -> list[ReminderOut]:
+    """Those not done yet; the window shows a dot when the time of one has come."""
+    return reminders.listed(db, ctx.user)
+
+
+@router.post("/reminders/{reminder_id}/done", status_code=204)
+def reminder_done(reminder_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> None:
+    reminders.finish(db, ctx.user, reminder_id)
+
+
+@router.delete("/reminders/{reminder_id}", status_code=204)
+def remove_reminder(reminder_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> None:
+    reminders.remove(db, ctx.user, reminder_id)
+
+
+@router.get("/notes")
+def list_notes(ctx: CurrentAuth, db: ScopedDb) -> list[NoteOut]:
+    """What the person asked the assistant to remember."""
+    return notes.listed(db, ctx.user)
+
+
+@router.delete("/notes/{note_id}", status_code=204)
+def remove_note(note_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> None:
+    notes.remove(db, ctx.user, note_id)
 
 
 @router.get("/conversations/{conversation_id}")

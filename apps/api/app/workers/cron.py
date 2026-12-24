@@ -33,6 +33,7 @@ from app.workers.jobs import (
     purge_dce_mail_job,
     purge_dce_uploads_job,
     purge_quote_imports_job,
+    send_reminders_job,
     share_dces_job,
     sweep_stale_works_job,
     watch_dces_job,
@@ -56,6 +57,7 @@ cron.register(collect_dces_job, queue_name="default", cron="10 20 * * *", job_ti
 cron.register(purge_dce_library_job, queue_name="default", cron="27 2 * * *", job_timeout=900)
 cron.register(purge_quote_imports_job, queue_name="default", cron="37 2 * * *", job_timeout=900)
 cron.register(purge_assistant_files_job, queue_name="default", cron="42 2 * * *", job_timeout=900)
+cron.register(send_reminders_job, queue_name="default", cron="*/5 * * * *", job_timeout=280)
 cron.register(purge_dce_uploads_job, queue_name="default", cron="47 * * * *", job_timeout=600)
 cron.register(
     share_dces_job, queue_name="default", cron="12,42 * * * *", job_timeout=300

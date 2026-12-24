@@ -94,6 +94,40 @@ class AssistantFile(IdMixin, TimestampMixin, OrgScoped, Base):
     went_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
 
 
+class AssistantNote(IdMixin, TimestampMixin, OrgScoped, Base):
+    """« Retiens que… » (ADR-087): what one person wants the assistant to know at each question.
+    Theirs alone, like their conversations; kept until they remove it."""
+
+    __tablename__ = "assistant_notes"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class AssistantReminder(IdMixin, TimestampMixin, OrgScoped, Base):
+    """« Rappelle-moi… » (ADR-087): said to that person alone, in Pilao and by e-mail."""
+
+    __tablename__ = "assistant_reminders"
+    __table_args__ = (
+        Index(
+            "ix_assistant_reminders_to_send",
+            "due_at",
+            postgresql_where="sent_at is null and done_at is null",
+        ),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    href: Mapped[str | None] = mapped_column(Text)  # the record it is about
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the e-mail
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class AssistantCall(IdMixin, TimestampMixin, OrgScoped, Base):
     """A live conversation (ADR-073): whose it is. ElevenLabs only gives its number when it asks
     a question; everything else is read again here, at each question. Goes with its

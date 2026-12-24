@@ -366,6 +366,14 @@ def purge_assistant_files_job() -> None:
         joined.purge(db, get_storage())
 
 
+def send_reminders_job() -> None:
+    """Every five minutes (ADR-087): « rappelle-moi… », to the person who asked."""
+    from app.services.assistant import reminders
+
+    with get_sessionmaker()() as db:  # unscoped: every company
+        reminders.send_due(db, get_mailer())
+
+
 def purge_dce_mail_job() -> None:
     """Every night (ADR-055): « À classer » left too long, old traces of e-mails."""
     from app.services import inbound_mail

@@ -4,6 +4,7 @@ import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from sqlalchemy import select
 
@@ -45,6 +46,14 @@ class Picked:
     one: SearchItemOut | None = None
     several: list[SearchItemOut] = field(default_factory=list)
     near: list[SearchItemOut] = field(default_factory=list)  # nothing matches: the close names
+
+
+def refused(why: str, **more: Any) -> ToolOut:
+    return ToolOut(ok=False, facts={"probleme": why, **more})
+
+
+def ask_for(what: str | list[str], **more: Any) -> ToolOut:
+    return ToolOut(ok=False, facts={"a_demander": what, **more})
 
 
 def _all(ask: Asker, kinds: Sequence[SearchKind], words: str) -> list[SearchItemOut]:

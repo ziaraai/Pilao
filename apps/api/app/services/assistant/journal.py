@@ -19,11 +19,13 @@ from app.db.models import (
     QuoteImport,
     User,
 )
-from app.schemas.assistant import CardOut, Channel, EntryOut, HistoryOut, ToolOut
+from app.schemas.assistant import CardOut, Channel, EntryOut, HistoryOut, PastOut, ToolOut
 from app.services.assistant import follow as follow_up
 from app.services.assistant.asker import PRICED
 
 HIDDEN_ANSWER = "Cette réponse parlait de prix : votre compte ne les voit plus."
+PAST = 50  # conversations listed: they live 90 days
+TITLE = 120
 _MONEY = re.compile(r"[€%]")
 
 
@@ -116,6 +118,36 @@ def unanswered(before: list[AssistantEntry]) -> AssistantEntry | None:
 def readable(user: User, text: str) -> bool:
     """An account that lost the prices since does not get again what gave some."""
     return user.can_see_prices or not _MONEY.search(text)
+
+
+def past(db: Session, user: User) -> list[PastOut]:
+    """The person's conversations, the last one first, by their first question."""
+    first = (
+        select(AssistantEntry.text)
+        .where(
+            AssistantEntry.conversation_id == AssistantConversation.id,
+            AssistantEntry.kind == "user",
+        )
+        .order_by(AssistantEntry.seq)
+        .limit(1)
+        .scalar_subquery()
+    )
+    rows = db.execute(
+        select(AssistantConversation.id, AssistantConversation.updated_at, first)
+        .where(AssistantConversation.user_id == user.id, first.is_not(None))
+        .order_by(AssistantConversation.updated_at.desc(), AssistantConversation.id)
+        .limit(PAST)
+    )
+    return [
+        PastOut(id=id_, at=at, title=" ".join(text.split())[:TITLE] or "Conversation")
+        for id_, at, text in rows
+    ]
+
+
+def remove(db: Session, user: User, conversation_id: uuid.UUID) -> None:
+    """With everything asked and answered in it: what was done stays done."""
+    db.delete(get(db, user, conversation_id))
+    db.commit()
 
 
 def _as_it_is(db: Session, card: CardOut) -> CardOut | None:

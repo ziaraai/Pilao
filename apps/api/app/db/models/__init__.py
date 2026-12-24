@@ -5,6 +5,8 @@ from app.db.models.assistant import (
     AssistantConversation,
     AssistantEntry,
     AssistantFile,
+    AssistantNote,
+    AssistantReminder,
 )
 from app.db.models.audit_log import AuditLog
 from app.db.models.auth import AuthToken, LoginAttempt, UserSession
@@ -94,6 +96,8 @@ __all__ = [
     "AssistantConversation",
     "AssistantEntry",
     "AssistantFile",
+    "AssistantNote",
+    "AssistantReminder",
     "AuditLog",
     "AuthToken",
     "Bid",

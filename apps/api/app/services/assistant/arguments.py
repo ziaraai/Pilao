@@ -844,6 +844,42 @@ class MissingFilled(Arguments):
     )
 
 
+class Reminder(Arguments):
+    """« Rappelle-moi d'appeler Dupont lundi »."""
+
+    text: Words = Field(description="Ce qu'il faut rappeler : « Appeler le comptable ».")
+    day: Day | None = Field(default=None, description="Le jour dit, AAAA-MM-JJ.")
+    time: Clock | None = Field(default=None, description="L'heure dite, HH:MM.")
+    in_minutes: int | None = Field(
+        default=None, ge=1, le=60 * 24 * 7, description="« dans une heure » : 60."
+    )
+    what: Words | None = Field(
+        default=None, description="La fiche dont il s'agit, si elle est nommée ou à l'écran."
+    )
+
+
+class ReminderChange(Arguments):
+    which: Words | None = Field(
+        default=None, description="Des mots du rappel, ou sa référence r-… ; rien s'il est seul."
+    )
+    done: Yes = Field(default=False, description="C'est fait.")
+    cancel: Yes = Field(default=False, description="Ne plus le rappeler.")
+    day: Day | None = Field(default=None, description="Le nouveau jour, AAAA-MM-JJ.")
+    time: Clock | None = Field(default=None, description="La nouvelle heure, HH:MM.")
+    in_minutes: int | None = Field(default=None, ge=1, le=60 * 24 * 7)
+
+
+class Memory(Arguments):
+    text: str | None = Field(
+        default=None,
+        max_length=300,
+        description="Ce qu'il faut retenir, en une phrase, avec les mots de la personne.",
+    )
+    forget: Words | None = Field(
+        default=None, description="À la place : des mots de ce qu'il faut oublier."
+    )
+
+
 class NoticeStep(Arguments):
     what: Words = Field(description="Des mots de l'annonce : son objet ou l'acheteur.")
     step: Literal["follow", "dismiss", "restore"] = Field(
