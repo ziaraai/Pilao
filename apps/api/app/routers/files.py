@@ -24,6 +24,7 @@ from app.db.models import (
     User,
 )
 from app.db.session import get_db
+from app.domain.filetypes import PDF
 from app.exports.dce_library import package
 from app.schemas.files import DownloadUrlOut, FileOut, FileViewOut
 from app.services import dce_share, file_view
@@ -34,6 +35,7 @@ from app.storage.objects import DiskStorage, InvalidLink, ObjectStorage, get_sto
 
 router = APIRouter(prefix="/files", tags=["files"])
 Storage = Annotated[ObjectStorage, Depends(get_storage)]
+_PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 
 
 @router.get("/download", include_in_schema=False)
@@ -61,7 +63,7 @@ def download(
         filename=n,  # with the UTF-8 name (filename*)
         content_disposition_type="inline" if v and mime in file_view.VIEWED else "attachment",
         media_type=mime,
-        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+        headers=_PRIVATE,
     )
 
 
@@ -153,8 +155,36 @@ def download_url(
 
 @router.get("/{file_id}/view")
 def view_file(file_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, storage: Storage) -> FileViewOut:
-    """How it opens on the screen: its pages, the picture, or the text read in it."""
+    """How it opens on the screen: its pages, its sheets, the picture, or the text read in it."""
     return file_view.view(db, _get(db, ctx.user, file_id), storage)
+
+
+@router.get("/{file_id}/content", responses={200: {"content": {"application/pdf": {}}}})
+def file_content(file_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, storage: Storage) -> Response:
+    """The PDF the reader shows (ADR-082): the file itself, in the pieces it asks for (Range), or
+    the one made of a Word. The session is checked at each piece: no link that expires."""
+    record = _get(db, ctx.user, file_id)
+    db.expunge(record)
+    db.commit()  # no transaction held while the file goes out
+    if record.mime != PDF.mime:
+        return Response(
+            file_view.word_as_pdf(record, storage), media_type=PDF.mime, headers=_PRIVATE
+        )
+    if isinstance(storage, DiskStorage):
+        return FileResponse(storage.path(record.storage_key), media_type=PDF.mime, headers=_PRIVATE)
+    with storage.get(record.storage_key) as fileobj:
+        return Response(fileobj.read(), media_type=PDF.mime, headers=_PRIVATE)
+
+
+@router.get("/{file_id}/workbook", responses={200: {"content": {"application/json": {}}}})
+def file_workbook(file_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, storage: Storage) -> Response:
+    """The sheets of a workbook, as the page draws them (``app/documents/workbook.py``)."""
+    record = _get(db, ctx.user, file_id)
+    db.expunge(record)
+    db.commit()
+    return Response(
+        file_view.sheets(record, storage), media_type="application/json", headers=_PRIVATE
+    )
 
 
 @router.get("/{file_id}/pages/{page}", responses={200: {"content": {"image/webp": {}}}})
@@ -172,7 +202,7 @@ def file_page(
     return Response(
         file_view.page(record, page, storage),
         media_type="image/webp",
-        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+        headers=_PRIVATE,
     )
 
 

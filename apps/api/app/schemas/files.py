@@ -26,12 +26,14 @@ class TextPageOut(BaseModel):
 
 
 class FileViewOut(BaseModel):
-    """How a file opens on the screen (ADR-077): ``pages``, one picture each; ``none``: only
-    downloaded. ``url``: the file itself in a browser tab, for a few minutes."""
+    """How a file opens on the screen (ADR-082): ``pages`` (a PDF) and ``word`` by
+    ``/files/{id}/content``, ``sheets`` by ``/files/{id}/workbook``, ``none``: only downloaded.
+    ``texts``: what Pilao read in it, shown when it cannot be drawn. ``url``: the file itself in
+    a browser tab, for a few minutes."""
 
     id: uuid.UUID
     filename: str
-    shown: Literal["pages", "image", "text", "none"]
+    shown: Literal["pages", "word", "sheets", "image", "text", "none"]
     pages: int | None = None
     texts: list[TextPageOut] = []
     url: str | None = None

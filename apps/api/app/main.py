@@ -79,7 +79,9 @@ app.add_middleware(
     allow_origins=[get_settings().app_base_url],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Content-Type"],
+    # the reader of files takes a PDF in pieces (ADR-082); in production, all is on one address
+    allow_headers=["Content-Type", "Range"],
+    expose_headers=["Accept-Ranges", "Content-Range", "Content-Length"],
 )
 app.include_router(auth.router)
 app.include_router(companies.router)

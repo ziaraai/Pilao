@@ -173,7 +173,7 @@ def test_an_excel_becomes_a_quote_and_its_client(
     assert save(crm, item).status_code == 409  # a second click
     # the original stays readable beside the quote, and does not go without it
     seen = crm.get(f"/files/{item['file_id']}/view").json()
-    assert seen["shown"] == "text" and "Syndic Les Tilleuls" in seen["texts"][0]["text"]
+    assert seen["shown"] == "sheets" and "Syndic Les Tilleuls" in seen["texts"][0]["text"]
     assert "[p." not in seen["texts"][0]["text"]
     assert crm.delete(f"/files/{item['file_id']}").json()["error"]["code"] == "file_in_use"
     assert "import" in db.scalars(select(AuditLog.action)).all()

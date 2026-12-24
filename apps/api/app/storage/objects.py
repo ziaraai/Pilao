@@ -182,6 +182,10 @@ class DiskStorage:
     def get(self, key: str) -> BinaryIO:
         return self._path(key).open("rb")
 
+    def path(self, key: str) -> Path:
+        """Where the file is, to send it in pieces (the reader asks for the pages it shows)."""
+        return self._path(key)
+
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
 
