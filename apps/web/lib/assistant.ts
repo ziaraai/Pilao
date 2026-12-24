@@ -39,6 +39,32 @@ export type AssistantHistory = {
   pending: boolean;
 };
 
+/** « Le point du jour » (ADR-086): what waits this morning, most pressing first. */
+export type BriefLine = {
+  kind: string;
+  title: string;
+  detail: string;
+  href: string | null;
+  id: string | null; // of a reminder
+};
+export type Brief = {
+  day: string;
+  lines: BriefLine[];
+  more: number;
+  more_href: string;
+};
+
+/** What the person asked to be told, to be known, and what was said before (ADR-087). */
+export type Reminder = {
+  id: string;
+  text: string;
+  when: string;
+  due: boolean;
+  href: string | null;
+};
+export type AssistantNote = { id: string; text: string };
+export type PastTalk = { id: string; title: string; at: string };
+
 // ---------- what to ask ----------------------------------------------------------------------
 
 export type Idea = {
@@ -218,6 +244,70 @@ export function kindIcon(kind: string): IconName {
   return ICONS[kind] ?? "documents";
 }
 
+const BRIEF_ICONS: Record<string, IconName> = {
+  reminder: "bell",
+  urgent: "todo",
+  soon: "todo",
+  visits: "planning",
+  visit_without_agent: "planning",
+  visit_not_clocked: "planning",
+  notices: "tenders",
+  invoice_late: "invoice",
+  invoice_ready: "invoice",
+  project_to_invoice: "invoice",
+  quote_follow_up: "quotes",
+  quote_expiring: "quotes",
+  contract_notice: "contracts",
+  won_without_contract: "contracts",
+  order_late: "orders",
+  stock_to_order: "stock",
+  stock_to_count: "stock",
+  missing_without_visit: "stock",
+};
+
+export function briefIcon(kind: string): IconName {
+  return BRIEF_ICONS[kind] ?? "todo";
+}
+
+/** The reminder to show above the bubble: its time has come, and it was not closed here. */
+export function ringing(all: Reminder[], closed: string[]): Reminder[] {
+  return all.filter((r) => r.due && !closed.includes(r.id));
+}
+
+const DAY = new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" }); // AAAA-MM-JJ
+const LONG_DAY = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Europe/Paris",
+  day: "numeric",
+  month: "long",
+});
+const dayOf = (at: Date) => DAY.format(at);
+/** Today in Paris: « 2026-12-24 ». */
+export const today = () => dayOf(new Date());
+
+/** The earlier conversations by day: « Aujourd'hui », « Hier », « 12 décembre ». */
+export function byDay(
+  talks: PastTalk[],
+  now = new Date(),
+): { day: string; talks: PastTalk[] }[] {
+  const current = dayOf(now);
+  const yesterday = dayOf(new Date(now.getTime() - 24 * 3600 * 1000));
+  const groups: { day: string; talks: PastTalk[] }[] = [];
+  for (const talk of talks) {
+    const at = new Date(talk.at);
+    const key = dayOf(at);
+    const day =
+      key === current
+        ? "Aujourd'hui"
+        : key === yesterday
+          ? "Hier"
+          : LONG_DAY.format(at);
+    const last = groups.at(-1);
+    if (last?.day === day) last.talks.push(talk);
+    else groups.push({ day, talks: [talk] });
+  }
+  return groups;
+}
+
 /** Where a draft of the assistant is deleted, and the list to go back to from its page. */
 export function removal(
   card: AssistantCard,
@@ -236,13 +326,17 @@ const KEY = "pilao_assistant";
 export type Memory = { conversation: string | null; open: boolean };
 const NEW: Memory = { conversation: null, open: false };
 
-/** The conversation of this account in this tab: another account never finds it. */
+/** The conversation of this account in this tab: another account never finds it. A new day
+ * begins with « Le point du jour »: yesterday's is among the earlier ones. */
 export function recall(user: string): Memory {
   try {
     const kept = JSON.parse(window.sessionStorage.getItem(KEY) ?? "null") as
-      (Memory & { user: string }) | null;
+      (Memory & { user: string; day?: string }) | null;
     if (kept?.user !== user) return NEW;
-    return { conversation: kept.conversation ?? null, open: !!kept.open };
+    return {
+      conversation: kept.day === today() ? (kept.conversation ?? null) : null,
+      open: !!kept.open,
+    };
   } catch {
     return NEW;
   }
@@ -250,7 +344,10 @@ export function recall(user: string): Memory {
 
 export function remember(user: string, memory: Memory): void {
   try {
-    window.sessionStorage.setItem(KEY, JSON.stringify({ user, ...memory }));
+    window.sessionStorage.setItem(
+      KEY,
+      JSON.stringify({ user, ...memory, day: today() }),
+    );
   } catch {
     // no storage: the conversation only lives as long as the page
   }

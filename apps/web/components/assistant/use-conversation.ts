@@ -10,6 +10,7 @@ import {
   news,
   recall,
   remember,
+  today,
   type AssistantAnswer,
   type AssistantCard,
   type AssistantHistory,
@@ -66,10 +67,11 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
   const [loading, setLoading] = useState(first.conversation !== null);
   const [failed, setFailed] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false); // for the end of something started here
-  const latest = useRef({ turns, onTold });
+  const latest = useRef({ turns, onTold, busy });
+  const day = useRef(today()); // of the last words: a new day begins with « Le point du jour »
   const round = useRef(0); // an answer came: what was read before it is out of date
   useEffect(() => {
-    latest.current = { turns, onTold };
+    latest.current = { turns, onTold, busy };
   });
 
   useEffect(() => {
@@ -121,6 +123,14 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
 
   const setOpen = useCallback(
     (next: boolean) => {
+      if (next && day.current !== today() && !latest.current.busy) {
+        // a tab left open overnight: yesterday's conversation is among the earlier ones
+        day.current = today();
+        id.current = null;
+        setTurns([]);
+        setWaiting(false);
+        setFailed(null);
+      }
       setOpenState(next);
       remember(user, { conversation: id.current, open: next });
     },
@@ -188,6 +198,7 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
     files: AssistantCard[],
     spoken = false,
   ): Promise<AssistantAnswer | null> {
+    day.current = today();
     setBusy(true);
     setFailed(null);
     const arrived = (turn: Turn, pending: boolean) => {
@@ -253,6 +264,30 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
     }
   }
 
+  /** An earlier conversation, to read it again or go on with it. */
+  async function resume(conversation: string) {
+    if (busy) return;
+    id.current = conversation;
+    round.current += 1;
+    setTurns([]);
+    setWaiting(false);
+    setFailed(null);
+    setLoading(true);
+    remember(user, { conversation, open: true });
+    try {
+      const { entries, pending } = await read(conversation);
+      if (id.current !== conversation) return;
+      setTurns(entries);
+      setWaiting(pending);
+      if (lastSaid(entries)?.kind === "user") setFailed(LOST);
+    } catch (err) {
+      if (id.current !== conversation) return;
+      restart();
+      setFailed(errorMessage(err));
+    }
+    setLoading(false);
+  }
+
   function restart() {
     id.current = null;
     setTurns([]);
@@ -285,6 +320,7 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
     heard,
     written,
     settle,
+    resume,
     restart,
     removed,
   };

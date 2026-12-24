@@ -3,7 +3,9 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { DayBrief, Ringing, useReminders } from "@/components/assistant/brief";
 import { JoinButton, JoinedFiles } from "@/components/assistant/joined";
+import { Kept } from "@/components/assistant/kept";
 import {
   Composer,
   Failed,
@@ -65,6 +67,9 @@ export function Assistant({
   const canJoin = readsQuotes || modules.includes("reponse");
   const price = me.credits?.prices.quote_import ?? 0;
   const [note, setNote] = useState<string | null>(null); // an answer said while closed
+  const reminders = useReminders();
+  // what is kept (reminders, memory, earlier conversations) shows in place of the conversation
+  const [kept, setKept] = useState<{ current: string | null } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const bubble = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLElement>(null);
@@ -102,6 +107,7 @@ export function Assistant({
 
   function show() {
     setNote(null);
+    setKept(null);
     setOpen(true);
     // on a phone the keyboard would hide the conversation: it comes at the first touch
     if (beside()) requestAnimationFrame(() => field.current?.focus());
@@ -219,6 +225,7 @@ export function Assistant({
     field.current?.focus();
   }
 
+  const waiting = reminders.due.length > 0; // a reminder whose time has come
   const started = turns.length > 0;
   const count = files.joined.length;
   // files go with a question said aloud too, in the voice that takes turns
@@ -306,17 +313,34 @@ export function Assistant({
               )}
             </div>
           )}
+          {!note && !talking && reminders.toShow.length > 0 && (
+            <Ringing
+              reminders={reminders.toShow}
+              onDone={reminders.reload}
+              onClose={reminders.close}
+            />
+          )}
           <button
             ref={bubble}
             type="button"
-            aria-label="Ouvrir l'assistant"
+            aria-label={
+              waiting
+                ? "Ouvrir l'assistant : un rappel attend"
+                : "Ouvrir l'assistant"
+            }
             onClick={show}
-            className="flex h-14 min-w-14 items-center justify-center gap-2 rounded-full bg-brand-navy text-white shadow-[0_6px_20px_rgba(1,24,68,0.24)] hover:bg-[#0a2a63] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy lg:pr-5 lg:pl-4"
+            className="relative flex h-14 min-w-14 items-center justify-center gap-2 rounded-full bg-brand-navy text-white shadow-[0_6px_20px_rgba(1,24,68,0.24)] hover:bg-[#0a2a63] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy lg:pr-5 lg:pl-4"
           >
             <Icon name="assistant" className="h-6 w-6" />
             <span className="hidden text-[15px] font-semibold lg:inline">
               Assistant
             </span>
+            {waiting && (
+              <span
+                aria-hidden
+                className="absolute top-0 right-0 h-4 w-4 rounded-full border-2 border-white bg-red-600"
+              />
+            )}
           </button>
         </div>
       )}
@@ -355,26 +379,52 @@ export function Assistant({
       >
         {over && (
           <p className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-3xl border-2 border-dashed border-brand-navy bg-white/95 text-base font-semibold text-brand-navy">
-            Déposez le devis ici
+            Déposez le fichier ici
           </p>
         )}
-        <header className="flex items-center pt-2.5 pr-2.5 pb-1.5 pl-5">
+        <header
+          className={`flex items-center pt-2.5 pr-2.5 pb-1.5 ${kept ? "pl-2.5" : "pl-5"}`}
+        >
+          {kept && (
+            <RoundButton
+              icon="back"
+              label="Revenir à la conversation"
+              onClick={() => setKept(null)}
+            />
+          )}
           <h2 className="mr-auto text-base font-semibold text-slate-900">
-            Assistant
+            {kept ? "Rappels et historique" : "Assistant"}
           </h2>
-          {voice.speaks && (
+          {voice.speaks && !kept && (
             <RoundButton
               icon={voice.muted ? "mute" : "listen"}
               label={voice.muted ? "Remettre la voix" : "Couper la voix"}
               onClick={() => voice.setMuted(!voice.muted)}
             />
           )}
+          {!kept && (
+            <span className="relative">
+              <RoundButton
+                icon="history"
+                label="Rappels et anciennes conversations"
+                disabled={busy || talking}
+                onClick={() => setKept({ current: talk.conversation() })}
+              />
+              {waiting && (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute top-2 right-2 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-600 box-content"
+                />
+              )}
+            </span>
+          )}
           <RoundButton
             icon="compose"
             label="Nouvelle conversation"
-            disabled={busy || !started || talking}
+            disabled={busy || (!started && !kept) || talking}
             onClick={() => {
               voice.stopReading();
+              setKept(null);
               talk.restart();
               field.current?.focus();
             }}
@@ -387,110 +437,144 @@ export function Assistant({
           />
           <RoundButton icon="close" label="Fermer" onClick={close} />
         </header>
-        {/* column-reverse keeps the last words in sight as the conversation grows */}
-        <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain">
-          <div
-            role="log"
-            aria-label="Conversation"
-            className="@container mx-auto flex min-h-full w-full max-w-3xl shrink-0 flex-col gap-5 px-5 pt-3 pb-6"
-          >
-            {!started && !loading && !failed && (
-              <Welcome
-                ideas={ideas(modules, seesPrices, pathname)}
-                onPick={(idea) => {
-                  voice.cancel();
-                  if (idea.sent) {
-                    void send(idea.text);
-                    return;
-                  }
-                  setDraft(idea.text);
-                  field.current?.focus();
+        {kept ? (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="mx-auto w-full max-w-3xl px-5 pt-3 pb-8">
+              <Kept
+                current={kept.current}
+                onTalk={(id) => {
+                  setKept(null);
+                  voice.stopReading();
+                  if (id !== kept.current) void talk.resume(id);
                 }}
+                onGone={(id) => {
+                  if (id !== kept.current) return;
+                  talk.restart();
+                  setKept({ current: null });
+                }}
+                onReminders={reminders.reload}
               />
-            )}
-            {turns.map((turn, i) => (
-              <Said
-                key={i}
-                turn={turn}
-                onOpen={() => makeRoom(turn.text)}
-                onRemoved={removed}
-                aloud={
-                  voice.ready
-                    ? {
-                        reading: voice.reading,
-                        onRead: voice.read,
-                        onStop: voice.stopReading,
-                      }
-                    : null
-                }
-              />
-            ))}
-            {(busy || (voice.live && voice.phase === "thinking")) && (
-              <Thinking />
-            )}
-            {failed && !busy && (
-              <Failed
-                message={failed}
-                onRetry={
-                  lastSaid(turns)?.kind === "user" && !voice.live
-                    ? async () => act(await talk.retry(pathname), pathname)
-                    : null
-                }
-              />
-            )}
-          </div>
-        </div>
-        <div className="mx-auto w-full max-w-3xl px-4 pb-4">
-          {voice.problem && !talking && (
-            <div className="px-2 pb-3">
-              <Failed message={voice.problem} onRetry={voice.retry} />
             </div>
-          )}
-          {voice.phase === "off" ? (
-            <Composer
-              value={draft}
-              onChange={setDraft}
-              onSend={() => void send(draft)}
-              onListen={canTell ? listen : null}
-              busy={busy || loading || files.sending}
-              field={field}
-              join={
-                canJoin && (
-                  <JoinButton
-                    onFiles={take}
-                    disabled={busy || loading || files.sending}
+          </div>
+        ) : (
+          <>
+            {/* column-reverse keeps the last words in sight as the conversation grows; « Le point du
+                jour » is read from its top */}
+            <div
+              className={`flex min-h-0 flex-1 overflow-y-auto overscroll-contain ${started ? "flex-col-reverse" : "flex-col"}`}
+            >
+              <div
+                role="log"
+                aria-label="Conversation"
+                className="@container mx-auto flex min-h-full w-full max-w-3xl shrink-0 flex-col gap-5 px-5 pt-3 pb-6"
+              >
+                {!started && !loading && !failed && (
+                  <Welcome
+                    brief={
+                      open && (
+                        <DayBrief
+                          onOpen={() => makeRoom(null)}
+                          onDone={reminders.reload}
+                        />
+                      )
+                    }
+                    ideas={ideas(modules, seesPrices, pathname)}
+                    onPick={(idea) => {
+                      voice.cancel();
+                      if (idea.sent) {
+                        void send(idea.text);
+                        return;
+                      }
+                      setDraft(idea.text);
+                      field.current?.focus();
+                    }}
                   />
-                )
-              }
-              joined={joined}
-              count={count}
-            />
-          ) : (
-            <Talking
-              phase={voice.phase}
-              seconds={voice.seconds}
-              wave={voice.wave}
-              onEnd={voice.cancel}
-              onSend={voice.live ? null : voice.send}
-              onInterrupt={voice.interrupt}
-              joined={joined}
-            />
-          )}
-          <p
-            role="status"
-            className="mt-2.5 text-center text-xs text-balance text-slate-600"
-          >
-            {voice.note ??
-              (talking
-                ? voice.live
-                  ? "En temps réel. Parlez quand vous voulez, même pendant sa réponse. Le son n'est pas gardé."
-                  : `${voice.realTime ? "Voix de secours, chacun son tour. " : ""}Parlez : Pilao répond tout seul. Le son n'est pas gardé.`
-                : "L'assistant fait ce que vous demandez. Rien n'est envoyé ni supprimé sans votre « oui »." +
-                  (voice.realTime && voice.canListen
-                    ? " À la voix, c'est une IA : le son passe par ElevenLabs, sans être gardé."
-                    : ""))}
-          </p>
-        </div>
+                )}
+                {turns.map((turn, i) => (
+                  <Said
+                    key={i}
+                    turn={turn}
+                    onOpen={() => makeRoom(turn.text)}
+                    onRemoved={removed}
+                    aloud={
+                      voice.ready
+                        ? {
+                            reading: voice.reading,
+                            onRead: voice.read,
+                            onStop: voice.stopReading,
+                          }
+                        : null
+                    }
+                  />
+                ))}
+                {(busy || (voice.live && voice.phase === "thinking")) && (
+                  <Thinking />
+                )}
+                {failed && !busy && (
+                  <Failed
+                    message={failed}
+                    onRetry={
+                      lastSaid(turns)?.kind === "user" && !voice.live
+                        ? async () => act(await talk.retry(pathname), pathname)
+                        : null
+                    }
+                  />
+                )}
+              </div>
+            </div>
+            <div className="mx-auto w-full max-w-3xl px-4 pb-4">
+              {voice.problem && !talking && (
+                <div className="px-2 pb-3">
+                  <Failed message={voice.problem} onRetry={voice.retry} />
+                </div>
+              )}
+              {voice.phase === "off" ? (
+                <Composer
+                  value={draft}
+                  onChange={setDraft}
+                  onSend={() => void send(draft)}
+                  onListen={canTell ? listen : null}
+                  busy={busy || loading || files.sending}
+                  field={field}
+                  join={
+                    canJoin && (
+                      <JoinButton
+                        onFiles={take}
+                        disabled={busy || loading || files.sending}
+                      />
+                    )
+                  }
+                  joined={joined}
+                  count={count}
+                />
+              ) : (
+                <Talking
+                  phase={voice.phase}
+                  seconds={voice.seconds}
+                  wave={voice.wave}
+                  onEnd={voice.cancel}
+                  onSend={voice.live ? null : voice.send}
+                  onInterrupt={voice.interrupt}
+                  joined={joined}
+                />
+              )}
+              <p
+                role="status"
+                className="mt-2.5 text-center text-xs text-balance text-slate-600"
+              >
+                {voice.note ??
+                  (talking
+                    ? voice.live
+                      ? "En temps réel. Parlez quand vous voulez, même pendant sa réponse. Le son n'est pas gardé."
+                      : `${voice.realTime ? "Voix de secours, chacun son tour. " : ""}Parlez : Pilao répond tout seul. Le son n'est pas gardé.`
+                    : "L'assistant fait ce que vous demandez. Rien n'est envoyé ni supprimé sans votre « oui »." +
+                      (voice.realTime && voice.canListen
+                        ? " À la voix, c'est une IA : le son passe par ElevenLabs, sans être gardé."
+                        : ""))}
+              </p>
+            </div>
+          </>
+        )}
       </section>
     </>
   );

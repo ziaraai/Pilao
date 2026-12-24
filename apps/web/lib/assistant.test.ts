@@ -10,7 +10,9 @@ import {
   kindIcon,
   lastSaid,
   news,
+  byDay,
   recall,
+  ringing,
   remember,
   removal,
   type AssistantCard,
@@ -24,6 +26,35 @@ const card = (kind: string, draft = false): AssistantCard => ({
   detail: "Brouillon",
   href: "/crm/devis/11111111-1111-4111-8111-111111111111",
   draft,
+});
+
+describe("the reminders and the earlier conversations", () => {
+  it("shows the reminders whose time has come, until they are closed", () => {
+    const [came, closed, later] = ["a", "b", "c"].map((id) => ({
+      id,
+      text: id,
+      when: "",
+      due: id !== "c",
+      href: null,
+    }));
+    expect(ringing([came, closed, later], ["b"])).toEqual([came]);
+  });
+
+  it("names the days, in Paris", () => {
+    const at = (id: string, when: string) => ({ id, title: id, at: when });
+    const talks = [
+      at("a", "2026-12-24T08:00:00Z"),
+      at("b", "2026-12-23T23:30:00Z"), // already the 24th in Paris
+      at("c", "2026-12-23T09:00:00Z"),
+      at("d", "2026-12-12T09:00:00Z"),
+    ];
+    const groups = byDay(talks, new Date("2026-12-24T10:00:00Z"));
+    expect(groups.map((g) => [g.day, g.talks.map((t) => t.id)])).toEqual([
+      ["Aujourd'hui", ["a", "b"]],
+      ["Hier", ["c"]],
+      ["12 décembre", ["d"]],
+    ]);
+  });
 });
 
 describe("ideas", () => {
@@ -171,6 +202,16 @@ describe("the memory of the tab", () => {
     expect(recall("bob")).toEqual({ conversation: null, open: false });
     forget();
     expect(recall("ana")).toEqual({ conversation: null, open: false });
+  });
+
+  it("begins a new day on a new conversation", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-24T22:30:00Z") }); // 23:30 in Paris
+    remember("ana", { conversation: "c1", open: true });
+    vi.setSystemTime(new Date("2026-12-24T22:50:00Z"));
+    expect(recall("ana").conversation).toBe("c1");
+    vi.setSystemTime(new Date("2026-12-24T23:10:00Z"));
+    expect(recall("ana")).toEqual({ conversation: null, open: true });
+    vi.useRealTimers();
   });
 
   it("survives a broken or forbidden storage", () => {

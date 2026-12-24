@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Icon, type IconName } from "@/components/icon";
 import type { Reading } from "@/components/assistant/use-reader";
@@ -56,15 +56,18 @@ export function RoundButton({
 export function Welcome({
   ideas,
   onPick,
+  brief,
 }: {
   ideas: Idea[];
   onPick: (idea: Idea) => void;
+  brief: ReactNode; // « Le point du jour »
 }) {
   return (
     <div className="flex flex-1 flex-col justify-center gap-6 py-6">
       <h2 className="text-center text-2xl font-semibold text-slate-900">
         Que puis-je faire pour vous ?
       </h2>
+      {brief}
       <div className="grid gap-2 @xl:grid-cols-2">
         {ideas.map((idea) => (
           <button

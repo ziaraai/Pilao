@@ -32,6 +32,8 @@ export type IconName =
   | "assistant"
   | "send"
   | "compose"
+  | "history"
+  | "trash"
   | "expand"
   | "shrink"
   | "copy"
@@ -201,6 +203,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
   send: <path d="M12 19V5.5M6 11.5l6-6 6 6" />,
   compose: (
     <path d="M12 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V12M17.2 3.9a1.7 1.7 0 0 1 2.4 2.4l-7.1 7.1-3.2.8.8-3.2Z" />
+  ),
+  history: (
+    <path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 4.5v3.8h3.8M12 8v4.3l2.8 1.7" />
+  ),
+  trash: (
+    <path d="M5 7h14M10 7V5h4v2M7 7l.8 11.5a1.5 1.5 0 0 0 1.5 1.4h5.4a1.5 1.5 0 0 0 1.5-1.4L17 7M10.3 10.5v6M13.7 10.5v6" />
   ),
   expand: <path d="M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5l-6 6M4.5 19.5l6-6" />,
   shrink: (
