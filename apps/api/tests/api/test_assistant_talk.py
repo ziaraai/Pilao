@@ -398,6 +398,18 @@ def test_the_last_tool_that_did_not_work_goes_back_to_the_model(
     assert say(c, "combien ?")["text"] == "936,00 € HT."
 
 
+def test_what_was_read_before_opening_is_still_told(c: TestClient, model: Model) -> None:
+    new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
+    quote = {"what": "Dupont", "kind": "quote"}
+    model.steps = [
+        {"tool": "read", "args": quote},
+        {"tool": "find", "args": quote, "last": True},
+        {"answer": "Il est de 936,00 € HT, et il est ouvert."},
+    ]
+    out = say(c, "combien fait le devis Dupont ? et ouvre-le")
+    assert out["text"] == "Il est de 936,00 € HT, et il est ouvert."
+
+
 def test_several_tools_in_one_turn_until_one_does_not_work(
     c: TestClient, model: Model, db: Session
 ) -> None:
@@ -429,8 +441,8 @@ def test_what_is_on_the_screen_is_known_at_once(c: TestClient, model: Model) -> 
 def test_the_rules_and_the_tools_are_the_same_text_at_every_question(
     c: TestClient, model: Model
 ) -> None:
-    """The provider keeps the beginning it has just read: nothing of the day, of the person or
-    of the screen is in it, and what was said is only added to."""
+    """The provider keeps the rules it has just read: nothing of the day, of the person or of
+    the screen is in them."""
     quote = new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
     model.steps = [
         {"tool": "read", "args": {"what": "Dupont", "kind": "quote"}},
@@ -442,8 +454,10 @@ def test_the_rules_and_the_tools_are_the_same_text_at_every_question(
     first, second, other = model.given
     assert first[0]["content"] == second[0]["content"] == other[0]["content"]
     assert first[1]["content"] == second[1]["content"]
-    marked = [["cache_control" in m for m in given] for given in (first, second)]
-    assert marked == [[True, True], [True, False, False, True]]
+    for given in model.given:  # and nothing the company says is kept by the provider
+        assert ["cache_control" in m for m in given] == [True] + [False] * (len(given) - 1)
+    for private in ("Dupont", "Vitres", "Exemple"):
+        assert private not in first[0]["content"].split("Les outils de ce compte")[1]
 
 
 def test_the_assistant_reasons_less_unless_the_administration_says_otherwise(

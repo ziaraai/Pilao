@@ -79,6 +79,18 @@ def test_everywhere_changes_each_chapter_that_says_it(
     assert all(len(passages(t)) == 4 for t in texts)  # nothing else is gone
 
 
+def test_everywhere_goes_on_when_a_chapter_is_busy(
+    c: TestClient, queue: FakeQueue, editor: EditorModel  # noqa: F811
+) -> None:
+    what, memoir = written(c, queue)
+    order = {"what": what, "change": "retire la vitrerie"}
+    assert use(c, "change_memoir", chapter="Moyens", **order)["ok"]
+    out = use(c, "change_memoir", passage="vitrerie", everywhere=True, **order)
+    titles = [s["title"] for s in memoir["sections"]]
+    assert out["ok"] and out["facts"]["chapitres"] == titles[1:], out
+    assert titles[0] in out["facts"]["a_savoir"] and "déjà en cours" in out["facts"]["a_savoir"]
+
+
 def test_what_is_not_clear_is_asked(
     c: TestClient, queue: FakeQueue, editor: EditorModel  # noqa: F811
 ) -> None:

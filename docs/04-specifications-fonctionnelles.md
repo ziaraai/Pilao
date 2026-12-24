@@ -212,8 +212,25 @@ Score + explication (adéquation métier, distance, taille, délai restant, piè
 - CA3 : passages à vérifier surlignés (chiffres, noms propres, engagements, `[À COMPLÉTER]`).
 - CA4 : historique des versions du mémoire.
 
+**US-4.4 bis Dire quoi changer dans le mémoire** (ADR-078)
+- CA1 : on touche un passage (phrase, liste, tableau, titre), on écrit ce qu'il faut changer, « Corriger ce passage ». L'IA corrige ce passage et lui seul ; le reste du chapitre ne bouge pas d'une lettre.
+- CA2 : « Commenter ce chapitre » : elle change les passages concernés, et eux seuls.
+- CA3 : sous le passage, ce que l'entreprise a demandé, ce que l'IA a répondu, et « Annuler la correction ». Le texte d'avant revient mot pour mot ; l'historique du chapitre garde les deux versions.
+- CA4 : ce qui manque pour corriger s'écrit `[À COMPLÉTER : …]`, jamais une invention ; un chiffre ou un nom qui ne vient ni de l'entreprise ni du marché est surligné « à vérifier ».
+- CA5 : pendant la correction, on peut lire et commenter la suite ; un chapitre modifié à la main entre-temps n'est pas écrasé.
+- CA6 : un chapitre rédigé de nouveau garde ce que l'entreprise y avait fait corriger.
+- CA7 : corriger un passage est une action réglable dans l'administration, à 0 crédit par défaut.
+- CA8 : à l'assistant : « dans le chapitre Moyens, mets 1 heure au lieu de 2 heures », « remplace partout M. Durand par Mme Petit », « annule la correction ».
+
 **US-4.5 Documents pré-remplis**
 DC1, DC2 (ou données DUME), liste des moyens humains et matériels, liste des références, trame de planning.
+- CA1 (ADR-078) : sous un document généré, « Ce qui manque » donne une ligne par information absente, avec une phrase qui dit ce que c'est et un exemple en gris. La personne répond sur place ; « Écrire mes N réponses dans les documents » les écrit d'un coup, et chaque document qui demande la même chose est refait aussitôt. C'est gratuit.
+- CA2 : un choix à cocher (le candidat se présente seul, les capacités, les prestations…) se coche ; le document garde les autres cases vides.
+- CA3 : une réponse qui vaut pour tous les dossiers (adresse, signataire, chiffre d'affaires…) peut être gardée dans le profil ; sinon elle reste dans ce dossier. Une réponse mal écrite pour le profil est refusée avec un exemple, rien n'est écrit à moitié.
+- CA4 : « Corriger une ligne déjà remplie » change une ligne que Pilao a remplie, ou reprend la réponse d'avant.
+- CA5 : la même information manque dans le mémoire : la réponse y est écrite aussi.
+- CA6 : la déclaration sur l'honneur et la signature restent à la personne (ADR-021) : Pilao le dit, et ne les remplit jamais.
+- CA7 : « Demander à l'assistant » ouvre la conversation sur ce qui manque ; il explique, et écrit les réponses données, plusieurs dans la même phrase.
 
 **US-4.6 Export**
 - CA1 : Word (.docx) avec logo, couleurs, page de garde, sommaire automatique, en-têtes/pieds de page.
@@ -405,7 +422,7 @@ Sur sa fiche, carte « Formule et crédits » : la formule et « Changer de form
 Pour TED et BOAMP : « Actif » (le planificateur n'importe que les sources actives), le dernier passage, « Importer maintenant » (refusé si la source est coupée ou si un passage de moins d'une heure tourne encore).
 
 **US-6.18 Les réglages généraux**
-Budget d'IA maximum par entreprise et par mois (1 à 10 000 €), adresse de support (« Contactez Pilao : … »), adresse des avis des testeurs ; chacun avec sa valeur du serveur et « Revenir à la valeur du serveur ». Un réglage compte partout en moins d'une minute et va au journal (avant → après).
+Budget d'IA maximum par entreprise et par mois (1 à 10 000 €), « Assistant : réponses rapides » (allumé au départ : l'assistant réfléchit moins longtemps avant de répondre, ADR-079), adresse de support (« Contactez Pilao : … »), adresse des avis des testeurs ; chacun avec sa valeur du serveur et « Revenir à la valeur du serveur ». Un réglage compte partout en moins d'une minute et va au journal (avant → après).
 
 **US-6.19 Le robot de récupération des DCE** (ADR-045)
 Dans « Réglages », un interrupteur coupe le robot pour tous les clients (bouton « Récupérer » remplacé par le mode guidé, surveillance arrêtée) ; réussites et échecs sur 24 h ; au journal. « À surveiller » signale les pages que le robot ne comprend plus et les plateformes sans réponse.
@@ -675,6 +692,8 @@ En tant qu'utilisateur, je dis ce qu'il faut faire, et c'est fait, sans chercher
 - CA5 La page ouverte à côté se met à jour toute seule. Un travail qui dure (analyse, rédaction, export) : la conversation donne la suite quand il finit ; un fichier attendu s'ouvre si la personne n'a pas changé de page.
 - CA6 Un compte sans « Voit les prix » n'envoie, n'ouvre et ne change ni devis, ni facture, ni commande.
 - CA7 Ce qu'il ne fait pas (profil, réglages, utilisateurs, suppression d'un dossier) : il le dit et ouvre l'écran.
+- CA8 (ADR-078) « Qu'est-ce qu'il manque dans le DC1 ? » : il l'explique ligne par ligne. « Lyon, le 5 janvier, et on se présente seuls » : les deux réponses sont écrites dans le DC1 et le DC2. « Dans le mémoire, mets 1 heure au lieu de 2 » : le passage est corrigé ; deux passages possibles, il demande lequel.
+- CA9 (ADR-079) Un ordre simple (« ouvre le CCTP », « note de rappeler Dupont ») est dit fait dès qu'il l'est, sans attendre une seconde réponse du modèle ; une question sur la fiche ouverte a sa réponse sans autre recherche.
 
 ## Hors périmètre V1
 

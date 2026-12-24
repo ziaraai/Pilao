@@ -650,7 +650,7 @@ function fakeMicrophone() {
   const moyens = page.locator("article", {
     has: page.getByRole("heading", { name: "1. Moyens", exact: true }),
   });
-  await moyens.getByRole("button", { name: "Modifier" }).click();
+  await moyens.getByRole("button", { name: "Modifier tout le texte" }).click();
   await moyens
     .getByLabel("Texte du chapitre 1. Moyens")
     .fill(
@@ -881,6 +881,58 @@ function fakeMicrophone() {
   )
     throw new Error("DC1 not pre-filled: " + dc1.slice(0, 400));
   step("DC1 generated and downloaded, pre-filled from profile and DCE");
+
+  // 6e bis. What DC1 and DC2 lack, answered there: written in both at once (ADR-078)
+  await docsCard.getByRole("button", { name: /^Générer DC2/ }).click();
+  const lacks = (doc) =>
+    docsCard.getByRole("list", {
+      name: new RegExp(`Ce qui manque dans ${doc}`),
+    });
+  await lacks("DC1").waitFor();
+  await lacks("DC2").waitFor();
+  const where = "Réponse : Lieu et date";
+  await lacks("DC1").getByLabel(where).fill("Lyon, le 5 janvier 2027");
+  await lacks("DC1").getByLabel("Le candidat se présente seul").check();
+  await docsCard.screenshot({ path: `${S}/documents-manques.png` });
+  await page
+    .getByRole("button", { name: "Écrire mes 2 réponses dans les documents" })
+    .click();
+  for (const doc of ["DC1", "DC2"])
+    await lacks(doc).getByLabel(where).waitFor({ state: "detached" });
+  for (const doc of ["DC1", "DC2"]) {
+    const [again] = await Promise.all([
+      page.waitForEvent("download"),
+      docsCard
+        .getByRole("button", { name: new RegExp(`^Télécharger ${doc}`) })
+        .click(),
+    ]);
+    await again.saveAs(`${S}/${doc}-rempli.docx`);
+    if (
+      !docxText(`${S}/${doc}-rempli.docx`).includes("Lyon, le 5 janvier 2027")
+    )
+      throw new Error(`the answer is not in ${doc}`);
+  }
+  step("what DC1 and DC2 lack answered in the dossier, written in both files");
+
+  // 6e ter. A passage of the memoir touched, corrected in place, then put back (ADR-078)
+  await page.getByRole("tab", { name: "Mémoire" }).click();
+  const chapter = page.locator("article[id^=chapter-]").nth(1);
+  const passageOf = (text) => chapter.locator("p", { hasText: text }).first();
+  await passageOf("nous la traitons dans ce chapitre").click();
+  await chapter
+    .getByLabel("Ce qu'il faut changer dans ce passage")
+    .fill(
+      "« nous y répondons ici » au lieu de « nous la traitons dans ce chapitre »",
+    );
+  await chapter.getByRole("button", { name: /^Corriger ce passage/ }).click();
+  await passageOf("nous y répondons ici").waitFor({ timeout: 60000 });
+  await chapter.screenshot({ path: `${S}/memoire-corrige.png` });
+  await chapter
+    .getByRole("button", { name: "Annuler la correction" })
+    .first()
+    .click();
+  await passageOf("nous la traitons dans ce chapitre").waitFor();
+  step("a passage of the memoir corrected as asked, then put back");
 
   // 6f. Export of the complete folder, warnings first (P2-07)
   await page.getByRole("tab", { name: "Envoi" }).click();
@@ -3012,6 +3064,28 @@ function fakeMicrophone() {
     .getByText(/Ce qui a changé|Rien n'a changé/)
     .waitFor({ timeout: 90000 }); // what changed, told when it is over
   await page.screenshot({ path: `${S}/assistant-relance.png` });
+  // ADR-078: a line of the documents and a passage of the memoir, changed by saying it
+  await page.getByRole("tab", { name: "Documents" }).click();
+  await order("le lieu et la date : Paris, le 6 janvier 2027");
+  await talk
+    .getByText("Paris, le 6 janvier 2027", { exact: false })
+    .nth(1) // the person's words, then what Pilao wrote
+    .waitFor({ timeout: 30000 });
+  const [toldDc1] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /^Télécharger DC1/ }).click(),
+  ]);
+  await toldDc1.saveAs(`${S}/DC1-assistant.docx`);
+  if (!docxText(`${S}/DC1-assistant.docx`).includes("Paris, le 6 janvier 2027"))
+    throw new Error("what the assistant was told is not in DC1");
+  await order(
+    "dans le mémoire mets « nous y répondons ici » au lieu de « nous la traitons dans ce chapitre »",
+  );
+  await page
+    .locator("article[id^=chapter-] p", { hasText: "nous y répondons ici" })
+    .first()
+    .waitFor({ timeout: 60000 }); // seen beside without any click
+  await page.screenshot({ path: `${S}/assistant-memoire.png` });
   await order("ouvre le CCTP à la page 2");
   await page.waitForURL("**/fichier/*?page=2");
   const cctpPage = page.getByRole("img", { name: "Page 2" });
@@ -3064,7 +3138,7 @@ function fakeMicrophone() {
   await page.getByRole("button", { name: "Fermer", exact: true }).click();
   await page.setViewportSize({ width: 1280, height: 900 });
   step(
-    "the assistant acts: a comment on the element, seen at once and validated, its answer told by itself; the CCTP opened at its page; a public client without a SIRET; a quote sent by e-mail only after « oui »",
+    "the assistant acts: a comment on the element, seen at once and validated, its answer told by itself; a line of DC1 and a passage of the memoir changed by saying it; the CCTP opened at its page; a public client without a SIRET; a quote sent by e-mail only after « oui »",
   );
 
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits

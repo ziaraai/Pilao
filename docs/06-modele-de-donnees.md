@@ -189,6 +189,7 @@ notifications (                           -- ce qui a déjà été envoyé (aucu
 bids (
   id, org_id, tender_id uuid null,      -- null si DCE déposé hors veille
   title text, buyer_name text, deadline_at timestamptz,
+  document_answers jsonb default '{}',  -- {ligne: réponse} : ce que l'entreprise a répondu pour DC1, DC2, listes et planning (ADR-078, migration 0054)
   facts_sources jsonb,     -- qui a changé la date, l'acheteur ou l'objet en dernier, la page, et la valeur d'avant (ADR-075)
   status text check (status in ('to_review','in_progress','submitted','won','lost','dropped')),
   lot_label text null, submitted_amount_cents bigint null,
@@ -331,6 +332,20 @@ analysis_comments (        -- ce que l'entreprise dit d'un point de l'analyse (A
   subject jsonb null,      -- la ligne telle qu'elle était : retrouvée par son texte à l'analyse suivante (ADR-074, migration 0051)
   confirmed_at null,       -- dernier « Garder ma version » : le DCE de ce jour-là était connu
   follow_up null,          -- ce que la dernière analyse en a fait : carried | conflict | newer | gone | applied | contradicted | not_found | replaced | silent
+  created_at, updated_at
+)
+
+memoir_comments (          -- ce que l'entreprise demande de changer dans le mémoire (ADR-078, migration 0055)
+  id, org_id, bid_id, section_id null, created_by null,
+  chapter,                 -- le titre du chapitre, gardé si le plan change
+  passage null, place null,-- le passage visé et son rang ; null : tout le chapitre
+  text,                    -- ce qu'il faut changer, avec ses mots
+  status,                  -- working | done | error
+  error null,
+  outcome null,            -- changed | unchanged
+  answer null,             -- ce que l'IA a répondu
+  change jsonb null,       -- les passages avant et après, pour « Annuler la correction »
+  undone,
   created_at, updated_at
 )
 

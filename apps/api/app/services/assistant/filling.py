@@ -100,6 +100,11 @@ def fill_missing(ask: Asker, args: arg.MissingFilled) -> ToolOut:
     return _write(ask, bid, lines, sentences, done, questions)
 
 
+def _left(in_documents: int, in_memoir: int) -> str:
+    where = ((in_documents, "dans les documents"), (in_memoir, "dans le mémoire"))
+    return "Reste à compléter : " + " et ".join(f"{n} {place}" for n, place in where if n) + "."
+
+
 def _write(
     ask: Asker,
     bid: Bid,
@@ -124,18 +129,20 @@ def _write(
             questions.append(f"{done.pop(key)} : pas encore écrit. {exc.message}")
     kept = [done[k] for k, s in lines.items() if s.keep and k in done]
     left = len(missing.missing_for_bid(ask.db, bid).items)
+    in_documents = missing.documents_missing(ask.db, bid)
+    waits = bool(lines and not redone)
     facts = said(
         fait=("Écrit : " + " ; ".join(done.values()) + ".") if done else None,
         documents_mis_a_jour=[name_of(d.kind) for d in redone] or None,
-        a_savoir=(
-            "Ces documents ne sont pas encore générés : la réponse y sera écrite."
-            if lines and not redone
-            else None
-        ),
+        a_savoir=" ".join(
+            (["Ces documents ne sont pas encore générés : la réponse y sera écrite."] * waits)
+            + ([_left(in_documents, left)] if in_documents or left else [])
+        )
+        or None,
         garde_dans_le_profil_pour_tous_les_dossiers=kept or None,
         a_demander=" ".join(questions) or None,
         dossier=bid.title,
-        reste_dans_les_documents=missing.documents_missing(ask.db, bid),
+        reste_dans_les_documents=in_documents,
         reste_dans_le_memoire=left,
     )
     step = "documents" if lines or not sentences else "memoire"

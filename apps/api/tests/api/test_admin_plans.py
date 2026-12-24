@@ -143,6 +143,7 @@ def test_action_prices_and_their_real_cost(
         "profile_prefill",
         "point_review",
         "marker_fill",
+        "passage_change",
         "price_read",
         "surface_read",
         "quote_draft",

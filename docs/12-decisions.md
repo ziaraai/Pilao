@@ -955,3 +955,38 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Ce qui ne change pas** : rien d'inventé, chiffres vérifiés, aucune offre signée ni déposée, aucune action qu'on n'a pas demandée. Restent à l'écran : le profil, les réglages, les utilisateurs, la suppression d'un dossier, le rythme d'un contrat.
 - **Alternatives écartées** : laisser le modèle décider que la personne est d'accord (une phrase mal entendue enverrait une facture) ; une fenêtre « Confirmer » à l'écran (impossible à la voix) ; confirmer chaque action (lassant, et l'on finit par dire oui sans lire) ; une bibliothèque PDF dans le navigateur (lourde pour un téléphone ; un DCE a des plans énormes).
 - **Statut** : fait, essayé contre la fausse IA ; à essayer avec un vrai modèle par l'exploitant.
+
+## ADR-078 — Ce qui manque se dit sur place : documents et mémoire
+
+- **Date** : 2026-12-24
+- **Contexte** : l'exploitant à l'usage : un DC1 généré dit « trois informations manquent », sans dire où les écrire ; il fallait ouvrir le Word. Il veut « comme avec l'analyse » : répondre à la main ou avec l'assistant, et que la réponse aille directement dans les fichiers ; puis la même chose avec le mémoire, pour un passage à changer ou à remplir.
+- **Décision, les documents** :
+  - Chaque ligne d'un document (DC1, DC2, moyens humains, matériel, références, planning) a une clé, un libellé et, pour une case à cocher, ses choix (`Line`, `app/exports/docx_builder.py`). Le document fait garde ses lignes dans `meta.lines` : l'écran montre ce qui manque et ce qui est rempli, avec une explication et un exemple (`app/domain/form_lines.py`).
+  - La réponse est **gardée avec le dossier** (`bids.document_answers`) et relue à chaque génération et par le ZIP : régénérer ne perd rien. Tous les documents qui demandent la même ligne sont refaits aussitôt, et le mémoire reçoit la réponse s'il demande la même chose. Sans IA, donc gratuit.
+  - Une information stable de l'entreprise peut être gardée dans le **profil** à la place, pour tous les dossiers.
+  - La **déclaration sur l'honneur et la signature** ne sont jamais proposées (ADR-021). Une case se coche seulement quand la personne dit laquelle.
+- **Décision, le mémoire** :
+  - On touche un passage et on dit quoi changer. Le chapitre est découpé en passages (`app/domain/passages.py`) ; l'IA reçoit les passages numérotés et rend ceux qu'elle change ; le **serveur** recolle, et n'écrit que le passage visé (ou, pour un commentaire de chapitre, ceux qu'elle désigne). Le reste ne bouge pas d'une lettre.
+  - `memoir_comments` garde la demande, la réponse et l'avant : « Annuler la correction » remet le passage, même si autre chose a changé depuis dans le chapitre. Un passage modifié entre-temps n'est pas écrasé.
+  - Un chapitre rédigé de nouveau reçoit les demandes passées : elles ne se perdent pas.
+  - Un nombre ou un nom venu de nulle part est surligné « à vérifier ». Un prix n'est jamais écrit.
+  - Action `passage_change`, réglable dans l'administration, 0 crédit au départ : on corrige sans compter.
+- **Avec l'assistant** : `fill_missing` (plusieurs réponses en une phrase, pour les documents et le mémoire) et `change_memoir` (un passage, un chapitre, partout, ou annuler). Il demande quand deux passages correspondent ; il n'écrit que ce que la personne a dit.
+- **Alternatives écartées** : modifier le Word dans le navigateur (lourd, et la réponse se perd à la génération suivante) ; faire récrire tout le chapitre pour une phrase (lent, cher, et le reste change) ; laisser l'IA remplir les cases du DC1 (elle engagerait l'entreprise à sa place).
+- **Statut** : fait, essayé contre la fausse IA.
+
+## ADR-079 — L'assistant répond plus vite : moins d'allers-retours, moins à relire
+
+- **Date** : 2026-12-24
+- **Contexte** : « si tu peux l'optimiser beaucoup, ça sera mieux ». Mesure faite sur le code : à **chaque** tour, le modèle relisait 37 000 caractères de règles et d'outils ; il n'appelait qu'un outil par tour ; et il fallait un tour de plus seulement pour dire « c'est fait ».
+- **Décision** :
+  - **Un ordre simple : un tour au lieu de deux.** Le modèle marque son dernier appel (`last`) ; si tout a marché, Pilao dit lui-même ce qui est fait, avec la phrase de l'outil (`fait`). S'il reste quelque chose à demander ou à vérifier, si quelque chose a été lu avant d'ouvrir un écran, si c'était une question, ou dans une autre langue que le français, le modèle répond comme avant.
+  - **Plusieurs outils en un tour** (`tools`), exécutés dans l'ordre, arrêtés au premier qui ne marche pas ; huit au plus par question, comme avant. Une question qui demande deux lectures prend deux tours au lieu de trois.
+  - **La fiche de l'écran ouvert** est donnée avec la question, avec ce que Pilao en sait (4 000 caractères au plus, avec les droits de la personne) : une question sur elle a sa réponse en un tour.
+  - **Consignes plus courtes** : chaque outil écrit en lignes (`tools.written`) au lieu de son schéma JSON : 16 000 caractères au lieu de 30 000, sans perdre un argument ni un choix (test).
+  - **Un début qui ne change jamais** : règles et outils d'abord, puis le jour, la personne, l'écran et la conversation. Ce début est marqué pour que le fournisseur le garde quelques minutes (`cache_control`, posé par `app/ai/llm.py`) : il n'est relu en entier qu'à la première question. **Seulement lui** : ce que dit l'entreprise vient après, sans marque, et n'est jamais gardé (politique de confidentialité).
+  - **« Réponses rapides »** dans l'administration (Réglages généraux, allumé au départ) : le modèle réfléchit moins avant de répondre. Envoyé (`reasoning.effort`) seulement aux modèles nommés dans `LLM_EFFORT_MODELS`, ceux qui raisonnent toujours (mesuré à l'ADR-028 : près de la moitié des jetons d'un chapitre) ; à un autre, cela allumerait le raisonnement. Un fournisseur qui le refuse est rappelé sans.
+- **Ce qui ne change pas** : les droits, les chiffres vérifiés, le « oui » avant ce qui part, le journal.
+- **Pas mesuré** : le temps gagné avec le vrai modèle (aucune clé dans l'environnement de développement). Il se lit dans l'administration, « Coûts IA » : durée et coût moyens de la tâche « assistant », avant et après la mise en ligne.
+- **Alternatives écartées** : un modèle plus petit pour choisir l'outil (deux modèles à régler, deux mémoires, plus d'erreurs sur quarante outils) ; ne donner que les outils devinés utiles (le début changerait à chaque question et ne serait plus gardé) ; répondre au fil de l'eau (un chiffre serait lu avant d'être vérifié).
+- **Statut** : fait ; à confirmer sur les chiffres de production.

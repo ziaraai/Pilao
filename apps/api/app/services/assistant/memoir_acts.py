@@ -4,6 +4,7 @@ same rules, the same answer, told in the conversation when it is written."""
 
 from sqlalchemy import select
 
+from app.core.errors import ApiError
 from app.db.models import MemoirComment, MemoirSection
 from app.domain.crm import matches
 from app.domain.passages import Passage, passages
@@ -79,26 +80,30 @@ def change_memoir(ask: Asker, args: arg.MemoirChange) -> ToolOut:
         question = "Je ne trouve pas ce passage : quel chapitre ?" if args.passage else ""
         return asks(ask, bid, question or "Quel chapitre ?", chapitres=titles)
 
-    comments = [
-        memoir_comments.start_change(
-            ask.db,
-            ask.user,
-            section,
-            args.change,
-            passage.text if passage else None,
-            next(
-                (i for i, p in enumerate(passages(section.content_md or "")) if p == passage), None
-            ),
-            ask.queue,
-        )
-        for section, passage in targets
-    ]
+    comments: list[MemoirComment] = []
+    waiting: list[str] = []
+    for section, passage in targets:
+        place = passages(section.content_md or "").index(passage) if passage else None
+        words = passage.text if passage else None
+        try:
+            comments.append(
+                memoir_comments.start_change(
+                    ask.db, ask.user, section, args.change, words, place, ask.queue
+                )
+            )
+        except ApiError as exc:
+            if len(targets) == 1:
+                raise
+            waiting.append(f"« {section.title} » : {exc.message}")  # the others are corrected
+    if not comments:
+        return ToolOut(ok=False, facts={"probleme": " ".join(waiting)})
     out = done_on(
         ask,
         bid,
         "Pilao corrige le mémoire. Il dira ici ce qui a changé.",
         "memoire",
-        chapitres=[s.title for s, _ in targets],
+        chapitres=[c.chapter for c in comments],
+        a_savoir=" ".join(waiting) or None,
         credits=(
             credits_spent(ask, memoir_comments.ACTION, len(comments))
             if credits.price(ask.db, memoir_comments.ACTION)

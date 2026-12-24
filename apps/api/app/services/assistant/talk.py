@@ -239,16 +239,17 @@ _STILL_TO_SAY = (
     "a_verifier",
     "lignes_sans_prix",
     "il_manque_pour_l_emettre",
-    "reste_dans_les_documents",
-    "reste_dans_le_memoire",
 )
 
 
-def _own_words(ask: Asker, done: list[tuple[str, ToolOut]]) -> str | None:
-    """What was just done, said by Pilao without asking the model for a sentence: half the
-    wait. None when something is left to say, or in another language."""
+def _own_words(ask: Asker, used: list[tuple[str, ToolOut]], before: int) -> str | None:
+    """What was just done (the tools after ``before``), said by Pilao without asking the model
+    for a sentence: half the wait. None when something is left to say, or in another language."""
+    done = used[before:]
     if ask.tongue != OWN_TONGUE:
         return None
+    if all(name in _OPENS for name, _ in done) and any(name in _LOOKS for name, _ in used[:before]):
+        return None  # read first, then opened: what was read is the answer
     said = []
     for name, out in done:
         facts = out.facts
@@ -256,7 +257,7 @@ def _own_words(ask: Asker, done: list[tuple[str, ToolOut]]) -> str | None:
             return None
         if facts.get("fait"):
             parts = [facts.get(k) for k in ("fait", "a_savoir", "source", "credits")]
-            said += [f"{str(p).rstrip('.')}." for p in parts if p]
+            said += [p if p[-1] in ".!?…" else f"{p}." for p in map(str, filter(None, parts))]
         elif name in _OPENS and out.open:
             shown = facts.get("fichier_ouvert") or (out.cards[0].title if out.cards else "")
             said.append(f"C'est ouvert : {shown}." if shown else "C'est ouvert.")
@@ -330,7 +331,7 @@ def _think(
             asked = run(step.calls[: MAX_TOOLS - before])
             if asked is not None:
                 return asked, False, used
-            told = _own_words(ask, used[before:]) if step.last else None
+            told = _own_words(ask, used, before) if step.last else None
             if told is not None:
                 return told, False, used
             continue

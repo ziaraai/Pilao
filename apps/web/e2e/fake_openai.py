@@ -70,6 +70,12 @@ def assistant(talk):
             return {"answer": f"Le brouillon est prêt, {given['montant_ht']} HT : relisez-le."}
         return {"answer": str(given.get("fait") or "Voici, c'est ouvert à côté."), "open": True}
     said = talk[1]["content"].split("<question>")[1].split("</question>")[0].strip()
+    if place := re.search(r"^le lieu et la date : (.+)", said):
+        answers = [{"missing": "Lieu et date", "answer": place[1]}]
+        return {"tools": [{"tool": "fill_missing", "args": {"what": "ce dossier", "answers": answers}}], "last": True}
+    if swap := re.search(r"^dans le mémoire mets (« .+ » au lieu de « (.+) »)", said):
+        return {"tool": "change_memoir", "last": True, "args": {
+            "what": "ce dossier", "change": swap[1], "passage": swap[2], "everywhere": True}}
     if draft := re.search(r"devis pour (.+?) : (.+?) à (\d+) euros le forfait", said):
         line = {"service": draft[2], "unit": "forfait", "price_euros": int(draft[3])}
         return {"tool": "draft_quote", "args": {"client": draft[1], "lines": [line]}}
@@ -85,9 +91,9 @@ def assistant(talk):
     if said == "relance l'analyse":
         return {"tool": "rerun_analysis", "args": {"what": "ce dossier"}}
     if opened := re.search(r"ouvre le (CCTP) à la page (\d+)", said):
-        return {"tool": "open_file", "args": {"what": "ce dossier", "kind": "bid", "piece": opened[1], "page": int(opened[2])}}
+        return {"tool": "open_file", "args": {"what": "ce dossier", "kind": "bid", "piece": opened[1], "page": int(opened[2])}, "last": True}
     if new := re.search(r"ajoute le client public (.+)", said):
-        return {"tool": "create_client", "args": {"name": new[1], "kind": "public"}}
+        return {"tool": "create_client", "args": {"name": new[1], "kind": "public"}, "last": True}
     if sent := re.search(r"envoie le devis (\S+) à (\S+@\S+)", said):
         return {"tool": "send_document", "args": {"what": sent[1], "kind": "quote", "to": sent[2]}}
     if "planning de demain" in said:

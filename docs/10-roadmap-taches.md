@@ -62,6 +62,8 @@ Reste à faire :
 - [x] P2-04 Matrice de conformité (US-4.3)
 - [x] P2-05 Éditeur + régénération d'un chapitre + versions (US-4.4)
 - [x] P2-06 DC1/DC2, listes de moyens et de références, trame de planning (US-4.5)
+- [x] P2-06 bis Répondre à ce qui manque dans les documents, depuis le dossier ou l'assistant (US-4.5, ADR-078)
+- [x] P2-05 bis Dire quoi changer dans un passage du mémoire, l'IA le corrige sur place (US-4.4 bis, ADR-078)
 - [x] P2-07 Export Word avec mise en page de l'entreprise, PDF, ZIP (US-4.6)
 
 ## Phase 3 — Veille, score, alertes, tableau de bord (3 semaines)
@@ -134,6 +136,7 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [x] VOC-3e L'assistant lit tout le dossier et cherche dans les pièces du DCE, avec la page (US-8.1 bis, ADR-075)
 - [x] VOC-3f La voix en temps réel choisie dans l'administration (voix, langue, vitesse, réactivité), l'écran dit laquelle parle, second chemin quand un réseau bloque (US-8.8, US-8.9, ADR-076)
 - [x] VOC-3g L'assistant agit : commentaire sur un point et sa validation, analyse relancée et ce qui a changé, client créé, devis, facture et commande envoyés après « oui », fichiers ouverts dans Pilao, actions du CRM et des dossiers (US-8.10, ADR-077). À essayer avec un vrai modèle
+- [x] VOC-3h L'assistant explique et remplit ce qui manque dans DC1, DC2 et le mémoire, corrige un passage du mémoire (US-8.10, ADR-078) ; plus rapide : plusieurs outils en un tour, un ordre simple dit fait par Pilao, consignes plus courtes et gardées par le fournisseur, « Réponses rapides » dans l'administration (ADR-079). Le gain se lit dans l'administration, « Coûts IA », avec de vraies questions
 - [ ] VOC-4 Trente questions types, limite de minutes, liste des anciennes conversations
 
 ## V2 (après validation)

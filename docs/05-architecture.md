@@ -99,6 +99,7 @@ EMBEDDING_MODEL=...
 AI_MONTHLY_BUDGET_EUR_PER_ORG=50   # garde-fou
 USD_EUR_RATE=0.86                  # prix des fournisseurs en dollars → coûts et budget en euros
 LLM_REASONING_TOKENS=8000          # marge pour le raisonnement caché des modèles, en plus de la réponse
+LLM_EFFORT_MODELS=                 # modèles qui raisonnent toujours : l'assistant leur demande de le faire moins (openrouter/fabricant/*, ADR-079)
 LLM_DENY_DATA_COLLECTION=true      # OpenRouter : écarte les fournisseurs qui conservent les requêtes
 LLM_ZERO_DATA_RETENTION=false      # true : uniquement les fournisseurs qui ne gardent rien (plus strict)
 VOICE_LISTEN_MODELS=… VOICE_SPEAK_MODELS=… VOICE_NAMES=…  # ce que « Essayer la voix » essaie, dans l'ordre (ADR-071)

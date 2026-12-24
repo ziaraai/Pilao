@@ -179,13 +179,12 @@ def _beyond(model: str, effort: str | None) -> dict[str, Any]:
     return {"extra_body": extra} if extra else {}
 
 
-def _to_keep(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The same, with two marks for the provider: the rules (the first message) and all that was
-    said so far are kept a few minutes, and not read again in full at the next call. LiteLLM
-    drops the marks for the models that do not know them."""
-    ends = (0, len(messages) - 1)
-    mark = {"cache_control": {"type": "ephemeral"}}
-    return [{**m, **mark} if i in ends else m for i, m in enumerate(messages)]
+def _rules_kept(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The same, with a mark for the provider: it keeps the first message a few minutes, and does
+    not read it again in full at the next call. The rules only: what a company says is in the
+    messages after, never marked. LiteLLM drops the mark for the models that do not know it."""
+    rules, *said = messages
+    return [{**rules, "cache_control": {"type": "ephemeral"}}, *said]
 
 
 def complete[T: BaseModel](
@@ -202,7 +201,7 @@ def complete[T: BaseModel](
     again: bool = False,
 ) -> LlmResult[T]:
     """``effort``: how much the model reasons first, when it can be told. ``again``: the same
-    beginning is sent again within minutes (a conversation)."""
+    rules (the first message, nothing of the company in it) are sent again within minutes."""
     model = model_for(task)
     wanted: dict[str, Any] = {"effort": effort} if effort else {}
     ensure_budget(db, org_id)
@@ -214,7 +213,7 @@ def complete[T: BaseModel](
     for attempt in range(2):  # one call + one corrective retry
         began = time.monotonic()
         try:
-            sent = _to_keep(conversation) if again else conversation
+            sent = _rules_kept(conversation) if again else conversation
             content, t_in, t_out, c = _call_provider(model, sent, max_tokens, **wanted)
         except LlmTruncated as cut:  # asking to fix the JSON would be cut the same way
             in_tokens, out_tokens, cost = in_tokens + cut.t_in, out_tokens + cut.t_out, cost + cut.c
