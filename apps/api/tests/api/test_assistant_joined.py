@@ -315,6 +315,7 @@ def test_a_file_that_says_nothing_asks_what_to_do(
     models.steps.append(place())
     out = say(c, "Voici un fichier.", None, give(c, ("courrier.pdf", LETTER)))
     assert "courrier.pdf" in out["text"] and out["text"].endswith("?")
+    assert "l'enregistrer comme devis" in out["text"] and "coffre-fort" in out["text"]
 
 
 def test_a_file_is_thrown_away(

@@ -3140,13 +3140,14 @@ function fakeMicrophone() {
   }
   // kept through a reload; the draft deleted from its card
   await page.reload();
-  await talk.getByRole("link", { name: "Relire" }).waitFor();
-  await talk.getByRole("button", { name: "Supprimer" }).click();
+  await talk.getByRole("link", { name: "Relire" }).last().waitFor();
+  await talk.getByRole("button", { name: "Supprimer" }).last().click();
   await talk.getByRole("button", { name: "Oui, supprimer" }).click();
   await page.waitForURL("**/crm/devis");
   await talk
     .getByRole("link", { name: "Relire" })
-    .waitFor({ state: "detached" });
+    .first()
+    .waitFor({ state: "detached" }); // every card of it
   // on a phone: the whole screen, then the answer above the bubble when a record opens
   await page.getByRole("button", { name: "Fermer", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });

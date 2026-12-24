@@ -94,6 +94,7 @@ def remind(ask: Asker, args: arg.Reminder) -> ToolOut:
         at = _at(args.day, args.time, args.in_minutes)
     except NotADate as exc:
         return ask_for(str(exc))
+    text = " ".join(args.text.split())  # one line: it is the subject of the e-mail
     pending = waiting(ask.db, ask.user)
     if len(pending) >= MOST:
         return refused(f"Vous avez déjà {MOST} rappels à venir.")
@@ -101,16 +102,16 @@ def remind(ask: Asker, args: arg.Reminder) -> ToolOut:
     if args.what and ask.kinds:  # a name that matches nothing does not lose the reminder
         found = one_of(ask, args.what, ask.kinds)
         href = None if isinstance(found, ToolOut) else found.href
-    if not any(r.text == args.text and r.due_at == at for r in pending):
+    if not any(r.text == text and r.due_at == at for r in pending):
         ask.db.add(
             AssistantReminder(
-                org_id=ask.org.id, user_id=ask.user.id, text=args.text, due_at=at, href=href
+                org_id=ask.org.id, user_id=ask.user.id, text=text, due_at=at, href=href
             )
         )
         ask.db.commit()
     return ToolOut(
         ok=True,
-        facts={"fait": f"Je vous le rappelle {_in_words(at)}, ici et par e-mail : « {args.text} »"},
+        facts={"fait": f"Je vous le rappelle {_in_words(at)}, ici et par e-mail : « {text} »"},
     )
 
 

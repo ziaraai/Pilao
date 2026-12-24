@@ -67,6 +67,9 @@ def test_no_day_nor_hour_is_guessed(c: TestClient) -> None:
     morning = use(c, "remind", text="Appeler Dupont", day=later(5))["facts"]["fait"]
     assert "à 8 h 30" in morning
     assert use(c, "remind", text="Le four", in_minutes=10)["ok"] is True
+    # on one line: it is the subject of its e-mail
+    use(c, "remind", text="Appeler\nMartin", in_minutes=20)
+    assert "Appeler Martin" in [r["text"] for r in c.get("/assistant/reminders").json()]
 
 
 def test_a_reminder_moves_ends_or_goes(c: TestClient) -> None:

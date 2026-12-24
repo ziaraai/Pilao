@@ -84,7 +84,7 @@ def _group(ask: Asker, place: str | None, files: list[_Given], args: arg.FilesTo
         if place == "quote":
             return _quotes(ask, files)
         if place is None:
-            return ToolOut(ok=False, facts={"a_demander": _what_to_do(files)}, cards=cards)
+            return ToolOut(ok=False, facts={"a_demander": _what_to_do(ask, files)}, cards=cards)
         if not ask.bids:
             return ToolOut(ok=False, facts={"probleme": NO_TENDERS}, cards=cards)
         if placed and place != "vault":
@@ -120,12 +120,17 @@ def _names(files: list[_Given]) -> str:
     return ", ".join(f"« {record.filename} »" for _, record in files)
 
 
-def _what_to_do(files: list[_Given]) -> str:
-    it = ("le", "l'") if len(files) == 1 else ("les", "les ")
-    return (
-        f"Que faire de {_names(files)} : {it[0]} lire et vous dire ce qu'il y a dedans, "
-        f"{it[1]}ajouter à un dossier, ou {it[0]} garder au coffre-fort ?"
-    )
+def _what_to_do(ask: Asker, files: list[_Given]) -> str:
+    """What this account can do of files nobody recognizes."""
+    one = len(files) == 1
+    it, them = ("le", "l'") if one else ("les", "les ")
+    ways = [f"{it} lire et vous dire ce qu'il y a dedans"]
+    if ask.crm and ask.prices:
+        ways.append(f"{them}enregistrer comme devis")
+    if ask.bids:
+        ways += [f"{them}ajouter à un dossier", f"{it} garder au coffre-fort"]
+    choice = f"{', '.join(ways[:-1])}, ou {ways[-1]}" if len(ways) > 1 else ways[0]
+    return f"Que faire de {_names(files)} : {choice} ?"
 
 
 def _went(files: list[_Given], place: str, to: uuid.UUID) -> None:
