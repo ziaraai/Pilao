@@ -189,6 +189,9 @@ class InlineQueue:
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None:
         pass  # nor consultations
 
+    def enqueue_change_passage(self, comment_id: uuid.UUID) -> None:
+        pass  # nor comments
+
     def enqueue_review_point(self, comment_id: uuid.UUID) -> None:
         pass  # nor comments
 

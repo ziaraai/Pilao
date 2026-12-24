@@ -31,6 +31,7 @@ def test_paid_actions() -> None:
         ("profile_prefill", "Pré-remplir le profil depuis vos documents", 1, "profile_extraction"),
         ("point_review", "Relire un point de l'analyse", 1, "point_review"),
         ("marker_fill", "Compléter une information", 0, "marker_fill"),
+        ("passage_change", "Corriger un passage du mémoire", 0, "passage_change"),
         ("price_read", "Lire un fichier de prix", 1, "price_read"),
         ("surface_read", "Lire les surfaces", 1, "surface_read"),
         ("quote_draft", "Préparer un devis", 1, "quote_draft"),

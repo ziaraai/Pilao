@@ -48,7 +48,9 @@ type Draft = {
 
 /** Chapters are drafted by background jobs, then the matrix: poll until both are done. */
 const working = (m: Memoir) =>
-  m.status === "generating" || m.conformity_status === "pending";
+  m.status === "generating" ||
+  m.conformity_status === "pending" ||
+  m.sections.some((s) => s.comments.some((c) => c.status === "working"));
 
 export function MemoirSection({
   bidId,
@@ -599,8 +601,9 @@ function Drafting({
           <Alert tone="warning">{memoir.page_warning}</Alert>
         )}
         <Alert tone="info">
-          Brouillon à relire : vérifiez chaque passage signalé, complétez les «
-          [À COMPLÉTER] » et validez les engagements avant de déposer.
+          Brouillon à relire. Touchez un passage pour dire ce qu&apos;il faut
+          changer ou compléter : seul ce passage change. Vérifiez les chiffres
+          signalés et les engagements avant de déposer.
         </Alert>
         {memoir.sections.map((s) => (
           <ChapterView

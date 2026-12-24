@@ -20,6 +20,7 @@ TASK_MODELS = {
     "tender_scoring": "llm_model_scoring",
     "compliance_reading": "llm_model_vision",
     "marker_fill": "llm_model_generation",  # one sentence completed (ADR-048)
+    "passage_change": "llm_model_generation",  # a commented passage of the memoir (ADR-078)
     "price_read": "llm_model_extraction",  # the cells to price in a BPU / DPGF / DQE (ADR-049)
     "point_review": "llm_model_extraction",  # a commented point of the analysis (ADR-068)
     "surface_read": "llm_model_extraction",  # the surfaces to clean in a DCE (ADR-062)
@@ -35,6 +36,7 @@ MODEL_LABELS = {
     "tender_scoring": "Note des annonces",
     "compliance_reading": "Lecture des attestations",
     "marker_fill": "Compléter une information",
+    "passage_change": "Correction d'un passage du mémoire",
     "price_read": "Lecture des fichiers de prix",
     "point_review": "Relecture d'un point de l'analyse",
     "surface_read": "Lecture des surfaces",

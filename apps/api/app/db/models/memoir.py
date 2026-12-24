@@ -117,6 +117,42 @@ class MarkerFill(IdMixin, TimestampMixin, OrgScoped, Base):
     )
 
 
+class MemoirComment(IdMixin, TimestampMixin, OrgScoped, Base):
+    """What the company says about a passage of the memoir, or about a chapter (ADR-078): the AI
+    changes what it says there and nothing else. Given again when the chapter is redrafted."""
+
+    __tablename__ = "memoir_comments"
+    __table_args__ = (
+        CheckConstraint("status in ('working','done','error')", name="status"),
+        CheckConstraint("outcome is null or outcome in ('changed','unchanged')", name="outcome"),
+        Index("ix_memoir_comments_bid_id_created_at", "bid_id", "created_at"),
+    )
+
+    bid_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("bids.id", ondelete="CASCADE"), nullable=False
+    )
+    # the chapter it was made on; the words of its title find it again in a later memoir
+    section_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("memoir_sections.id", ondelete="SET NULL"), index=True
+    )
+    chapter: Mapped[str] = mapped_column(Text, nullable=False)
+    passage: Mapped[str | None] = mapped_column(Text)  # null: about the whole chapter
+    place: Mapped[int | None] = mapped_column(Integer)  # of the passage, when two say the same
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="working")
+    error: Mapped[str | None] = mapped_column(Text)
+    outcome: Mapped[str | None] = mapped_column(Text)
+    answer: Mapped[str | None] = mapped_column(Text)
+    # {revision, pieces: [{before, after}]}: what « Annuler » puts back
+    change: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    undone: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
 class MemoirSectionRevision(IdMixin, TimestampMixin, OrgScoped, Base):
     """US-4.4 CA4: every text a chapter has had (drafted, edited, restored) is kept."""
 

@@ -509,6 +509,25 @@ export type MemoirSection = {
   revision: number;
   /** Lot 4: relaunching this failed chapter costs nothing (its failure kept the credits). */
   relaunch_free: boolean;
+  /** What the company asked to change in it (ADR-078), the oldest first. */
+  comments: MemoirComment[];
+};
+
+/** A comment on a passage of the memoir (or on the chapter), and what the AI made of it. */
+export type MemoirComment = {
+  id: string;
+  text: string;
+  passage: string | null;
+  place: number | null;
+  status: "working" | "done" | "error";
+  error: string | null;
+  outcome: "changed" | "unchanged" | null;
+  answer: string | null;
+  /** The passages as they were rewritten: the answer is shown under them. */
+  new_text: string[];
+  can_undo: boolean;
+  undone: boolean;
+  created_at: string;
 };
 export type Revision = {
   id: string;

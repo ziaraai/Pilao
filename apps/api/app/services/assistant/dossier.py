@@ -652,22 +652,39 @@ def search_tender(ask: Asker, args: arg.TenderSearch) -> ToolOut:
 # ---------- the chapters of the memoir --------------------------------------------------------
 
 
+def chapters_of(ask: Asker, bid: Bid) -> list[MemoirSection]:
+    """The chapters of the latest memoir, in its order; none before its plan."""
+    memoir = missing.latest_memoir(ask.db, bid)
+    if memoir is None:
+        return []
+    return list(
+        ask.db.scalars(
+            select(MemoirSection)
+            .where(MemoirSection.memoir_id == memoir.id)
+            .order_by(MemoirSection.position)
+        )
+    )
+
+
+def chapters_named(sections: list[MemoirSection], title: str) -> list[MemoirSection]:
+    """The chapter of this title; else those whose title says these words, or begins them."""
+    exact = [s for s in sections if normalize(s.title) == normalize(title)]
+    wanted = stems(title)
+    return (
+        exact
+        or [s for s in sections if all(w in normalize(s.title).split() for w in wanted)]
+        or [s for s in sections if all(w in normalize(s.title) for w in wanted)]
+    )
+
+
 def read_chapter(ask: Asker, args: arg.Chapter) -> ToolOut:
     bid = dossier_of(ask, args.what)
     if isinstance(bid, ToolOut):
         return bid
-    memoir = missing.latest_memoir(ask.db, bid)
-    if memoir is None:
+    sections = chapters_of(ask, bid)
+    if not sections:
         return ToolOut(ok=False, facts={"probleme": "Le mémoire n'est pas encore préparé."})
-    sections = ask.db.scalars(
-        select(MemoirSection)
-        .where(MemoirSection.memoir_id == memoir.id)
-        .order_by(MemoirSection.position)
-    ).all()
-    wanted = stems(args.chapter)
-    named = [s for s in sections if all(w in normalize(s.title).split() for w in wanted)] or [
-        s for s in sections if all(w in normalize(s.title) for w in wanted)
-    ]
+    named = chapters_named(sections, args.chapter)
     if len(named) != 1:
         return ToolOut(
             ok=False,

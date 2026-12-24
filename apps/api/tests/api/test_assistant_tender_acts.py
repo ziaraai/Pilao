@@ -295,7 +295,8 @@ def test_a_notice_is_followed_set_aside_and_brought_back(
 def test_each_action_needs_its_module_and_its_right(
     c: TestClient, make_client: Factory, outbox: Outbox, db: Session
 ) -> None:
-    acts = {"create_tender", "change_tender", "work_on_tender", "rewrite_chapter", "fill_missing"}
+    acts = {"create_tender", "change_tender", "work_on_tender", "change_memoir"}
+    acts |= {"rewrite_chapter", "fill_missing"}
     crm = crm_company(make_client, outbox, db, 2, modules=("crm", "assistant"))
     assert acts <= offered(c) and not acts & offered(crm)
     assert "follow_notice" in offered(c) and "follow_notice" not in offered(crm)

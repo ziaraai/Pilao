@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import uuid
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -56,10 +57,10 @@ SECTION_STALE_AFTER = timedelta(seconds=4 * DRAFT_JOB_TIMEOUT_SECONDS)
 SECTION_INTERRUPTED = "La rédaction de ce chapitre s'est interrompue. Relancez-la."
 
 
-def _tag_safe(text: str) -> str:
+def tag_safe(text: str) -> str:
     """Data inside our XML-like tags must not be able to close them (prompt injection)."""
     return re.sub(
-        r"</?\s*(excerpt|requirements|company_data|company_excerpts|references|tender|section|memoir|previous|marker|sentence)",
+        r"</?\s*(excerpt|requirements|company_data|company_excerpts|references|tender|section|memoir|previous|marker|sentence|chapter|passage|comment|market|company_comments)",
         "‹",
         text,
     )
@@ -152,7 +153,7 @@ MAX_SITE_FACTS = 25
 
 
 def _cited(r: Requirement, path: str | None) -> str:
-    return f"{_tag_safe(r.text)} (source : {path or 'DCE'}{f' p. {r.page}' if r.page else ''})"
+    return f"{tag_safe(r.text)} (source : {path or 'DCE'}{f' p. {r.page}' if r.page else ''})"
 
 
 def _site_facts(db: Session, memoir: Memoir, own_refs: list[str]) -> str:
@@ -173,6 +174,19 @@ def _site_facts(db: Session, memoir: Memoir, own_refs: list[str]) -> str:
         .limit(MAX_SITE_FACTS)
     ).all()
     return "\n".join(f"- {_cited(r, path)}" for r, path in rows) or "(aucune donnée de site)"
+
+
+def _listed(requirements: Sequence[tuple[Requirement, str | None]]) -> str:
+    return (
+        "\n".join(f"- [{r.ref}] {_cited(r, path)}" for r, path in requirements)
+        or "(aucune exigence rattachée à ce chapitre)"
+    )
+
+
+def chapter_market(db: Session, memoir: Memoir, section: MemoirSection) -> str:
+    """What the DCE asks of a chapter and says of the site, as the drafting is given it."""
+    refs = section.requirement_refs
+    return f"{_listed(_requirements(db, memoir, refs))}\n{_site_facts(db, memoir, refs)}"
 
 
 def _amount(value: Any, data: dict[str, Any] | None = None) -> str:
@@ -324,10 +338,7 @@ def run_draft_section(
     data: dict[str, Any] = analysis.data or {}
     key_info = data.get("key_info") or {}
     requirements = _requirements(db, memoir, section.requirement_refs)
-    req_block = (
-        "\n".join(f"- [{r.ref}] {_cited(r, path)}" for r, path in requirements)
-        or "(aucune exigence rattachée à ce chapitre)"
-    )
+    req_block = _listed(requirements)
     query = " ".join([section.title, *(r.text for r, _ in requirements)])
     try:
         hits = search_chunks(db, org, embedder, query, EXCERPTS_PER_CHAPTER)
@@ -336,7 +347,7 @@ def run_draft_section(
     excerpts = {str(c.id): (c, title) for c, title, _ in hits}
     excerpt_block = (
         "\n".join(
-            f'<excerpt id="{c.id}" source="{_tag_safe(title)}{f" p. {c.page_from}" if c.page_from else ""}">\n{_tag_safe(c.content)}\n</excerpt>'
+            f'<excerpt id="{c.id}" source="{tag_safe(title)}{f" p. {c.page_from}" if c.page_from else ""}">\n{tag_safe(c.content)}\n</excerpt>'
             for c, title, _ in hits
         )
         or "(aucun extrait : la base documentaire est vide ou rien n'y correspond)"
@@ -347,16 +358,19 @@ def run_draft_section(
     if section.instruction or section.content_md:
         instruction = (
             "Nouvelle version de ce chapitre. Consigne de l'entreprise : "
-            f"{_tag_safe(section.instruction or 'améliorer le chapitre')}\n<previous>\n{_tag_safe(section.content_md or '')}\n</previous>"
+            f"{tag_safe(section.instruction or 'améliorer le chapitre')}\n<previous>\n{tag_safe(section.content_md or '')}\n</previous>"
         )
 
-    comments = _tag_safe(company_word.said(db, bid.id).text)  # ADR-075
+    # ADR-075, ADR-078: about the tender, then about this chapter in an earlier version
+    comments = tag_safe(
+        company_word.said(db, bid.id).text + company_word.said_of_chapter(db, bid.id, section.title)
+    )
     prompt = load_prompt(CHAPTER_PROMPT)
     title_value = (key_info.get("title") or {}).get("value") or bid.title
     system, user = prompt.render(
-        tender_title=_tag_safe(str(title_value)),
-        buyer_name=_tag_safe(bid.buyer_name or "non précisé"),
-        duration=_tag_safe(str((key_info.get("duration") or {}).get("value") or "non précisée")),
+        tender_title=tag_safe(str(title_value)),
+        buyer_name=tag_safe(bid.buyer_name or "non précisé"),
+        duration=tag_safe(str((key_info.get("duration") or {}).get("value") or "non précisée")),
         amount=_amount((key_info.get("estimated_amount_eur_ht") or {}).get("value"), data),
         site_facts=_site_facts(db, memoir, section.requirement_refs),
         company_comments=comments,
@@ -555,9 +569,9 @@ def run_conformity(db: Session, memoir_id: uuid.UUID) -> None:
     if requirements:
         prompt = load_prompt(MATRIX_PROMPT)
         system, user = prompt.render(
-            requirements="\n".join(f"- [{r.ref}] {_tag_safe(r.text)}" for r in requirements),
+            requirements="\n".join(f"- [{r.ref}] {tag_safe(r.text)}" for r in requirements),
             sections="\n".join(
-                f'<section id="{s.id}" title="{_tag_safe(s.title)}">\n{_tag_safe(s.content_md or "")}\n</section>'
+                f'<section id="{s.id}" title="{tag_safe(s.title)}">\n{tag_safe(s.content_md or "")}\n</section>'
                 for s in sections
             ),
         )

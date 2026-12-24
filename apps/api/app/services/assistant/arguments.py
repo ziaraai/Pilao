@@ -557,6 +557,21 @@ class ChapterRewrite(Arguments):
     instruction: Text | None = Field(default=None, description="Ce qu'il faut y changer.")
 
 
+class MemoirChange(Arguments):
+    what: Words = Field(description="Le dossier. " + WHAT)
+    change: Text | None = Field(
+        default=None, description="Ce qu'il faut changer, avec les mots de la personne."
+    )
+    passage: Text | None = Field(
+        default=None, description="Des mots du passage, comme le mémoire les écrit."
+    )
+    chapter: Words | None = Field(default=None, description="Le titre du chapitre, s'il est dit.")
+    everywhere: Yes = Field(
+        default=False, description="« Partout » : tous les chapitres qui parlent de `passage`."
+    )
+    undo: Yes = Field(default=False, description="Annuler la dernière correction du mémoire.")
+
+
 class Filled(Arguments):
     missing: Words = Field(description="Le manque, comme read_tender l'écrit : « Lieu et date ».")
     answer: Text | None = Field(

@@ -139,6 +139,23 @@ def fill(prompt):
     return {"sentence": done, "filled": done != sentence}
 
 
+def change(system, prompt):
+    """A comment on the memoir (ADR-078): a marker is answered, « X » replaces « Y »."""
+    shown = {int(n): t for n, t in re.findall(r'<passage n="(\d+)">\n(.*?)\n</passage>', prompt, re.S)}
+    said = re.search(r"<comment>\n(.*?)\n</comment>", prompt, re.S).group(1)
+    only = re.search(r"Ne change que le passage (\d+)", system)
+    words = re.search(r"« ?(.+?) ?» au lieu de « ?(.+?) ?»", said)
+    done = []
+    for n in [int(only.group(1))] if only else sorted(shown):
+        text = re.sub(r"\[\s*À COMPLÉTER[^\]]*\]", said, shown[n]) if only else shown[n]
+        if words:
+            text = shown[n].replace(words.group(2), words.group(1))
+        if text != shown[n]:
+            done.append({"passage": n, "action": "replace", "text": text})
+    answer = "J'ai écrit ce que vous avez dit." if done else "Dites-moi ce que vous voulez lire à la place."
+    return {"changes": done, "answer": answer}
+
+
 def matrix(prompt):
     sections = re.findall(r'<section id="([^"]+)" title="[^"]*">\n(.*?)\n</section>', prompt, re.S)
     items = []
@@ -286,6 +303,7 @@ class H(BaseHTTPRequestHandler):
         answer = (assistant(talk) if len(talk) > 1 and "<question>" in str(talk[1]["content"])
                   else {"ok": True} if '{"ok": true}' in system  # lot 5: a model's trial
                   else review(prompt) if "<commentaire>" in prompt
+                  else change(system, prompt) if "<comment>" in prompt
                   else SURFACES if "<lignes>" in prompt
                   else CONSULTATION if "<files>" in prompt
                   else profile(prompt) if "<profile_document" in prompt

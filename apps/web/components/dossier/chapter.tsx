@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import { PaidButton } from "@/components/paid-button";
+import { ChapterComments, Passages } from "@/components/dossier/passages";
 import { Markdown } from "@/components/markdown";
 import { Alert, Badge, Button, Field, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -67,7 +68,9 @@ export function ChapterView({
             className="ml-auto py-1"
             onClick={() => setEditing(true)}
           >
-            {section.content_md ? "Modifier" : "Écrire ce chapitre"}
+            {section.content_md
+              ? "Modifier tout le texte"
+              : "Écrire ce chapitre"}
           </Button>
         )}
       </div>
@@ -87,7 +90,15 @@ export function ChapterView({
         />
       ) : section.content_md ? (
         <>
-          <Markdown source={section.content_md} highlights={highlights} />
+          {busy ? (
+            <Markdown source={section.content_md} highlights={highlights} />
+          ) : (
+            <Passages
+              section={section}
+              highlights={highlights}
+              onChange={onChange}
+            />
+          )}
           {highlights.length > 0 && <Legend />}
         </>
       ) : (
@@ -149,6 +160,7 @@ export function ChapterView({
       )}
       {!busy && !editing && (
         <div className="space-y-2">
+          <ChapterComments comments={section.comments} onChange={onChange} />
           <Regenerate section={section} onChange={onChange} />
           {section.revision > 0 && (
             <History
@@ -362,9 +374,14 @@ function Regenerate({
 }
 
 function originLabel(r: Revision): string {
-  if (r.origin === "generated")
+  if (r.origin === "generated") {
+    if (r.instruction?.startsWith("Commentaire :"))
+      return "Corrigée d'après votre commentaire";
     return r.instruction ? "Régénérée par Pilao" : "Rédigée par Pilao";
+  }
   const who = r.author ?? "un utilisateur supprimé";
+  if (r.instruction?.startsWith("Annulé :"))
+    return `Correction annulée par ${who}`;
   return r.origin === "edited" ? `Modifiée par ${who}` : `Restaurée par ${who}`;
 }
 
@@ -407,7 +424,9 @@ function History({
             </p>
             {r.instruction && (
               <p className="text-xs text-slate-500">
-                Consigne : {r.instruction}
+                {/^(Commentaire|Annulé) :/.test(r.instruction)
+                  ? r.instruction
+                  : `Consigne : ${r.instruction}`}
               </p>
             )}
             <div className="flex gap-2">

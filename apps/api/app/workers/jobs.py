@@ -28,6 +28,7 @@ from app.services.document_reading import get_document_reader
 from app.services.exports import run_export
 from app.services.knowledge import run_index_document
 from app.services.marker_fill import run_fill_marker
+from app.services.memoir_comments import run_change_passage
 from app.services.memoir_drafting import run_conformity, run_draft_section
 from app.services.org_data import run_org_export
 from app.services.pricing import run_read_prices
@@ -236,6 +237,11 @@ def read_consultation_job(read_id: str) -> None:
 def review_point_job(comment_id: str) -> None:
     with get_sessionmaker()() as db:
         run_review_point(db, uuid.UUID(comment_id))
+
+
+def change_passage_job(comment_id: str) -> None:
+    with get_sessionmaker()() as db:
+        run_change_passage(db, uuid.UUID(comment_id))
 
 
 def read_surfaces_job(read_id: str) -> None:

@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 
 import {
+  type Block,
   type Highlight,
   type Inline,
   type Marked,
@@ -19,7 +20,13 @@ const CHECK_TITLE: Record<Highlight["kind"], string> = {
   commitment: "Engagement : à valider",
 };
 
-function Text({ parts, terms }: { parts: Inline[]; terms: Highlight[] }) {
+export function MarkdownText({
+  parts,
+  terms,
+}: {
+  parts: Inline[];
+  terms: Highlight[];
+}) {
   const marked: Marked[] = highlight(parts, terms);
   return (
     <>
@@ -51,7 +58,79 @@ function Text({ parts, terms }: { parts: Inline[]; terms: Highlight[] }) {
   );
 }
 
-/** A chapter as the buyer will read it. Titles start at h3: the page owns h1 and h2. */
+/** One block. Titles start at h3: the page owns h1 and h2. */
+export function MarkdownBlock({
+  block: b,
+  highlights = [],
+}: {
+  block: Block;
+  highlights?: Highlight[];
+}) {
+  if (b.type === "heading") {
+    const Tag = b.level <= 2 ? "h3" : b.level === 3 ? "h4" : "h5";
+    const size =
+      b.level <= 2
+        ? "text-base font-semibold text-brand-navy"
+        : "text-sm font-semibold text-slate-900";
+    return (
+      <Tag className={size}>
+        <MarkdownText parts={b.text} terms={highlights} />
+      </Tag>
+    );
+  }
+  if (b.type === "list") {
+    const Tag = b.ordered ? "ol" : "ul";
+    return (
+      <Tag
+        className={`space-y-1 pl-5 ${b.ordered ? "list-decimal" : "list-disc"}`}
+      >
+        {b.items.map((item, j) => (
+          <li key={j}>
+            <MarkdownText parts={item} terms={highlights} />
+          </li>
+        ))}
+      </Tag>
+    );
+  }
+  if (b.type === "table") {
+    return (
+      <div className="overflow-x-auto">
+        <table className="min-w-full border-collapse text-left text-sm">
+          <thead>
+            <tr>
+              {b.head.map((cell, j) => (
+                <th
+                  key={j}
+                  className="border border-slate-200 bg-slate-50 px-2 py-1 font-semibold"
+                >
+                  <MarkdownText parts={cell} terms={highlights} />
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {b.rows.map((row, j) => (
+              <tr key={j}>
+                {row.map((cell, k) => (
+                  <td key={k} className="border border-slate-200 px-2 py-1">
+                    <MarkdownText parts={cell} terms={highlights} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  return (
+    <p>
+      <MarkdownText parts={b.text} terms={highlights} />
+    </p>
+  );
+}
+
+/** A chapter as the buyer will read it. */
 export function Markdown({
   source,
   highlights = [],
@@ -61,74 +140,9 @@ export function Markdown({
 }) {
   return (
     <div className="space-y-3 text-sm leading-relaxed text-slate-800">
-      {parseMarkdown(source).map((b, i) => {
-        if (b.type === "heading") {
-          const Tag = b.level <= 2 ? "h3" : b.level === 3 ? "h4" : "h5";
-          const size =
-            b.level <= 2
-              ? "text-base font-semibold text-brand-navy"
-              : "text-sm font-semibold text-slate-900";
-          return (
-            <Tag key={i} className={size}>
-              <Text parts={b.text} terms={highlights} />
-            </Tag>
-          );
-        }
-        if (b.type === "list") {
-          const Tag = b.ordered ? "ol" : "ul";
-          return (
-            <Tag
-              key={i}
-              className={`space-y-1 pl-5 ${b.ordered ? "list-decimal" : "list-disc"}`}
-            >
-              {b.items.map((item, j) => (
-                <li key={j}>
-                  <Text parts={item} terms={highlights} />
-                </li>
-              ))}
-            </Tag>
-          );
-        }
-        if (b.type === "table") {
-          return (
-            <div key={i} className="overflow-x-auto">
-              <table className="min-w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr>
-                    {b.head.map((cell, j) => (
-                      <th
-                        key={j}
-                        className="border border-slate-200 bg-slate-50 px-2 py-1 font-semibold"
-                      >
-                        <Text parts={cell} terms={highlights} />
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {b.rows.map((row, j) => (
-                    <tr key={j}>
-                      {row.map((cell, k) => (
-                        <td
-                          key={k}
-                          className="border border-slate-200 px-2 py-1"
-                        >
-                          <Text parts={cell} terms={highlights} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          );
-        }
-        return (
-          <p key={i}>
-            <Text parts={b.text} terms={highlights} />
-          </p>
-        );
-      })}
+      {parseMarkdown(source).map((block, i) => (
+        <MarkdownBlock key={i} block={block} highlights={highlights} />
+      ))}
     </div>
   );
 }

@@ -228,6 +228,7 @@ class FakeQueue:
         self.pending_consultation_reads: list[uuid.UUID] = []
         self.pending_surface_reads: list[uuid.UUID] = []
         self.pending_reviews: list[uuid.UUID] = []
+        self.pending_changes: list[uuid.UUID] = []
         self.pending_quotes: list[tuple[uuid.UUID, bool]] = []
         self.pending_invoice_files: list[uuid.UUID] = []
         self.pending_order_files: list[uuid.UUID] = []
@@ -545,6 +546,19 @@ class FakeQueue:
             comment_id = self.pending_reviews.pop(0)
             with _new_session(self._conn) as session:
                 run_review_point(session, comment_id)
+
+    def enqueue_change_passage(self, comment_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_changes.append(comment_id)
+
+    def drain_changes(self) -> None:
+        from app.services.memoir_comments import run_change_passage
+
+        while self.pending_changes:
+            comment_id = self.pending_changes.pop(0)
+            with _new_session(self._conn) as session:
+                run_change_passage(session, comment_id)
 
     def enqueue_read_surfaces(self, read_id: uuid.UUID) -> None:
         if self.down:

@@ -73,6 +73,8 @@ MODULES: tuple[Module, ...] = (
             PaidAction("point_review", "Relire un point de l'analyse", 1, "point_review"),
             # « Ce qu'il manque » (ADR-048): one sentence completed with the profile's data
             PaidAction("marker_fill", "Compléter une information", 0, "marker_fill"),
+            # A comment on the memoir (ADR-078): one passage changed as the company says
+            PaidAction("passage_change", "Corriger un passage du mémoire", 0, "passage_change"),
             # Chiffrage (ADR-049): the AI finds the cells to price in the buyer's file
             PaidAction("price_read", "Lire un fichier de prix", 1, "price_read"),
             # Estimated hours (ADR-062): the surfaces and frequencies written in the DCE

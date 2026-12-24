@@ -44,6 +44,7 @@ from app.db.models.memoir import (
     ConformityItem,
     MarkerFill,
     Memoir,
+    MemoirComment,
     MemoirSection,
     MemoirSectionRevision,
 )
@@ -138,6 +139,7 @@ __all__ = [
     "LoginAttempt",
     "MarkerFill",
     "Memoir",
+    "MemoirComment",
     "MemoirSection",
     "MemoirSectionRevision",
     "Notification",

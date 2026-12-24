@@ -51,6 +51,8 @@ class JobQueue(Protocol):
     def enqueue_read_prices(self, sheet_id: uuid.UUID) -> None: ...
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None: ...
     def enqueue_review_point(self, comment_id: uuid.UUID) -> None: ...
+
+    def enqueue_change_passage(self, comment_id: uuid.UUID) -> None: ...
     def enqueue_read_surfaces(self, read_id: uuid.UUID) -> None: ...
     def enqueue_draft_quote(self, quote_id: uuid.UUID, summarize: bool) -> None: ...
     def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None: ...
@@ -211,6 +213,16 @@ class RqJobQueue:
         # A comment on the analysis (ADR-068): one model call reading one point again.
         self._q.enqueue(
             "app.workers.jobs.review_point_job",
+            str(comment_id),
+            job_timeout=600,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_change_passage(self, comment_id: uuid.UUID) -> None:
+        # A comment on the memoir (ADR-078): one model call changing one passage.
+        self._q.enqueue(
+            "app.workers.jobs.change_passage_job",
             str(comment_id),
             job_timeout=600,
             result_ttl=3600,

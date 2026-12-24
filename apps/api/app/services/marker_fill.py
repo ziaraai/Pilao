@@ -41,7 +41,7 @@ from app.domain.missing import markers, splice, units
 from app.schemas.drafting import MarkerFillOut
 from app.services import credits
 from app.services.jobs import set_job_status
-from app.services.memoir_drafting import _tag_safe, company_data_for_bid
+from app.services.memoir_drafting import company_data_for_bid, tag_safe
 from app.services.memoir_editing import add_revision, mark_matrix_stale
 from app.services.missing import BUSY_MESSAGE, latest_memoir, memoir_busy, missing_for_bid
 from app.workers.queue import JobQueue
@@ -169,9 +169,9 @@ def run_fill_marker(db: Session, fill_id: uuid.UUID) -> None:
             body, model = content, None
             for unit in reversed(units(content, fill.key)):
                 system, user = prompt.render(
-                    tender_title=_tag_safe(bid.title),
-                    marker=_tag_safe(fill.marker_text),
-                    sentence=_tag_safe(unit.text),
+                    tender_title=tag_safe(bid.title),
+                    marker=tag_safe(fill.marker_text),
+                    sentence=tag_safe(unit.text),
                     company_structured_json=company,
                 )
                 result = llm.complete(

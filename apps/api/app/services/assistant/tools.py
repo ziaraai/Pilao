@@ -43,6 +43,7 @@ from app.services.assistant import (
     files,
     filling,
     journal,
+    memoir_acts,
     sending,
     tender_acts,
     visits,
@@ -855,8 +856,16 @@ TOOLS: dict[str, Tool] = {
         tender_acts.work_on_tender,
         _bids_open,
     ),
+    "change_memoir": Tool(
+        "Changer une phrase, un chiffre ou un passage du mémoire comme la personne le dit, ou "
+        "annuler la dernière correction. Le reste du texte ne bouge pas.",
+        arg.MemoirChange,
+        memoir_acts.change_memoir,
+        _bids_open,
+    ),
     "rewrite_chapter": Tool(
-        "Faire rédiger de nouveau un chapitre du mémoire, avec ce qu'il faut y changer.",
+        "Faire rédiger de nouveau un chapitre ENTIER du mémoire, seulement si la personne le "
+        "demande. Pour changer un passage : change_memoir.",
         arg.ChapterRewrite,
         tender_acts.rewrite_chapter,
         _bids_open,

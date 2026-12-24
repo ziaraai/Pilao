@@ -113,6 +113,7 @@ def test_labels() -> None:
         "assistant_live",
         "voice_check",
         "marker_fill",
+        "passage_change",
         "price_read",
         "surface_read",
         "quote_draft",

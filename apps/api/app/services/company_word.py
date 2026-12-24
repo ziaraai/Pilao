@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import AnalysisComment
+from app.db.models import AnalysisComment, MemoirComment
 from app.domain import analysis_carry as carry
 from app.domain import analysis_points as points
 
@@ -96,3 +96,26 @@ def said(db: Session, bid_id: uuid.UUID, without: uuid.UUID | None = None) -> Sa
         for source in carry.sources_of([comment.subject, comment.change, comment.source]):
             pages.add((source["file"], source.get("page") or 1))
     return Said("\n".join(lines) or "(aucun)", numbers, frozenset(pages))
+
+
+def said_of_chapter(db: Session, bid_id: uuid.UUID, chapter: str) -> str:
+    """What the company had changed in this chapter of the memoir (ADR-078): a new version of
+    it keeps that. One taken back is not said again."""
+    comments = db.scalars(
+        select(MemoirComment)
+        .where(
+            MemoirComment.bid_id == bid_id,
+            MemoirComment.chapter == chapter,
+            MemoirComment.outcome == "changed",
+            MemoirComment.undone.is_(False),
+        )
+        .order_by(MemoirComment.created_at, MemoirComment.id)
+    )
+    lines = []
+    for comment in comments:
+        about = " ".join((comment.passage or "").split())[:300]
+        text = " ".join(comment.text.split())
+        lines.append(
+            f"Sur ce chapitre{f' (« {tagless(about)} »)' if about else ''} : « {tagless(text)} »"
+        )
+    return "".join(f"\n{line}" for line in lines[-20:])

@@ -17,6 +17,7 @@ from app.db.models import (
     DceAnalysis,
     Job,
     MarkerFill,
+    MemoirComment,
     MemoirSection,
     PriceSheet,
     Quote,
@@ -27,6 +28,7 @@ from app.services import consultation_read as consultation_svc
 from app.services import dce_analysis as analysis_svc
 from app.services import dce_retrieval as retrieval
 from app.services import marker_fill as fills_svc
+from app.services import memoir_comments as changes_svc
 from app.services import memoir_drafting as drafting
 from app.services import pricing as pricing_svc
 from app.services import profile_prefill as prefill
@@ -118,6 +120,14 @@ def sweep_stale_works(db: Session, queue: JobQueue, now: datetime | None = None)
     ).all()
     for review in reviews:
         comments_svc.close_stale(db, review)
+    changes = db.scalars(  # a commented passage left « en correction » (ADR-078)
+        select(MemoirComment).where(
+            MemoirComment.status == "working",
+            MemoirComment.updated_at < now - changes_svc.STALE_AFTER,
+        )
+    ).all()
+    for change in changes:
+        changes_svc.close_stale(db, change)
     db.commit()
     calls = live_svc.close_quiet(db, now)  # a live conversation whose page is gone (ADR-073)
     for memoir_id in {s.memoir_id for s in sections}:
@@ -133,5 +143,6 @@ def sweep_stale_works(db: Session, queue: JobQueue, now: datetime | None = None)
         + len(consultation_reads)
         + len(surface_reads)
         + len(reviews)
+        + len(changes)
         + calls
     )

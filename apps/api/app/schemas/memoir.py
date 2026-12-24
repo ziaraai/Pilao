@@ -33,6 +33,29 @@ class SectionEditIn(BaseModel):
     base_revision: int = Field(ge=0)  # the revision the user started from
 
 
+class MemoirCommentIn(BaseModel):
+    """What the company says about a passage (its words and its place), or about the chapter."""
+
+    text: str = Field(min_length=1, max_length=2000)
+    passage: str | None = Field(default=None, min_length=1, max_length=20_000)
+    place: int | None = Field(default=None, ge=0)
+
+
+class MemoirCommentOut(BaseModel):
+    id: uuid.UUID
+    text: str
+    passage: str | None
+    place: int | None
+    status: Literal["working", "done", "error"]
+    error: str | None
+    outcome: Literal["changed", "unchanged"] | None
+    answer: str | None
+    new_text: list[str]  # the passages as they were rewritten: where to show the answer
+    can_undo: bool
+    undone: bool
+    created_at: datetime
+
+
 class RestoreIn(BaseModel):
     base_revision: int = Field(ge=0)
 
@@ -75,6 +98,7 @@ class SectionOut(BaseModel):
     edited_by_user: bool
     revision: int
     relaunch_free: bool = False  # lot 4: relaunching this failed chapter costs nothing
+    comments: list[MemoirCommentOut] = []  # the oldest first (ADR-078)
 
 
 class ReferenceChoiceOut(BaseModel):

@@ -49,6 +49,19 @@ class MarkerFillOut(BaseModel):
     filled: bool = False
 
 
+class PassageChange(BaseModel):
+    passage: int
+    action: Literal["replace", "remove", "add_after"] = "replace"
+    text: str = ""
+
+
+class MemoirChangeOut(BaseModel):
+    """What the company asked of a chapter (ADR-078): the passages that change, and only them."""
+
+    changes: list[PassageChange] = []
+    answer: str = ""
+
+
 class ChapterOut(BaseModel):
     markdown: str = Field(min_length=1)
     covered_requirements: list[str] = Field(default_factory=list)

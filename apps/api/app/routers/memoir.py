@@ -13,6 +13,7 @@ from app.db.models import (
     ConformityItem,
     DceFile,
     Memoir,
+    MemoirComment,
     MemoirSection,
     MemoirSectionRevision,
     Requirement,
@@ -22,6 +23,8 @@ from app.domain.memoir_checks import count_words
 from app.schemas.memoir import (
     ConformityItemOut,
     ConformityOut,
+    MemoirCommentIn,
+    MemoirCommentOut,
     MemoirOut,
     MemoirVersionOut,
     OutlineIn,
@@ -37,6 +40,7 @@ from app.schemas.memoir import (
 from app.services import credits
 from app.services import exports as exports_svc
 from app.services import memoir as svc
+from app.services import memoir_comments as comments_svc
 from app.services import memoir_drafting as drafting
 from app.services import memoir_editing as editing
 from app.workers.queue import JobQueue, get_job_queue
@@ -58,6 +62,23 @@ def _memoir(db: ScopedDb, memoir_id: uuid.UUID) -> Memoir:
     return memoir
 
 
+def comment_out(comment: MemoirComment) -> MemoirCommentOut:
+    return MemoirCommentOut(
+        id=comment.id,
+        text=comment.text,
+        passage=comment.passage,
+        place=comment.place,
+        status=comment.status,
+        error=comment.error,
+        outcome=comment.outcome,
+        answer=comment.answer,
+        new_text=[p["after"] for p in comment.change["pieces"]] if comment.change else [],
+        can_undo=comment.change is not None and not comment.undone,
+        undone=comment.undone,
+        created_at=comment.created_at,
+    )
+
+
 def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
     sections = db.scalars(
         select(MemoirSection)
@@ -65,6 +86,10 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
         .order_by(MemoirSection.position)
     ).all()
     free = credits.free_relaunches(db, memoir.id, sections)  # lot 4
+    comments: dict[uuid.UUID, list[MemoirCommentOut]] = {}
+    for comment in comments_svc.comments_of(db, [s.id for s in sections]):
+        if comment.section_id is not None:
+            comments.setdefault(comment.section_id, []).append(comment_out(comment))
     scores = {s["id"]: s for s in memoir.reference_scores}
     selected = {str(r) for r in memoir.reference_ids}
     ids = [uuid.UUID(i) for i in dict.fromkeys([*scores, *selected])]
@@ -111,7 +136,7 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
         word_budget=memoir.word_budget,
         sections=[
             SectionOut.model_validate(s, from_attributes=True).model_copy(
-                update={"relaunch_free": s.id in free}
+                update={"relaunch_free": s.id in free, "comments": comments.get(s.id, [])}
             )
             for s in sections
         ],
@@ -234,6 +259,28 @@ def edit_section(
     section = editing.edit_section(
         db, ctx.user, _section(db, section_id), data.body_md, data.base_revision
     )
+    return memoir_out(db, db.get_one(Memoir, section.memoir_id))
+
+
+@router.post("/memoir-sections/{section_id}/comments", status_code=202)
+def comment_section(
+    section_id: uuid.UUID, data: MemoirCommentIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
+) -> MemoirOut:
+    """What to change in a passage, or in the chapter: the AI changes that and nothing else."""
+    section = _section(db, section_id)
+    text = data.text.strip()
+    if not text:
+        raise ApiError(422, "empty_comment", "Dites ce qu'il faut changer.")
+    comments_svc.start_change(db, ctx.user, section, text, data.passage, data.place, queue)
+    return memoir_out(db, db.get_one(Memoir, section.memoir_id))
+
+
+@router.post("/memoir-comments/{comment_id}/undo")
+def undo_comment(comment_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> MemoirOut:
+    comment = db.get(MemoirComment, comment_id)
+    if comment is None:
+        raise ApiError(404, "not_found", "Commentaire introuvable.")
+    section = comments_svc.undo_change(db, ctx.user, comment)
     return memoir_out(db, db.get_one(Memoir, section.memoir_id))
 
 

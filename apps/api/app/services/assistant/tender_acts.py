@@ -30,7 +30,7 @@ from app.services import memoir as memoir_svc
 from app.services.assistant import arguments as arg
 from app.services.assistant import consent, gaps
 from app.services.assistant.asker import Asker
-from app.services.assistant.dossier import cards_of, dossier_of
+from app.services.assistant.dossier import cards_of, chapters_named, chapters_of, dossier_of
 from app.services.assistant.facts import credits_spent, moment, said
 from app.services.crm_clients import BID_NAMES
 from app.services.documents import PARIS
@@ -45,7 +45,7 @@ def _screen(bid: Bid, step: str | None = None) -> str:
     return f"/dossiers/{bid.id}" + (f"?onglet={step}" if step else "")
 
 
-def _done(
+def done_on(
     ask: Asker, bid: Bid, text: str, step: str | None = None, follows: Any = None, **facts: Any
 ) -> ToolOut:
     return ToolOut(
@@ -57,7 +57,7 @@ def _done(
     )
 
 
-def _asks(ask: Asker, bid: Bid | None, question: str, **facts: Any) -> ToolOut:
+def asks(ask: Asker, bid: Bid | None, question: str, **facts: Any) -> ToolOut:
     cards = cards_of(ask, bid) if bid else []
     return ToolOut(ok=False, facts=said(a_demander=question, **facts), cards=cards)
 
@@ -71,11 +71,11 @@ def _limit(day: date, hour: time) -> datetime:
 
 def new_tender(ask: Asker, args: arg.NewTender) -> ToolOut:
     if args.day is not None and args.time is None:
-        return _asks(ask, None, _HOUR)
+        return asks(ask, None, _HOUR)
     title = normalize_name(args.title)
     for known in ask.db.scalars(select(Bid).where(Bid.status.in_(("to_review", "in_progress")))):
         if normalize_name(known.title) == title:
-            return _done(ask, known, "Ce dossier existe déjà : rien n'est créé.")
+            return done_on(ask, known, "Ce dossier existe déjà : rien n'est créé.")
     limit = _limit(args.day, args.time) if args.day and args.time else None
     bid = bids_svc.create_bid(
         ask.db,
@@ -88,7 +88,7 @@ def new_tender(ask: Asker, args: arg.NewTender) -> ToolOut:
             deadline_at=limit,
         ),
     )
-    return _done(
+    return done_on(
         ask,
         bid,
         "Dossier créé.",
@@ -109,9 +109,9 @@ def change_tender(ask: Asker, args: arg.TenderChange) -> ToolOut:
         before = bid.deadline_at.astimezone(PARIS) if bid.deadline_at else None
         day = args.day or (before.date() if before else None)
         if day is None:
-            return _asks(ask, bid, "Quel jour ?")
+            return asks(ask, bid, "Quel jour ?")
         if args.time is None:
-            return _asks(ask, bid, _HOUR)
+            return asks(ask, bid, _HOUR)
         changes["deadline_at"] = _limit(day, args.time)
     if args.title is not None:
         changes["title"] = args.title
@@ -123,13 +123,13 @@ def change_tender(ask: Asker, args: arg.TenderChange) -> ToolOut:
         if not ask.prices:
             return ToolOut(ok=False, facts={"probleme": "Ce compte ne voit pas les prix."})
         if ask.told(args.amount_euros) is None:
-            return _asks(ask, bid, "Quel est le montant de l'offre déposée ?")
+            return asks(ask, bid, "Quel est le montant de l'offre déposée ?")
         changes["submitted_amount_cents"] = round_cents(args.amount_euros * 100)
     if not changes:
-        return _asks(ask, bid, "Que faut-il changer dans ce dossier ?")
+        return asks(ask, bid, "Que faut-il changer dans ce dossier ?")
     bid = bids_svc.update_bid(ask.db, ask.user, bid, BidPatch(**changes))
     cents = changes.get("submitted_amount_cents")
-    return _done(
+    return done_on(
         ask,
         bid,
         "Dossier mis à jour.",
@@ -151,7 +151,7 @@ def _dce(ask: Asker, bid: Bid) -> ToolOut:
     if there is None and shared:
         dce_share.by_hand(ask.db, bid, ask.queue)
         text = "Le DCE était déjà dans Pilao : il se copie dans le dossier."
-        return _done(ask, bid, text, "dce")
+        return done_on(ask, bid, text, "dce")
     mode = ask.org.dce_retrieval_mode
     if mode is None and there is None:
         return ToolOut(
@@ -174,7 +174,7 @@ def _dce(ask: Asker, bid: Bid) -> ToolOut:
         queue=ask.queue,
     )
     text = "Le robot va chercher le DCE : quelques minutes. Pilao dira ici quand il est arrivé."
-    return _done(ask, bid, text, "dce", fetch.id)
+    return done_on(ask, bid, text, "dce", fetch.id)
 
 
 def _memoir(ask: Asker, bid: Bid) -> Memoir:
@@ -212,7 +212,7 @@ def _write(ask: Asker, bid: Bid) -> ToolOut:
         if waits is not None:
             return waits.model_copy(update={"cards": cards_of(ask, bid)})
     memoir_drafting.start_generation(ask.db, ask.user, memoir, ask.queue)
-    return _done(
+    return done_on(
         ask,
         bid,
         "Le mémoire se rédige : quelques minutes. Pilao dira ici quand il est prêt.",
@@ -227,7 +227,7 @@ def _forms(ask: Asker, bid: Bid, one: str | None) -> ToolOut:
         documents.generate_form(ask.db, ask.org, ask.user, bid, kind, ask.means.storage)
         for kind in ([one] if one else list(FORMS))
     ]
-    out = _done(
+    out = done_on(
         ask,
         bid,
         "Préparé, à relire et à signer.",
@@ -245,7 +245,7 @@ def _forms(ask: Asker, bid: Bid, one: str | None) -> ToolOut:
 def _export(ask: Asker, bid: Bid, step: str) -> ToolOut:
     memoir = missing.latest_memoir(ask.db, bid)
     if memoir is None:
-        return _asks(ask, bid, "Le mémoire n'existe pas encore : faut-il le rédiger ?")
+        return asks(ask, bid, "Le mémoire n'existe pas encore : faut-il le rédiger ?")
     warnings = (
         exports.export_check(ask.db, memoir).warnings
         if memoir.status not in ("draft", "generating")
@@ -261,7 +261,7 @@ def _export(ask: Asker, bid: Bid, step: str) -> ToolOut:
     if doc.status == "error":
         return ToolOut(ok=False, facts={"probleme": doc.error})
     text = f"Le fichier se prépare ({_FILES[step]}). Pilao l'ouvrira ici dès qu'il est prêt."
-    return _done(ask, bid, text, "export", doc.id)
+    return done_on(ask, bid, text, "export", doc.id)
 
 
 def work_on_tender(ask: Asker, args: arg.TenderWork) -> ToolOut:
@@ -278,7 +278,7 @@ def work_on_tender(ask: Asker, args: arg.TenderWork) -> ToolOut:
             .where(MemoirSection.memoir_id == memoir.id)
             .order_by(MemoirSection.position)
         ).all()
-        return _done(
+        return done_on(
             ask,
             bid,
             "Il existe déjà." if known else "Plan du mémoire préparé, à relire.",
@@ -301,27 +301,17 @@ def rewrite_chapter(ask: Asker, args: arg.ChapterRewrite) -> ToolOut:
     bid = dossier_of(ask, args.what)
     if isinstance(bid, ToolOut):
         return bid
-    memoir = missing.latest_memoir(ask.db, bid)
-    sections = (
-        ask.db.scalars(
-            select(MemoirSection)
-            .where(MemoirSection.memoir_id == memoir.id)
-            .order_by(MemoirSection.position)
-        ).all()
-        if memoir
-        else []
-    )
+    sections = chapters_of(ask, bid)
     if not sections:
-        return _asks(ask, bid, "Le mémoire n'existe pas encore : faut-il le rédiger ?")
-    exact = [s for s in sections if normalize_name(s.title) == normalize_name(args.chapter)]
-    found = exact or [s for s in sections if matches(args.chapter, [s.title])]
+        return asks(ask, bid, "Le mémoire n'existe pas encore : faut-il le rédiger ?")
+    found = chapters_named(sections, args.chapter)
     if len(found) != 1:
         titles = [s.title for s in found or sections][:20]
-        return _asks(ask, bid, "Quel chapitre ?", chapitres=titles)
+        return asks(ask, bid, "Quel chapitre ?", chapitres=titles)
     section = found[0]
     free = section.id in credits.free_relaunches(ask.db, section.memoir_id, [section])
     memoir_drafting.regenerate_section(ask.db, ask.user, section, args.instruction, [], ask.queue)
-    return _done(
+    return done_on(
         ask,
         bid,
         "Le chapitre se rédige de nouveau. Pilao dira ici quand il est prêt.",
@@ -371,7 +361,7 @@ def follow_notice(ask: Asker, args: arg.NoticeStep) -> ToolOut:
             facts = {"fait": "Annonce suivie.", "annonce": tender.title}
             return ToolOut(ok=True, facts=facts, open="/annonces?statut=tracked")
         dce_share.to_dossier(ask.db, bid, ask.queue)
-        return _done(ask, bid, "Annonce suivie : son dossier est ouvert.")
+        return done_on(ask, bid, "Annonce suivie : son dossier est ouvert.")
     if args.step == "dismiss":
         tenders.dismiss(ask.db, ask.user, tender.id, args.reason or BY_VOICE)
     else:
