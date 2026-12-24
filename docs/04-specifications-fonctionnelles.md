@@ -620,7 +620,7 @@ En tant que chef d'entreprise, je dépose un ancien devis (Excel, PDF, Word ou p
 
 ---
 
-## Module 8 — Assistant (ADR-069 à ADR-081)
+## Module 8 — Assistant (ADR-069 à ADR-087)
 
 L'assistant répond à une demande écrite ou dite en français, dans une fenêtre ouverte depuis toutes les pages.
 
@@ -724,6 +724,33 @@ En tant que chef d'entreprise, je donne un ancien devis à l'assistant, en fichi
 - CA7 « Envoie-le au client » : rien ne part avant « oui », avec l'adresse. Un devis dont la validité est passée : c'est dit dans la question.
 - CA8 La lecture échoue : le crédit est rendu, « Je recommence ? ». « Laisse tomber » supprime le fichier, après un « oui ».
 - CA9 À la voix : on joint, on touche le micro, on parle.
+
+**US-8.12 Corriger un brouillon et chiffrer en parlant** (ADR-083, ADR-084)
+En tant que chef d'entreprise, je dis ce qu'il faut changer dans un devis, une facture ou l'étape Prix, sans toucher aux cases.
+- CA1 « Mets 150 m² », « ajoute les vitres à 3 € », « enlève la dernière ligne », « 5 % de remise », « fais-lui un total de 1 200 € » : le brouillon est changé en une fois, le nouveau total est dit. Deux lignes possibles : il demande laquelle, et rien n'est changé.
+- CA2 « Annule » remet le brouillon comme avant. Un devis envoyé ou une facture émise ne change pas : l'assistant dit quoi faire.
+- CA3 « 2 h 30 par jour au gymnase B », « reprends les heures proposées », « baisse mes prix de 3 % », « remplis le bordereau » : l'étape Prix est remplie. Une durée dite pour une autre période que la ligne est demandée.
+- CA4 L'assistant ne propose jamais un prix. Une lecture payante est demandée d'abord, avec son prix en crédits.
+
+**US-8.13 Donner n'importe quel fichier à l'assistant** (ADR-085)
+En tant qu'utilisateur, je joins un papier et je dis où il va, ou je le laisse deviner.
+- CA1 Un Kbis ou une attestation va au coffre-fort (dates lues, à confirmer), les pièces d'un marché dans leur dossier, un ancien mémoire dans la base documentaire, un devis dans les devis (1 crédit). Plusieurs fichiers se rangent en une phrase.
+- CA2 Ce que la personne dit passe avant ce que Pilao devine ; sans ordre et sans certitude, il demande.
+- CA3 « Qu'est-ce qu'ils demandent dans ce courrier ? » : il lit et répond, sans rien ranger.
+- CA4 Un fichier jamais rangé est effacé après 30 jours. Seule la personne qui l'a donné le retrouve.
+
+**US-8.14 Le point du jour** (ADR-086)
+En tant qu'utilisateur, je vois ce qui m'attend dès que j'ouvre l'assistant.
+- CA1 La fenêtre vide montre la date et cinq lignes au plus : rappels du jour, dates limites proches, passages d'aujourd'hui, passage sans agent, factures en retard, puis le reste. Une ligne ouvre sa page. « Encore 8 choses à voir » ouvre le tableau de bord ; « Rien d'urgent aujourd'hui. » sinon.
+- CA2 Aucun crédit, aucune attente d'IA. Un compte sans « Voit les prix » n'y voit ni facture, ni devis.
+- CA3 Un nouveau jour s'ouvre sur le point du jour, même dans un onglet resté ouvert ; la conversation d'hier est dans l'historique.
+
+**US-8.15 Rappels, mémoire et anciennes conversations** (ADR-087)
+En tant qu'utilisateur, je demande à l'assistant de me rappeler une chose, ou de la retenir.
+- CA1 « Rappelle-moi lundi à 9 h d'appeler Dupont » : l'assistant dit le jour et l'heure retenus. Sans heure : 8 h 30. Une date passée est demandée.
+- CA2 À l'heure dite : un point rouge sur la bulle, une carte avec « C'est fait », « Plus tard » et la fiche concernée, et un e-mail à la personne. « Reporte-le à mardi » le déplace.
+- CA3 « Retiens que Dupont veut ses factures le 25 » : l'assistant en tient compte à chaque question. Il ne retient rien de lui-même, ni mot de passe, ni numéro de carte. « Oublie que… » l'efface.
+- CA4 « Rappels et historique », en haut de la fenêtre : les rappels, ce qui est retenu, les conversations des 90 derniers jours ; rouvrir, supprimer. Chacun ne voit que les siens.
 
 ## Module 9 — Lecteur de fichiers (ADR-082)
 

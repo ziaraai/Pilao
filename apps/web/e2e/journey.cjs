@@ -3093,6 +3093,11 @@ function fakeMicrophone() {
   await page.goto(`${WEB}/crm`);
   await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
   await page.getByText("Que puis-je faire pour vous ?").waitFor();
+  // « Le point du jour » (ADR-086), before anything is asked
+  await page
+    .getByRole("region", { name: "Le point du jour" })
+    .getByText("Date limite passée — Nettoyage PLACE E2E")
+    .waitFor();
   await page.screenshot({ path: `${S}/assistant-accueil.png` });
   await page.route(messages, (route) =>
     route.fulfill({
@@ -3123,6 +3128,16 @@ function fakeMicrophone() {
     throw new Error("the question is written twice in the conversation");
   await talk.getByText(/480,00\s€/).waitFor();
   await page.screenshot({ path: `${S}/assistant-devis.png` });
+  // its lines changed by saying it, then put back (ADR-083): the page beside follows
+  for (const [words, total] of [
+    ["mets 10 % de remise", /432,00\s€/],
+    ["annule la remise", /480,00\s€/],
+  ]) {
+    await page.getByLabel("Votre demande").fill(words);
+    await page.keyboard.press("Enter");
+    await talk.getByText(total).last().waitFor();
+    await page.getByRole("main").getByText(total).first().waitFor();
+  }
   // kept through a reload; the draft deleted from its card
   await page.reload();
   await talk.getByRole("link", { name: "Relire" }).waitFor();
@@ -3146,7 +3161,7 @@ function fakeMicrophone() {
   await page.getByRole("button", { name: "Fermer la réponse" }).click();
   await page.setViewportSize({ width: 1280, height: 900 });
   step(
-    "the assistant's window: the AI down then asked again, one draft opened beside the talk, kept by a reload, deleted from its card; on a phone the answer stays above the bubble",
+    "the assistant's window: the AI down then asked again, one draft opened beside the talk, a discount put on it then taken off by saying it, kept by a reload, deleted from its card; on a phone the answer stays above the bubble",
   );
 
   // ADR-077: it acts. A comment on the very element, seen at once beside; validated, its answer
@@ -3275,11 +3290,12 @@ function fakeMicrophone() {
     `${S}/devis_bellevue.xlsx`,
     `${S}/devis_papier_1.jpg`,
   ]);
-  await page.getByText(/^Lecture · 2/).waitFor();
-  await page
-    .getByRole("button", { name: "Retirer devis_papier_1.jpg" })
-    .click();
-  await page.getByText(/^Lecture · 1/).waitFor();
+  await page.getByText(/^Lire un devis : 1\s?crédit/).waitFor();
+  const taken = page.getByRole("button", {
+    name: "Retirer devis_papier_1.jpg",
+  });
+  await taken.click();
+  await taken.waitFor({ state: "detached" });
   await page.screenshot({ path: `${S}/assistant-devis-joint.png` });
   await order("enregistre ce devis et envoie-le au client");
   await talk.getByText(/Je lis «\sdevis_bellevue\.xlsx\s»/).waitFor();
@@ -3315,7 +3331,7 @@ function fakeMicrophone() {
   await inHand.getByText("2 photos").waitFor(); // the pages of one quote
   await inHand.screenshot({ path: `${S}/assistant-devis-photos.png` });
   await inHand.getByRole("button", { name: "Envoyer", exact: true }).click();
-  await inHand.getByText("Lis ce devis.", { exact: true }).waitFor();
+  await inHand.getByText("Voici un fichier.", { exact: true }).waitFor();
   await inHand
     .getByText(/mais pas sa date/)
     .last()
@@ -3330,6 +3346,55 @@ function fakeMicrophone() {
   await phone.close(); // not said yes: nothing is saved
   step(
     "a quote given to the assistant: an Excel saved and sent after one « oui », its number already taken told; two photos taken on a phone read as one quote, the missing date asked, nothing saved without a yes",
+  );
+
+  // 16 nonies. ADR-085: a paper of the company goes to the coffre-fort, its date asked. ADR-087: a
+  // reminder comes at its time, on whatever page; what is kept is seen and removed; an earlier
+  // conversation is opened again.
+  await page.goto(`${WEB}/crm`);
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  await page.getByRole("button", { name: "Nouvelle conversation" }).click();
+  await order("rappelle-moi dans 1 minute : Appeler le comptable");
+  await talk.getByText(/Je vous le rappelle aujourd'hui à/).waitFor();
+  await order("retiens que Tilleuls paie le 25");
+  await talk.getByText(/C'est retenu/).waitFor();
+  await page.setInputFiles(
+    '[aria-label="Fichiers à joindre"]',
+    `${S}/attestation_urssaf.pdf`,
+  );
+  await order("range-le");
+  await talk
+    .getByText(/fin de validité\. Jusqu'à quelle date\s\?/)
+    .waitFor({ timeout: 30000 }); // told by itself, once it is read
+  await order("il est valable jusqu'au 2027-06-30");
+  await talk.getByText(/30\sjuin\s2027/).waitFor();
+  await page.screenshot({ path: `${S}/assistant-fichier-range.png` });
+  await page
+    .getByRole("button", { name: "Rappels et anciennes conversations" })
+    .click();
+  const memory = page.getByRole("region", { name: "Ce que je retiens" });
+  await memory.getByText("Tilleuls paie le 25").waitFor();
+  await page.screenshot({ path: `${S}/assistant-historique.png` });
+  await memory.getByRole("button", { name: /^Oublier/ }).click();
+  await memory.getByRole("button", { name: /: confirmer$/ }).click();
+  await memory.getByText(/^Rien\. Dites par exemple/).waitFor();
+  await page
+    .getByRole("region", { name: "Conversations" })
+    .getByRole("button", { name: /^enregistre ce devis et envoie-le/ })
+    .first()
+    .click();
+  await talk.getByText(/déjà un devis EG-2025-041/).waitFor();
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  await page.goto(`${WEB}/dossiers`);
+  await page.getByText(/^Rappel\. Aujourd'hui à/).waitFor({ timeout: 90000 });
+  await page
+    .getByRole("button", { name: "Ouvrir l'assistant : un rappel attend" })
+    .waitFor();
+  await page.screenshot({ path: `${S}/assistant-rappel.png` });
+  await page.getByRole("button", { name: "C'est fait" }).click();
+  await page.getByText("Appeler le comptable").waitFor({ state: "detached" });
+  step(
+    "the assistant keeps: a paper of the company put in the coffre-fort with the date it asked for; a reminder shown at its time on another page then done; what it was told to remember seen and forgotten; an earlier conversation opened again",
   );
 
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits

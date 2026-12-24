@@ -364,6 +364,23 @@ assistant_entries (
   at
 )
 
+assistant_files (         -- un fichier donné à l'assistant (ADR-085, migration 0057) ; jamais rangé : effacé après 30 jours
+  id, org_id, file_id → files (cascade), created_by null,
+  head text null,          -- comment il commence : de quoi savoir ce que c'est
+  went_to null,            -- quote | vault | tender | library
+  went_id null
+)
+
+assistant_notes (         -- « Retiens que… » (ADR-087, migration 0058) : à une personne, gardé jusqu'à ce qu'elle le retire
+  id, org_id, user_id → users (cascade), text
+)
+
+assistant_reminders (     -- « Rappelle-moi… » (ADR-087, migration 0058)
+  id, org_id, user_id → users (cascade), text,
+  due_at, href null,       -- l'heure (UTC), la fiche concernée
+  sent_at null, done_at null  -- e-mail parti ; « C'est fait »
+)                          -- index partiel ix_assistant_reminders_to_send : ce qui reste à envoyer
+
 quotes.by_assistant, crm_invoices.by_assistant bool default false  -- « Brouillon créé par l'assistant »
 
 surface_reads (            -- « Heures estimées » : les zones à nettoyer d'un dossier (ADR-062), une par dossier

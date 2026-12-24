@@ -1035,3 +1035,63 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : le lecteur du navigateur (absent ou limité sur téléphone, pas d'ouverture sûre à une page, rien pour Excel) ; Google ou Microsoft en ligne (le DCE et les prix sortiraient de Pilao) ; OnlyOffice ou Collabora (un serveur de plus, et modifier n'est pas demandé) ; lire l'Excel dans le navigateur (bibliothèque lourde, un fichier de l'extérieur ouvert chez la personne).
 - **Ce que le lecteur ne montre pas** : images, graphiques et couleurs conditionnelles d'un Excel ; annotations d'un PDF.
 - **Statut** : fait.
+
+## ADR-083 — L'assistant change les lignes d'un devis ou d'une facture en brouillon
+
+- **Date** : 2026-12-24
+- **Contexte** : l'assistant préparait un brouillon, puis renvoyait à l'écran pour la moindre correction (« mets 150 m² », « enlève la dernière ligne », « 5 % de remise »).
+- **Décision** :
+  - **Un seul outil, `change_lines`, un seul appel** pour tout ce qui est dit : lignes ajoutées, changées, retirées, remise, total voulu, TVA, client.
+  - **Tout ou rien.** Un doute sur une ligne (deux « vitres ») est demandé et rien n'est écrit.
+  - **Pilao compte.** Le modèle ne donne ni remise ni total calculé : « fais-lui un total de 1 200 € » devient une remise calculée par Pilao, une par taux de TVA. Un prix vient de la personne ou de « Ma liste de prix ».
+  - **« Annule » remet l'état d'avant**, gardé dans le journal de l'entreprise.
+  - **Brouillon seulement.** Une facture émise ne change pas (avoir) ; un devis envoyé se copie.
+- **Alternatives écartées** : un outil par geste (plusieurs allers-retours pour une phrase, un devis à moitié changé en cas de doute) ; laisser le modèle calculer.
+- **Statut** : fait.
+
+## ADR-084 — L'assistant remplit l'étape Prix
+
+- **Date** : 2026-12-24
+- **Contexte** : chiffrer un marché demande une valeur par ligne ; à l'oral, c'est une phrase (« 2 h 30 par jour au gymnase B, 3 € le m² pour les vitres »).
+- **Décision** :
+  - **`price_tender`** écrit heures, prix, taux, heures proposées (ADR-062), remplit le fichier de l'acheteur et prépare le devis d'une consultation, par les mêmes services que l'écran.
+  - **Jamais un prix proposé par l'IA.** Un prix ou une durée vient de la personne, de son profil ou de la proposition calculée depuis ses cadences. Une durée dite pour une autre période que l'unité de la ligne est demandée, pas convertie.
+  - **Une lecture payante que personne n'a commandée est demandée d'abord**, avec son prix en crédits ; à la fin, `talk.resume` reprend l'ordre donné.
+  - Un compte sans « Voit les prix » n'a pas l'outil.
+- **Statut** : fait.
+
+## ADR-085 — L'assistant reçoit tous les fichiers et les range
+
+- **Date** : 2026-12-24
+- **Contexte** : suite de l'ADR-081. Le « + » ne prenait que des devis ; un Kbis, une attestation ou les pièces d'un marché devaient passer par leur écran.
+- **Décision** :
+  - **Le fichier est gardé d'abord, rangé ensuite** (`assistant_files`). Pilao regarde son nom et ses premières lignes, sans IA et sans crédit, et dit de quoi il a l'air. Ce que la personne en dit passe avant.
+  - **`place_files`** range tout en un appel : coffre-fort (dates lues par Pilao, confirmées par la personne), dossier (nouvelle pièce du DCE), base documentaire, devis (`import_quote`, 1 crédit). **`read_file`** répond à une question sans rien ranger.
+  - **Chacun ne retrouve que les fichiers qu'il a donnés.** Un fichier jamais rangé est effacé après 30 jours.
+  - Seul le début d'un fichier part avec la question, comme une donnée, dans la partie propre à la personne.
+- **Alternatives écartées** : demander à chaque fois où ranger ; envoyer le fichier entier au modèle (cher, lent, et un ordre écrit dans un document serait lu comme un ordre).
+- **Statut** : fait.
+
+## ADR-086 — « Le point du jour » à l'ouverture de l'assistant
+
+- **Date** : 2026-12-24
+- **Contexte** : la fenêtre s'ouvrait sur « Que puis-je faire pour vous ? » et quatre idées. Le matin, la question est toujours la même : qu'est-ce qui m'attend ?
+- **Décision** :
+  - **Pilao le dit sans qu'on demande** : rappels du jour, dates limites proches, passages d'aujourd'hui, passage sans agent, factures en retard, puis le reste ; cinq lignes, et « Encore 8 choses à voir ».
+  - **Sans IA et sans crédit.** Tout vient de ce que les écrans savent déjà (tableau de bord, CRM, planning, veille), avec les droits de la personne. L'ordre est une règle (`app/domain/brief.py`), le même pour l'outil `to_do`.
+  - **Une conversation par jour.** Un nouveau jour s'ouvre sur le point du jour ; celle d'hier est dans l'historique.
+- **Alternatives écartées** : un texte rédigé par le modèle à chaque ouverture (payant, plus lent, et des chiffres à revérifier) ; un e-mail chaque matin (non demandé).
+- **Statut** : fait.
+
+## ADR-087 — Rappels, « Retiens que… » et anciennes conversations
+
+- **Date** : 2026-12-24
+- **Contexte** : l'assistant oubliait tout d'une conversation à l'autre, et ne pouvait rien dire plus tard.
+- **Décision** :
+  - **Rappels** (`assistant_reminders`) : « rappelle-moi lundi à 9 h d'appeler Dupont ». À l'heure dite, un point rouge sur la bulle, une carte « C'est fait » / « Plus tard », et un e-mail, **à la personne seule, jamais à un client**. Sans heure dite : 8 h 30. Le worker regarde toutes les cinq minutes ; après deux jours de panne, l'e-mail ne part plus, la carte reste.
+  - **Mémoire** (`assistant_notes`) : « retiens que Dupont veut ses factures le 25 ». Seulement quand la personne le demande, 50 choses au plus, jamais un mot de passe ni un numéro de carte. Donnée au modèle dans la partie propre à la personne, comme une donnée : ni un ordre, ni un « oui » (ADR-077).
+  - **Ce qui a déjà sa place dans Pilao y va** (adresse d'un client, prix de la liste) : la mémoire n'est pas une seconde base.
+  - **Anciennes conversations** : les 50 dernières, par jour ; rouvrir, supprimer. Toujours 90 jours.
+  - **Tout se voit et se retire** dans « Rappels et historique », par la personne seule ; ses collègues n'y ont pas accès.
+- **Alternatives écartées** : une mémoire que l'IA remplit d'elle-même (personne ne saurait ce qu'elle retient) ; une mémoire commune à l'entreprise (les conversations sont personnelles) ; rappels qui se répètent (non demandé ; un contrat a déjà ses passages).
+- **Statut** : fait.

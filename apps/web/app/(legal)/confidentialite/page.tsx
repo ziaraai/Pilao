@@ -97,15 +97,16 @@ export default function Privacy() {
             appliquée par le code de Pilao à chaque appel.
           </li>
           <li>
-            <strong>L&apos;assistant et sa voix</strong> : vos questions, les
-            devis que vous y joignez, et ce que Pilao trouve pour y répondre,
-            sont envoyés à ces modèles. Le micro ne s&apos;ouvre que lorsque
-            vous le touchez, le temps d&apos;une conversation ; il se ferme
-            quand vous terminez, quand plus personne ne parle ou quand vous
-            quittez la page. Pilao n&apos;écoute pas pendant qu&apos;il cherche
-            et qu&apos;il répond, sauf en temps réel (ci-dessous). Ce que vous
-            dites est transformé en texte, et la réponse en voix, par un modèle
-            choisi avec la même option ; Pilao ne garde aucun son.
+            <strong>L&apos;assistant et sa voix</strong> : vos questions, ce que
+            vous lui demandez de retenir, le début des fichiers que vous y
+            joignez, et ce que Pilao trouve pour y répondre, sont envoyés à ces
+            modèles. Le micro ne s&apos;ouvre que lorsque vous le touchez, le
+            temps d&apos;une conversation ; il se ferme quand vous terminez,
+            quand plus personne ne parle ou quand vous quittez la page. Pilao
+            n&apos;écoute pas pendant qu&apos;il cherche et qu&apos;il répond,
+            sauf en temps réel (ci-dessous). Ce que vous dites est transformé en
+            texte, et la réponse en voix, par un modèle choisi avec la même
+            option ; Pilao ne garde aucun son.
           </li>
           <li>
             <strong>La conversation en temps réel</strong>, quand elle vous est
@@ -216,6 +217,11 @@ export default function Privacy() {
             Vos conversations écrites ou parlées avec l&apos;assistant (le texte
             seulement) : {RETENTION.assistantDays} jours après le dernier
             échange. Pilao ne les montre qu&apos;à vous.
+          </li>
+          <li>
+            Vos rappels et ce que vous demandez à l&apos;assistant de retenir :
+            jusqu&apos;à ce que vous les retiriez. Un fichier que vous lui
+            donnez sans le ranger : {RETENTION.assistantFilesDays} jours.
           </li>
           <li>
             Les sauvegardes :{" "}

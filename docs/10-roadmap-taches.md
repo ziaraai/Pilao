@@ -141,7 +141,10 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [x] VOC-3i Un ancien devis donné à l'assistant, en fichier ou en photo (« + », glisser, coller, voix) : lu, enregistré avec son client, envoyé après « oui » (US-8.11, ADR-081). À essayer avec le vrai modèle
 - [x] VOC-3j Le « + » ouvre un menu : ajouter un fichier, ajouter une photo, prendre une photo (US-8.11)
 - [x] LECT-1 Lecteur de fichiers dans Pilao : PDF (zoom, pages, recherche, plein écran), Excel et CSV en feuilles, Word, photos ; « Voir » à côté de « Télécharger » (US-9.1, US-9.2, ADR-082)
-- [ ] VOC-4 Trente questions types, limite de minutes, liste des anciennes conversations
+- [x] VOC-3k L'assistant change les lignes, la remise et le total d'un brouillon, et remplit l'étape Prix (US-8.12, ADR-083, ADR-084)
+- [x] VOC-3l Tous les fichiers donnés à l'assistant, rangés au bon endroit ou seulement lus (US-8.13, ADR-085)
+- [x] VOC-3m Le point du jour, les rappels, ce qu'il faut retenir, les anciennes conversations (US-8.14, US-8.15, ADR-086, ADR-087)
+- [ ] VOC-4 Trente questions types, limite de minutes
 
 ## V2 (après validation)
 

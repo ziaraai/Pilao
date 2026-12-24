@@ -70,10 +70,22 @@ def assistant(talk):
             return {"answer": f"Le brouillon est prêt, {given['montant_ht']} HT : relisez-le."}
         return {"answer": str(given.get("fait") or "Voici, c'est ouvert à côté."), "open": True}
     said = talk[1]["content"].split("<question>")[1].split("</question>")[0].strip()
-    joined = re.findall(r"référence (r-[0-9a-f]+)", re.search(r"Les fichiers joints[^\n]*", talk[1]["content"])[0])
+    joined = re.findall(r"référence (r-[0-9a-f]+)", re.search(r"<fichiers>.*?</fichiers>", talk[1]["content"], re.S)[0])
+    if joined and "devis" not in said.lower():  # ADR-085: placed where Pilao recognizes them
+        return {"tool": "place_files", "args": {"files": joined}, "last": True}
     if joined:  # ADR-081: a quote given with the question
         asked = {k: True for k, word in (("save", "enregistre"), ("send", "envoie")) if word in said.lower()}
         return {"tools": [{"tool": "import_quote", "args": {"file": f, **asked}} for f in joined], "last": True}
+    if until := re.search(r"^il est valable jusqu'au ([\d-]+)", said):
+        return {"tool": "place_files", "args": {"place": "vault", "valid_until": until[1]}, "last": True}
+    if off := re.search(r"mets (\d+) % de remise", said):  # ADR-083
+        return {"tool": "change_lines", "args": {"what": "ce devis", "discount_percent": int(off[1])}, "last": True}
+    if said == "annule la remise":
+        return {"tool": "change_lines", "args": {"what": "ce devis", "undo": True}, "last": True}
+    if later := re.search(r"^rappelle-moi dans (\d+) minutes? : (.+)", said):  # ADR-087
+        return {"tool": "remind", "args": {"text": later[2], "in_minutes": int(later[1])}, "last": True}
+    if kept := re.search(r"^retiens que (.+)", said):
+        return {"tool": "remember", "args": {"text": kept[1]}, "last": True}
     if day := re.search(r"^il est du ([\d-]+)", said):
         return {"tool": "import_quote", "args": {"issued_on": day[1]}, "last": True}
     if place := re.search(r"^le lieu et la date : (.+)", said):
