@@ -6,12 +6,13 @@ import unicodedata
 import uuid
 from typing import BinaryIO
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.db.models import (
+    AssistantFile,
     AuditLog,
     CrmInvoice,
     CrmOrder,
@@ -45,6 +46,16 @@ def price_file_ids(db: Session) -> set[uuid.UUID]:
     ):
         for row in db.execute(select(*columns)):
             ids.update(value for value in row if value is not None)
+    # given to the assistant by someone who sees them, and not placed yet: maybe a quote (ADR-085)
+    unplaced = (
+        select(AssistantFile.file_id)
+        .outerjoin(User, User.id == AssistantFile.created_by)
+        .where(
+            AssistantFile.went_to.is_(None),
+            or_(User.id.is_(None), User.role == "org_admin", User.sees_prices),
+        )
+    )
+    ids.update(db.scalars(unplaced))
     return ids
 
 

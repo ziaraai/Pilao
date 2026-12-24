@@ -293,6 +293,19 @@ def test_a_quote_for_an_account_without_the_prices(
     assert "prix" in out["text"] and not db.scalars(select(QuoteImport)).all()
 
 
+def test_a_quote_just_given_is_not_shown_to_a_colleague_without_the_prices(
+    c: TestClient, make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    given = give(c, ("Devis tilleuls.xlsx", excel()))
+    file_id = db.get_one(AssistantFile, uuid.UUID(given)).file_id
+    other = colleague_of(c, make_client, outbox, sees_prices=False)
+    assert str(file_id) not in [f["id"] for f in other.get("/files").json()]
+    assert other.get(f"/files/{file_id}").status_code == 403
+    assert c.get(f"/files/{file_id}").status_code == 200
+    own = db.get_one(AssistantFile, uuid.UUID(give(other, ("Vigilance.pdf", URSSAF)))).file_id
+    assert other.get(f"/files/{own}").status_code == 200
+
+
 # ---------- only read, or thrown away ---------------------------------------------------------
 
 

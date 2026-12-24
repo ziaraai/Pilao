@@ -132,6 +132,8 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
         "collect_dces_job",  # « Tous les DCE »: the robot, every evening (ADR-063)
         "purge_dce_library_job",
         "purge_quote_imports_job",  # the quotes read and never saved (ADR-080)
+        "purge_assistant_files_job",  # the files given and never placed (ADR-085)
+        "send_reminders_job",  # « rappelle-moi… » (ADR-087)
         "share_dces_job",  # the dossiers without the DCE Pilao has (ADR-064)
         "open_dces_job",  # the DCE kept in one closed ZIP before ADR-067
     }
@@ -142,6 +144,8 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
     assert jobs["collect_dces_job"]["cron"] == "10 20 * * *"
     assert jobs["purge_dce_library_job"]["cron"] == "27 2 * * *"
     assert jobs["purge_quote_imports_job"]["cron"] == "37 2 * * *"
+    assert jobs["purge_assistant_files_job"]["cron"] == "42 2 * * *"
+    assert jobs["send_reminders_job"]["cron"] == "*/5 * * * *"
     assert jobs["share_dces_job"]["cron"] == "12,42 * * * *"
     # the ZIPs are opened by the worker of the big files, a few at a time
     assert jobs["open_dces_job"]["cron"] == "*/5 * * * *"
