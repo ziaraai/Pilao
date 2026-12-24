@@ -3230,11 +3230,11 @@ function fakeMicrophone() {
     `${S}/devis_bellevue.xlsx`,
     `${S}/devis_papier_1.jpg`,
   ]);
-  await talk.getByText(/^Lecture · 2/).waitFor();
-  await talk
+  await page.getByText(/^Lecture · 2/).waitFor();
+  await page
     .getByRole("button", { name: "Retirer devis_papier_1.jpg" })
     .click();
-  await talk.getByText(/^Lecture · 1/).waitFor();
+  await page.getByText(/^Lecture · 1/).waitFor();
   await page.screenshot({ path: `${S}/assistant-devis-joint.png` });
   await order("enregistre ce devis et envoie-le au client");
   await talk.getByText(/Je lis «\sdevis_bellevue\.xlsx\s»/).waitFor();
