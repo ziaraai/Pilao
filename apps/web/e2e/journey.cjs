@@ -3253,32 +3253,32 @@ function fakeMicrophone() {
     hasTouch: true,
     isMobile: true,
   });
-  const hand = await phone.newPage();
-  await hand.goto(`${WEB}/crm`);
-  await hand.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  const inHand = await phone.newPage();
+  await inHand.goto(`${WEB}/crm`);
+  await inHand.getByRole("button", { name: "Ouvrir l'assistant" }).click();
   for (const photo of ["devis_papier_1.jpg", "devis_papier_2.jpg"]) {
-    await hand.getByRole("button", { name: "Joindre un devis" }).click();
+    await inHand.getByRole("button", { name: "Joindre un devis" }).click();
     const [camera] = await Promise.all([
-      hand.waitForEvent("filechooser"),
-      hand.getByRole("button", { name: "Prendre une photo" }).click(),
+      inHand.waitForEvent("filechooser"),
+      inHand.getByRole("button", { name: "Prendre une photo" }).click(),
     ]);
     await camera.setFiles(`${S}/${photo}`);
   }
-  await hand.getByText("2 photos").waitFor(); // the pages of one quote
-  await hand.screenshot({ path: `${S}/assistant-devis-photos.png` });
-  await hand.getByRole("button", { name: "Envoyer", exact: true }).click();
-  await hand.getByText("Lis ce devis.", { exact: true }).waitFor();
-  await hand
+  await inHand.getByText("2 photos").waitFor(); // the pages of one quote
+  await inHand.screenshot({ path: `${S}/assistant-devis-photos.png` });
+  await inHand.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await inHand.getByText("Lis ce devis.", { exact: true }).waitFor();
+  await inHand
     .getByText(/mais pas sa date/)
     .last()
     .waitFor({ timeout: 30000 });
-  await hand.getByLabel("Votre demande").fill("il est du 2024-11-05");
-  await hand.getByRole("button", { name: "Envoyer", exact: true }).click();
-  await hand
+  await inHand.getByLabel("Votre demande").fill("il est du 2024-11-05");
+  await inHand.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await inHand
     .getByText(/lu sur une photo.*Je l'enregistre\s\?/)
     .last()
     .waitFor({ timeout: 30000 });
-  await hand.screenshot({ path: `${S}/assistant-devis-question.png` });
+  await inHand.screenshot({ path: `${S}/assistant-devis-question.png` });
   await phone.close(); // not said yes: nothing is saved
   step(
     "a quote given to the assistant: an Excel saved and sent after one « oui », its number already taken told; two photos taken on a phone read as one quote, the missing date asked, nothing saved without a yes",
