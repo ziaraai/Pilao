@@ -22,6 +22,7 @@ MAX_XML = 25 * 1024 * 1024  # of the sheets once unzipped: a few seconds of read
 MAX_ROWS = 3000
 MAX_COLUMNS = 150
 MAX_CELLS = 60_000  # of the whole workbook
+KEPT = 4_000  # of them, at most, for a sheet that follows a long one
 WIDTH = 64  # pixels of a column nobody sized, as Excel draws it
 HEIGHT = 20
 _BORDERS = {
@@ -299,12 +300,19 @@ def read(data: bytes, computed: bytes | None = None) -> dict[str, Any]:
     values = _opened(computed or data, results=True)
     styles = _Styles(_theme(written.loaded_theme))
     sheets, left = [], MAX_CELLS
-    for number, sheet in enumerate(written.worksheets, start=1):
-        if sheet.sheet_state != "visible" or sheet.title not in values.sheetnames:
-            continue
+    shown = [
+        (number, sheet)
+        for number, sheet in enumerate(written.worksheets, start=1)
+        if sheet.sheet_state == "visible" and sheet.title in values.sheetnames
+    ]
+    share = min(KEPT, MAX_CELLS // max(len(shown), 1))
+    waiting = sum(min(share, len(sheet._cells)) for _, sheet in shown)
+    for number, sheet in shown:
+        waiting -= min(share, len(sheet._cells))
         # its number counts the hidden ones: it is the « page » the analysis cites
-        sheets.append({"number": number, **_sheet(sheet, values[sheet.title], styles, left)})
-        left -= len(sheets[-1]["cells"])
+        drawn = _sheet(sheet, values[sheet.title], styles, left - waiting)
+        sheets.append({"number": number, **drawn})
+        left -= len(drawn["cells"])
     hidden = sum(s.sheet_state != "visible" for s in written.worksheets)
     return {
         "sheets": sheets,

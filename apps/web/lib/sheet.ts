@@ -56,7 +56,7 @@ const DIGIT = 7.2; // the usual width of a letter, at the size 11
 const LINE = 18;
 const SPARE_ROWS = 12; // an empty grid around the table, as in Excel
 const SPARE_COLUMNS = 4;
-const LEAST = { rows: 40, columns: 14 };
+const LEAST = { rows: 60, columns: 26 }; // a large screen is filled
 
 // ---------- the names ---------------------------------------------------------------------
 

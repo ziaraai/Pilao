@@ -10,7 +10,7 @@ import { QuoteBillingCard } from "@/components/crm/quote-billing";
 import { QuoteEditor } from "@/components/crm/quote-editor";
 import { QuoteStagePanel } from "@/components/crm/quote-stage";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
-import { api, apiDone } from "@/lib/api";
+import { apiDone } from "@/lib/api";
 import { vatLabel } from "@/lib/consultation";
 import { marginText, validUntilText } from "@/lib/crm";
 import { parisToday } from "@/lib/crm-execution";

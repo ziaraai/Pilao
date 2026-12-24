@@ -15,7 +15,14 @@ import {
 import { Thumbs } from "@/components/reader/thumbs";
 import { usePinch } from "@/components/reader/use-pinch";
 import { Spinner } from "@/components/ui";
-import { countLabel, openPdf, PDFJS, type PdfFile, pdfTools } from "@/lib/pdf";
+import {
+  countLabel,
+  nextZoom,
+  openPdf,
+  PDFJS,
+  type PdfFile,
+  pdfTools,
+} from "@/lib/pdf";
 
 type PdfViewer = InstanceType<
   typeof import("pdfjs-dist/web/pdf_viewer.mjs").PDFViewer
@@ -30,7 +37,7 @@ const FITS = [
   { value: "page-fit", label: "Page entière" },
 ];
 const NARROW = 560; // px: a phone
-const WIDE = 860; // px: there is room for the small pages beside the big one
+const WIDE = 768; // px (@3xl): there is room for the small pages beside the big one
 
 /** Brings a found word in sight: the pages move, never the screen around them. */
 function bring(container: HTMLElement, found: Element) {
@@ -61,6 +68,7 @@ export default function PdfReader({
   /** The browser cannot read it: the caller shows it another way. */
   onFail: (error: unknown) => void;
 }) {
+  const row = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const viewer = useRef<PdfViewer | null>(null);
   const bus = useRef<EventBus | null>(null);
@@ -71,7 +79,8 @@ export default function PdfReader({
   const [page, setPage] = useState(1);
   const [scale, setScale] = useState(1);
   const [fit, setFit] = useState<string | null>("auto");
-  const [panel, setPanel] = useState(false);
+  const [wide, setWide] = useState(false);
+  const [asks, setAsks] = useState<boolean | null>(null); // the small pages; null: if there is room
   const [full, setFull] = useState(false);
   const [words, setWords] = useState("");
   const [search, setSearch] = useState(false);
@@ -165,8 +174,6 @@ export default function PdfReader({
       bus.current = eventBus;
       setPage(1);
       setFile(pdf);
-      if (primary && pdf.numPages > 1 && into.clientWidth >= WIDE)
-        setPanel(true);
       const follow = new ResizeObserver(() => {
         const how = shown.currentScaleValue;
         if (FITS.some((f) => f.value === how)) shown.currentScaleValue = how;
@@ -191,7 +198,23 @@ export default function PdfReader({
       setReady(false);
       close();
     };
-  }, [fileId, primary]);
+  }, [fileId]);
+
+  // The assistant opens beside the page, or the whole screen is asked for: the small pages follow.
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    let before: boolean | null = null;
+    const follow = new ResizeObserver(() => {
+      const now = el.clientWidth >= WIDE;
+      if (el.clientWidth === 0 || now === before) return;
+      before = now;
+      setWide(now);
+      setAsks(null);
+    });
+    follow.observe(el);
+    return () => follow.disconnect();
+  }, []);
 
   // The same file opened at another page (a source of the analysis, the assistant).
   useEffect(() => {
@@ -210,8 +233,19 @@ export default function PdfReader({
     }),
   );
 
+  const panel = asks ?? (primary && wide && (file?.numPages ?? 0) > 1);
+
   const go = (n: number) => {
     if (viewer.current) viewer.current.currentPageNumber = n;
+  };
+  /** Around what is in the middle of the screen: that part stays there. */
+  const zoomTo = (size: number) => {
+    const area = box.current?.getBoundingClientRect();
+    if (viewer.current && area)
+      viewer.current.updateScale({
+        scaleFactor: size / viewer.current.currentScale,
+        origin: [area.left + area.width / 2, area.top + area.height / 2],
+      });
   };
   const find = useCallback(
     (query: string, type: "" | "again", findPrevious = false) => {
@@ -255,7 +289,7 @@ export default function PdfReader({
             label="Toutes les pages"
             pressed={panel}
             disabled={!ready}
-            onClick={() => setPanel(!panel)}
+            onClick={() => setAsks(!panel)}
           />
           <PageTurner page={page} pages={file?.numPages ?? 1} onGo={go} />
         </div>
@@ -263,17 +297,11 @@ export default function PdfReader({
           scale={scale}
           fit={fit}
           fits={FITS}
-          onScale={(s) => {
-            if (viewer.current) viewer.current.currentScale = s;
-          }}
+          onScale={zoomTo}
           onFit={(f) => {
             if (viewer.current) viewer.current.currentScaleValue = f;
           }}
-          onStep={(d) =>
-            d > 0
-              ? viewer.current?.increaseScale()
-              : viewer.current?.decreaseScale()
-          }
+          onStep={(d) => zoomTo(nextZoom(scale, d))}
         />
         <div className="flex items-center">
           <BarButton
@@ -315,14 +343,14 @@ export default function PdfReader({
           none={!searching && matches.total === 0}
         />
       )}
-      <div className="relative flex min-h-0 flex-1">
+      <div ref={row} className="relative flex min-h-0 flex-1">
         {panel && file && (
           <Thumbs
             file={file}
             page={page}
             onGo={(n) => {
               go(n);
-              if ((box.current?.clientWidth ?? 0) < WIDE - 160) setPanel(false);
+              if (!wide) setAsks(false); // they cover the page
             }}
           />
         )}

@@ -858,6 +858,30 @@ function fakeMicrophone() {
   step(
     "chiffrage: the DQE read, hours typed, an option apart, the buyer's own file filled",
   );
+  // the filled workbook, read in Pilao as in Excel (ADR-082)
+  // (the page left stays in the browser, hidden: only what is on the screen counts)
+  const onScreen = (selector) =>
+    page.locator(selector).filter({ visible: true }).first();
+  await page.getByRole("button", { name: "Voir le fichier rempli" }).click();
+  await page.waitForURL("**/fichier/*");
+  const priceCell = onScreen('[data-cell="B5"]');
+  await priceCell.waitFor({ timeout: 30000 });
+  if (!/^62,50?/.test((await priceCell.innerText()).trim()))
+    throw new Error(
+      "the sheet does not show the price: " + (await priceCell.innerText()),
+    );
+  await priceCell.click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await onScreen("text=/Somme\\s: 93,75/").waitFor(); // 62,50 + 31,25
+  await page.keyboard.press("Control+f");
+  await page.getByLabel("Chercher dans le fichier").fill("vitrerie");
+  await page.getByText(/^1 sur \d+$/).waitFor();
+  await page.screenshot({ path: `${S}/lecteur-excel.png` });
+  await page.getByRole("button", { name: "Plein écran" }).click();
+  await page.screenshot({ path: `${S}/lecteur-excel-plein.png` });
+  await page.getByRole("button", { name: "Quitter le plein écran" }).click();
+  await page.getByRole("button", { name: "← Retour" }).click();
+  await page.waitForURL("**/dossiers/*");
 
   // 6e. Pre-filled DC1 (P2-06)
   await page.getByRole("tab", { name: "Documents" }).click();
@@ -2089,6 +2113,30 @@ function fakeMicrophone() {
   )
     throw new Error("the CRM quote is not a PDF");
   await page.screenshot({ path: `${S}/crm-devis.png`, fullPage: true });
+  // « Voir »: the PDF in the reader, larger, a word looked for, the whole screen (ADR-082)
+  await page.getByRole("button", { name: "Voir", exact: true }).click();
+  await page.waitForURL("**/fichier/*");
+  await onScreen(".page[data-page-number='1'] .textLayer span").waitFor({
+    timeout: 30000,
+  });
+  const drawn = () =>
+    onScreen(".page[data-page-number='1']").evaluate((p) => p.clientWidth);
+  const width = await drawn();
+  await page.getByRole("button", { name: "Agrandir" }).click();
+  if ((await drawn()) <= width) throw new Error("the PDF does not grow");
+  await page.keyboard.press("Control+f");
+  await page.getByLabel("Chercher dans le fichier").fill("total ttc");
+  await page.getByText(/^1 sur \d+$/).waitFor();
+  await onScreen(".textLayer .highlight.selected").waitFor();
+  await page.screenshot({ path: `${S}/lecteur-pdf.png` });
+  await page.getByRole("button", { name: "Plein écran" }).click();
+  await page.screenshot({ path: `${S}/lecteur-pdf-plein.png` });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Plein écran" }).waitFor();
+  await page.goto(crmQuoteUrl);
+  step(
+    "the reader: the filled workbook with its colours, a sum, a word found; the quote's PDF larger, searched, on the whole screen",
+  );
   await page.getByRole("button", { name: "Marquer comme envoyé" }).click();
   await page.getByText(/^Envoyé le /).waitFor();
   await page.getByRole("button", { name: "Accepté", exact: true }).click();
@@ -2831,9 +2879,6 @@ function fakeMicrophone() {
   // its number, its date and its client; two photos of a paper quote; the same Excel again
   await page.goto(`${WEB}/crm/devis`);
   await page.getByRole("link", { name: "Importer un devis" }).click();
-  // the page left stays in the browser, hidden: only what is on the screen counts
-  const shown = (text) =>
-    page.getByText(text).filter({ visible: true }).first();
   const importOne = async (files) => {
     await page.setInputFiles("#import-files", files);
     await page.getByRole("button", { name: /^Lire le devis · 1/ }).click();
@@ -2844,7 +2889,7 @@ function fakeMicrophone() {
   };
   await importOne(`${S}/devis_bellevue.xlsx`);
   await page.getByText(/Total juste : 400,00\s€ HT/).waitFor();
-  await shown("Voici le texte de ce fichier.").waitFor();
+  await onScreen('[data-cell="A1"]').waitFor({ timeout: 30000 });
   for (const [field, value] of [
     ["#import-client-name", "Copropriété Bellevue"],
     ["#import-client-email", "bellevue@example.fr"],
@@ -2860,14 +2905,14 @@ function fakeMicrophone() {
   await page.getByRole("button", { name: "Télécharger le PDF" }).waitFor();
   await page.screenshot({ path: `${S}/import-devis.png`, fullPage: true });
   await page.getByRole("link", { name: "voir le fichier d'origine" }).click();
-  await shown("Voici le texte de ce fichier.").waitFor();
+  await onScreen('[data-cell="A1"]').waitFor({ timeout: 30000 });
   await page.goto(`${WEB}/crm/clients?q=bellevue`);
   await page.getByText("Copropriété Bellevue").first().waitFor();
   // the paper quote: what was not read is yellow, the date asked before saving
   await page.goto(`${WEB}/crm/devis/importer`);
   await importOne([`${S}/devis_papier_1.jpg`, `${S}/devis_papier_2.jpg`]);
   await page.getByText(/Devis lu sur une photo/).waitFor();
-  await page.getByRole("img", { name: "Page 2" }).waitFor();
+  await onScreen(".page[data-page-number='2']").waitFor({ timeout: 30000 });
   await page.getByText("Date pas lue : à compléter.").waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: `${S}/import-telephone.png`, fullPage: true });
@@ -3167,11 +3212,11 @@ function fakeMicrophone() {
   await page.screenshot({ path: `${S}/assistant-memoire.png` });
   await order("ouvre le CCTP à la page 2");
   await page.waitForURL("**/fichier/*?page=2");
-  const cctpPage = page.getByRole("img", { name: "Page 2" });
-  await cctpPage.waitFor();
-  await page.waitForFunction(
-    () => document.querySelector('img[alt="Page 2"]')?.naturalWidth > 0,
-  );
+  await onScreen(".page[data-page-number='2'] .textLayer span").waitFor({
+    timeout: 30000,
+  });
+  if ((await page.getByLabel("Aller à la page").inputValue()) !== "2")
+    throw new Error("the CCTP does not open at the page asked for");
   await page.screenshot({ path: `${S}/assistant-cctp.png` });
   const consulate = `Consulat d'essai ${n}`;
   await order(`ajoute le client public ${consulate}`);

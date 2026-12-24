@@ -34,7 +34,7 @@ pilao/
 │   ├── web/                               # Next.js
 │   │   ├── app/(auth)/ app/(app)/ app/(admin)/   # (admin) : l'administration de la plateforme (ADR-040)
 │   │   │   ├── dashboard/  tenders/  bids/[id]/  profile/  vault/  settings/
-│   │   ├── components/ (admin/ : coquille et blocs de l'administration ; assistant/ : la fenêtre de l'assistant ; module-gate.tsx)  lib/api.ts  lib/admin.ts  lib/modules.ts  lib/assistant.ts  lib/voice.ts
+│   │   ├── components/ (admin/ : coquille et blocs de l'administration ; assistant/ : la fenêtre de l'assistant ; reader/ : le lecteur de fichiers, ADR-082 ; module-gate.tsx)  lib/api.ts  lib/admin.ts  lib/modules.ts  lib/assistant.ts  lib/voice.ts
 │   └── api/                               # FastAPI + worker
 │       ├── app/
 │       │   ├── main.py
@@ -45,7 +45,7 @@ pilao/
 │       │   ├── routers/     auth, orgs, profile, tenders, bids, dce, memoirs, vault, exports ; admin/ (auth, supervision)
 │       │   ├── services/    logique métier par module ; admin/ (access, auth, audit, supervision)
 │       │   ├── integrations/ boamp.py, ted.py, recherche_entreprises.py
-│       │   ├── documents/   extract.py (pdf/docx/xlsx), ocr.py, classify.py, chunk.py
+│       │   ├── documents/   extract.py (pdf/docx/xlsx), ocr.py, classify.py, chunk.py, workbook.py (Excel pour l'écran)
 │       │   ├── ai/          llm.py, embeddings.py, prompts.py (charge /prompts), costs.py
 │       │   ├── exports/     docx_builder.py, pdf.py, dc_forms.py
 │       │   └── workers/     jobs.py, schedules.py

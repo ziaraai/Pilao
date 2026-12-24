@@ -19,7 +19,7 @@ import {
   Zoom,
 } from "@/components/reader/bar";
 import { usePinch } from "@/components/reader/use-pinch";
-import { countLabel } from "@/lib/pdf";
+import { countLabel, nextZoom } from "@/lib/pdf";
 import {
   type At,
   boxOf,
@@ -44,7 +44,6 @@ const SIDE = 46; // the numbers of the rows
 const HEAD = 24; // the letters of the columns
 const LEAST = 0.4;
 const MOST = 4;
-const STEPS = [0.5, 0.6, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2, 3, 4];
 const NUMBER = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 
 const within = (zoom: number) =>
@@ -177,6 +176,18 @@ export default function SheetReader({
   const [asked, setAsked] = useState(0);
   const [words, setWords] = useState("");
   const [current, setCurrent] = useState(0);
+
+  // The same file opened at another sheet (a source of the analysis, the assistant).
+  const [asksFor, setAsksFor] = useState(wanted);
+  if (wanted !== asksFor) {
+    setAsksFor(wanted);
+    const there = book.sheets.findIndex((s) => s.number === wanted);
+    if (there >= 0 && there !== index) {
+      setIndex(there);
+      setFrom({ row: 0, column: 0 });
+      setTo({ row: 0, column: 0 });
+    }
+  }
 
   const sheet = book.sheets[index]!;
   const layout = useMemo(
@@ -344,14 +355,6 @@ export default function SheetReader({
     }
   }
 
-  const step = (d: 1 | -1) => {
-    const next =
-      d > 0
-        ? STEPS.find((s) => s > zoom + 0.005)
-        : STEPS.findLast((s) => s < zoom - 0.005);
-    if (next) setZoom(next);
-  };
-
   const shown = view.width > 0 ? visible(layout, view) : [];
   const chosen = boxOf(layout, range);
   const active = sheet.cells.find(
@@ -390,7 +393,7 @@ export default function SheetReader({
           fits={[{ value: "width", label: "Largeur" }]}
           onScale={(s) => setZoom(within(s))}
           onFit={() => setZoom(fitWidth(MOST))}
-          onStep={step}
+          onStep={(d) => setZoom(within(nextZoom(zoom, d)))}
         />
         {sums.numbers > 1 && (
           <span
@@ -594,7 +597,7 @@ export default function SheetReader({
         <div
           role="tablist"
           aria-label="Feuilles"
-          className="flex min-w-0 overflow-x-auto"
+          className={`flex min-w-0 overflow-x-auto ${primary && !full ? "pr-16 @xl/reader:pr-32" : ""}`} // clear of the assistant's bubble
         >
           {book.sheets.map((s, i) => (
             <button

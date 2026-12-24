@@ -1020,3 +1020,18 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : attendre la lecture dans la réponse (20 à 60 secondes d'attente, perdues à la première coupure) ; attendre que la personne redemande ; donner l'image au modèle qui parle (il recopierait lui-même les montants, sans contrôle).
 - **Pas essayé** : le vrai modèle, comme pour l'ADR-080.
 - **Statut** : fait.
+
+## ADR-082 — Un lecteur de fichiers dans Pilao : PDF, Excel, Word, photos
+
+- **Date** : 2026-12-24
+- **Contexte** : `/fichier/{id}` montrait des images de pages, sans zoom ni recherche, et le texte brut d'un Excel. Les devis et les factures se téléchargeaient pour être lus.
+- **Décision** :
+  - **PDF : PDF.js** (Mozilla, licence Apache 2.0), sa partie sans interface, avec nos boutons. Servi par Pilao : `scripts/pdfjs.mjs` copie ses fichiers dans `public/pdfjs/{version}/` avant chaque construction (non versionnés, gardés un an par le navigateur). Le fichier arrive par morceaux (`Range`) : un CCTP de 80 pages s'ouvre avant d'être entier.
+  - **Excel : lu par le serveur** (`app/documents/workbook.py`), qui envoie ce que chaque case montre, ses couleurs, ses bordures et ses tailles en JSON ; l'écran ne dessine que les cases visibles. Le format français des nombres et des dates est le nôtre (`app/domain/cell_text.py`). Une formule sans résultat enregistré est calculée par LibreOffice, sur une copie.
+  - **Word : montré par son PDF** (LibreOffice, un fichier à la fois), comme à l'export.
+  - **Des limites dites à l'écran** : 3 000 lignes et 150 colonnes par feuille, 60 000 cases par classeur, avec une part gardée pour chaque feuille : une première feuille très longue ne vide pas les suivantes.
+  - **Le numéro d'une feuille compte les feuilles cachées** : c'est la « page » que cite l'analyse.
+  - **Toujours une sortie** : pages dessinées par le serveur, sinon le texte, sinon « Télécharger ».
+- **Alternatives écartées** : le lecteur du navigateur (absent ou limité sur téléphone, pas d'ouverture sûre à une page, rien pour Excel) ; Google ou Microsoft en ligne (le DCE et les prix sortiraient de Pilao) ; OnlyOffice ou Collabora (un serveur de plus, et modifier n'est pas demandé) ; lire l'Excel dans le navigateur (bibliothèque lourde, un fichier de l'extérieur ouvert chez la personne).
+- **Ce que le lecteur ne montre pas** : images, graphiques et couleurs conditionnelles d'un Excel ; annotations d'un PDF.
+- **Statut** : fait.

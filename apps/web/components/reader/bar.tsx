@@ -126,7 +126,7 @@ export function Zoom({
           if (Number.isNaN(n)) onFit(e.target.value);
           else onScale(n);
         }}
-        className="h-8 w-32 rounded-md border-0 bg-white py-0 pr-6 pl-2 text-sm text-slate-900 ring-1 ring-slate-300 ring-inset focus:ring-2 focus:ring-brand-navy"
+        className="h-8 w-26 rounded-md border-0 bg-white py-0 pr-6 pl-2 @sm/reader:w-32 text-sm text-slate-900 ring-1 ring-slate-300 ring-inset focus:ring-2 focus:ring-brand-navy"
       >
         {fits.map((f) => (
           <option key={f.value} value={f.value}>

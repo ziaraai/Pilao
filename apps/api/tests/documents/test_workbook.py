@@ -157,3 +157,20 @@ def test_a_number_json_cannot_write_is_only_a_text() -> None:
             new.writestr(name, old.read(name).replace(b"<v>1.5</v>", b"<v>1e999</v>"))
     [cell] = workbook.read(data.getvalue())["sheets"][0]["cells"]
     assert (cell[2], cell[4]) == ("inf", None)
+
+
+def test_a_long_sheet_leaves_room_for_the_others(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workbook, "MAX_CELLS", 100)
+    monkeypatch.setattr(workbook, "KEPT", 10)
+    wb = Workbook()
+    first = wb.active
+    assert first is not None
+    for r in range(200):
+        first.append([r])
+    for n in range(3):
+        wb.create_sheet(f"Bâtiment {n}").append(["Surface", n])
+    out = io.BytesIO()
+    wb.save(out)
+    long, *others = workbook.read(out.getvalue())["sheets"]
+    assert (len(long["cells"]), long["cut"]) == (94, True)  # all but the six cells of the others
+    assert [(len(s["cells"]), s["cut"]) for s in others] == [(2, False)] * 3

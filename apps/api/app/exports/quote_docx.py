@@ -181,6 +181,7 @@ def build_quote(d: QuoteDocData) -> DocBuilder:
         else "Prix en euros hors taxes."
     )
 
+    before = len(b.doc.paragraphs)
     b.heading("Bon pour accord", 1)
     b.paragraph(signature_line(c.name, c.signatory_name, c.signatory_role))
     b.paragraph("Pour le client — date, nom et qualité du signataire, signature et cachet :")
@@ -188,4 +189,6 @@ def build_quote(d: QuoteDocData) -> DocBuilder:
         b.paragraph()
     if d.mediator:
         b.paragraph(f"Médiateur de la consommation : {d.mediator}")
+    for p in b.doc.paragraphs[before:-1]:  # signed on one page, never followed by an empty one
+        p.paragraph_format.keep_with_next = True
     return b

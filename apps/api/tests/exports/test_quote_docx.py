@@ -88,6 +88,17 @@ def test_the_quote_says_who_what_how_much_and_where_it_comes_from() -> None:
     assert "[À COMPLÉTER" not in text
 
 
+def test_the_place_to_sign_is_never_cut_in_two() -> None:
+    doc = Document(io.BytesIO(build_quote(data()).to_bytes()))
+    texts = [p.text for p in doc.paragraphs]
+    block = doc.paragraphs[texts.index("Bon pour accord") :]
+    # all on the same page: no last page with nothing but its footer
+    assert [bool(p.paragraph_format.keep_with_next) for p in block[:-1]] == [True] * (
+        len(block) - 1
+    )
+    assert not block[-1].paragraph_format.keep_with_next
+
+
 def test_what_is_missing_is_asked_for_never_guessed() -> None:
     company = data().company.__class__(
         name="ENG PRO", legal_form=None, siret="12345678900012", address_line=None,

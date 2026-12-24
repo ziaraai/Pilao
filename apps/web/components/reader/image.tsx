@@ -11,8 +11,8 @@ import {
   Zoom,
 } from "@/components/reader/bar";
 import { usePinch } from "@/components/reader/use-pinch";
+import { nextZoom } from "@/lib/pdf";
 
-const STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 const FITS = [
   { value: "whole", label: "Entière" },
   { value: "width", label: "Largeur" },
@@ -67,13 +67,7 @@ export function ImageReader({ url, name }: { url: string; name: string }) {
           fits={FITS}
           onScale={grow}
           onFit={setFit}
-          onStep={(d) => {
-            const next =
-              d > 0
-                ? STEPS.find((s) => s > scale + 0.005)
-                : STEPS.findLast((s) => s < scale - 0.005);
-            if (next) grow(next);
-          }}
+          onStep={(d) => grow(nextZoom(scale, d))}
         />
         <div className="flex items-center">
           <BarButton

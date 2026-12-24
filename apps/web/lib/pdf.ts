@@ -76,6 +76,17 @@ export function countLabel(
   return searching ? "Recherche…" : "Aucun résultat";
 }
 
+const SIZES = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5];
+
+/** The size after this one, or before it; the same at the end. */
+export function nextZoom(scale: number, direction: 1 | -1): number {
+  const next =
+    direction > 0
+      ? SIZES.find((s) => s > scale + 0.01)
+      : SIZES.findLast((s) => s < scale - 0.01);
+  return next ?? (direction > 0 ? scale : Math.min(scale, SIZES[0]!));
+}
+
 export function zoomLabel(scale: number): string {
   return `${Math.round(scale * 100)}\u00a0%`;
 }
