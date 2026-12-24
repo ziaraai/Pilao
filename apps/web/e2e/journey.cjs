@@ -918,20 +918,20 @@ function fakeMicrophone() {
   await page.getByRole("tab", { name: "Mémoire" }).click();
   const chapter = page.locator("article[id^=chapter-]").nth(1);
   const passageOf = (text) => chapter.locator("p", { hasText: text }).first();
-  await passageOf("nous la traitons dans ce chapitre").click();
+  await passageOf("intervenir sous 2 heures").click();
   await chapter
     .getByLabel("Ce qu'il faut changer dans ce passage")
     .fill(
-      "« nous y répondons ici » au lieu de « nous la traitons dans ce chapitre »",
+      "« intervenir sous 1 heure » au lieu de « intervenir sous 2 heures »",
     );
   await chapter.getByRole("button", { name: /^Corriger ce passage/ }).click();
-  await passageOf("nous y répondons ici").waitFor({ timeout: 60000 });
+  await passageOf("intervenir sous 1 heure").waitFor({ timeout: 60000 });
   await chapter.screenshot({ path: `${S}/memoire-corrige.png` });
   await chapter
     .getByRole("button", { name: "Annuler la correction" })
     .first()
     .click();
-  await passageOf("nous la traitons dans ce chapitre").waitFor();
+  await passageOf("intervenir sous 2 heures").waitFor();
   step("a passage of the memoir corrected as asked, then put back");
 
   // 6f. Export of the complete folder, warnings first (P2-07)
@@ -3066,11 +3066,14 @@ function fakeMicrophone() {
   await page.screenshot({ path: `${S}/assistant-relance.png` });
   // ADR-078: a line of the documents and a passage of the memoir, changed by saying it
   await page.getByRole("tab", { name: "Documents" }).click();
+  const beside = page.waitForResponse((r) => /\/documents$/.test(r.url()));
   await order("le lieu et la date : Paris, le 6 janvier 2027");
   await talk
     .getByText("Paris, le 6 janvier 2027", { exact: false })
     .nth(1) // the person's words, then what Pilao wrote
     .waitFor({ timeout: 30000 });
+  await (await beside).finished(); // the page beside reads itself again
+  await page.waitForTimeout(300);
   const [toldDc1] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: /^Télécharger DC1/ }).click(),
@@ -3079,12 +3082,19 @@ function fakeMicrophone() {
   if (!docxText(`${S}/DC1-assistant.docx`).includes("Paris, le 6 janvier 2027"))
     throw new Error("what the assistant was told is not in DC1");
   await order(
-    "dans le mémoire mets « nous y répondons ici » au lieu de « nous la traitons dans ce chapitre »",
+    "dans le mémoire mets « intervenir sous 1 heure » au lieu de « intervenir sous 2 heures »",
   );
   await page
-    .locator("article[id^=chapter-] p", { hasText: "nous y répondons ici" })
+    .locator("article[id^=chapter-] p", { hasText: "intervenir sous 1 heure" })
     .first()
     .waitFor({ timeout: 60000 }); // seen beside without any click
+  await page.waitForURL(/chapitre=/); // open at the chapter that changed
+  await page.waitForFunction(() => {
+    const top = document
+      .querySelector("article[id^=chapter-]")
+      .getBoundingClientRect().top;
+    return top >= 0 && top < window.innerHeight / 2;
+  });
   await page.screenshot({ path: `${S}/assistant-memoire.png` });
   await order("ouvre le CCTP à la page 2");
   await page.waitForURL("**/fichier/*?page=2");

@@ -2,6 +2,7 @@
 said of it, the pieces of the DCE with their page, the memoir, what is missing, the prices.
 It reads what the screens show, with the same rights, and changes nothing."""
 
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
@@ -677,6 +678,11 @@ def chapters_named(sections: list[MemoirSection], title: str) -> list[MemoirSect
     )
 
 
+def chapter_screen(bid: Bid, section_id: uuid.UUID | None) -> str:
+    """The memoir, open at this chapter."""
+    return f"/dossiers/{bid.id}?onglet=memoire" + (f"&chapitre={section_id}" if section_id else "")
+
+
 def read_chapter(ask: Asker, args: arg.Chapter) -> ToolOut:
     bid = dossier_of(ask, args.what)
     if isinstance(bid, ToolOut):
@@ -701,6 +707,6 @@ def read_chapter(ask: Asker, args: arg.Chapter) -> ToolOut:
             texte=text[:CHAPTER_SHOWN] or "pas encore rédigé",
             suite_a_l_ecran=True if len(text) > CHAPTER_SHOWN else None,
         ),
-        open=f"/dossiers/{bid.id}?onglet=memoire",
+        open=chapter_screen(bid, named[0].id),
         cards=cards_of(ask, bid),
     )

@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { PaidButton } from "@/components/paid-button";
 import { ChapterComments, Passages } from "@/components/dossier/passages";
@@ -36,6 +37,12 @@ export function ChapterView({
   onChange: (m: Memoir) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  // read or changed by the assistant, which opens the memoir at it
+  const wanted = useSearchParams().get("chapitre") === section.id;
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (wanted) card.current?.scrollIntoView({ block: "start" });
+  }, [wanted]);
   const status = SECTION_STATUS[section.status] ?? SECTION_STATUS.pending;
   const busy = section.status === "pending" || section.status === "generating";
   const highlights = highlightsOf(section);
@@ -47,6 +54,7 @@ export function ChapterView({
   );
   return (
     <article
+      ref={card}
       id={`chapter-${section.id}`}
       aria-busy={busy}
       className="scroll-mt-4 space-y-3 rounded-md p-4 ring-1 ring-slate-200"

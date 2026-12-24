@@ -114,7 +114,7 @@ def test_a_chapter_of_the_memoir_is_read(c: TestClient, bid: str, db: Session) -
     )
     db.commit()
     read = use(c, "read_chapter", what="hospitalier", chapter="la méthodologie")
-    assert "avant 8 h" in read["facts"]["texte"] and read["open"].endswith("onglet=memoire")
+    assert "avant 8 h" in read["facts"]["texte"] and "onglet=memoire&chapitre=" in read["open"]
     assert use(c, "read_chapter", what="hospitalier", chapter="prix")["facts"]["chapitres"]
 
 

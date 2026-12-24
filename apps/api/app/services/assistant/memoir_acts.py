@@ -12,7 +12,12 @@ from app.schemas.assistant import ToolOut
 from app.services import credits, memoir_comments
 from app.services.assistant import arguments as arg
 from app.services.assistant.asker import Asker
-from app.services.assistant.dossier import chapters_named, chapters_of, dossier_of
+from app.services.assistant.dossier import (
+    chapter_screen,
+    chapters_named,
+    chapters_of,
+    dossier_of,
+)
 from app.services.assistant.facts import credits_spent
 from app.services.assistant.tender_acts import asks, done_on
 
@@ -51,7 +56,9 @@ def change_memoir(ask: Asker, args: arg.MemoirChange) -> ToolOut:
             return asks(ask, bid, "Aucune correction à annuler : que faut-il changer ?")
         memoir_comments.undo_change(ask.db, ask.user, comment)
         text = f"Correction annulée : « {comment.text} »."
-        return done_on(ask, bid, text, "memoire", chapitre=comment.chapter)
+        out = done_on(ask, bid, text, "memoire", chapitre=comment.chapter)
+        out.open = chapter_screen(bid, comment.section_id)
+        return out
     if args.change is None:
         return asks(ask, bid, "Que faut-il changer, exactement ?")
 
@@ -110,5 +117,6 @@ def change_memoir(ask: Asker, args: arg.MemoirChange) -> ToolOut:
             else None
         ),
     )
+    out.open = chapter_screen(bid, comments[0].section_id)
     out.follows = [c.id for c in comments]
     return out

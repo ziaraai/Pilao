@@ -40,7 +40,8 @@ def test_the_words_said_change_one_passage_and_the_answer_comes_back(
     assert not which["ok"] and "Quel passage" in which["facts"]["a_demander"], which
     assert len(which["facts"]["passages"]) == 2
     going = use(c, "change_memoir", conversation, chapter="Moyens", **order)
-    assert going["ok"] and "onglet=memoire" in going["open"], going
+    moyens = memoir["sections"][0]["id"]
+    assert going["ok"] and going["open"].endswith(f"onglet=memoire&chapitre={moyens}"), going
     assert told(c, conversation) == ([], True)
     queue.drain_changes()
     (entry,), waiting = told(c, conversation)
