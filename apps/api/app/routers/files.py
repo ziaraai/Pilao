@@ -18,6 +18,8 @@ from app.db.models import (
     DceVersion,
     File,
     KnowledgeDocument,
+    Quote,
+    QuoteImport,
     TenderDce,
     User,
 )
@@ -190,6 +192,14 @@ def delete(file_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, storage: Storage)
     if db.scalar(deposited.limit(1)) is not None:
         raise ApiError(
             409, "file_in_use", "Ce fichier fait partie d'un DCE : supprimez le dossier lui-même."
+        )
+    original = select(Quote.id).where(Quote.source_file_id == record.id)
+    waiting = select(QuoteImport.id).where(QuoteImport.file_id == record.id)
+    if db.scalar(original.limit(1)) is not None or db.scalar(waiting.limit(1)) is not None:
+        raise ApiError(
+            409,
+            "file_in_use",
+            "Ce fichier est l'original d'un devis : supprimez le devis lui-même.",
         )
     # Reference photos are plain id lists (no foreign key): refuse rather than leave a dangling id.
     photo_of = select(CompanyReference.id).where(any_(CompanyReference.photo_file_ids) == record.id)

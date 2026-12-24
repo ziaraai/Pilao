@@ -2827,6 +2827,75 @@ function fakeMicrophone() {
   step(
     "CRM search: the client and the quote found, « Précédent » gives the results back; a list's tab and words kept by a reload",
   );
+  // quotes made before Pilao (ADR-080): an Excel read, checked beside its file, saved with
+  // its number, its date and its client; two photos of a paper quote; the same Excel again
+  await page.goto(`${WEB}/crm/devis`);
+  await page.getByRole("link", { name: "Importer un devis" }).click();
+  // the page left stays in the browser, hidden: only what is on the screen counts
+  const shown = (text) =>
+    page.getByText(text).filter({ visible: true }).first();
+  const importOne = async (files) => {
+    await page.setInputFiles("#import-files", files);
+    await page.getByRole("button", { name: /^Lire le devis · 1/ }).click();
+    await page.waitForURL(/\/crm\/devis\/importer\/[0-9a-f-]{36}$/);
+    await page
+      .getByRole("button", { name: "Enregistrer le devis" })
+      .waitFor({ timeout: 30000 });
+  };
+  await importOne(`${S}/devis_bellevue.xlsx`);
+  await page.getByText(/Total juste : 400,00\s€ HT/).waitFor();
+  await shown("Voici le texte de ce fichier.").waitFor();
+  for (const [field, value] of [
+    ["#import-client-name", "Copropriété Bellevue"],
+    ["#import-client-email", "bellevue@example.fr"],
+    ["#import-number", "EG-2025-041"],
+    ["#import-date", "2025-03-12"],
+  ])
+    if ((await page.inputValue(field)) !== value)
+      throw new Error(`${field}: ${await page.inputValue(field)}`);
+  await page.screenshot({ path: `${S}/import-relecture.png`, fullPage: true });
+  await page.selectOption("#import-stage", "sent");
+  await page.getByRole("button", { name: "Enregistrer le devis" }).click();
+  await page.getByRole("heading", { name: "Devis n° EG-2025-041" }).waitFor();
+  await page.getByRole("button", { name: "Télécharger le PDF" }).waitFor();
+  await page.screenshot({ path: `${S}/import-devis.png`, fullPage: true });
+  await page.getByRole("link", { name: "voir le fichier d'origine" }).click();
+  await shown("Voici le texte de ce fichier.").waitFor();
+  await page.goto(`${WEB}/crm/clients?q=bellevue`);
+  await page.getByText("Copropriété Bellevue").first().waitFor();
+  // the paper quote: what was not read is yellow, the date asked before saving
+  await page.goto(`${WEB}/crm/devis/importer`);
+  await importOne([`${S}/devis_papier_1.jpg`, `${S}/devis_papier_2.jpg`]);
+  await page.getByText(/Devis lu sur une photo/).waitFor();
+  await page.getByRole("img", { name: "Page 2" }).waitFor();
+  await page.getByText("Date pas lue : à compléter.").waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: `${S}/import-telephone.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Enregistrer le devis" }).click();
+  await page.getByText("Indiquez la date du devis.").waitFor();
+  await page.fill("#import-date", "2024-11-05");
+  await page.getByRole("button", { name: "Enregistrer le devis" }).click();
+  await page.waitForURL(/\/crm\/devis\/[0-9a-f-]{36}$/);
+  await page
+    .getByText(/Mme Durand/)
+    .first()
+    .waitFor();
+  // the same Excel: its number is taken, its client found; not imported, nothing is left
+  await page.goto(`${WEB}/crm/devis/importer`);
+  await importOne(`${S}/devis_bellevue.xlsx`);
+  await page.getByText(/Ce numéro est déjà celui d'un de vos devis/).waitFor();
+  await page.getByRole("radio", { name: "Déjà dans mes clients" }).waitFor();
+  if (!(await page.locator("#import-client").inputValue()))
+    throw new Error("the client already known is not chosen");
+  await page.getByRole("button", { name: "Ne pas importer" }).click();
+  await page.getByRole("button", { name: "Supprimer le fichier" }).click();
+  await page.waitForURL(/\/crm\/devis\/importer$/);
+  await page.getByText("À relire").waitFor({ state: "detached" });
+  step(
+    "a quote made before imported from its Excel (client, number, date, discount, total checked) and from two photos (what was not read asked); the same one again: number taken, client found",
+  );
+
   const blindEmail = `chef${n}@example.fr`;
   await page.goto(`${WEB}/profil?onglet=utilisateurs`);
   await page.getByLabel("E-mail du collaborateur").fill(blindEmail);

@@ -18,7 +18,7 @@ export NO_PROXY=127.0.0.1,localhost ENVIRONMENT=local REDIS_URL=redis://127.0.0.
   DATABASE_URL=postgresql+psycopg://pilao:pilao@localhost:5432/pilao \
   S3_ENDPOINT=http://127.0.0.1:5555 S3_BUCKET=e2e S3_ACCESS_KEY=k S3_SECRET_KEY=s S3_REGION=us-east-1 \
   LLM_MODEL_EXTRACTION=openai/fake-extraction LLM_MODEL_GENERATION=openai/fake-generation \
-  LLM_MODEL_SCORING=openai/fake-scoring \
+  LLM_MODEL_SCORING=openai/fake-scoring LLM_MODEL_VISION=openai/fake-vision \
   OPENAI_API_BASE=http://127.0.0.1:5577/v1 OPENAI_API_KEY=fake \
   RECHERCHE_ENTREPRISES_BASE_URL=http://127.0.0.1:9 \
   OPENROUTER_API_URL=http://127.0.0.1:5577/api/v1 LLM_CATALOGUE_PREFIX=openai/ \

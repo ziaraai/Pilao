@@ -25,6 +25,7 @@ export function AddedLines({
   lumpSum,
   withCost = false,
   hourlyRateCents = null,
+  hint,
 }: {
   rows: AddedRow[];
   onChange: (rows: AddedRow[]) => void;
@@ -34,6 +35,8 @@ export function AddedLines({
   withCost?: boolean;
   /** The profile's hourly rate: proposed as the price of a line counted in hours. */
   hourlyRateCents?: number | null;
+  /** Said above the lines, in place of the usual words. */
+  hint?: string;
 }) {
   const services = useApi<Service[]>("/profile/services");
   const errors = addedErrors(rows);
@@ -50,9 +53,10 @@ export function AddedLines({
         {lumpSum ? "Lignes du devis" : "Lignes ajoutées au devis"}
       </h3>
       <p className="text-xs text-slate-600">
-        {lumpSum
-          ? "Pas de fichier de prix : écrivez les prestations de votre devis (un forfait, des quantités)."
-          : "Une prestation que le fichier du client n'a pas : elle s'ajoute sous « Prestations complémentaires »."}
+        {hint ??
+          (lumpSum
+            ? "Pas de fichier de prix : écrivez les prestations de votre devis (un forfait, des quantités)."
+            : "Une prestation que le fichier du client n'a pas : elle s'ajoute sous « Prestations complémentaires ».")}
       </p>
       {rows.length > 0 && (
         <ul className="space-y-2">
@@ -160,7 +164,7 @@ export function AddedLines({
           <Select
             aria-label="Ajouter depuis ma liste de prix"
             value=""
-            className="max-w-xs"
+            className="max-w-[min(20rem,100%)]"
             onChange={(e) => {
               const s = services.data?.find((x) => x.id === e.target.value);
               if (s) onChange([...rows, rowFromService(s)]);

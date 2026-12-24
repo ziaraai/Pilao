@@ -50,6 +50,7 @@ from app.schemas.quote_import import (
 from app.services import credits, crm_clients, crm_quotes, quotes
 from app.services import files as files_svc
 from app.services.documents import PARIS
+from app.services.file_view import VIEWED
 from app.services.jobs import set_job_status
 from app.storage.antivirus import VirusScanner
 from app.storage.objects import ObjectStorage
@@ -223,6 +224,8 @@ def run_import_quote(db: Session, import_id: uuid.UUID, storage: ObjectStorage) 
             text, images = _content(io.BytesIO(fileobj.read()), record.mime)
         finally:
             fileobj.close()
+        item.text = None if record.mime in VIEWED else (text or "")[:MAX_TEXT_CHARS] or None
+        db.commit()  # shown beside the form, even when the reading fails
         if text is None and not images:
             _fail(db, item, NO_TEXT)
             return

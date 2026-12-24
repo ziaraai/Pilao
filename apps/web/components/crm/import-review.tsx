@@ -368,6 +368,7 @@ export function ImportReview({
         </fieldset>
 
         <AddedLines
+          hint="Comparez chaque ligne avec votre devis. Une remise s'écrit avec un prix négatif : -50."
           rows={draft.rows}
           onChange={(rows) => change({ rows })}
           lumpSum

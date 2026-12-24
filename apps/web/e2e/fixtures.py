@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "api"))
 from tests.documents_helpers import make_pdf, make_docx
 from openpyxl import Workbook
+from PIL import Image, ImageDraw
 out = sys.argv[1]
 rc = make_pdf([["REGLEMENT DE LA CONSULTATION", "Acheteur : Ville de Lyon", "Date limite de remise des offres"],
                ["Criteres : valeur technique 60 %, prix 40 %", "Plan impose du memoire : 1. Moyens 2. Methodologie"]])
@@ -81,6 +82,25 @@ ws.append(["Matériel", "Type de matériel", "Quantité"])
 ws.append(["Monobrosse Taski Ergodisc", "monobrosse", 2])
 ws.append(["Aspirateur Numatic", "aspirateur", 6])
 wb.save(f"{out}/materiel.xlsx")
+
+# Two quotes made before Pilao (ADR-080): one in Excel, one on paper (two photos)
+wb = Workbook(); ws = wb.active
+for row in (
+    ["Devis n°", "EG-2025-041", "Date", "12/03/2025", "Valable 30 jours"],
+    ["Client", "Copropriété Bellevue", "4 place Bellecour", "69002 Lyon"],
+    ["bellevue@example.fr", "04 72 00 00 00"],
+    ["Objet", "Nettoyage des parties communes"],
+    ["Nettoyage des halls", "m2", 120, 2.5, 300],
+    ["Vitrerie des communs", "h", 4, 32.5, 130],
+    ["Remise", -30],
+    ["Total HT", 400, "TVA 20 %", 80, "Total TTC", 480],
+):
+    ws.append(row)
+wb.save(f"{out}/devis_bellevue.xlsx")
+for page, text in enumerate(("DEVIS  Mme Durand\nRemise en etat  1 x 450,00", "Total HT 450,00\nTVA 20 %"), 1):
+    paper = Image.new("RGB", (900, 1200), "white")
+    ImageDraw.Draw(paper).multiline_text((80, 120), text, fill="black", font_size=48, spacing=40)
+    paper.save(f"{out}/devis_papier_{page}.jpg", quality=85)
 # Lot 4: in the local database of the journey, « Pilote » (100 credits a month) is the plan
 # of a new sign-up, so the steps written before the credits have what they use.
 import os

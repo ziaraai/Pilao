@@ -141,7 +141,7 @@ export default function ImportPage() {
           />
         )}
         <div className={typed ? "@5xl/page:sticky @5xl/page:top-4" : ""}>
-          <Original item={item} />
+          <Original key={item.status} item={item} />
         </div>
       </div>
     </div>

@@ -162,6 +162,22 @@ def change(system, prompt):
     return {"changes": done, "answer": answer}
 
 
+def old_quote(asked):
+    """« Importer un devis » (ADR-080): the Excel of the journey, or its paper quote (images)."""
+    if isinstance(asked, list):
+        assert [p["type"] for p in asked] == ["text", "image_url", "image_url"], asked
+        return {"is_quote": True, "client": {"name": "Mme Durand"}, "title": "Remise en état",
+                "lines": [{"label": "Remise en état", "quantity": "1", "unit_price": "450,00", "total": "450,00"}],
+                "vat_rates": ["20 %"], "total_ht": "450,00"}
+    return {"is_quote": True, "issuer_name": None,
+            "client": {"name": "Copropriété Bellevue", "address_line": "4 place Bellecour", "postal_code": "69002",
+                       "city": "Lyon", "email": "bellevue@example.fr", "phone": "04 72 00 00 00"},
+            "title": "Nettoyage des parties communes", "number": "EG-2025-041", "issued_on": "2025-03-12",
+            "validity_days": 30, "discount": "30", "vat_rates": ["20 %"], "total_ht": "400", "total_ttc": "480",
+            "lines": [{"label": "Nettoyage des halls", "unit": "m2", "quantity": "120", "unit_price": "2.5", "total": "300"},
+                      {"label": "Vitrerie des communs", "unit": "h", "quantity": "4", "unit_price": "32.5", "total": "130"}]}
+
+
 def matrix(prompt):
     sections = re.findall(r'<section id="([^"]+)" title="[^"]*">\n(.*?)\n</section>', prompt, re.S)
     items = []
@@ -307,6 +323,7 @@ class H(BaseHTTPRequestHandler):
         system = request["messages"][0]["content"] if request.get("messages") else ""
         talk = request.get("messages", [])
         answer = (assistant(talk) if len(talk) > 1 and "<question>" in str(talk[1]["content"])
+                  else old_quote(prompt) if "devis qu'elle a fait avant" in system
                   else {"ok": True} if '{"ok": true}' in system  # lot 5: a model's trial
                   else review(prompt) if "<commentaire>" in prompt
                   else change(system, prompt) if "<comment>" in prompt

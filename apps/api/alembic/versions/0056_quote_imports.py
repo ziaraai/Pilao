@@ -30,6 +30,7 @@ def upgrade() -> None:
         sa.Column(
             "found", postgresql.JSONB(none_as_null=True, astext_type=sa.Text()), nullable=True
         ),
+        sa.Column("text", sa.Text(), nullable=True),
         sa.Column("quote_id", sa.UUID(), nullable=True),
         sa.Column("created_by", sa.UUID(), nullable=True),
         sa.Column("id", sa.UUID(), server_default=sa.text("gen_random_uuid()"), nullable=False),

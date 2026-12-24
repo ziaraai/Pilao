@@ -30,6 +30,8 @@ class QuoteImport(IdMixin, TimestampMixin, OrgScoped, Base):
     )
     # domain.quote_import.Found: the client, the quote, its lines and what to check
     found: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # what a Word or an Excel says, to be read beside the form (a PDF shows its own pages)
+    text: Mapped[str | None] = mapped_column(Text)
     quote_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("quotes.id", ondelete="SET NULL"), index=True
     )

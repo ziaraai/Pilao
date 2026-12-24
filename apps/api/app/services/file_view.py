@@ -1,14 +1,16 @@
 """A file opened on the screen (ADR-077): a PDF by its pages, a picture as it is, a Word or
-Excel piece of a DCE by the text Pilao read in it; anything else is downloaded."""
+an Excel by the text Pilao read in it (a piece of a DCE, a quote imported); anything else is
+downloaded."""
 
 import logging
+import re
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ApiError
-from app.db.models import DceFile, DcePage, File
+from app.db.models import DceFile, DcePage, File, QuoteImport
 from app.documents import render
 from app.domain.filetypes import JPEG, PDF, PNG
 from app.schemas.files import FileViewOut, TextPageOut
@@ -23,7 +25,12 @@ UNREADABLE = "Ce PDF ne s'ouvre pas ici : téléchargez-le."
 def _texts(db: Session, record: File) -> list[TextPageOut]:
     piece = db.scalars(select(DceFile.id).where(DceFile.file_id == record.id)).first()
     if piece is None:
-        return []
+        imported = select(QuoteImport.text).where(QuoteImport.file_id == record.id)
+        parts = re.split(r"^\[p\.(\d+)\]\n", db.scalar(imported.limit(1)) or "", flags=re.MULTILINE)
+        return [
+            TextPageOut(page=int(number), text=text.strip())
+            for number, text in zip(parts[1::2], parts[2::2], strict=True)
+        ][:TEXT_PAGES]
     pages = db.scalars(
         select(DcePage).where(DcePage.dce_file_id == piece).order_by(DcePage.page).limit(TEXT_PAGES)
     )
