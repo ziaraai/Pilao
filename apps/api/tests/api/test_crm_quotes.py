@@ -535,6 +535,16 @@ def test_a_draft_quote_is_deleted_with_its_files(
     assert "delete" in [entry.action for entry in log]
 
 
+def test_the_screen_waits_for_the_files(
+    make_client: Factory, outbox: Outbox, db: Session, queue: FakeQueue
+) -> None:
+    c = crm_company(make_client, outbox, db)
+    client = new_client(c, "Martin")
+    quote = new_quote(c, client)["id"]
+    body = {"client_id": client, "title": TITLE, "lines": [HOURS]}
+    assert c.put(f"/crm/quotes/{quote}", json=body).json()["error"]["code"] == "busy"
+
+
 def test_a_quote_deleted_while_its_files_are_made(
     make_client: Factory,
     outbox: Outbox,

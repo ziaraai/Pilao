@@ -71,7 +71,7 @@ def _service(line: QuoteLine, services: Sequence[ServiceOut]) -> list[ServiceOut
     return [s for s in found if s.unit == unit] or found
 
 
-def _quote_line(
+def priced_line(
     ask: Asker, line: QuoteLine, services: Sequence[ServiceOut]
 ) -> tuple[AddedLineIn | None, str | None]:
     """The line ready for the quote, or the question to ask about it."""
@@ -186,7 +186,7 @@ def draft_quote(ask: Asker, args: DraftQuote) -> ToolOut:
     asked: list[str] = []
     lines: list[AddedLineIn] = []
     for said in args.lines:
-        line, question = _quote_line(ask, said, services)
+        line, question = priced_line(ask, said, services)
         if line is not None:
             lines.append(line)
         if question is not None:

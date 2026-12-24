@@ -382,6 +382,23 @@ def test_a_plain_order_is_told_by_pilao_without_a_second_question_to_the_model(
     assert len(model.given) == 3  # one question to the model for each order
 
 
+def test_the_quote_on_the_screen_is_changed_in_one_turn(c: TestClient, model: Model) -> None:
+    """ADR-083: the model says what to change, Pilao counts and tells it."""
+    quote = new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
+    page = f"/crm/devis/{quote['id']}"
+    order = {"what": "ce devis", "discount_percent": 5}
+    model.steps = [{"tool": "change_lines", "args": order, "last": True}]
+    out = say(c, "mets cinq pour cent de remise", page=page)
+    assert out["text"] == (
+        "Remise 5 % : -46,80 €. Nouveau total : 889,20 € HT, 1 067,04 € TTC."
+    ), out
+    assert out["changed"] and out["open"] == page and out["cards"][0]["draft"]
+    model.steps = [{"tool": "change_lines", "args": {"what": "ce devis", "undo": True}}]
+    model.steps.append({"answer": "C'est annulé : 936,00 € HT."})
+    assert say(c, "annule", page=page, conversation_id=out["conversation_id"])["changed"]
+    assert c.get(f"/crm/quotes/{quote['id']}").json()["total_ht_cents"] == 93_600
+
+
 def test_the_last_tool_that_did_not_work_goes_back_to_the_model(
     c: TestClient, model: Model
 ) -> None:

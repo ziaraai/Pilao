@@ -86,10 +86,10 @@ def unit_price(cents: int, unit: str) -> str:
     return f"{euros(cents)} {_PER.get(unit, 'par ' + unit)}"
 
 
-def _line(label: str, count: object, unit: str, cents: int) -> str:
-    if unit == "forfait" and Decimal(str(count)) == 1:
-        return f"{label} : {euros(cents)} au forfait"
-    return f"{label} : {quantity(count)} {unit} à {euros(cents)}"
+def line_said(label: str, count: object, unit: str, cents: int, option: bool = False) -> str:
+    alone = unit == "forfait" and Decimal(str(count)) == 1
+    values = f"{euros(cents)} au forfait" if alone else f"{quantity(count)} {unit} à {euros(cents)}"
+    return f"{label} : {values}" + (", en option" if option else "")
 
 
 def _hour(at: datetime | None) -> str | None:
@@ -119,7 +119,10 @@ def quote_facts(q: CrmQuoteOut) -> Facts:
         marge=percent(q.margin_bp),
         envoye_le=_day_of(q.sent_at),
         valable_jusqu_au=long_day(q.valid_until),
-        lignes=[_line(x.label, x.quantity, x.unit, x.price_cents) for x in q.added_lines[:LINES]],
+        lignes=[
+            line_said(x.label, x.quantity, x.unit, x.price_cents, x.option)
+            for x in q.added_lines[:LINES]
+        ],
         nombre_de_lignes=len(q.added_lines) or None,
         prepare_par_l_assistant=True if q.by_assistant and q.stage == "draft" else None,
     )
@@ -141,7 +144,7 @@ def invoice_facts(i: InvoiceOut) -> Facts:
         periode=(
             f"du {long_day(i.period_start)} au {long_day(i.period_end)}" if i.period_start else None
         ),
-        lignes=[_line(x.label, x.quantity, x.unit, x.price_cents) for x in i.lines[:LINES]],
+        lignes=[line_said(x.label, x.quantity, x.unit, x.price_cents) for x in i.lines[:LINES]],
         lignes_sans_prix=[x.label for x in i.lines if x.flag == "no_price"],
         il_manque_pour_l_emettre=[m.label for m in i.missing],
         prepare_par_l_assistant=True if i.by_assistant and i.status == "draft" else None,
@@ -203,7 +206,7 @@ def _order(ask: Asker, item: SearchItemOut) -> Facts:
         commandee_le=long_day(o.ordered_on),
         attendue_le=long_day(o.expected_on),
         montant_ht=euros(o.total_ht_cents),
-        lignes=[_line(x.label, x.quantity, x.unit, x.unit_cost_cents) for x in o.lines[:LINES]],
+        lignes=[line_said(x.label, x.quantity, x.unit, x.unit_cost_cents) for x in o.lines[:LINES]],
     )
 
 

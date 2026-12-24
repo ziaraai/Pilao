@@ -10,7 +10,7 @@ import io
 import logging
 import uuid
 import zipfile
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -490,13 +490,14 @@ def _doc_data(
     org: Organization,
     table: QuoteTable,
     storage: ObjectStorage,
+    issued: date,
     *,
     client_file: bool = True,
 ) -> QuoteDocData:
     client, contact = _client_lines(db, quote, bid)
     return QuoteDocData(
         number=quote.number,
-        issued=quote.issued_on or quote.updated_at.astimezone(PARIS).date(),
+        issued=issued,
         validity_days=quote.validity_days,
         vat_bp=quote.vat_bp,
         company=Company(
@@ -541,6 +542,21 @@ def _mediator(db: Session, quote: Quote) -> str | None:
     return text or MEDIATOR_MISSING
 
 
+def _written(quote: Quote) -> tuple[object, ...]:
+    """What the company wrote in it: its files are made from this."""
+    return (
+        quote.number,
+        quote.title,
+        quote.client_id,
+        quote.site_id,
+        quote.added_lines,
+        quote.vat_bp,
+        quote.validity_days,
+        quote.global_price,
+        quote.dated_on,
+    )
+
+
 def run_draft_quote(
     db: Session,
     quote_id: uuid.UUID,
@@ -556,6 +572,7 @@ def run_draft_quote(
     org = db.get_one(Organization, quote.org_id)
     set_job_status(db, JOB_DRAFT, quote.id, "running")
     db.commit()
+    asked = _written(quote)
     stored: list[str] = []
     previous = [f for f in (quote.file_id, quote.docx_file_id, quote.zip_file_id) if f]
     try:
@@ -565,35 +582,44 @@ def run_draft_quote(
         found = _sheet(db, bid) if bid is not None else None
         if summarize and bid is not None:
             _summarize(db, quote, bid, org, table)
-        quote.updated_at = datetime.now(UTC)  # the quote's date, and newer than its prices
-        quote.issued_on = quote.dated_on or quote.updated_at.astimezone(PARIS).date()
-        quote.total_ht_cents = table.total_ht_cents if table.has_totals else None
+        made_at = datetime.now(UTC)  # the quote's date, and newer than its prices
+        issued = quote.dated_on or made_at.astimezone(PARIS).date()
         docx = build_quote(
-            _doc_data(db, quote, bid, org, table, storage, client_file=found is not None)
+            _doc_data(db, quote, bid, org, table, storage, issued, client_file=found is not None)
         ).to_bytes()
         name = f"Devis {quote.number}"
         entries: list[tuple[str, bytes]] = [(f"{name}.docx", docx)]
-        word = store_generated(db, org, quote.created_by, docx, name, DOCX_MIME, "docx", storage)
-        stored.append(word.storage_key)
-        pdf_record: File | None = None
+        pdf: bytes | None = None
         try:
             pdf = converter.convert(docx)
         except PdfUnavailable as exc:
             logger.warning("quote %s: no PDF (%s)", quote.id, exc)
         else:
-            pdf_record = store_generated(
-                db, org, quote.created_by, pdf, name, PDF_MIME, "pdf", storage
-            )
-            stored.append(pdf_record.storage_key)
             entries.append((f"{name}.pdf", pdf))
         if found is not None:  # a lump-sum quote has no price file to hand back
             filled, filled_name = pricing_svc.filled_file(db, found[0], storage)
             suffix = "" if found[0].mode == "document" else " - rempli"  # a DPGF Pilao wrote
             entries.append((f"{filled_name}{suffix}.xlsx", filled))
-        bundle = store_generated(
-            db, org, quote.created_by, _zip(entries), name, ZIP_MIME, "zip", storage
-        )
-        stored.append(bundle.storage_key)
+
+        def store(data: bytes, mime: str, extension: str) -> File:
+            record = store_generated(
+                db, org, quote.created_by, data, name, mime, extension, storage
+            )
+            stored.append(record.storage_key)
+            return record
+
+        # once all are made: the first one stored holds the company until the end
+        word = store(docx, DOCX_MIME, "docx")
+        pdf_record = store(pdf, PDF_MIME, "pdf") if pdf is not None else None
+        bundle = store(_zip(entries), ZIP_MIME, "zip")
+        db.refresh(quote, with_for_update=True)  # held until it is ready: no change in between
+        if _written(quote) != asked:  # changed meanwhile (ADR-083): its next work makes it
+            db.rollback()
+            for key in stored:
+                discard_object(storage, key)
+            return
+        quote.updated_at, quote.issued_on = made_at, issued
+        quote.total_ht_cents = table.total_ht_cents if table.has_totals else None
         quote.docx_file_id, quote.zip_file_id = word.id, bundle.id
         quote.priced_hash = fingerprint(table)
         quote.file_id = pdf_record.id if pdf_record else None

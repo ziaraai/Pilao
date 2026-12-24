@@ -266,6 +266,78 @@ class DraftQuote(Arguments):
         return [] if value is None else value
 
 
+class LineChange(Arguments):
+    do: Literal["add", "change", "remove"]
+    line: Words | None = Field(
+        default=None,
+        description="change, remove : la ligne, par ses mots, son rang (« ligne 2 ») ou "
+        "« toutes les lignes ».",
+    )
+    service: Words | None = Field(
+        default=None, description="add : la prestation ; change : son nouveau nom."
+    )
+    quantity: Decimal | None = Field(default=None, gt=0, le=Decimal(10**6))
+    unit: Words | None = Field(default=None, description="heure, m², forfait, passage…")
+    price_euros: Decimal | None = Field(
+        default=None, ge=0, le=Decimal(10**6), description="Le prix HT, seulement s'il est dicté."
+    )
+    percent: Decimal | None = Field(
+        default=None, ge=-100, le=1000, description="change : son prix monte (10) ou baisse (-10)."
+    )
+    option: Maybe = Field(default=None, description="true : en option, hors du total du devis.")
+
+    @field_validator("quantity", "price_euros", "percent", mode="before")
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+
+class DraftChange(Arguments):
+    what: Words = Field(description="Le devis ou la facture. " + WHAT)
+    kind: Literal["quote", "invoice"] | None = None
+    changes: Annotated[list[LineChange], Field(max_length=30)] = []
+    discount_percent: Decimal | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        description="La remise en %, à la place de l'ancienne ; 0 : sans.",
+    )
+    discount_euros: Decimal | None = Field(
+        default=None, ge=0, le=Decimal(10**7), description="La remise en euros."
+    )
+    total_euros: Decimal | None = Field(
+        default=None,
+        gt=0,
+        le=Decimal(10**8),
+        description="Le total voulu : Pilao calcule la remise.",
+    )
+    with_vat: Yes = Field(default=False, description="true : ce total ou cette remise est TTC.")
+    vat_percent: Decimal | None = Field(default=None, ge=0, le=100, description="La TVA en %.")
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = Field(
+        default=None, description="Son nouvel objet."
+    )
+    validity_days: int | None = Field(
+        default=None, ge=1, le=365, description="Devis : valable tant de jours."
+    )
+    global_price: Maybe = Field(
+        default=None, description="Devis. true : montrer seulement le prix global."
+    )
+    client: Words | None = Field(default=None, description="Le nouveau client, s'il change.")
+    undo: Yes = Field(default=False, description="true : annuler la dernière modification.")
+
+    @field_validator(
+        "discount_percent", "discount_euros", "total_euros", "vat_percent", mode="before"
+    )
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+    @field_validator("changes", mode="before")
+    @classmethod
+    def _none(cls, value: object) -> object:
+        return [] if value is None else value
+
+
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 ClientType = Annotated[
     Literal["company", "public", "individual"],

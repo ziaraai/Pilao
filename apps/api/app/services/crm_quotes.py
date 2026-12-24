@@ -229,6 +229,7 @@ def _make_files(db: Session, user: User, quote: Quote, action: str, queue: JobQu
         follow.tell(db, uuid.UUID(quote.mail_waiting["work"]), CHANGED.format(quote.number))
         quote.mail_waiting = None
     db.flush()
+    set_job_status(db, quotes.JOB_DRAFT, quote.id, "done")  # one still under way gives way
     db.add(Job(kind=quotes.JOB_DRAFT, ref_id=quote.id, org_id=quote.org_id, status="pending"))
     _audit(db, user, action, quote, {"number": quote.number})
     db.commit()
@@ -269,13 +270,23 @@ def create_quote(
 
 
 def update_quote(
-    db: Session, user: User, quote_id: uuid.UUID, data: CrmQuoteIn, queue: JobQueue
+    db: Session,
+    user: User,
+    quote_id: uuid.UUID,
+    data: CrmQuoteIn,
+    queue: JobQueue,
+    *,
+    making: bool = False,
 ) -> CrmQuoteOut:
+    """``making``: even while its files are being made (the assistant, just after it wrote the
+    quote): the work under way sees the change and leaves it to the next one (ADR-083)."""
     credits.lock_org(db, user.org_id)
     quote = get_quote(db, quote_id)
+    db.refresh(quote, with_for_update=True)
     if quote.bid_id is not None:
         raise ApiError(409, "in_dossier", IN_DOSSIER)
-    if quote.status == "drafting" and quote.updated_at >= datetime.now(UTC) - quotes.STALE_AFTER:
+    under_way = quote.updated_at >= datetime.now(UTC) - quotes.STALE_AFTER
+    if quote.status == "drafting" and under_way and not making:
         raise ApiError(409, "busy", "Le devis est en cours de préparation : réessayez.")
     client = client_for(db, data.client_id, keep=quote.client_id)
     quote.site_id = site_for(db, client, data.site_id)

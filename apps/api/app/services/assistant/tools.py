@@ -43,6 +43,7 @@ from app.services.assistant import (
     files,
     filling,
     journal,
+    line_changes,
     memoir_acts,
     quote_files,
     sending,
@@ -764,6 +765,14 @@ TOOLS: dict[str, Tool] = {
         "Elle s'envoie ensuite avec send_document.",
         arg.DraftInvoice,
         drafts.draft_invoice,
+        _money,
+    ),
+    "change_lines": Tool(
+        "Modifier un devis ou une facture en brouillon, tout en un appel : ajouter, changer ou "
+        "retirer des lignes, une remise, le total voulu, la TVA, l'objet, le client ; ou annuler "
+        "la dernière modification.",
+        arg.DraftChange,
+        line_changes.change_lines,
         _money,
     ),
     "send_document": Tool(
