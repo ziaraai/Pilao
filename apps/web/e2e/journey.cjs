@@ -309,7 +309,7 @@ function fakeMicrophone() {
   step("company identity saved (phone, signatory)");
   await page.screenshot({ path: `${S}/01-profil.png`, fullPage: true });
 
-  // 5. Vault: upload, AI reading not configured -> manual confirmation
+  // 5. Vault: upload, the AI cannot read it -> manual confirmation
   await page.getByRole("link", { name: "Coffre-fort", exact: true }).click();
   await page.waitForURL(`${WEB}/coffre-fort`);
   await page.reload(); // hidden routes stay in the DOM (Activity): start from a clean page
@@ -317,7 +317,7 @@ function fakeMicrophone() {
   await page.setInputFiles("#vault-upload", `${S}/attestation_urssaf.pdf`);
   await page.getByRole("button", { name: "Déposer", exact: true }).click();
   await page
-    .getByText("Lecture automatique non configurée", { exact: false })
+    .getByText("n'a pas pu être lu automatiquement", { exact: false })
     .waitFor({ timeout: 30000 });
   const until = new Date(Date.now() + 120 * 86400e3).toISOString().slice(0, 10);
   await page.getByLabel("Valable jusqu'au").fill(until);
