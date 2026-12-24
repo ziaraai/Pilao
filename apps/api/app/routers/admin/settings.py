@@ -1,6 +1,6 @@
 """Platform settings (lot 5, ADR-044): AI models, the OpenRouter key, imports, general."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
@@ -11,6 +11,7 @@ from app.integrations.imap_mailbox import Opener, get_mailbox_opener
 from app.schemas.admin import (
     ApiKeyIn,
     ApiKeyOut,
+    BalanceOut,
     CatalogueModelOut,
     DceMailPasswordIn,
     DceMailSettingOut,
@@ -35,6 +36,7 @@ from app.schemas.admin import (
     VoiceSwitchIn,
     VoiceTestOut,
 )
+from app.services.admin import balances
 from app.services.admin import live as live_svc
 from app.services.admin import settings as svc
 from app.services.admin import voice as voice_svc
@@ -48,6 +50,15 @@ Mailboxes = Annotated[Opener, Depends(get_mailbox_opener)]
 @router.get("")
 def settings_state(db: AdminReadDb, client: Client) -> SettingsOut:
     return svc.state(db, client, voice_svc.voice_out(), live_svc.live_out(db))
+
+
+@router.get("/balances/{service}")
+def balance(
+    service: Literal["openrouter", "elevenlabs"], _: CurrentAdmin, client: Client
+) -> BalanceOut:
+    """What is left on the account, asked now: one service at a time, neither waits for the
+    other."""
+    return balances.elevenlabs() if service == "elevenlabs" else balances.openrouter(client)
 
 
 @router.get("/catalogue")

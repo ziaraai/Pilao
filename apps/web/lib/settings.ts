@@ -4,6 +4,7 @@
  */
 
 import type {
+  AdminBalance,
   AdminDceMail,
   AdminDceRobot,
   AdminLive,
@@ -21,6 +22,20 @@ export function eur(n: number | null): string {
 /** OpenRouter's credit, in the account's own currency. */
 export function dollars(n: number): string {
   return `${n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
+}
+
+/** « 84 000 crédits sur 100 000 », « 3,68 $ sur 5,00 $ ». */
+export function balanceLeft(b: AdminBalance): string {
+  const [left, total] = [b.left ?? 0, b.total ?? 0];
+  if (b.unit === "usd") return `${dollars(left)} sur ${dollars(total)}`;
+  const word = left > 1 ? "crédits" : "crédit";
+  return `${left.toLocaleString("fr-FR")} ${word} sur ${total.toLocaleString("fr-FR")}`;
+}
+
+/** Time to top up: 5 $ left at OpenRouter (a few big dossiers), a tenth of a month's credits. */
+export function isLow(b: AdminBalance): boolean {
+  if (b.left === null || b.total === null) return false;
+  return b.unit === "usd" ? b.left < 5 : b.left < b.total / 10;
 }
 
 function fold(text: string): string {

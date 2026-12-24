@@ -522,6 +522,18 @@ class CreditOut(BaseModel):
     used_usd: float
 
 
+class BalanceOut(BaseModel):
+    """What is left on an account Pilao pays with: OpenRouter, ElevenLabs."""
+
+    unit: Literal["usd", "credits"]
+    has_key: bool
+    left: float | None = None  # None: not known, ``problem`` says why
+    total: float | None = None
+    renews_at: datetime | None = None
+    problem: str | None = None
+    notes: list[str] = []  # what to watch: an overage, an unpaid bill
+
+
 class ApiKeyOut(BaseModel):
     source: Literal["admin", "server", "none"]
     last4: str | None  # never the key itself

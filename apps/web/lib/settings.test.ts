@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  balanceLeft,
   dollars,
+  isLow,
   eur,
   mailboxSummary,
   matches,
@@ -12,6 +14,34 @@ import {
   voiceDetail,
   voiceSummary,
 } from "./settings";
+
+describe("what is left on the accounts", () => {
+  const plan = {
+    unit: "credits" as const,
+    has_key: true,
+    left: 84000,
+    total: 100000,
+    renews_at: null,
+    problem: null,
+    notes: [],
+  };
+  const paid = { ...plan, unit: "usd" as const, left: 3.68, total: 5 };
+
+  it("writes them in the account's own unit", () => {
+    expect(balanceLeft(plan).replace(/\s/g, " ")).toBe(
+      "84 000 crédits sur 100 000",
+    );
+    expect(balanceLeft(paid)).toBe("3,68 $ sur 5,00 $");
+  });
+
+  it("warns when little is left, never when it is not known", () => {
+    expect(isLow(plan)).toBe(false);
+    expect(isLow({ ...plan, left: 9999 })).toBe(true);
+    expect(isLow(paid)).toBe(true);
+    expect(isLow({ ...paid, left: 12 })).toBe(false);
+    expect(isLow({ ...plan, left: null })).toBe(false);
+  });
+});
 
 describe("settings", () => {
   it("writes prices in euros per million tokens, and dollars", () => {

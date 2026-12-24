@@ -14,6 +14,8 @@ import time
 import wave
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from secrets import token_hex
 from typing import Any, Literal
@@ -43,6 +45,9 @@ KEYWORDS = ["Pilao", "DCE", "BPU", "DPGF", "DQE", "CCTP", "BOAMP", "vitrerie", "
 
 Transport = Literal["webrtc", "websocket"]
 Eagerness = Literal["patient", "normal", "eager"]
+
+
+UNREADABLE = "La réponse d'ElevenLabs est illisible."
 
 
 class RealtimeError(Exception):
@@ -110,6 +115,16 @@ class Offered:
 
 
 @dataclass(frozen=True)
+class Balance:
+    left: int  # credits
+    total: int  # those of the plan, for a month
+    renews_at: datetime | None
+    over: Decimal  # spent beyond the plan since, in money
+    currency: str
+    unpaid: bool
+
+
+@dataclass(frozen=True)
 class Trial:
     said: str
     sound: bytes | None  # WAV
@@ -153,14 +168,14 @@ def _call(method: str, path: str, *, key: str | None = None, **more: Any) -> dic
     except ValueError:
         body = None
     if not isinstance(body, dict):
-        raise RealtimeError("La réponse d'ElevenLabs est illisible.")
+        raise RealtimeError(UNREADABLE)
     return body
 
 
 def _text(body: dict[str, Any], name: str) -> str:
     value = body.get(name)
     if not isinstance(value, str) or not value:
-        raise RealtimeError("La réponse d'ElevenLabs est illisible.")
+        raise RealtimeError(UNREADABLE)
     return value
 
 
@@ -315,6 +330,33 @@ def outdated() -> bool:
 
 def check_key(key: str) -> None:
     _call("GET", "/v1/convai/agents", key=key, params={"page_size": 1})
+
+
+def balance() -> Balance:
+    """What is left on the account this month: their « characters » are now called credits."""
+    body = _call("GET", "/v1/user/subscription")
+    used, limit = body.get("character_count"), body.get("character_limit")
+    if not isinstance(used, int) or not isinstance(limit, int):
+        raise RealtimeError(UNREADABLE)
+    renews = body.get("next_character_count_reset_unix")
+    over = body.get("current_overage")
+    amount = _amount(over.get("amount")) if isinstance(over, dict) else Decimal(0)
+    return Balance(
+        left=max(limit - used, 0),
+        total=limit,
+        renews_at=datetime.fromtimestamp(renews, UTC) if isinstance(renews, int) else None,
+        over=amount,
+        currency=str(over.get("currency") or "") if isinstance(over, dict) else "",
+        unpaid=body.get("has_open_invoices") is True,
+    )
+
+
+def _amount(value: object) -> Decimal:
+    try:
+        found = Decimal(str(value or 0))
+    except InvalidOperation:
+        return Decimal(0)
+    return found if found.is_finite() else Decimal(0)
 
 
 def _listed(path: str, **params: Any) -> tuple[list[dict[str, Any]], bool]:
@@ -533,7 +575,7 @@ def ticket(transport: Transport | None = None) -> Ticket:
         url = _signed_url(kept["agent"], numbered=True)
         number = parse_qs(urlsplit(url).query).get("conversation_id", [""])[0]
         if not number:
-            raise RealtimeError("La réponse d'ElevenLabs est illisible.")
+            raise RealtimeError(UNREADABLE)
         return Ticket("websocket", url, number)
     body = _call("GET", "/v1/convai/conversation/token", params={"agent_id": kept["agent"]})
     return Ticket("webrtc", _text(body, "token"), _text(body, "conversation_id"))

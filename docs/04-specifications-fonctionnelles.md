@@ -463,6 +463,12 @@ En tant qu'exploitant, je veux voir chaque fichier partir, retrouver tous les fi
 - CA7 : rien n'est donné aux entreprises avant « DCE complet : mettre à disposition » ; l'annonce suivante s'ouvre alors. Une annonce commencée reste dans la liste (« Commencé, 3 fichiers », « Reprendre »), et le robot ne la touche pas.
 - CA8 : « Voir les fichiers » rouvre un DCE récupéré, celui du robot compris. Un fichier ajouté part aussi dans les dossiers clients qui ont reçu ce DCE ; un fichier supprimé y reste (l'écran le dit).
 
+**US-6.24 Ce qu'il reste chez OpenRouter et ElevenLabs** (24/12)
+- CA1 : « Coûts de l'IA » montre « Ce qu'il vous reste » : le crédit OpenRouter en dollars, les crédits ElevenLabs du forfait et le jour où il repart. Le solde ElevenLabs est aussi dans « Réglages », « Conversation en temps réel ».
+- CA2 : demandé au service à l'ouverture de la page et par « Actualiser », jamais gardé. Un service qui ne répond pas n'empêche pas de voir l'autre.
+- CA3 : en rouge quand il reste moins de 5 $ ou moins d'un dixième du forfait ; un dépassement ou une facture ElevenLabs à payer est dit. « Recharger chez … » ouvre le bon compte.
+- CA4 : une clé ElevenLabs sans l'accès « User » en lecture : la carte dit comment le donner.
+
 ## Module 7 — CRM
 
 Un second espace de Pilao, vendu en module (ADR-058) : la gestion commerciale de tous les jours d'une PME de services. En quatre lots : 1. Ventes (**fait**) ; 2. Exécution (**fait**, ADR-059) ; 3. Chiffres (**fait**, ADR-060) ; 4. Logistique (**fait**, ADR-061) (`docs/10-roadmap-taches.md`). Conception : `docs/superpowers/specs/2026-12-16-module-crm-lot1-ventes-design.md`. Le module « CRM » n'est jamais donné par défaut : il s'active par formule ou entreprise par entreprise dans l'admin. Aucun appel d'IA, aucun crédit.
