@@ -261,6 +261,7 @@ class FakeQueue:
             doc_id = self.pending_reads.pop(0)
             with _new_session(self._conn) as session:
                 run_read_document(session, doc_id, self._storage, reader)
+                self._resume(session, doc_id)
 
     def enqueue_process_dce(self, version_id: uuid.UUID) -> None:
         if self.down:

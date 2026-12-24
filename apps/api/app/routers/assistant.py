@@ -5,16 +5,18 @@ import uuid
 from dataclasses import replace
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, Response
+from fastapi import APIRouter, Body, Depends, Response, UploadFile
 
 from app.ai import realtime, speech
 from app.core.deps import AuthContext, CurrentAuth, ScopedDb, require_module
 from app.core.ratelimit import SlidingWindowLimiter
 from app.db.models import AssistantConversation
+from app.routers.files import _scanner
 from app.schemas.assistant import (
     AnswerOut,
     ConversationIn,
     ConversationOut,
+    GivenFileOut,
     HeardOut,
     HistoryOut,
     LiveEndIn,
@@ -28,9 +30,10 @@ from app.schemas.assistant import (
     ToolOut,
     VoiceOut,
 )
-from app.services.assistant import journal, live, talk, tools, voice
+from app.services.assistant import joined, journal, live, talk, tools, voice
 from app.services.assistant.asker import Asker, Means, get_means
 from app.services.documents import today_paris
+from app.storage.antivirus import VirusScanner
 
 router = APIRouter(
     prefix="/assistant", tags=["assistant"], dependencies=[Depends(require_module("assistant"))]
@@ -38,6 +41,7 @@ router = APIRouter(
 With = Annotated[Means, Depends(get_means)]
 _tools_limiter = SlidingWindowLimiter(max_calls=60, window_seconds=60)
 _questions_limiter = SlidingWindowLimiter(max_calls=20, window_seconds=60)
+_files_limiter = SlidingWindowLimiter(max_calls=60, window_seconds=60)
 _voice_limiter = SlidingWindowLimiter(max_calls=40, window_seconds=60)  # said, then read
 _live_limiter = SlidingWindowLimiter(max_calls=10, window_seconds=60)
 Sound = Annotated[bytes, Body(media_type="audio/wav")]
@@ -81,6 +85,20 @@ def ask(body: MessageIn, ctx: CurrentAuth, db: ScopedDb, means: With) -> AnswerO
     _questions_limiter.check(str(ctx.user.id))
     asker = _asker(ctx, db, means)
     return talk.answer(asker, body.text, body.conversation_id, body.page, body.files)
+
+
+@router.post("/files", status_code=201)
+def give_file(
+    files: list[UploadFile],
+    ctx: CurrentAuth,
+    db: ScopedDb,
+    means: With,
+    scanner: Annotated[VirusScanner, Depends(_scanner)],
+) -> GivenFileOut:
+    """One paper joined to the next question: a file, or the photos of its pages (ADR-085)."""
+    _files_limiter.check(str(ctx.user.id))
+    given = [(f.file, f.filename) for f in files]
+    return joined.deposit(_asker(ctx, db, means), given, scanner)
 
 
 @router.get("/voice")

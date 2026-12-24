@@ -24,6 +24,7 @@ from app.workers.queue import JobQueue
 logger = logging.getLogger("pilao.vault")
 JOB_KIND = "read_compliance_document"
 ALLOWED_MIMES = frozenset({PDF.mime, PNG.mime, JPEG.mime})
+ONLY_PAPERS = "Le coffre-fort garde des PDF et des photos : ce fichier n'y entre pas."
 
 
 def _now() -> datetime:
@@ -78,7 +79,16 @@ def create_document(
     record = files_svc.upload_file(
         db, org, user, fileobj, filename, storage, scanner, allowed_mimes=ALLOWED_MIMES
     )
-    doc = ComplianceDocument(file_id=record.id, kind=kind_hint or "other")
+    return add_stored(db, record, kind_hint, queue)
+
+
+def add_stored(
+    db: Session, record: File, kind_hint: str | None, queue: JobQueue
+) -> ComplianceDocument:
+    """A paper already stored and scanned (given to the assistant, ADR-085)."""
+    if record.mime not in ALLOWED_MIMES:
+        raise ApiError(415, "unsupported_type", ONLY_PAPERS)
+    doc = ComplianceDocument(org_id=record.org_id, file_id=record.id, kind=kind_hint or "other")
     db.add(doc)
     db.flush()
     _enqueue_reading(db, doc, queue)

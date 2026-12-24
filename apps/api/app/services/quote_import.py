@@ -80,8 +80,9 @@ INTERRUPTED = "La lecture a été interrompue : relancez-la."
 NO_TEXT = "Pilao n'a rien pu lire dans ce fichier : saisissez le devis à la main."
 READING = "La lecture est en cours : attendez quelques secondes."
 SAVED = "Ce devis est déjà enregistré."
-ONLY_PHOTOS = "Plusieurs fichiers à la fois : seulement les photos des pages d'un même devis."
-TOO_MANY_PHOTOS = "Au plus {} photos pour un devis."
+ONLY_PHOTOS = "Plusieurs fichiers à la fois : seulement les photos des pages d'un même papier."
+TOO_MANY_PHOTOS = "Au plus {} photos pour un papier."
+NOT_A_QUOTE = "Un devis se lit dans un Excel, un PDF, un Word ou une photo."
 FUTURE = "La date du devis est dans le futur."
 
 
@@ -99,8 +100,8 @@ def _open_image(fileobj: BinaryIO) -> Image.Image:
     return image
 
 
-def _one_file(photos: list[BinaryIO]) -> BinaryIO:
-    """The pages of one paper quote, in one PDF."""
+def one_paper(photos: list[BinaryIO]) -> BinaryIO:
+    """The pages of one paper, in one PDF."""
     if len(photos) > MAX_PHOTOS:
         raise ApiError(422, "too_many_photos", TOO_MANY_PHOTOS.format(MAX_PHOTOS))
     for photo in photos:
@@ -126,7 +127,7 @@ def start_import(
     """One quote: a file, or the photos of its pages. Read at once (paid)."""
     fileobj, filename = deposited[0]
     if len(deposited) > 1:
-        fileobj, filename = _one_file([f for f, _ in deposited]), "Devis photographié.pdf"
+        fileobj, filename = one_paper([f for f, _ in deposited]), "Devis photographié.pdf"
     record = files_svc.upload_file(
         db, org, user, fileobj, filename, storage, scanner, allowed_mimes=ALLOWED_MIMES
     )
@@ -139,6 +140,20 @@ def start_import(
         db.rollback()
         files_svc.delete_file(db, user, db.get_one(File, record.id), storage)
         raise
+    return item
+
+
+def start_stored(
+    db: Session, user: User, record: File, import_id: uuid.UUID, queue: JobQueue
+) -> QuoteImport:
+    """A quote already stored and scanned (given to the assistant, ADR-085), read at once
+    (paid). Refused, the file stays where it was."""
+    if record.mime not in ALLOWED_MIMES:
+        raise ApiError(415, "unsupported_type", NOT_A_QUOTE)
+    item = QuoteImport(id=import_id, org_id=record.org_id, file_id=record.id, created_by=user.id)
+    db.add(item)
+    db.flush()
+    _start_reading(db, item, user, queue)
     return item
 
 

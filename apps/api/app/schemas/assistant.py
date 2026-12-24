@@ -58,8 +58,17 @@ class MessageIn(BaseModel):
     text: Said
     conversation_id: uuid.UUID | None = None  # None: a new conversation
     page: Annotated[str, StringConstraints(max_length=500)] | None = None  # the open screen
-    # the quotes given with it (ADR-081), deposited before by « Importer un devis »
-    files: list[uuid.UUID] = Field(default=[], max_length=5)
+    # what is given with it (ADR-085), sent before by ``POST /assistant/files``
+    files: list[uuid.UUID] = Field(default=[], max_length=10)
+
+
+class GivenFileOut(BaseModel):
+    """A file sent with a question: kept, not read nor paid."""
+
+    id: uuid.UUID
+    filename: str
+    seen: str  # what it looks like; empty: Pilao does not know
+    href: str
 
 
 class AnswerOut(BaseModel):

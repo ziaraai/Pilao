@@ -28,6 +28,7 @@ from app.workers.jobs import (
     plan_visits_job,
     poll_dce_mail_job,
     prepare_invoices_job,
+    purge_assistant_files_job,
     purge_dce_library_job,
     purge_dce_mail_job,
     purge_dce_uploads_job,
@@ -54,6 +55,7 @@ cron.register(prepare_invoices_job, queue_name="default", cron="50 0 * * *", job
 cron.register(collect_dces_job, queue_name="default", cron="10 20 * * *", job_timeout=300)
 cron.register(purge_dce_library_job, queue_name="default", cron="27 2 * * *", job_timeout=900)
 cron.register(purge_quote_imports_job, queue_name="default", cron="37 2 * * *", job_timeout=900)
+cron.register(purge_assistant_files_job, queue_name="default", cron="42 2 * * *", job_timeout=900)
 cron.register(purge_dce_uploads_job, queue_name="default", cron="47 * * * *", job_timeout=600)
 cron.register(
     share_dces_job, queue_name="default", cron="12,42 * * * *", job_timeout=300

@@ -42,9 +42,11 @@ from app.services.assistant import (
     drafts,
     files,
     filling,
+    joined,
     journal,
     line_changes,
     memoir_acts,
+    place_files,
     price_acts,
     quote_files,
     sending,
@@ -790,6 +792,21 @@ TOOLS: dict[str, Tool] = {
         arg.QuoteFile,
         quote_files.import_quote,
         _money,
+    ),
+    "place_files": Tool(
+        "Ranger les fichiers joints à la conversation : un papier de l'entreprise au coffre-fort, "
+        "les pièces d'un appel d'offres dans leur dossier (tous en un seul appel), un ancien "
+        "mémoire dans les documents ; ou les jeter.",
+        arg.FilesToPlace,
+        place_files.place_files,
+        joined.allowed,
+    ),
+    "read_file": Tool(
+        "Lire un fichier joint à la conversation : ce qu'il dit, ou les pages qui parlent de "
+        "quelque chose. Gratuit.",
+        arg.FileToRead,
+        place_files.read_file,
+        joined.allowed,
     ),
     "change_quote": Tool(
         "Faire avancer un devis : noté envoyé, accepté ou perdu, remis en brouillon, copié, "

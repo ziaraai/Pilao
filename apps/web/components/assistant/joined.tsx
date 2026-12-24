@@ -23,7 +23,7 @@ const WAYS: {
     way: "files",
     icon: "documents",
     label: "Ajouter un fichier",
-    hint: "Un devis en Excel, PDF ou Word",
+    hint: "Devis, attestation, pièce d'un DCE…",
     colour: "bg-sky-100 text-sky-800",
   },
   {
@@ -37,7 +37,7 @@ const WAYS: {
     way: "camera",
     icon: "camera",
     label: "Prendre une photo",
-    hint: "Le devis papier, page par page",
+    hint: "Un papier, page par page",
     colour: "bg-emerald-100 text-emerald-800",
     touch: true,
   },
@@ -200,13 +200,13 @@ export function JoinButton({
 export function JoinedFiles({
   joined,
   sending,
-  cost,
+  hint,
   problem,
   onRemove,
 }: {
   joined: Joined[];
   sending: boolean;
-  cost: string | null;
+  hint: string | null;
   problem: string | null;
   onRemove: (one: Joined) => void;
 }) {
@@ -214,7 +214,7 @@ export function JoinedFiles({
   return (
     <div className="space-y-1.5 px-3 pt-3">
       {joined.length > 0 && (
-        <ul aria-label="Devis joints" className="flex flex-wrap gap-2">
+        <ul aria-label="Fichiers joints" className="flex flex-wrap gap-2">
           {joined.map((one) => {
             const name = joinedName(one);
             return (
@@ -223,7 +223,7 @@ export function JoinedFiles({
                 className="flex max-w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 pl-3 text-sm text-slate-900"
               >
                 <Icon
-                  name={isPhoto(one.files[0]) ? "camera" : "quotes"}
+                  name={isPhoto(one.files[0]) ? "camera" : "documents"}
                   className="h-5 w-5 shrink-0 text-slate-500"
                 />
                 <span className="truncate">{name}</span>
@@ -248,15 +248,16 @@ export function JoinedFiles({
           className="flex items-center gap-2 px-1 text-[13px] text-slate-600"
         >
           <Spinner />
-          Envoi du devis…
+          Envoi…
         </p>
-      ) : problem ? (
-        <p role="alert" className="px-1 text-[13px] text-red-700">
-          {problem}
+      ) : (problem ?? hint) ? (
+        <p
+          role={problem ? "alert" : undefined}
+          className={`px-1 text-[13px] ${problem ? "text-red-700" : "text-slate-600"}`}
+        >
+          {problem ?? hint}
         </p>
-      ) : (
-        cost && <p className="px-1 text-[13px] text-slate-600">{cost}</p>
-      )}
+      ) : null}
     </div>
   );
 }

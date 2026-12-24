@@ -30,7 +30,7 @@ class NoSuchPage(Exception):
 
 
 @contextmanager
-def _document(fileobj: BinaryIO) -> Iterator[pypdfium2.PdfDocument]:
+def opened(fileobj: BinaryIO) -> Iterator[pypdfium2.PdfDocument]:
     if not _ONE_AT_A_TIME.acquire(timeout=WAIT_SECONDS):
         raise Busy
     try:
@@ -45,13 +45,13 @@ def _document(fileobj: BinaryIO) -> Iterator[pypdfium2.PdfDocument]:
 
 
 def page_count(fileobj: BinaryIO) -> int:
-    with _document(fileobj) as document:
+    with opened(fileobj) as document:
         return len(document)
 
 
 def draw(fileobj: BinaryIO, page: int) -> bytes:
     """The page (from 1) as a WebP picture."""
-    with _document(fileobj) as document:
+    with opened(fileobj) as document:
         if not 1 <= page <= len(document):
             raise NoSuchPage
         try:

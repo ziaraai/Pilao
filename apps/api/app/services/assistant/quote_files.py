@@ -15,7 +15,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.core.errors import ApiError
-from app.db.models import AssistantEntry, CrmClient, File, QuoteImport
+from app.db.models import AssistantEntry, AssistantFile, CrmClient, File, QuoteImport
 from app.domain.assistant import euros, ref_in, ref_of, written_day
 from app.domain.crm import matches, valid_until
 from app.domain.quote_import import CHECK_PHOTO, kind_of
@@ -27,17 +27,17 @@ from app.schemas.quotes import AddedLineIn
 from app.services import credits, crm_quotes
 from app.services import quote_import as svc
 from app.services.assistant import arguments as arg
-from app.services.assistant import consent, sending
+from app.services.assistant import consent, joined, sending
 from app.services.assistant.asker import Asker
 from app.services.assistant.clients import alike, client_card
-from app.services.assistant.facts import said
+from app.services.assistant.facts import credits_spent, said
 from app.services.assistant.records import NEAR, again, card, pick, told
 from app.services.crm_invoice_mail import recipients
 from app.services.crm_search import by_kind
 
 TOOL = "import_quote"
 FILE = "import"  # the kind of the card of a file
-_OF_THE_FILE = "fichier"  # in the facts: which file was talked about
+OF_THE_FILE = "fichier"  # in the facts: which file was talked about
 _ONCE = {"file", "drop", "read_again"}  # said for one call, never remembered
 
 NO_FILE = "Joignez le devis avec le bouton « + » de la barre : un fichier, ou une photo."
@@ -58,46 +58,41 @@ def _card(record: File, item: QuoteImport, detail: str = "Devis joint") -> CardO
 
 
 def given(ask: Asker, files: Sequence[uuid.UUID]) -> list[CardOut]:
-    """The files that come with a question, already deposited (and paid) one by one."""
-    if files and not (ask.crm and ask.prices):
-        raise ApiError(403, "prices_hidden", CLOSED)
-    items = [svc.get_import(ask.db, i) for i in files]
-    return [_card(ask.db.get_one(File, item.file_id), item) for item in items]
+    """The files that come with a question, already sent one by one."""
+    cards = []
+    for i in files:
+        mine = joined.mine(ask, i)
+        if mine is not None:
+            cards.append(joined.card_of(*mine))
+            continue
+        if not (ask.crm and ask.prices):
+            raise ApiError(403, "prices_hidden", CLOSED)
+        item = svc.get_import(ask.db, i)  # one of « Importer un devis »
+        cards.append(_card(ask.db.get_one(File, item.file_id), item))
+    return cards
 
 
-def _last_given(ask: Asker) -> list[uuid.UUID]:
-    """Those of the last question that had any."""
-    if ask.talk is None:
-        return []
-    asked = ask.db.scalars(
-        select(AssistantEntry)
-        .where(AssistantEntry.conversation_id == ask.talk.id, AssistantEntry.kind == "user")
-        .order_by(AssistantEntry.seq.desc())
-    )
-    for entry in asked:
-        ids = [uuid.UUID(c["id"]) for c in entry.cards if c["kind"] == FILE]
-        if ids:
-            return ids
-    return []
+_Given = QuoteImport | AssistantFile  # the second: not read yet
 
 
-def _file(ask: Asker, words: str | None) -> tuple[QuoteImport, File] | ToolOut:
+def _file(ask: Asker, words: str | None) -> tuple[_Given, File] | ToolOut:
     rows = ask.db.execute(
         select(QuoteImport, File)
         .join(File, File.id == QuoteImport.file_id)
         .order_by(QuoteImport.created_at.desc())
     ).all()
-    known = [(item, record) for item, record in rows]
+    known: list[tuple[_Given, File]] = [(item, record) for item, record in rows]
+    known += [(g, record) for g, record in joined.all_mine(ask) if g.went_to is None]
     ref = ref_in(words) if words else None
     if ref is not None:
         found = [k for k in known if k[0].id.hex.startswith(ref)]
     else:
-        last = _last_given(ask)
-        found = [k for k in known if k[0].id in last and k[0].status != "saved"]
+        last = joined.last_given(ask)
+        found = [k for k in known if k[0].id in last and not _is_saved(k[0])]
         found = found or [k for k in known if k[0].id in last]
         if words is not None:
             named = [k for k in known if matches(words, [k[1].filename, _named(k[0])])]
-            waiting = [k for k in named if k[0].status != "saved"]
+            waiting = [k for k in named if not _is_saved(k[0])]
             # « le devis joint » names nothing: the last one given
             found = [k for k in found if k in named] or waiting or found
     if len(found) == 1:
@@ -112,11 +107,20 @@ def _file(ask: Asker, words: str | None) -> tuple[QuoteImport, File] | ToolOut:
                 {"ref": ref_of(item.id), "nom": record.filename} for item, record in found[:NEAR]
             ],
         },
-        cards=[_card(record, item) for item, record in found[:NEAR]],
+        cards=[
+            _card(record, item) if isinstance(item, QuoteImport) else joined.card_of(item, record)
+            for item, record in found[:NEAR]
+        ],
     )
 
 
-def _named(item: QuoteImport) -> str:
+def _is_saved(item: _Given) -> bool:
+    return isinstance(item, QuoteImport) and item.status == "saved"
+
+
+def _named(item: _Given) -> str:
+    if isinstance(item, AssistantFile):
+        return ""
     found = item.found or {}
     return " ".join(filter(None, (found.get("client", {}).get("name"), found.get("number"))))
 
@@ -134,7 +138,7 @@ def _asked(ask: Asker, item: QuoteImport, args: arg.QuoteFile) -> arg.QuoteFile:
             .where(
                 AssistantEntry.conversation_id == ask.talk.id,
                 AssistantEntry.tool == TOOL,
-                AssistantEntry.facts[_OF_THE_FILE].astext == ref_of(item.id),
+                AssistantEntry.facts[OF_THE_FILE].astext == ref_of(item.id),
             )
             .order_by(AssistantEntry.seq)
         )
@@ -155,13 +159,29 @@ def import_quote(ask: Asker, args: arg.QuoteFile) -> ToolOut:
     if isinstance(found, ToolOut):
         return found
     item, record = found
-    about = {_OF_THE_FILE: ref_of(item.id)}
+    about = {OF_THE_FILE: ref_of(item.id)}
     try:
-        out = _go_on(ask, item, record, args)
+        out = (
+            _go_on(ask, item, record, args)
+            if isinstance(item, QuoteImport)
+            else _begin(ask, item, record, args)
+        )
     except ApiError as exc:  # what was asked of this file is remembered all the same
         ask.db.rollback()
         out = ToolOut(ok=False, facts={"probleme": exc.message})
     return out.model_copy(update={"facts": about | out.facts})
+
+
+def _begin(ask: Asker, given: AssistantFile, record: File, args: arg.QuoteFile) -> ToolOut:
+    """Just given: read as a quote (paid), under the same reference."""
+    if args.drop:
+        return ToolOut(ok=True, facts={"fait": joined.drop(ask, record)})
+    given.went_to, given.went_id = "quote", given.id
+    item = svc.start_stored(ask.db, ask.user, record, given.id, ask.queue)
+    out = _go_on(ask, item, record, args)
+    if item.status != "reading":
+        return out
+    return out.model_copy(update={"facts": out.facts | {"credits": credits_spent(ask, svc.ACTION)}})
 
 
 def _go_on(ask: Asker, item: QuoteImport, record: File, args: arg.QuoteFile) -> ToolOut:

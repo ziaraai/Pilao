@@ -33,6 +33,7 @@ from app.domain.filetypes import (
     detect,
 )
 from app.services import files as files_svc
+from app.services.assistant import follow
 from app.services.jobs import set_job_status
 from app.storage.antivirus import VirusScanner
 from app.storage.objects import ObjectStorage
@@ -172,8 +173,11 @@ def version_from_files(
     stored: list[File],
     skipped: list[dict[str, Any]],
     queue: JobQueue,
+    *,
+    origin: str = "mail",
 ) -> DceVersion:
-    """A new version from pieces already stored and scanned (received by e-mail, ADR-055).
+    """A new version from pieces already stored and scanned: received by e-mail (ADR-055), or
+    given to the assistant (ADR-085, ``origin`` « deposit »: by hand).
     The analysis waits for « Lancer l'analyse »; on failure the pieces stay where they were."""
     if _processing(db, bid):
         raise ApiError(409, "dce_processing", "Un dépôt est déjà en cours de traitement.")
@@ -186,7 +190,7 @@ def version_from_files(
         skipped,
         queue,
         discard=lambda: None,
-        origin="mail",
+        origin=origin,
         auto_analysis=False,
     )
 
@@ -268,7 +272,8 @@ def add_files(
 def add_stored_files(
     db: Session, bid: Bid, stored: list[File], skipped: list[dict[str, Any]], queue: JobQueue
 ) -> DceVersion:
-    """Forgotten pieces received by e-mail (ADR-055), already stored and scanned."""
+    """Forgotten pieces received by e-mail (ADR-055) or given to the assistant (ADR-085),
+    already stored and scanned."""
     return _append(db, bid, _current_ready(db, bid), stored, skipped, queue, lambda: None)
 
 
@@ -590,9 +595,21 @@ def _finish(
         db.commit()
         return
     version.status, version.error, version.skipped = status, error, skipped
+    if status != "processing":
+        follow.tell(db, version_id, _told(db, version, error))  # by the assistant (ADR-085)
     job_status = {"ready": "done", "processing": "pending"}.get(status, "error")
     set_job_status(db, JOB_KIND, version_id, job_status, error)
     db.commit()
+
+
+def _told(db: Session, version: DceVersion, error: str | None) -> str:
+    bid = db.get_one(Bid, version.bid_id)
+    if error is not None:
+        return f"Les pièces de « {bid.title} » n'ont pas pu être lues. {error}"
+    read = "Les pièces de « {} » sont lues."
+    if bid.kind == "consultation" or version.auto_analysis:
+        return read.format(bid.title)
+    return f"{read.format(bid.title)} Dites « lance l'analyse » quand il ne manque plus rien."
 
 
 # ---------- differences between versions (CA4) --------------------------------------------

@@ -73,6 +73,27 @@ class AssistantEntry(IdMixin, OrgScoped, Base):
     )
 
 
+class AssistantFile(IdMixin, TimestampMixin, OrgScoped, Base):
+    """A file given to the assistant (ADR-085), and where it went: nowhere yet, a quote (which
+    keeps this number: ``quote_imports.id``), a paper of the coffre-fort, a version of a DCE, a
+    document of the library. Left without a place, it goes with its file after a month."""
+
+    __tablename__ = "assistant_files"
+    __table_args__ = (
+        CheckConstraint("went_to in ('quote','vault','tender','library')", name="went_to"),
+    )
+
+    file_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("files.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    head: Mapped[str | None] = mapped_column(Text)  # how it begins: enough to know what it is
+    went_to: Mapped[str | None] = mapped_column(Text)
+    went_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+
+
 class AssistantCall(IdMixin, TimestampMixin, OrgScoped, Base):
     """A live conversation (ADR-073): whose it is. ElevenLabs only gives its number when it asks
     a question; everything else is read again here, at each question. Goes with its

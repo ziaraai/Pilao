@@ -15,6 +15,7 @@ from docx import Document
 from openpyxl import load_workbook
 from PIL import Image
 
+from app.documents import render
 from app.documents.convert import ConversionUnavailable, readable_form
 from app.documents.ocr import OcrEngine, OcrUnavailable
 from app.domain.filetypes import (
@@ -33,6 +34,7 @@ MIN_TEXT_CHARS = 40  # a page with less text is treated as scanned
 STRIP_MAX_HEIGHT = 60.0  # points: a line or two of text drawn as an image
 STRIP_MIN_RATIO = 3.0
 OCR_RESOLUTION = 200
+SCAN_SIDE = 2400  # pixels: a page read while someone waits
 PLAN_MIN_SIDE = 1200.0  # points: beyond an A3 (1191), the sheet is a plan
 MAX_SHEET_ROWS = 5000
 MAX_CHARS = 5_000_000
@@ -108,7 +110,7 @@ def first_text(fileobj: BinaryIO, mime: str) -> str:
     try:
         if mime == PDF.mime:
             fileobj.seek(0)
-            with closing(pypdfium2.PdfDocument(fileobj, autoclose=False)) as pdf:
+            with render.opened(fileobj) as pdf:
                 pages = [pdf[n].get_textpage().get_text_range() for n in range(min(len(pdf), 2))]
             return "\n".join(pages)[:FIRST_CHARS]
         if mime == DOCX.mime:
@@ -120,6 +122,38 @@ def first_text(fileobj: BinaryIO, mime: str) -> str:
     finally:
         fileobj.seek(0)
     return ""
+
+
+def quick_pages(
+    fileobj: BinaryIO, mime: str, ocr: OcrEngine | None, scanned: int, most: int = MAX_PAGES
+) -> list[PageText]:
+    """What a file says, while someone waits for the answer: the text of the first ``most``
+    pages, and an OCR of the first ``scanned`` ones without any. Unreadable: nothing."""
+    if mime != PDF.mime:
+        return [p for p in extract_pages(fileobj, mime, ocr).pages if p.text][:most]
+    pages: list[PageText] = []
+    images: dict[int, Image.Image] = {}
+    fileobj.seek(0)
+    try:
+        with render.opened(fileobj) as pdf:
+            for n in range(min(len(pdf), most)):
+                page = pdf[n]
+                text = page.get_textpage().get_text_range().strip()
+                if len(text) < MIN_TEXT_CHARS and len(images) < scanned:
+                    scale = min(OCR_RESOLUTION / 72, SCAN_SIDE / max(page.get_size()))
+                    images[n] = page.render(scale=scale).to_pil()
+                pages.append(PageText(n + 1, text))
+    except render.Busy:
+        raise
+    except Exception:  # noqa: BLE001 - corrupt or protected
+        return []
+    finally:
+        fileobj.seek(0)
+    for n, image in images.items():  # PDFium is free again: an OCR takes seconds
+        read = _ocr(ocr, image)
+        if read:
+            pages[n] = PageText(n + 1, read, True)
+    return [p for p in pages if p.text]
 
 
 def _pdf(fileobj: BinaryIO, ocr: OcrEngine | None) -> Extraction:

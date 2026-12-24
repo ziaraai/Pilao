@@ -4,13 +4,17 @@ import { useState } from "react";
 
 import { api, errorMessage } from "@/lib/api";
 import type { AssistantCard } from "@/lib/assistant";
-import { fileCard, join, type Joined } from "@/lib/assistant-files";
+import {
+  fileCard,
+  type GivenFile,
+  join,
+  type Joined,
+} from "@/lib/assistant-files";
 import { isPhoto, lightPhoto } from "@/lib/photos";
-import type { QuoteImport } from "@/lib/types";
 
-/** The quotes joined to the next question. They leave with it, one after the other; when the
- * connection cuts, those that arrived are not sent (nor paid) again. */
-export function useFiles(onSpent: () => void) {
+/** The files joined to the next question. They leave with it, one after the other; when the
+ * connection cuts, those that arrived are not sent again. */
+export function useFiles() {
   const [joined, setJoined] = useState<Joined[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -48,16 +52,15 @@ export function useFiles(onSpent: () => void) {
       return null;
     } finally {
       setSending(false);
-      onSpent();
     }
   }
 
   return { joined, problem, sending, add, remove, deposit };
 }
 
-async function sent(files: File[]): Promise<QuoteImport> {
+async function sent(files: File[]): Promise<GivenFile> {
   const form = new FormData();
   for (const file of files)
     form.append("files", isPhoto(file) ? await lightPhoto(file) : file);
-  return api<QuoteImport>("/crm/quote-imports", { form });
+  return api<GivenFile>("/assistant/files", { form });
 }

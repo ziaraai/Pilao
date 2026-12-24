@@ -6,7 +6,6 @@ import {
   type Joined,
   joinedName,
   questionWith,
-  toDeposit,
 } from "@/lib/assistant-files";
 
 const file = (name: string, type = "", size = 3) =>
@@ -15,8 +14,8 @@ const photo = (name: string) => file(name, "image/jpeg");
 const names = (joined: Joined[]) =>
   joined.map((j) => j.files.map((f) => f.name));
 
-describe("the quotes joined to a question", () => {
-  it("makes one quote of the photos, one of every other file", () => {
+describe("the files joined to a question", () => {
+  it("makes one paper of the photos, one of every other file", () => {
     const { joined, refused } = join(
       [],
       [photo("a.jpg"), file("devis.xlsx"), photo("b.jpg"), file("x.pdf")],
@@ -30,21 +29,26 @@ describe("the quotes joined to a question", () => {
     expect(joined.map(joinedName)).toEqual(["2 photos", "devis.xlsx", "x.pdf"]);
   });
 
-  it("adds a photo taken afterwards to the same quote", () => {
+  it("adds a photo taken afterwards to the same paper", () => {
     const first = join([], [photo("a.jpg")]).joined;
     expect(names(join(first, [photo("b.jpg")]).joined)).toEqual([
       ["a.jpg", "b.jpg"],
     ]);
   });
 
-  it("does not touch a quote already deposited", () => {
+  it("does not touch a file already sent", () => {
     const sent = {
       files: [photo("a.jpg")],
-      card: fileCard({ id: "1", filename: "a" }),
+      card: fileCard({
+        id: "1",
+        filename: "a",
+        seen: "devis",
+        href: "/fichier/2",
+      }),
     };
     const { joined } = join([sent], [photo("b.jpg")]);
     expect(names(joined)).toEqual([["a.jpg"], ["b.jpg"]]);
-    expect(toDeposit(joined)).toBe(1);
+    expect(joined[0].card?.detail).toBe("Devis");
   });
 
   it("does not take the same file twice", () => {
@@ -57,15 +61,24 @@ describe("the quotes joined to a question", () => {
     const { joined, refused } = join([], [file("film.mov", "video/mp4")]);
     expect(joined).toEqual([]);
     expect(refused).toContain("« film.mov » ne se lit pas");
-    const many = Array.from({ length: 7 }, (_, i) => file(`${i}.pdf`));
+    const many = Array.from({ length: 12 }, (_, i) => file(`${i}.pdf`));
     const full = join([], many);
-    expect(full.joined).toHaveLength(5);
-    expect(full.refused).toBe("5 devis au plus à la fois.");
+    expect(full.joined).toHaveLength(10);
+    expect(full.refused).toBe("10 fichiers au plus à la fois.");
   });
 
-  it("asks to read what comes without a word", () => {
-    expect(questionWith("  ", 1)).toBe("Lis ce devis.");
-    expect(questionWith("", 2)).toBe("Lis ces devis.");
+  it("takes a whole DCE, not one that is too heavy", () => {
+    expect(names(join([], [file("DCE.zip")]).joined)).toEqual([["DCE.zip"]]);
+    const plan = file("plans.zip");
+    Object.defineProperty(plan, "size", { value: 80 * 1024 * 1024 });
+    const { joined, refused } = join([], [plan]);
+    expect(joined).toEqual([]);
+    expect(refused).toContain("étape DCE");
+  });
+
+  it("says what comes without a word", () => {
+    expect(questionWith("  ", 1)).toBe("Voici un fichier.");
+    expect(questionWith("", 2)).toBe("Voici 2 fichiers.");
     expect(questionWith(" enregistre-le ", 1)).toBe("enregistre-le");
     expect(questionWith(" ", 0)).toBe("");
   });

@@ -60,6 +60,7 @@ def index_document_job(doc_id: str) -> None:
 def read_compliance_document_job(doc_id: str) -> None:
     with get_sessionmaker()() as db:
         run_read_document(db, uuid.UUID(doc_id), get_storage(), get_document_reader())
+        resume(db, uuid.UUID(doc_id), _means())  # given to the assistant (ADR-085)
 
 
 def process_dce_job(version_id: str) -> None:
@@ -355,6 +356,14 @@ def purge_quote_imports_job() -> None:
 
     with get_sessionmaker()() as db:  # unscoped: every company
         quote_import.purge(db, get_storage())
+
+
+def purge_assistant_files_job() -> None:
+    """Every night (ADR-085): the files given to the assistant and left without a place."""
+    from app.services.assistant import joined
+
+    with get_sessionmaker()() as db:  # unscoped: every company
+        joined.purge(db, get_storage())
 
 
 def purge_dce_mail_job() -> None:

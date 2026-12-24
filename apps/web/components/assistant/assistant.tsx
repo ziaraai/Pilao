@@ -26,9 +26,9 @@ import {
   type AssistantCard,
   type Turn,
 } from "@/lib/assistant";
-import { questionWith, toDeposit } from "@/lib/assistant-files";
+import { questionWith } from "@/lib/assistant-files";
 import { useMe } from "@/lib/auth";
-import { missing, withPrice } from "@/lib/credits";
+import { credits as creditsText } from "@/lib/credits";
 import type { LiveState } from "@/lib/live";
 import { announceWritten, onAsked } from "@/lib/written";
 
@@ -59,14 +59,11 @@ export function Assistant({
   const { open, setOpen, turns, busy, loading, failed } = talk;
   const [draft, setDraft] = useState("");
   const { me, refresh } = useMe();
-  const files = useFiles(refresh); // a quote joined to the question (ADR-081)
+  const files = useFiles(); // joined to the question (ADR-085)
   const [over, setOver] = useState(false); // a file held above the window
-  const canJoin = seesPrices && modules.includes("crm");
-  const price =
-    (me.credits?.prices.quote_import ?? 0) * toDeposit(files.joined);
-  const short = me.credits
-    ? missing(price, me.credits.total, me.support_email)
-    : null;
+  const readsQuotes = seesPrices && modules.includes("crm");
+  const canJoin = readsQuotes || modules.includes("reponse");
+  const price = me.credits?.prices.quote_import ?? 0;
   const [note, setNote] = useState<string | null>(null); // an answer said while closed
   const field = useRef<HTMLTextAreaElement>(null);
   const bubble = useRef<HTMLButtonElement>(null);
@@ -168,6 +165,7 @@ export function Assistant({
     setDraft("");
     const question = questionWith(text, joined.length);
     act(await talk.ask(question, pathname, false, joined), pathname);
+    if (joined.length > 0) refresh(); // a quote read is paid
   }
 
   // « Demander à l'assistant », anywhere in the page
@@ -197,6 +195,7 @@ export function Assistant({
     setDraft("");
     const answer = await talk.ask(`${draft} ${text}`, from, true, joined);
     act(answer, from, live());
+    if (joined.length > 0) refresh();
     if (!answer && live() && !now.current.open) show(); // the window says why
     return answer?.id ?? null;
   }
@@ -228,8 +227,12 @@ export function Assistant({
     <JoinedFiles
       joined={files.joined}
       sending={files.sending}
-      cost={price > 0 ? withPrice("Lecture", price) : null}
-      problem={files.problem ?? (count > 0 ? short : null)}
+      hint={
+        readsQuotes && price > 0
+          ? `Lire un devis : ${creditsText(price)}. Ranger un autre fichier est gratuit.`
+          : null
+      }
+      problem={files.problem}
       onRemove={files.remove}
     />
   );
@@ -449,7 +452,7 @@ export function Assistant({
               onChange={setDraft}
               onSend={() => void send(draft)}
               onListen={canTell ? listen : null}
-              busy={busy || loading || files.sending || (count > 0 && !!short)}
+              busy={busy || loading || files.sending}
               field={field}
               join={
                 canJoin && (

@@ -35,7 +35,16 @@ from app.domain.assistant import (
 from app.domain.live import OWN_TONGUE, TONGUES
 from app.platform_settings import ASSISTANT_FAST
 from app.schemas.assistant import AnswerOut, CardOut, ToolOut
-from app.services.assistant import consent, follow, journal, price_acts, quote_files, tools
+from app.services.assistant import (
+    consent,
+    follow,
+    joined,
+    journal,
+    place_files,
+    price_acts,
+    quote_files,
+    tools,
+)
 from app.services.assistant.asker import Asker, Means
 from app.services.company_word import tagless
 from app.services.crm_search import by_kind
@@ -61,6 +70,7 @@ _LOOKS = frozenset(
         "read_chapter",
         "notices",
         "company",
+        "read_file",
         "list",
         "planning",
         "to_do",
@@ -209,7 +219,7 @@ def _messages(
         tools=tools.written(ask),
         page=_page(ask, page),
         history=_history(ask, before),
-        files=_files([c.model_dump(mode="json") for c in files]),
+        files=joined.described(ask, files),
         question=tagless(text),
     )
     return [
@@ -375,15 +385,28 @@ def _think(
         )
 
 
-def _unread(ask: Asker, files: list[CardOut], used: list[tuple[str, ToolOut]]) -> list[str]:
-    """A file given is always read and told, whatever the model did of it."""
+def _unplaced(
+    ask: Asker, files: list[CardOut], used: list[tuple[str, ToolOut]], sentence: str
+) -> list[str]:
+    """A file given is never left without a word: neither taken by a tool nor asked about, what
+    it looks like decides."""
+    if "?" in sentence:
+        return []
+    taken = {ref for _, out in used for ref in place_files.taken(out)}
+    left = [ref for ref in (ref_of(c.id) for c in files) if ref not in taken]
+    if not left:
+        return []
+    quotes = [ref_of(c.id) for c in files if c.kind == quote_files.FILE]
+    others = [ref for ref in left if ref not in quotes]
+    calls: list[tuple[str, dict[str, Any]]] = [
+        (quote_files.TOOL, {"file": ref}) for ref in left if ref in quotes
+    ]
+    calls += [(place_files.TOOL, {"files": others})] if others else []
     told = []
-    taken = {str(out.facts.get("fichier")) for name, out in used if name == quote_files.TOOL}
-    for ref in (ref_of(c.id) for c in files):
-        if ref not in taken:
-            out = tools.used(ask, quote_files.TOOL, {"file": ref})
-            used.append((quote_files.TOOL, out))
-            told.append(_plain(used) if not out.ok else str(out.facts.get("fait", "")))
+    for name, args in calls:
+        out = tools.used(ask, name, args)
+        used.append((name, out))
+        told.append(str(out.facts.get("fait", "")) if out.ok else _plain(used))
     return told
 
 
@@ -422,7 +445,7 @@ def answer(
     sentence, wanted, used = _think(
         ask, messages, version, [history], consent.allowed(before, text)
     )
-    sentence = " ".join([sentence, *_unread(ask, given, used)])
+    sentence = " ".join([sentence, *_unplaced(ask, given, used, sentence)])
     ask.before("answer")
     screen = _screen(used, wanted)
     cards = _shown(used)
@@ -449,7 +472,9 @@ def resume(db: Session, work: uuid.UUID, means: Means) -> None:
         org = db.get_one(Organization, talk.org_id)
         ask = Asker(db, org, user, means, talk, today_paris())
         name, args = entry.tool or "", dict(entry.args or {})
-        if name == quote_files.TOOL:  # by its reference: another file may have been given since
+        if name == place_files.TOOL:
+            args = place_files.once_read(ask, work, args)
+        elif name == quote_files.TOOL:  # by its reference: another file may have been given since
             args = {"file": ref_of(work)}
         elif args.get("step") in price_acts.READINGS:
             del args["step"]  # it is read

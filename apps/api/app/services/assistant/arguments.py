@@ -16,6 +16,7 @@ from pydantic import (
 
 from app.domain.analysis_points import POINTS
 from app.schemas.crm_search import SearchKind
+from app.schemas.vault import Kind as PaperKind
 
 Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ListKind = Literal["quote", "invoice", "contract", "project", "order", "client", "bid"]
@@ -491,6 +492,48 @@ class QuoteFile(Arguments):
         default=None, description="true : le relire après un échec (1 crédit)."
     )
     drop: Maybe = Field(default=None, description="true : elle ne veut pas garder ce fichier.")
+
+
+class FilesToPlace(Arguments):
+    files: Annotated[list[Words], Field(max_length=10)] = Field(
+        default=[], description="Leurs références r-… ; vide : ceux qui viennent d'être joints."
+    )
+    place: Literal["vault", "tender", "library", "quote"] | None = Field(
+        default=None,
+        description="vault : le coffre-fort (Kbis, attestation, assurance, certificat) ; tender : "
+        "les pièces d'un dossier (DCE) ; library : les documents qui servent aux mémoires (ancien "
+        "mémoire, plan type, fiche technique) ; quote : un devis. Vide : Pilao le reconnaît.",
+    )
+    what: Words | None = Field(default=None, description="Pour tender, le dossier. " + WHAT)
+    new_version: Yes = Field(
+        default=False,
+        description="true : l'acheteur a tout renvoyé, c'est une nouvelle version du DCE ; false : "
+        "des pièces en plus.",
+    )
+    kind: PaperKind | None = Field(
+        default=None, description="Pour vault, le papier, si la personne le dit."
+    )
+    issued_on: Day | None = Field(
+        default=None, description="Pour vault, sa date, si elle est dite."
+    )
+    valid_until: Day | None = Field(
+        default=None, description="Pour vault, la fin de validité, si elle est dite."
+    )
+    drop: Yes = Field(default=False, description="true : la personne ne veut pas les garder.")
+
+    @field_validator("files", mode="before")
+    @classmethod
+    def _none(cls, value: object) -> object:
+        return [] if value is None else value
+
+
+class FileToRead(Arguments):
+    file: Words | None = Field(
+        default=None, description="Sa référence r-…, ou son nom. Vide : le dernier joint."
+    )
+    words: Words | None = Field(
+        default=None, description="Ce qu'on y cherche ; vide : comment il commence."
+    )
 
 
 class FileToOpen(Arguments):

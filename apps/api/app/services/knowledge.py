@@ -55,6 +55,7 @@ def document_blocks(fileobj: BinaryIO, mime: str) -> list[Block]:
 
 
 EMBED_BATCH = 64
+ONLY_TEXTS = "Les documents de l'entreprise se gardent en PDF ou en Word."
 
 
 def _hash(text: str) -> str:
@@ -94,7 +95,17 @@ def create_document(
     record = files_svc.upload_file(
         db, org, user, fileobj, filename, storage, scanner, allowed_mimes=ALLOWED_MIMES
     )
+    return add_stored(db, record, kind, title, queue)
+
+
+def add_stored(
+    db: Session, record: File, kind: str, title: str | None, queue: JobQueue
+) -> KnowledgeDocument:
+    """A document already stored and scanned (given to the assistant, ADR-085)."""
+    if record.mime not in ALLOWED_MIMES:
+        raise ApiError(415, "unsupported_type", ONLY_TEXTS)
     doc = KnowledgeDocument(
+        org_id=record.org_id,
         file_id=record.id,
         kind=kind,
         title=(title or record.filename).strip()[:300],
