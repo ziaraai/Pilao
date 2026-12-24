@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     ai_monthly_budget_eur_per_org: float = 50.0
     # Added to each call's answer limit: recent models reason (billed, hidden) before answering
     llm_reasoning_tokens: int = 8000
+    # The models that always reason first, and may be asked to do it less (« * » allowed): the
+    # quick answers of the assistant (ADR-079). Empty: none is asked
+    llm_effort_models: str = ""
     # Through OpenRouter: never a provider that stores or trains on requests (privacy policy);
     # zero data retention only, optionally (some models then become unavailable)
     llm_deny_data_collection: bool = True

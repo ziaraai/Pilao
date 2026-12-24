@@ -555,8 +555,12 @@ def start_import(
     db.commit()
 
 
-def _general_value(name: str, value: Any) -> int | str:
+def _general_value(name: str, value: Any) -> int | str | bool:
     d = BY_NAME[name]
+    if d.kind == "bool":
+        if not isinstance(value, bool):
+            raise ApiError(422, "invalid_value", "Oui ou non.")
+        return value
     if d.kind == "int":
         low, high = d.minimum or 0, d.maximum or 0
         if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:

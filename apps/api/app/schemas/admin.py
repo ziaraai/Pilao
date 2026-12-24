@@ -550,9 +550,9 @@ class ImportSettingOut(BaseModel):
 class GeneralSettingOut(BaseModel):
     name: str
     label: str
-    kind: Literal["int", "email"]
-    value: int | float | str | None
-    server_value: int | float | str | None
+    kind: Literal["int", "email", "bool"]
+    value: bool | int | float | str | None
+    server_value: bool | int | float | str | None
     source: Origin
 
 

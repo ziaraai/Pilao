@@ -1140,9 +1140,9 @@ export type AdminImportSetting = {
 export type AdminGeneralSetting = {
   name: string;
   label: string;
-  kind: "int" | "email";
-  value: number | string | null;
-  server_value: number | string | null;
+  kind: "int" | "email" | "bool";
+  value: number | string | boolean | null;
+  server_value: number | string | boolean | null;
   source: SettingOrigin;
 };
 

@@ -269,3 +269,54 @@ def test_attestation_prompt_loads_renders_and_guards_against_injection() -> None
         prompt.render(org_name="x", document_content="y")
     with pytest.raises(PromptError):
         load_prompt("nope")
+
+
+def test_less_reasoning_is_asked_only_to_the_models_that_always_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import litellm
+
+    calls: list[Any] = []
+    monkeypatch.setattr(litellm, "completion", fake_completion(["{}"] * 3, calls))
+    monkeypatch.setattr(litellm, "completion_cost", lambda **kw: 0.002)
+    monkeypatch.setattr(get_settings(), "llm_effort_models", "openrouter/maker/*")
+    said = [{"role": "user", "content": "x"}]
+    llm._call_provider("openrouter/maker/model", said, 100, effort="low")
+    llm._call_provider("openrouter/maker/model", said, 100)
+    llm._call_provider("openrouter/other/model", said, 100, effort="low")
+    bodies = [call["extra_body"] for call in calls]
+    assert bodies[0] == {
+        "provider": {"data_collection": "deny"},  # the privacy rule stays
+        "reasoning": {"effort": "low"},
+    }
+    assert bodies[1:] == [{"provider": {"data_collection": "deny"}}] * 2
+
+
+def test_a_model_that_refuses_the_effort_answers_without_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import litellm
+    from litellm.exceptions import BadRequestError
+
+    answer = fake_completion(["{}"])
+    calls: list[Any] = []
+
+    def completion(**kw: Any) -> Any:
+        calls.append(kw)
+        if "reasoning" in kw.get("extra_body", {}):
+            raise BadRequestError("unknown parameter", "maker", "openrouter")
+        return answer(**kw)
+
+    monkeypatch.setattr(litellm, "completion", completion)
+    monkeypatch.setattr(litellm, "completion_cost", lambda **kw: 0.002)
+    monkeypatch.setattr(get_settings(), "llm_effort_models", "openrouter/maker/*")
+    said = [{"role": "user", "content": "x"}]
+    assert llm._call_provider("openrouter/maker/model", said, 100, effort="low")[0] == "{}"
+    assert len(calls) == 2
+
+    def refused(**_: Any) -> Any:
+        raise BadRequestError("bad", "maker", "openrouter")
+
+    monkeypatch.setattr(litellm, "completion", refused)
+    with pytest.raises(BadRequestError):  # refused for another reason: said, not tried again
+        llm._call_provider("openrouter/maker/model", said, 100)

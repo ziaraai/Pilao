@@ -91,7 +91,7 @@ def assistant(talk):
     if sent := re.search(r"envoie le devis (\S+) à (\S+@\S+)", said):
         return {"tool": "send_document", "args": {"what": sent[1], "kind": "quote", "to": sent[2]}}
     if "planning de demain" in said:
-        tomorrow = re.search(r'"demain": \[?"([\d-]+)"', talk[0]["content"])[1]
+        tomorrow = re.search(r'"demain": \[?"([\d-]+)"', talk[1]["content"])[1]
         return {"tool": "planning", "args": {"start": tomorrow, "end": tomorrow}}
     return {"answer": "Que voulez-vous faire ?"}
 

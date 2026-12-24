@@ -8,7 +8,7 @@ from app.db.models import MemoirComment, MemoirSection
 from app.domain.crm import matches
 from app.domain.passages import Passage, passages
 from app.schemas.assistant import ToolOut
-from app.services import memoir_comments
+from app.services import credits, memoir_comments
 from app.services.assistant import arguments as arg
 from app.services.assistant.asker import Asker
 from app.services.assistant.dossier import chapters_named, chapters_of, dossier_of
@@ -99,7 +99,11 @@ def change_memoir(ask: Asker, args: arg.MemoirChange) -> ToolOut:
         "Pilao corrige le mémoire. Il dira ici ce qui a changé.",
         "memoire",
         chapitres=[s.title for s, _ in targets],
-        credits=credits_spent(ask, memoir_comments.ACTION),
+        credits=(
+            credits_spent(ask, memoir_comments.ACTION, len(comments))
+            if credits.price(ask.db, memoir_comments.ACTION)
+            else None
+        ),
     )
     out.follows = [c.id for c in comments]
     return out

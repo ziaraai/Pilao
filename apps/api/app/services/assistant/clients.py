@@ -210,6 +210,7 @@ def create_client(ask: Asker, args: arg.NewClient) -> ToolOut:
     return _done(
         ask,
         made.id,
+        fait=f"Client créé : {made.name}.",
         contact=args.contact_name,
         source=FILLED if found is not None else None if siret else _WITHOUT + source,
         a_verifier=to_check(ask, {"email": args.email, "phone": args.phone}),
@@ -248,7 +249,7 @@ def edit_client(ask: Asker, args: arg.ClientChange) -> ToolOut:
         if waits is not None:
             return waits
         svc.archive_client(ask.db, ask.user, client.id)
-        return _done(ask, client.id, etat="Archivé.")
+        return _done(ask, client.id, fait=f"{client.name} est archivé.")
     changed = args.model_dump(
         include={"name", "kind", "siret", "phone", "email", "postal_code", "city"},
         exclude_none=True,
@@ -274,6 +275,7 @@ def edit_client(ask: Asker, args: arg.ClientChange) -> ToolOut:
     return _done(
         ask,
         client.id,
+        fait=f"C'est écrit sur la fiche de {client.name}.",
         contact=contact.model_dump(exclude_none=True) if contact is not None else None,
         note=args.note,
         a_verifier=to_check(ask, given),

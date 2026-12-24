@@ -151,6 +151,11 @@ def _same_quote(ask: Asker, client_id: uuid.UUID, lines: list[AddedLineIn]) -> Q
     return None
 
 
+def _ready(what: str, total_ht_cents: int | None) -> str:
+    amount = f" : {euros(total_ht_cents)} HT" if total_ht_cents else ""
+    return f"Le brouillon {'du devis' if what == 'devis' else 'de la facture'} est prêt{amount}, à relire."
+
+
 def _quote_made(quote: CrmQuoteOut, checks: list[str]) -> ToolOut:
     detail = [f"Devis {quote.number}", "brouillon", quote.client_name or ""]
     if checks:
@@ -158,7 +163,8 @@ def _quote_made(quote: CrmQuoteOut, checks: list[str]) -> ToolOut:
     href = f"/crm/devis/{quote.id}"
     return ToolOut(
         ok=True,
-        facts=quote_facts(quote)
+        facts={"fait": _ready("devis", quote.total_ht_cents)}
+        | quote_facts(quote)
         | {"brouillon": NOTHING_SENT}
         | ({"a_verifier": checks} if checks else {}),
         open=href,
@@ -223,6 +229,8 @@ def _invoice_card(ask: Asker, invoice: CrmInvoice, already: bool = False) -> Too
     unpriced = [f"{x.label} : aucun prix trouvé" for x in out.lines if x.flag == "no_price"]
     draft = out.status == "draft"
     facts = invoice_facts(out) | {"brouillon": NOTHING_SENT}
+    if draft and not already:
+        facts["fait"] = _ready("facture", out.total_ht_cents)
     if already:
         facts["deja_la"] = "Ce brouillon existait déjà : il est ouvert, aucun autre n'est créé."
     if unpriced:

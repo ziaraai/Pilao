@@ -98,14 +98,16 @@ def note_on_tender(ask: Asker, args: arg.TenderNote) -> ToolOut:
     facts = {"dossier": bid.title} | _told(comment)
     follows: list[uuid.UUID] = []
     if now:
-        facts |= {"etat": READS, "credits": credits_spent(ask, svc.ACTION)}
+        facts |= {"fait": READS, "credits": credits_spent(ask, svc.ACTION)}
         follows = [comment.id]
     elif point == points.ALL:
+        facts["fait"] = "Commentaire noté sur toute l'analyse."
         facts["pour_l_appliquer"] = (
             "Noté sur toute l'analyse. « Relancer l'analyse » (rerun_analysis) relit tout le DCE "
             "avec ce commentaire, si la personne le demande."
         )
     else:
+        facts["fait"] = "Commentaire noté sur ce point."
         facts["etat"] = (
             "Noté sur ce point, gratuit. Si la personne dit de valider : settle_comment, "
             f"{credits_spent(ask, svc.ACTION, spent=False)}."
@@ -187,18 +189,18 @@ def settle_comment(ask: Asker, args: arg.CommentDeed) -> ToolOut:
         )
     if args.do == "validate":
         done = [svc.validate(ask.db, ask.user, bid, c.id, ask.queue) for c in chosen]
-        state = {"etat": READS, "credits": credits_spent(ask, svc.ACTION, len(done))}
+        state = {"fait": READS, "credits": credits_spent(ask, svc.ACTION, len(done))}
     elif args.do == "keep":
         for c in chosen:
             svc.keep(ask.db, ask.user, bid, c.id)
-        done, state = chosen, {"etat": "Votre version est gardée dans l'analyse."}
+        done, state = chosen, {"fait": "Votre version est gardée dans l'analyse."}
     else:
         told = [_told(c) for c in chosen]
         for c in chosen:
             svc.remove(ask.db, ask.user, bid, c.id)
         return ToolOut(
             ok=True,
-            facts={"dossier": bid.title, "effaces": told},
+            facts={"fait": "Commentaire effacé.", "dossier": bid.title, "effaces": told},
             open=_screen(bid),
             cards=cards_of(ask, bid),
         )
@@ -226,7 +228,7 @@ def rerun_analysis(ask: Asker, args: arg.Rerun) -> ToolOut:
         facts=said(
             dossier=bid.title,
             commentaire_ajoute=args.comment,
-            etat="L'analyse est relancée avec tous les commentaires : quelques minutes. Pilao "
+            fait="L'analyse est relancée avec tous les commentaires : quelques minutes. Pilao "
             "dira ici ce qui a changé.",
             credits=credits_spent(ask, "dce_analysis"),
         ),

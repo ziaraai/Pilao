@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai import llm
+from app.core import runtime
 from app.core.config import get_settings
 from app.db.models import AiCall, AssistantConversation, AssistantEntry, Quote, User
 from app.services.assistant.journal import HIDDEN_ANSWER
@@ -211,7 +212,7 @@ def test_without_the_prices_nothing_of_them_reaches_the_model(
     model.steps = [read, {"answer": "Je ne peux pas donner de prix."}]
     say(office, "et maintenant ?", conversation_id=talk)
     everything = "\n".join(str(m["content"]) for m in model.given[-1])
-    assert "12 000" not in everything and '"name": "draft_quote"' not in everything
+    assert "12 000" not in everything and "\n- draft_quote : " not in everything
     texts = [e["text"] for e in office.get(f"/assistant/conversations/{talk}").json()["entries"]]
     assert texts[1] == HIDDEN_ANSWER
 
@@ -355,3 +356,108 @@ def test_what_was_done_before_the_question_is_said_too(c: TestClient, model: Mod
     ]
     out = say(c, "ajoute Karim Benali à l'équipe et supprime le devis de Dupont")
     assert out["text"].startswith("Ajouté à l'équipe. Je supprime « Vitres »")
+
+
+# ---------- quicker (ADR-079) ---------------------------------------------------------------
+
+
+def test_a_plain_order_is_told_by_pilao_without_a_second_question_to_the_model(
+    c: TestClient, model: Model
+) -> None:
+    quote = new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
+    model.steps = [{"tool": "find", "args": {"what": "Dupont", "kind": "quote"}, "last": True}]
+    out = say(c, "ouvre le devis Dupont")
+    assert (out["text"], out["open"]) == ("C'est ouvert : Vitres.", f"/crm/devis/{quote['id']}")
+    note = {"what": "Dupont", "note": "Rappeler lundi"}
+    model.steps = [{"tool": "edit_client", "args": note, "last": True}]
+    done = say(c, "note de rappeler Dupont lundi")
+    assert done["changed"] and done["text"] == "C'est écrit sur la fiche de Dupont SA.", done
+    new = {"client": "Dupont", "lines": [{"service": "Remise en état", "quantity": 1}]}
+    c.put("/profile/services", json={"services": PRICES})
+    model.steps = [{"tool": "draft_quote", "args": new, "last": True}]
+    draft = say(c, "fais un devis pour Dupont")
+    assert (
+        "brouillon du devis est prêt" in draft["text"] and "950,00 € HT, à relire" in draft["text"]
+    )
+    assert len(model.given) == 3  # one question to the model for each order
+
+
+def test_the_last_tool_that_did_not_work_goes_back_to_the_model(
+    c: TestClient, model: Model
+) -> None:
+    model.steps = [
+        {"tool": "find", "args": {"what": "Durand"}, "last": True},
+        {"answer": "Je ne trouve pas Durand."},
+    ]
+    assert say(c, "ouvre Durand")["text"] == "Je ne trouve pas Durand."
+    new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
+    model.steps = [  # a question: its answer is not « c'est fait »
+        {"tool": "read", "args": {"what": "Dupont", "kind": "quote"}, "last": True},
+        {"answer": "936,00 € HT."},
+    ]
+    assert say(c, "combien ?")["text"] == "936,00 € HT."
+
+
+def test_several_tools_in_one_turn_until_one_does_not_work(
+    c: TestClient, model: Model, db: Session
+) -> None:
+    dupont = new_client(c, "Dupont SA")
+    new_quote(c, dupont, lump(93_600), title="Vitres")
+    read = {"tool": "read", "args": {"what": "Dupont", "kind": "quote"}}
+    todo = {"tool": "to_do", "args": None}
+    model.steps = [{"tools": [read, todo]}, {"answer": "936,00 € HT, rien d'autre."}]
+    assert say(c, "le devis Dupont, et quoi de neuf ?")["text"] == "936,00 € HT, rien d'autre."
+    assert model.last.count("<donnees outil=") == 2 and len(model.given) == 2
+    lost = {"tool": "read", "args": {"what": "Durand"}}
+    model.steps = [{"tools": [lost, todo]}, {"answer": "Je ne trouve pas Durand."}]
+    say(c, "Durand, et quoi de neuf ?")
+    assert "Pas encore fait : to_do." in model.last
+    model.steps = [{"tools": [todo] * 12}, {"answer": "Voilà."}, {"answer": "Voilà."}]
+    say(c, "tout")
+    last = db.scalars(select(AssistantEntry.kind).order_by(AssistantEntry.seq)).all()
+    assert last[-9:] == ["tool"] * 8 + ["assistant"]  # eight at most, whatever is asked
+
+
+def test_what_is_on_the_screen_is_known_at_once(c: TestClient, model: Model) -> None:
+    quote = new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
+    model.steps = [{"answer": "Il est de 936,00 € HT."}]
+    out = say(c, "il est de combien ?", page=f"/crm/devis/{quote['id']}")
+    assert out["text"] == "Il est de 936,00 € HT."  # a figure of Pilao: not asked again
+    assert len(model.given) == 1
+
+
+def test_the_rules_and_the_tools_are_the_same_text_at_every_question(
+    c: TestClient, model: Model
+) -> None:
+    """The provider keeps the beginning it has just read: nothing of the day, of the person or
+    of the screen is in it, and what was said is only added to."""
+    quote = new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
+    model.steps = [
+        {"tool": "read", "args": {"what": "Dupont", "kind": "quote"}},
+        {"answer": "Voilà."},
+        {"answer": "Bonjour."},
+    ]
+    say(c, "lis le devis Dupont")
+    say(c, "bonjour", page=f"/crm/devis/{quote['id']}")
+    first, second, other = model.given
+    assert first[0]["content"] == second[0]["content"] == other[0]["content"]
+    assert first[1]["content"] == second[1]["content"]
+    marked = [["cache_control" in m for m in given] for given in (first, second)]
+    assert marked == [[True, True], [True, False, False, True]]
+
+
+def test_the_assistant_reasons_less_unless_the_administration_says_otherwise(
+    c: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[object] = []
+
+    def answers(*_: Any, effort: str | None = None, **__: Any) -> Any:
+        asked.append(effort)
+        return json.dumps({"answer": "Oui ?"}), 10, 5, 0.001
+
+    monkeypatch.setattr(llm, "_call_provider", answers)
+    monkeypatch.setattr(get_settings(), "llm_model_generation", "test/assistant")
+    say(c, "bonjour")
+    monkeypatch.setattr(runtime, "effective", lambda name: False if "fast" in name else 50)
+    say(c, "bonjour")
+    assert asked == ["low", None]

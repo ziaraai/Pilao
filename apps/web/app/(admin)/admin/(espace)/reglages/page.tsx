@@ -312,7 +312,7 @@ function Imports({
   );
 }
 
-function shownValue(v: number | string | null): string {
+function shownValue(v: AdminGeneralSetting["value"]): string {
   return v === null || v === "" ? "aucune" : String(v);
 }
 
@@ -326,11 +326,52 @@ function General({
   return (
     <Card title="Réglages généraux" color="slate">
       <div className="space-y-5">
-        {settings.map((g) => (
-          <GeneralRow key={g.name} setting={g} run={run} />
-        ))}
+        {settings.map((g) =>
+          g.kind === "bool" ? (
+            <GeneralSwitch key={g.name} setting={g} run={run} />
+          ) : (
+            <GeneralRow key={g.name} setting={g} run={run} />
+          ),
+        )}
       </div>
     </Card>
+  );
+}
+
+const SWITCH_HINTS: Record<string, string> = {
+  "assistant.fast":
+    "L'assistant réfléchit moins longtemps avant de répondre. Éteignez si ses réponses deviennent moins justes.",
+};
+
+function GeneralSwitch({
+  setting: g,
+  run,
+}: {
+  setting: AdminGeneralSetting;
+  run: Run;
+}) {
+  return (
+    <div className="space-y-1">
+      <label className="flex items-center gap-2 text-sm font-semibold text-brand-navy">
+        <input
+          type="checkbox"
+          className="h-4 w-4"
+          checked={g.value === true}
+          onChange={(e) =>
+            run(() =>
+              api(`/admin/settings/general/${g.name}`, {
+                method: "PUT",
+                json: { value: e.target.checked },
+              }),
+            )
+          }
+        />
+        {g.label}
+      </label>
+      {SWITCH_HINTS[g.name] && (
+        <p className="text-xs text-slate-600">{SWITCH_HINTS[g.name]}</p>
+      )}
+    </div>
   );
 }
 

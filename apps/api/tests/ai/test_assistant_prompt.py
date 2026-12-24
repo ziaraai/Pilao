@@ -7,8 +7,9 @@ import pytest
 from pydantic import ValidationError
 
 from app.ai.prompts import load_prompt
+from app.services.assistant.arguments import declared
 from app.services.assistant.talk import Step
-from app.services.assistant.tools import TOOLS
+from app.services.assistant.tools import TOOLS, _fields
 
 
 def rendered() -> tuple[str, str]:
@@ -18,7 +19,7 @@ def rendered() -> tuple[str, str]:
         person="Amel",
         today="mercredi 23 décembre 2026",
         days='{"demain": ["2026-12-24", "2026-12-24"]}',
-        tools='[{"name": "find"}]',
+        tools="- find : Retrouver",
         page="(aucun)",
         history="(début de la conversation)",
         question="ouvre le devis Dupont",
@@ -68,3 +69,16 @@ def test_the_tools_named_in_the_prompt_exist() -> None:
     system, _ = rendered()
     named = set(re.findall(r"`([a-z]+(?:_[a-z]+)+|find|list|read)`", system))
     assert named - set(TOOLS) == {"a_demander", "a_verifier", "si_oui"}
+
+
+def test_every_argument_of_every_tool_is_told_to_the_model() -> None:
+    told = "\n".join(line for tool in TOOLS.values() for line in _fields(declared(tool.takes)))
+    for name, tool in TOOLS.items():
+        schema = declared(tool.takes)
+        lines = _fields(schema)
+        for field, line in zip(schema["properties"], lines, strict=True):
+            assert line.startswith(field), name
+            assert line[len(field) :].startswith("*") == (field in schema.get("required", []))
+            for choice in schema["properties"][field].get("enum", []):
+                assert choice in line, (name, field)
+    assert "()" not in told and "missing* :" in told  # the fields of a list are there too

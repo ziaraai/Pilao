@@ -1,5 +1,6 @@
 """Where our requests may go: shared by every call to a model (text, embeddings and voice)."""
 
+from fnmatch import fnmatch
 from typing import Any
 
 from app.core.config import get_settings
@@ -26,3 +27,11 @@ def provider_routing(model: str) -> dict[str, Any]:
     """The same, as LiteLLM passes it on to OpenRouter."""
     provider = provider_choice() if model.startswith("openrouter/") else {}
     return {"extra_body": {"provider": provider}} if provider else {}
+
+
+def effort_choice(model: str, effort: str | None) -> dict[str, Any]:
+    """How much the model reasons before it answers, for the models that always do: the others
+    would start reasoning because they were asked to do it little."""
+    patterns = [p.strip() for p in get_settings().llm_effort_models.split(",") if p.strip()]
+    asked = effort is not None and any(fnmatch(model, p) for p in patterns)
+    return {"reasoning": {"effort": effort}} if asked else {}

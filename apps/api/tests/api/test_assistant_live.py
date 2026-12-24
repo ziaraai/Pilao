@@ -372,13 +372,13 @@ def test_the_right_to_the_prices_is_read_at_each_question(
     opened(c)
     model.steps = [{"answer": "Oui."}]
     ears.ask(on.numbers[-1], "Tu vois les devis ?")
-    assert '"name": "draft_quote"' in model.last
+    assert "\n- draft_quote : " in model.last
     ears.spoke("Oui.")
     db.execute(update(User).values(role="org_member", sees_prices=False))
     db.commit()
     model.steps = [{"answer": "Non."}]
     ears.ask(on.numbers[-1], "Et maintenant ?")
-    assert '"name": "draft_quote"' not in model.last
+    assert "\n- draft_quote : " not in model.last
 
 
 def test_a_conversation_is_one_person_s(

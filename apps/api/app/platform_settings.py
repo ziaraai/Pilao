@@ -78,6 +78,7 @@ SETTINGS: tuple[SettingDef, ...] = (
         minimum=1,
         maximum=10_000,
     ),
+    SettingDef("assistant.fast", "Assistant : réponses rapides", "bool", lambda s: True),
     SettingDef("support_email", "Adresse de support", "email", _attr("support_email")),
     SettingDef("feedback_email", "Adresse des avis des testeurs", "email", _attr("feedback_email")),
     SettingDef(
@@ -108,7 +109,13 @@ SETTINGS: tuple[SettingDef, ...] = (
     SettingDef("live.setup", "Conversation en temps réel : agent", "voice", lambda s: None),
 )
 BY_NAME: dict[str, SettingDef] = {s.name: s for s in SETTINGS}
-GENERAL = ("ai_monthly_budget_eur_per_org", "support_email", "feedback_email")
+ASSISTANT_FAST = "assistant.fast"  # it reasons less before it answers (ADR-079)
+GENERAL = (
+    "ai_monthly_budget_eur_per_org",
+    ASSISTANT_FAST,
+    "support_email",
+    "feedback_email",
+)
 IMPORTS = {"ted": "import.ted_enabled", "boamp": "import.boamp_enabled"}
 DCE_ROBOT = "dce_robot.enabled"
 DCE_LIBRARY = "dce_library."  # + a trade of domain.dce_library

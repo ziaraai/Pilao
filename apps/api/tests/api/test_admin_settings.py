@@ -332,7 +332,12 @@ def test_general_settings(make_client: Factory, db: Session) -> None:
         assert res.status_code == 404 and res.json()["error"]["message"] == "Réglage inconnu."
     assert client.delete(f"{url}/support_email").status_code == 204
     assert runtime.source("support_email") == "server"
-    assert len(journal(db, "setting_changed")) == 4 and len(journal(db, "setting_reset")) == 1
+    assert runtime.effective("assistant.fast") is True  # quick answers, until it is refused
+    for wrong in ("non", 1, None):
+        assert client.put(f"{url}/assistant.fast", json={"value": wrong}).status_code == 422
+    assert client.put(f"{url}/assistant.fast", json={"value": False}).json()["value"] is False
+    assert runtime.effective("assistant.fast") is False
+    assert len(journal(db, "setting_changed")) == 5 and len(journal(db, "setting_reset")) == 1
 
 
 def test_last_pass_of_each_source(make_client: Factory, db: Session) -> None:

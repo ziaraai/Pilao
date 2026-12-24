@@ -18,6 +18,7 @@ from pydantic import (
 
 from app.ai import llm
 from app.ai.prompts import load_prompt
+from app.core import runtime
 from app.core.errors import ApiError
 from app.db.models import AssistantEntry
 from app.domain.assistant import (
@@ -29,6 +30,7 @@ from app.domain.assistant import (
     unknown_figures,
 )
 from app.domain.live import OWN_TONGUE, TONGUES
+from app.platform_settings import ASSISTANT_FAST
 from app.schemas.assistant import AnswerOut, CardOut, ToolOut
 from app.services.assistant import consent, journal, tools
 from app.services.assistant.asker import Asker
@@ -40,6 +42,7 @@ MAX_TOOLS = 8  # a dossier: read it, search its pieces, search again with other 
 HISTORY = 12  # entries of the conversation given again: about the last three questions
 FACTS_KEPT = 3000  # characters of an earlier result: enough for its references
 ARGS_KEPT = 1000
+SCREEN_KEPT = 4000  # what Pilao knows of the open screen: a question about it needs no tool
 ANSWER_TOKENS = 1200
 FOUND = "Voici ce que j'ai trouvé."
 NOT_FOUND = "Je n'ai pas trouvé. Pouvez-vous le dire autrement ?"
@@ -63,7 +66,8 @@ _LOOKS = frozenset(
         "price_list",
     }
 )
-_ONLY_LOOKS = _LOOKS | {"find", "open_page", "open_file"}
+_OPENS = frozenset({"find", "open_page", "open_file"})
+_ONLY_LOOKS = _LOOKS | _OPENS
 
 
 def changed(entries: list[AssistantEntry], answer: uuid.UUID) -> bool:
@@ -78,13 +82,29 @@ def changed(entries: list[AssistantEntry], answer: uuid.UUID) -> bool:
     return False
 
 
+class Call(BaseModel):
+    """A tool, and what it is given."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool: str = Field(min_length=1, max_length=50)
+    args: dict[str, Any] = {}
+
+    @field_validator("tool", "args", mode="before")
+    @classmethod
+    def _plain(cls, value: object, info: ValidationInfo) -> object:
+        return {} if value is None and info.field_name == "args" else storable(value)
+
+
 class Step(BaseModel):
-    """What the model gives at each turn: a tool to call, or its answer."""
+    """What the model gives at each turn: a tool to call, several at once, or its answer."""
 
     model_config = ConfigDict(extra="ignore")
 
     tool: str | None = Field(default=None, max_length=50)
     args: dict[str, Any] = {}
+    tools: list[Call] = []
+    last: bool = False  # nothing else to do nor to say: Pilao tells what was done by itself
     answer: str | None = Field(default=None, max_length=1500)
     open: bool = False
 
@@ -93,7 +113,12 @@ class Step(BaseModel):
     def _plain(cls, value: object, info: ValidationInfo) -> object:
         return {} if value is None and info.field_name == "args" else storable(value)
 
-    @field_validator("open", mode="before")
+    @field_validator("tools", mode="before")
+    @classmethod
+    def _several(cls, value: object) -> object:
+        return value or []
+
+    @field_validator("open", "last", mode="before")
     @classmethod
     def _open(cls, value: object) -> object:
         return bool(value)
@@ -102,9 +127,13 @@ class Step(BaseModel):
     def _one(self) -> "Step":
         self.tool = (self.tool or "").strip() or None
         self.answer = (self.answer or "").strip() or None
-        if self.tool is None and self.answer is None:
+        if self.tool is None and not self.tools and self.answer is None:
             raise ValueError('il faut "tool" ou "answer"')
         return self
+
+    @property
+    def calls(self) -> list[Call]:
+        return self.tools or ([Call(tool=self.tool, args=self.args)] if self.tool else [])
 
 
 def _data(value: object) -> str:
@@ -140,21 +169,24 @@ def _page(ask: Asker, page: str | None) -> str:
     item = next((i for i in by_kind(ask.db, kind, "") if str(i.id) == found[1]), None)
     if item is None:
         return "(aucune)"
-    return tagless(f"{item.title} ({item.detail}), référence {ref_of(item.id)}")
+    reference = ref_of(item.id)
+    name = "read_tender" if kind == "bid" else "read"
+    known = tools.run(ask, name, {"what": reference} | ({} if kind == "bid" else {"kind": kind}))
+    facts = _data(known.facts)[:SCREEN_KEPT] if known.ok else ""
+    return f"{tagless(f'{item.title} ({item.detail})')}, référence {reference}\n{facts}".strip()
 
 
 def _messages(
     ask: Asker, text: str, page: str | None, before: list[AssistantEntry]
 ) -> tuple[list[dict[str, Any]], str]:
     prompt = load_prompt(TASK)
-    declared = [t.model_dump() for t in tools.declarations(ask)]
     system, user = prompt.render(
         language=TONGUES[ask.tongue].spoken,
         company=tagless(ask.org.name),
         person=tagless(ask.user.full_name or ""),
         today=long_day(ask.today) or "",
         days=json.dumps(days_named(ask.today), ensure_ascii=False),
-        tools="\n".join(json.dumps(t, ensure_ascii=False) for t in declared),
+        tools=tools.written(ask),
         page=_page(ask, page),
         history=_history(ask, before),
         question=tagless(text),
@@ -201,6 +233,38 @@ def _asks(ask: Asker, used: list[tuple[str, ToolOut]]) -> str | None:
     return " ".join([*done, wording])
 
 
+# in what a tool gave: something to ask or to have checked, that only the model words
+_STILL_TO_SAY = (
+    "a_demander",
+    "a_verifier",
+    "lignes_sans_prix",
+    "il_manque_pour_l_emettre",
+    "reste_dans_les_documents",
+    "reste_dans_le_memoire",
+)
+
+
+def _own_words(ask: Asker, done: list[tuple[str, ToolOut]]) -> str | None:
+    """What was just done, said by Pilao without asking the model for a sentence: half the
+    wait. None when something is left to say, or in another language."""
+    if ask.tongue != OWN_TONGUE:
+        return None
+    said = []
+    for name, out in done:
+        facts = out.facts
+        if not out.ok or any(facts.get(k) for k in _STILL_TO_SAY):
+            return None
+        if facts.get("fait"):
+            parts = [facts.get(k) for k in ("fait", "a_savoir", "source", "credits")]
+            said += [f"{str(p).rstrip('.')}." for p in parts if p]
+        elif name in _OPENS and out.open:
+            shown = facts.get("fichier_ouvert") or (out.cards[0].title if out.cards else "")
+            said.append(f"C'est ouvert : {shown}." if shown else "C'est ouvert.")
+        else:
+            return None
+    return " ".join(said) or None
+
+
 def _think(
     ask: Asker,
     messages: list[dict[str, Any]],
@@ -211,22 +275,32 @@ def _think(
     used: list[tuple[str, ToolOut]] = []
     corrected = False
 
-    def run(tool: str, args: dict[str, Any], who: Asker = ask) -> str | None:
-        ask.before("tool")
-        out = tools.used(who, tool, args)
-        used.append((tool, out))
-        result = _data({"ok": out.ok, **out.facts})
-        words.append(result)
-        step = Step(tool=tool, args=args).model_dump_json(exclude_none=True)
-        messages.append({"role": "assistant", "content": step})
-        messages.append(
-            {"role": "user", "content": f"<donnees outil={tool!r}>\n{result}\n</donnees>"}
-        )
-        return _asks(ask, used)
+    def run(calls: list[Call], who: Asker = ask) -> str | None:
+        """What each tool gives, until one does not work: the next ones may need it."""
+        given = []
+        for n, call in enumerate(calls, start=1):
+            ask.before("tool")
+            out = tools.used(who, call.tool, call.args)
+            used.append((call.tool, out))
+            result = _data({"ok": out.ok, **out.facts})
+            words.append(result)
+            given.append(f"<donnees outil={call.tool!r}>\n{result}\n</donnees>")
+            asked = _asks(ask, used)
+            if asked is not None:
+                return asked
+            if not out.ok and calls[n:]:
+                given.append("Pas encore fait : " + ", ".join(c.tool for c in calls[n:]) + ".")
+                break
+        step = Step(tools=calls) if len(calls) > 1 else Step(**calls[0].model_dump())
+        said = step.model_dump_json(exclude_defaults=True)
+        messages.append({"role": "assistant", "content": said})
+        messages.append({"role": "user", "content": "\n".join(given)})
+        return None
 
     if allowed is not None and allowed.tool:  # « oui »: done at once, then told by the model
         # « ce devis » is the one shown under the question, whatever screen is open since
-        asked = run(allowed.tool, dict(allowed.args or {}), replace(ask, page=None))
+        deed = Call(tool=allowed.tool, args=dict(allowed.args or {}))
+        asked = run([deed], replace(ask, page=None))
         if asked is not None:
             return asked, False, used
     while True:
@@ -240,6 +314,8 @@ def _think(
                 response_model=Step,
                 prompt_version=version,
                 max_tokens=ANSWER_TOKENS,
+                effort="low" if runtime.effective(ASSISTANT_FAST) else None,
+                again=True,
             ).data
         except llm.LlmError as exc:
             if used:  # its work is done: shown without a sentence
@@ -247,12 +323,16 @@ def _think(
             known = isinstance(exc, llm.LlmNotConfigured | llm.LlmBudgetExceeded)
             message = str(exc) if known else UNAVAILABLE
             raise ApiError(503, "assistant_unavailable", message) from exc
-        if step.tool is not None:
-            if len(used) == MAX_TOOLS:
+        if step.calls:
+            before = len(used)
+            if before == MAX_TOOLS:
                 return _plain(used), False, used
-            asked = run(step.tool, step.args)
+            asked = run(step.calls[: MAX_TOOLS - before])
             if asked is not None:
                 return asked, False, used
+            told = _own_words(ask, used[before:]) if step.last else None
+            if told is not None:
+                return told, False, used
             continue
         messages.append({"role": "assistant", "content": step.model_dump_json(exclude_none=True)})
         answer = step.answer or ""

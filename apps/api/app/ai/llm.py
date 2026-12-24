@@ -23,7 +23,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.ai.routing import provider_routing
+from app.ai.routing import effort_choice, provider_routing
 from app.core import runtime
 from app.core.config import get_settings
 from app.db.models import AiCall
@@ -116,23 +116,34 @@ def _call_provider(
     *,
     timeout: float | None = None,
     retries: int = 2,
+    effort: str | None = None,
 ) -> tuple[str, int, int, float]:
     import litellm  # imported lazily: heavy, and unnecessary when no model is configured
+    from litellm.exceptions import BadRequestError
 
     if max_tokens:  # the caller sizes the answer; recent models also reason before it
         max_tokens += get_settings().llm_reasoning_tokens
     key = runtime.api_key()  # the administration's key, else the server's (lot 5)
-    resp = litellm.completion(
-        model=model,
-        messages=messages,
-        response_format={"type": "json_object"},
-        temperature=0,
-        timeout=timeout or (300 if max_tokens and max_tokens > 4000 else 90),
-        num_retries=retries,
-        **({"max_tokens": max_tokens} if max_tokens else {}),
-        **({"api_key": key} if key else {}),
-        **provider_routing(model),
-    )
+
+    def ask(effort: str | None) -> Any:
+        return litellm.completion(
+            model=model,
+            messages=messages,
+            response_format={"type": "json_object"},
+            temperature=0,
+            timeout=timeout or (300 if max_tokens and max_tokens > 4000 else 90),
+            num_retries=retries,
+            **({"max_tokens": max_tokens} if max_tokens else {}),
+            **({"api_key": key} if key else {}),
+            **_beyond(model, effort),
+        )
+
+    try:
+        resp = ask(effort)
+    except BadRequestError:
+        if not effort_choice(model, effort):
+            raise
+        resp = ask(None)  # a model that takes no effort: slower, never without an answer
     content = resp.choices[0].message.content or ""
     usage = getattr(resp, "usage", None)
     # US dollars, converted: the journal and the budget are in euros
@@ -162,6 +173,21 @@ def provider_cost_usd(litellm: Any, resp: Any) -> float:
         return 0.0
 
 
+def _beyond(model: str, effort: str | None) -> dict[str, Any]:
+    """What OpenRouter takes besides the usual parameters: the providers, the effort."""
+    extra = provider_routing(model).get("extra_body", {}) | effort_choice(model, effort)
+    return {"extra_body": extra} if extra else {}
+
+
+def _to_keep(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The same, with two marks for the provider: the rules (the first message) and all that was
+    said so far are kept a few minutes, and not read again in full at the next call. LiteLLM
+    drops the marks for the models that do not know them."""
+    ends = (0, len(messages) - 1)
+    mark = {"cache_control": {"type": "ephemeral"}}
+    return [{**m, **mark} if i in ends else m for i, m in enumerate(messages)]
+
+
 def complete[T: BaseModel](
     db: Session,
     *,
@@ -172,8 +198,13 @@ def complete[T: BaseModel](
     prompt_version: str | None = None,
     bid_id: uuid.UUID | None = None,
     max_tokens: int | None = None,
+    effort: str | None = None,
+    again: bool = False,
 ) -> LlmResult[T]:
+    """``effort``: how much the model reasons first, when it can be told. ``again``: the same
+    beginning is sent again within minutes (a conversation)."""
     model = model_for(task)
+    wanted: dict[str, Any] = {"effort": effort} if effort else {}
     ensure_budget(db, org_id)
 
     conversation = list(messages)
@@ -183,7 +214,8 @@ def complete[T: BaseModel](
     for attempt in range(2):  # one call + one corrective retry
         began = time.monotonic()
         try:
-            content, t_in, t_out, c = _call_provider(model, conversation, max_tokens)
+            sent = _to_keep(conversation) if again else conversation
+            content, t_in, t_out, c = _call_provider(model, sent, max_tokens, **wanted)
         except LlmTruncated as cut:  # asking to fix the JSON would be cut the same way
             in_tokens, out_tokens, cost = in_tokens + cut.t_in, out_tokens + cut.t_out, cost + cut.c
             last_error = "réponse tronquée : limite de longueur atteinte"

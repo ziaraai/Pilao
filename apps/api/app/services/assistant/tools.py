@@ -928,6 +928,44 @@ def declarations(ask: Asker) -> list[ToolDeclarationOut]:
     ]
 
 
+def _kind(schema: dict[str, Any]) -> str:
+    if "enum" in schema:
+        return " | ".join(schema["enum"])
+    if schema["type"] == "array":
+        return f"liste de {_kind(schema['items']) or 'textes'}"
+    if schema["type"] == "object":
+        return "{" + " ; ".join(_fields(schema)) + "}"
+    return {"integer": "entier", "number": "nombre", "boolean": "true | false"}.get(
+        schema["type"], ""
+    )
+
+
+def _fields(schema: dict[str, Any]) -> list[str]:
+    out = []
+    for name, field in schema["properties"].items():
+        said = " ".join(str(field.get("description", "")).replace(arg.WHAT, "").split())
+        choices = field.get("enum", [])
+        # each choice explained: not listed a second time
+        kind = "" if choices and all(f"{c}" in said for c in choices) else _kind(field)
+        out.append(
+            name
+            + ("*" if name in schema.get("required", []) else "")
+            + (f" ({kind})" if kind else "")
+            + (f" : {said.replace(' ()', '')}" if said else "")
+        )
+    return out
+
+
+def written(ask: Asker) -> str:
+    """The tools of this account as the model reads them at every step: a line for each and one
+    for each of its arguments, three times shorter than their schemas."""
+    lines = []
+    for tool in declarations(ask):
+        lines.append(f"- {tool.name} : {tool.description}")
+        lines += [f"    {field}" for field in _fields(tool.parameters)]
+    return "\n".join(lines)
+
+
 def _wrong(exc: ValidationError) -> str:
     return ", ".join(sorted({".".join(str(p) for p in e["loc"]) for e in exc.errors()}))
 
