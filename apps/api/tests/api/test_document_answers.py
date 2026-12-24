@@ -30,8 +30,12 @@ def new_bid(c: TestClient) -> str:
     return str(c.post("/bids", json={"title": "Nettoyage du gymnase"}).json()["id"])
 
 
+def put(c: TestClient, bid: str, *answers: dict[str, Any]) -> Any:
+    return c.put(f"/bids/{bid}/documents/answers", json={"answers": list(answers)})
+
+
 def answer(c: TestClient, bid: str, key: str, text: str | None, **more: Any) -> dict[str, Any]:
-    res = c.put(f"/bids/{bid}/documents/answer", json={"key": key, "answer": text, **more})
+    res = put(c, bid, {"key": key, "answer": text, **more})
     assert res.status_code == 200, res.text
     return {d["kind"]: d["latest"] for d in res.json()}
 
@@ -138,12 +142,17 @@ def test_what_the_profile_cannot_hold_is_said_and_changes_nothing(
     c = signed_in_client(make_client, outbox)
     bid = new_bid(c)
     generate(c, bid, "dc1")
-    url, key = f"/bids/{bid}/documents/answer", marker_key(text)
-    res = c.put(url, json={"key": key, "answer": answer_, "keep": True})
+    key = marker_key(text)
+    signed = {"key": SIGNED, "answer": "Lyon, demain"}
+    res = put(c, bid, signed, {"key": key, "answer": answer_, "keep": True})  # all, or none
     assert res.status_code == 422 and res.json()["error"]["code"] == "not_for_profile"
     assert "ce dossier seulement" in res.json()["error"]["message"]
     assert db.get_one(Bid, uuid.UUID(bid)).document_answers == {}
-    assert c.put(url, json={"key": key, "answer": answer_}).status_code == 200
+    assert put(c, bid, signed, {"key": key, "answer": answer_}).status_code == 200
+    assert db.get_one(Bid, uuid.UUID(bid)).document_answers == {
+        SIGNED: "Lyon, demain",
+        key: answer_,
+    }
 
 
 def test_boxes_are_ticked_with_the_words_of_the_company(
@@ -166,9 +175,7 @@ def test_boxes_are_ticked_with_the_words_of_the_company(
     docs = answer(c, bid, marker_key(CANDIDACY), "pour le marché public")
     assert "Lot visé : sans objet" in text_of(storage, db, docs["dc1"]["file_id"])
 
-    res = c.put(
-        f"/bids/{bid}/documents/answer", json={"key": marker_key(ALONE), "answer": "peut-être"}
-    )
+    res = put(c, bid, {"key": marker_key(ALONE), "answer": "peut-être"})
     assert res.status_code == 422 and res.json()["error"]["code"] == "unknown_option"
     assert "se présente seul" in res.json()["error"]["message"]
 
@@ -177,12 +184,12 @@ def test_refusals(make_client: Factory, outbox: Outbox) -> None:
     c = signed_in_client(make_client, outbox)
     bid = new_bid(c)
     generate(c, bid, "dc1")
-    url = f"/bids/{bid}/documents/answer"
-    assert c.put(url, json={"key": "autre chose", "answer": "x"}).status_code == 404
-    assert c.put(url, json={"key": SIGNED, "answer": "  "}).status_code == 422
-    assert c.put(url, json={"key": SIGNED, "answer": "x" * 2001}).status_code == 422
+    assert put(c, bid, {"key": "autre chose", "answer": "x"}).status_code == 404
+    assert put(c, bid, {"key": SIGNED, "answer": "  "}).status_code == 422
+    assert put(c, bid, {"key": SIGNED, "answer": "x" * 2001}).status_code == 422
+    assert put(c, bid).status_code == 422
     other = signed_in_client(make_client, outbox, 2)
-    assert other.put(url, json={"key": SIGNED, "answer": "x"}).status_code == 404
+    assert put(other, bid, {"key": SIGNED, "answer": "x"}).status_code == 404
 
 
 def test_a_document_made_before_can_be_answered(

@@ -25,7 +25,7 @@ import {
   type Turn,
 } from "@/lib/assistant";
 import type { LiveState } from "@/lib/live";
-import { announceWritten } from "@/lib/written";
+import { announceWritten, onAsked } from "@/lib/written";
 
 /** Room for the page and the conversation side by side (Tailwind's `xl`). */
 const beside = () => window.matchMedia("(min-width: 1280px)").matches;
@@ -152,6 +152,16 @@ export function Assistant({
     setDraft("");
     act(await talk.ask(text, pathname), pathname);
   }
+
+  // « Demander à l'assistant », anywhere in the page
+  const asked = useRef<(question: string) => void>(() => {});
+  useEffect(() => {
+    asked.current = (question) => {
+      show();
+      void send(question);
+    };
+  });
+  useEffect(() => onAsked((question) => asked.current(question)), []);
 
   function listen() {
     show();

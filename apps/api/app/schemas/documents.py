@@ -29,6 +29,10 @@ class DocumentAnswerIn(BaseModel):
     keep: bool = False
 
 
+class DocumentAnswersIn(BaseModel):
+    answers: list[DocumentAnswerIn] = Field(min_length=1, max_length=60)
+
+
 class GeneratedDocumentOut(BaseModel):
     id: uuid.UUID
     kind: str

@@ -322,6 +322,7 @@ function Dossier() {
               <DocumentsSection
                 key={`documents-${analysisKey}-${memoirKey}`}
                 bidId={id}
+                onChanged={() => bid.reload()}
               />
             </TabPanel>
             <TabPanel id="export" active={step === "export"}>

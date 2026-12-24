@@ -13,7 +13,7 @@ from app.exports.dc_forms import FORMS
 from app.exports.docx_builder import Line
 from app.schemas.documents import (
     ChapterToComplete,
-    DocumentAnswerIn,
+    DocumentAnswersIn,
     DocumentKindOut,
     DocumentLineOut,
     ExportCheckOut,
@@ -102,14 +102,14 @@ def list_documents(bid_id: uuid.UUID, db: ScopedDb) -> list[DocumentKindOut]:
     ]
 
 
-@router.put("/bids/{bid_id}/documents/answer")
-def answer_line(
-    bid_id: uuid.UUID, data: DocumentAnswerIn, ctx: CurrentAuth, db: ScopedDb, storage: Storage
+@router.put("/bids/{bid_id}/documents/answers")
+def answer_lines(
+    bid_id: uuid.UUID, data: DocumentAnswersIn, ctx: CurrentAuth, db: ScopedDb, storage: Storage
 ) -> list[DocumentKindOut]:
     """ADR-078: what was missing, answered: written in every document that asks for it, which is
-    made again at once (free). ``answer: null`` takes the answer back."""
-    said = document_answers.Said(data.key, data.answer, data.keep)
-    document_answers.answer(db, ctx.org, ctx.user, _bid(db, bid_id), [said], storage)
+    made again at once (free). ``answer: null`` takes an answer back. All of them, or none."""
+    said = [document_answers.Said(a.key, a.answer, a.keep) for a in data.answers]
+    document_answers.answer(db, ctx.org, ctx.user, _bid(db, bid_id), said, storage)
     return list_documents(bid_id, db)
 
 

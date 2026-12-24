@@ -111,7 +111,15 @@ function tenderSteps(bid: Bid, seesPrices: boolean): GuideStep[] {
     {
       id: "documents",
       label: "Documents",
-      note: p?.documents_ready ? "prêts" : "DC1, DC2…",
+      note: !p?.documents_ready
+        ? "DC1, DC2…"
+        : (p.documents_missing ?? 0) > 0
+          ? plural(
+              p.documents_missing ?? 0,
+              "point à compléter",
+              "points à compléter",
+            )
+          : "prêts",
       alert: false,
     },
     {

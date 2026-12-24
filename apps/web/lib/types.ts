@@ -207,6 +207,8 @@ export type DossierProgress = {
   blocking_points: number;
   /** « Ce qu'il manque » (ADR-048): the missing items of the dossier. */
   missing_count?: number;
+  /** What DC1, DC2… still ask (ADR-078). */
+  documents_missing?: number;
   /** BPU / DPGF / DQE of the DCE: the guided dossier shows « Prix » (ADR-053). */
   price_files?: number;
   /** Every price file read, no line left without a price. */
@@ -602,6 +604,25 @@ export type GeneratedDocument = {
   warnings: string[];
   memoir_id: string | null;
   created_at: string;
+  /** The pre-filled documents: what they ask and what they say (ADR-078). */
+  lines?: DocumentLine[];
+};
+/** A line of DC1, DC2…: missing (no value), or filled and possible to correct. */
+export type DocumentLine = {
+  key: string;
+  label: string;
+  value: string | null;
+  source: string | null;
+  /** Said by the company for this dossier. */
+  answered: boolean;
+  /** Boxes to tick: one, or several. */
+  options: string[];
+  several: boolean;
+  drawer: MissingKind;
+  help: string | null;
+  example: string | null;
+  /** The answer can be kept in the profile, for every dossier. */
+  profile: boolean;
 };
 export type DocumentKind = {
   kind: string;

@@ -125,3 +125,12 @@ def test_unknown_key_changes_nothing() -> None:
     assert answer(SENT, "inconnu", "x") == SENT
     assert remove(SENT, "inconnu") == SENT
     assert units(SENT, "inconnu") == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["référence donnée par l'acheteur", "référence de la consultation", "référence du marché"],
+)
+def test_the_number_of_the_tender_is_not_a_reference_of_the_company(text: str) -> None:
+    assert classify(text) == "tender"
+    assert classify("référence similaire dans une école") == "reference"

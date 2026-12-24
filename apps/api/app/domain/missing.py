@@ -118,9 +118,15 @@ _SECTIONS: tuple[tuple[str, MissingKind], ...] = (
 )
 
 
+# the buyer's own number for the tender, never a reference of the company
+_BUYERS = ("reference donnee par l acheteur", "reference de la consultation", "reference du marche")
+
+
 def classify(text: str) -> MissingKind:
     """The drawer of a missing item from its words; ``tender`` (answered in place) otherwise."""
     key = marker_key(text)
+    if any(words in key for words in _BUYERS):
+        return "tender"
     for section, kind in _SECTIONS:
         if section in key:
             return kind
