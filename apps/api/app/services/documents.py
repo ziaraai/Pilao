@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from dataclasses import asdict
 from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -167,6 +168,7 @@ def form_data(
         trades=list(profile.trades) if profile else [],
         brand_color=org.brand_color,
         logo=load_logo(db, org, storage),
+        answers=dict(bid.document_answers),
     )
 
 
@@ -228,6 +230,7 @@ def generate_form(
         kind=kind,
         status="pending",
         to_complete=builder.to_complete,
+        meta={"lines": [asdict(line) for line in builder.lines.values()]},
         created_by=user.id,
     )
     db.add(doc)

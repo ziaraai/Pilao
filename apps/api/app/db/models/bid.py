@@ -72,6 +72,10 @@ class Bid(IdMixin, TimestampMixin, OrgScoped, Base):
     # DCE retrieval: a link pasted in the dossier, and the daily watch's last reading
     dce_url: Mapped[str | None] = mapped_column(Text)
     dce_watch: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # what the company said for the pre-filled documents, by marker_key (ADR-078)
+    document_answers: Mapped[dict[str, str]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
 
 
 class DceVersion(IdMixin, TimestampMixin, OrgScoped, Base):

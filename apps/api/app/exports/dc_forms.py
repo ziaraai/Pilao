@@ -3,7 +3,8 @@
 Pure functions from a :class:`FormData` snapshot to a Word document. Everything comes from
 the company's profile or from the analysed DCE (with its source); whatever is missing is
 written ``[À COMPLÉTER : …]``. Boxes the company must tick itself (alone or grouped,
-receivership, sworn statements) are left empty: Pilao never attests on its behalf.
+receivership, subcontracting) are left empty until it says which one (``answers``, ADR-078);
+the sworn statement and the signature always are: Pilao never attests on its behalf.
 
 DC1 and DC2 follow the headings of the forms of the Direction des affaires juridiques
 (DAJ) of the Ministry of the Economy; question Q12 tracks their check against the official
@@ -29,6 +30,12 @@ MONTHS = [
     "novembre",
     "décembre",
 ]
+# Boxes the company ticks: what each one asks
+CANDIDACY = "candidature pour tout le marché ou pour des lots (case à cocher)"
+ALONE = "candidat seul ou groupement (case à cocher)"
+GROUPING = "groupement conjoint ou solidaire (case à cocher)"
+RECEIVERSHIP = "redressement judiciaire, oui ou non (case à cocher)"
+SUBCONTRACTING = "sous-traitance envisagée ou non (case à cocher)"
 CLEANING_TRADES = {"nettoyage_locaux", "vitrerie", "remise_en_etat", "hygiene"}
 PROOF_LABELS = {
     "kbis": "Extrait Kbis",
@@ -97,6 +104,8 @@ class FormData:
     trades: list[str] = field(default_factory=list)
     brand_color: str | None = None
     logo: bytes | None = None
+    # what the company said for this dossier, by marker_key (ADR-078)
+    answers: dict[str, str] = field(default_factory=dict)
 
 
 def eur(cents: int | None) -> str | None:
@@ -110,7 +119,12 @@ def french_date(d: date | None) -> str | None:
 
 
 def _builder(data: FormData, title: str, subtitle: str) -> DocBuilder:
-    b = DocBuilder(brand_color=data.brand_color, logo=data.logo, company=data.company.name)
+    b = DocBuilder(
+        brand_color=data.brand_color,
+        logo=data.logo,
+        company=data.company.name,
+        answers=data.answers,
+    )
     b.header_footer(data.company.name, "Document pré-rempli par Pilao, à vérifier")
     b.title(title, subtitle)
     return b
@@ -161,16 +175,22 @@ def dc1(data: FormData) -> DocBuilder:
     b.heading("Objet de la candidature")
     b.paragraph("La candidature est présentée :")
     if data.lots:
-        b.checkboxes("pour le marché public (sans lot)", "pour tous les lots")
-        b.paragraph("☐ pour le ou les lots suivants :")
-        b.bullets([f"☐ {lot}" for lot in data.lots])
+        every = ("pour le marché public (sans lot)", "pour tous les lots")
+        for_what = b.choice(CANDIDACY, "Candidature présentée", (*every, *data.lots), several=True)
     else:
-        b.checkboxes("pour le marché public", "pour le ou les lots :")
-    b.field("Lot visé", data.lot, "lot(s) visé(s), le cas échéant")
+        every = ("pour le marché public", "pour un ou plusieurs lots")
+        for_what = b.choice(CANDIDACY, "Candidature présentée", every)
+    lots = "\n".join(o for o in for_what if o in data.lots)
+    without = "sans objet" if every[0] in for_what else None
+    b.field("Lot visé", lots or without or data.lot, "lot(s) visé(s), le cas échéant")
     b.heading("Présentation du candidat")
-    b.checkboxes("Le candidat se présente seul", "Le candidat est un groupement d'entreprises")
-    b.paragraph("En cas de groupement :")
-    b.checkboxes("conjoint", "solidaire")
+    alone = ("Le candidat se présente seul", "Le candidat est un groupement d'entreprises")
+    if alone[1] in b.choice(ALONE, "Seul ou en groupement", alone):
+        b.paragraph("Forme du groupement :")
+        b.choice(GROUPING, "Forme du groupement", ("conjoint", "solidaire"))
+    else:
+        b.paragraph("En cas de groupement :")
+        b.checkboxes("conjoint", "solidaire")
     b.heading("Identification du candidat")
     _identity(b, data.company)
     b.heading("Engagements du candidat")
@@ -197,7 +217,7 @@ def dc2(data: FormData) -> DocBuilder:
     _identity(b, data.company, vat=True)
     b.heading("Situation juridique")
     b.paragraph("Le candidat est-il en redressement judiciaire ?")
-    b.checkboxes("Oui (joindre la copie du jugement)", "Non")
+    b.choice(RECEIVERSHIP, "Redressement judiciaire", ("Oui (joindre la copie du jugement)", "Non"))
     b.heading("Capacité économique et financière")
     revenues = (data.revenues_cents + [None, None, None])[:3]
     b.table(
@@ -206,7 +226,7 @@ def dc2(data: FormData) -> DocBuilder:
             [
                 f"N-{i + 1} (du … au …)",
                 eur(cents) or todo(f"chiffre d'affaires N-{i + 1}"),
-                todo("part du chiffre d'affaires"),
+                todo(f"part du chiffre d'affaires N-{i + 1} pour ce type de prestations"),
             ]
             for i, cents in enumerate(revenues)
         ],
@@ -266,9 +286,13 @@ def dc2(data: FormData) -> DocBuilder:
     else:
         b.paragraph(todo("attestations à jour (coffre-fort)"))
     b.heading("Sous-traitance")
-    b.checkboxes(
-        "Le candidat n'envisage pas de sous-traiter",
-        "Le candidat envisage de sous-traiter (joindre un DC4 par sous-traitant)",
+    b.choice(
+        SUBCONTRACTING,
+        "Sous-traitance",
+        (
+            "Le candidat n'envisage pas de sous-traiter",
+            "Le candidat envisage de sous-traiter (joindre un DC4 par sous-traitant)",
+        ),
     )
     _signature(b, data.company)
     return b

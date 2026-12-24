@@ -116,11 +116,13 @@ def test_every_document_is_prefilled_from_the_profile_and_the_dce(
     assert "Objet : Nettoyage des bureaux  (source : DCE/RC.pdf p. 1)" in dc1
     assert "Téléphone : 04 78 00 00 00" in dc1 and "SIRET : " in dc1
     assert "Nom, prénom et qualité du signataire : Abdraouf Exemple, Gérant" in dc1
-    assert "☐ Le candidat se présente seul" in dc1  # the company ticks, never Pilao
+    assert "☐ Le candidat se présente seul" in dc1  # the company ticks, never Pilao by itself
     assert "Entreprise 1" in dc1  # header
     assert docs["dc1"]["to_complete"] == [
         "référence donnée par l'acheteur",
+        "candidature pour tout le marché ou pour des lots (case à cocher)",
         "lot(s) visé(s), le cas échéant",
+        "candidat seul ou groupement (case à cocher)",
         "code NAF",  # the test company was registered without the directory
         "lieu et date de signature",
     ]
@@ -157,7 +159,9 @@ def test_nothing_is_invented_when_data_is_missing(
     assert dc1["to_complete"] == [
         "nom de l'acheteur",
         "référence donnée par l'acheteur",
+        "candidature pour tout le marché ou pour des lots (case à cocher)",
         "lot(s) visé(s), le cas échéant",
+        "candidat seul ou groupement (case à cocher)",
         "forme juridique",
         "adresse du siège social",
         "code NAF",

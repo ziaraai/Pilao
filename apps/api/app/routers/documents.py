@@ -7,17 +7,23 @@ from sqlalchemy import select
 from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.core.errors import ApiError
 from app.db.models import Bid, File, GeneratedDocument, Memoir
+from app.domain.form_lines import goes_to_profile, hint
+from app.domain.missing import classify
 from app.exports.dc_forms import FORMS
+from app.exports.docx_builder import Line
 from app.schemas.documents import (
     ChapterToComplete,
+    DocumentAnswerIn,
     DocumentKindOut,
+    DocumentLineOut,
     ExportCheckOut,
     ExportIn,
     GeneratedDocumentOut,
     MissingRequirement,
 )
+from app.services import document_answers, exports
 from app.services import documents as svc
-from app.services import exports
+from app.services.missing import latest_documents
 from app.storage.objects import ObjectStorage, get_storage
 from app.workers.queue import JobQueue, get_job_queue
 
@@ -42,6 +48,23 @@ def _bid(db: ScopedDb, bid_id: uuid.UUID) -> Bid:
     return bid
 
 
+def line_out(line: Line) -> DocumentLineOut:
+    known = hint(line.key)
+    return DocumentLineOut(
+        key=line.key,
+        label=line.label,
+        value=line.value,
+        source=line.source,
+        answered=line.answered,
+        options=list(line.options),
+        several=line.several,
+        drawer=classify(line.text),
+        help=known.help if known else None,
+        example=known.example if known else None,
+        profile=goes_to_profile(line.key),
+    )
+
+
 def document_out(db: ScopedDb, doc: GeneratedDocument) -> GeneratedDocumentOut:
     record = db.get(File, doc.file_id) if doc.file_id else None
     return GeneratedDocumentOut(
@@ -56,20 +79,18 @@ def document_out(db: ScopedDb, doc: GeneratedDocument) -> GeneratedDocumentOut:
         warnings=doc.warnings,
         memoir_id=doc.memoir_id,
         created_at=doc.created_at,
+        lines=(
+            [line_out(line) for line in document_answers.lines_of(doc)]
+            if doc.kind in FORMS and doc.status == "ready"
+            else []
+        ),
     )
 
 
 @router.get("/bids/{bid_id}/documents")
 def list_documents(bid_id: uuid.UUID, db: ScopedDb) -> list[DocumentKindOut]:
     """US-4.5: the pre-filled documents of the bid, with the latest version of each."""
-    bid = _bid(db, bid_id)
-    latest: dict[str, GeneratedDocument] = {}
-    for doc in db.scalars(
-        select(GeneratedDocument)
-        .where(GeneratedDocument.bid_id == bid.id, GeneratedDocument.kind.in_(list(FORMS)))
-        .order_by(GeneratedDocument.created_at.desc())
-    ):
-        latest.setdefault(doc.kind, doc)
+    latest = latest_documents(db, _bid(db, bid_id))
     return [
         DocumentKindOut(
             kind=kind,
@@ -79,6 +100,17 @@ def list_documents(bid_id: uuid.UUID, db: ScopedDb) -> list[DocumentKindOut]:
         )
         for kind, (label, _) in FORMS.items()
     ]
+
+
+@router.put("/bids/{bid_id}/documents/answer")
+def answer_line(
+    bid_id: uuid.UUID, data: DocumentAnswerIn, ctx: CurrentAuth, db: ScopedDb, storage: Storage
+) -> list[DocumentKindOut]:
+    """ADR-078: what was missing, answered: written in every document that asks for it, which is
+    made again at once (free). ``answer: null`` takes the answer back."""
+    said = document_answers.Said(data.key, data.answer, data.keep)
+    document_answers.answer(db, ctx.org, ctx.user, _bid(db, bid_id), [said], storage)
+    return list_documents(bid_id, db)
 
 
 @router.post("/bids/{bid_id}/documents/{kind}", status_code=201)

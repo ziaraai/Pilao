@@ -193,22 +193,23 @@ def test_profile_gaps_and_no_memoir(make_client: Factory, outbox: Outbox) -> Non
     assert missing(c, bid)["profile_gaps"]["equipment"] is False
 
 
-def test_dc_items_join_the_list(make_client: Factory, outbox: Outbox) -> None:
+def test_what_only_the_documents_lack_stays_in_their_step(
+    make_client: Factory, outbox: Outbox
+) -> None:
+    """ADR-078: DC1, DC2… have their own answers; after the profile, they are made again."""
     c = signed_in_client(make_client, outbox)
     bid = c.post("/bids", json={"title": "Nettoyage du gymnase"}).json()["id"]
     assert c.post(f"/bids/{bid}/documents/dc1").status_code == 201
-    items = {i["text"]: i for i in missing(c, bid)["items"]}
-    phone = items["téléphone (Profil > Identité)"]
-    assert phone["kind"] == "identity" and phone["documents"] == ["dc1"]
-    assert phone["sections"] == []
-    # what the profile cannot give (the buyer's name, the signature) stays in the Documents tab
-    assert "nom de l'acheteur" not in items and "lieu et date de signature" not in items
+    assert missing(c, bid)["items"] == []
     company = c.get("/profile/company").json()
     company["phone"] = "04 77 00 00 00"
     assert c.put("/profile/company", json=company).status_code == 200
+    asked = c.get(f"/bids/{bid}/documents").json()[0]["latest"]["to_complete"]
+    assert "téléphone (Profil > Identité)" in asked
     res = c.post(f"/bids/{bid}/missing/regenerate-documents")
     assert res.status_code == 200, res.text
-    assert "téléphone (Profil > Identité)" not in {i["text"] for i in res.json()["items"]}
+    asked = c.get(f"/bids/{bid}/documents").json()[0]["latest"]["to_complete"]
+    assert "téléphone (Profil > Identité)" not in asked
 
 
 def test_progress_counts_missing_items(

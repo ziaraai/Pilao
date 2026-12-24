@@ -2,7 +2,31 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from app.domain.missing import MissingKind
+
+
+class DocumentLineOut(BaseModel):
+    """A line of a pre-filled document: missing, or filled and possible to correct (ADR-078)."""
+
+    key: str
+    label: str
+    value: str | None  # None: still missing
+    source: str | None
+    answered: bool  # said by the company for this dossier
+    options: list[str]  # boxes to tick
+    several: bool
+    drawer: MissingKind  # the part of the profile that would fill it; « tender »: none
+    help: str | None
+    example: str | None
+    profile: bool  # an answer can be kept in the profile, for every dossier
+
+
+class DocumentAnswerIn(BaseModel):
+    key: str = Field(min_length=1, max_length=300)
+    answer: str | None = Field(max_length=2000)  # None: take the answer back
+    keep: bool = False
 
 
 class GeneratedDocumentOut(BaseModel):
@@ -17,6 +41,7 @@ class GeneratedDocumentOut(BaseModel):
     warnings: list[str]
     memoir_id: uuid.UUID | None
     created_at: datetime
+    lines: list[DocumentLineOut] = []  # the pre-filled documents only
 
 
 class DocumentKindOut(BaseModel):

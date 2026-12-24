@@ -8,7 +8,8 @@ collected, so the document knows what the company still has to fill in.
 
 import io
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -22,6 +23,7 @@ from docx.table import Table, _Cell
 from docx.text.paragraph import Paragraph
 
 from app.domain import markdown as md
+from app.domain.memoir_checks import marker_key
 
 DEFAULT_BRAND = "011844"  # Pilao navy, when the company has not chosen a colour
 FONT = "Arial"
@@ -32,6 +34,20 @@ _HEX = re.compile(r"^#?([0-9a-fA-F]{6})$")
 
 def todo(what: str) -> str:
     return f"[À COMPLÉTER : {what}]"
+
+
+@dataclass(frozen=True)
+class Line:
+    """What a document asks and what it says: a line the company can fill or correct (ADR-078)."""
+
+    key: str
+    text: str  # what is asked, as written in the marker
+    label: str
+    value: str | None  # None: still missing
+    source: str | None = None
+    answered: bool = False  # said by the company for this dossier
+    options: tuple[str, ...] = ()  # boxes to tick: the answer is one of them…
+    several: bool = False  # … or several, one a line
 
 
 def _brand(color: str | None) -> RGBColor:
@@ -168,9 +184,12 @@ class DocBuilder:
         company: str,
         font: str | None = None,
         font_size: float | None = None,
+        answers: Mapping[str, str] | None = None,
     ) -> None:
         """``font`` / ``font_size``: what the RC imposes on the memoir; the body text, the
-        headings and the small notes follow it (only the page header and footer stay small)."""
+        headings and the small notes follow it (only the page header and footer stay small).
+        ``answers``: what the company said of this dossier, by ``marker_key``; it is written in
+        place of the marker, and wins over what the document would have said."""
         self.doc = Document()
         self.font = font or FONT
         self.body_size = font_size or BODY_SIZE
@@ -179,6 +198,8 @@ class DocBuilder:
         self.logo = logo
         self.company = company
         self.todos: list[str] = []
+        self.answers = answers or {}
+        self.lines: dict[str, Line] = {}
         section = self.doc.sections[0]
         section.page_height, section.page_width = Cm(29.7), Cm(21.0)
         for side in ("left_margin", "right_margin"):
@@ -235,7 +256,9 @@ class DocBuilder:
         self, paragraph: Paragraph, runs: Sequence[md.Run], bold: bool = False
     ) -> Paragraph:
         for r in runs:
-            if r.kind == "todo":
+            if r.kind == "todo" and (said := self._line(r.text).value) is not None:
+                paragraph.add_run(said)
+            elif r.kind == "todo":
                 self.todos.append(r.text)
                 run = paragraph.add_run(todo(r.text))
                 run.bold = True
@@ -247,6 +270,31 @@ class DocBuilder:
                 if r.kind == "em":
                     run.italic = True
         return paragraph
+
+    def _line(
+        self,
+        text: str,
+        label: str | None = None,
+        value: str | None = None,
+        source: str | None = None,
+        options: Sequence[str] = (),
+        several: bool = False,
+    ) -> Line:
+        """What the document says of ``text``: the company's answer first. Asked twice, it is one
+        line."""
+        text, key = text.strip(), marker_key(text)
+        said = self.answers.get(key)
+        line = Line(
+            key,
+            text,
+            label or text[:1].upper() + text[1:],
+            said or value,
+            None if said else source,
+            said is not None,
+            tuple(options),
+            several,
+        )
+        return self.lines.setdefault(key, line)
 
     def title(self, text: str, subtitle: str | None = None) -> None:
         self.doc.add_paragraph(text, style="Title")
@@ -272,13 +320,32 @@ class DocBuilder:
         p = self.doc.add_paragraph()
         p.paragraph_format.space_after = Pt(3)
         p.add_run(f"{label} : ").bold = True
-        self.runs(p, value if value else todo(missing))
-        if value and source:
-            run = p.add_run(f"  (source : {source})")
+        line = self._line(missing, label, value or None, source)
+        if line.answered:  # word for word: what someone typed is not formatting
+            p.add_run(line.value or "")
+        else:
+            self.runs(p, line.value or todo(missing))
+        if line.value and line.source:
+            run = p.add_run(f"  (source : {line.source})")
             run.font.size, run.font.color.rgb = Pt(max(8.5, self.min_size)), GREY
 
     def checkboxes(self, *options: str) -> None:
         self.paragraph("     ".join(f"☐ {o}" for o in options))
+
+    def choice(
+        self, asked: str, label: str, options: Sequence[str], several: bool = False
+    ) -> list[str]:
+        """Boxes only the company ticks (ADR-021): empty and listed as missing until it says
+        which. ``several`` puts them one under the other. Gives back the ones ticked."""
+        line = self._line(asked, label, options=options, several=several)
+        ticked = [o for o in options if o in (line.value or "").split("\n")]
+        if not ticked:
+            self.todos.append(line.text)
+            self.lines[line.key] = replace(line, value=None, answered=False)
+        boxes = [f"{'☒' if o in ticked else '☐'} {o}" for o in options]
+        for text in boxes if several else ["     ".join(boxes)]:
+            self.paragraph(text)
+        return ticked
 
     def bullets(self, items: Sequence[str]) -> None:
         for item in items:

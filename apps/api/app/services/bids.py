@@ -27,7 +27,7 @@ from app.services import files as files_svc
 from app.services import pricing as pricing_svc
 from app.services.crm_clients import ensure_bid_client
 from app.services.dce_upload_parts import delete_parts
-from app.services.missing import missing_count
+from app.services.missing import documents_missing, missing_count
 from app.services.tenders import release_matches
 from app.storage.objects import ObjectStorage
 
@@ -133,6 +133,7 @@ def progress(db: Session, bid: Bid) -> BidProgressOut:
             1 for w in watch_points if isinstance(w, dict) and w.get("severity") == "blocking"
         ),
         missing_count=missing_count(db, bid),
+        documents_missing=documents_missing(db, bid),
         price_files=len(prices),
         prices_ready=pricing_svc.prices_ready(db, bid, prices),
     )

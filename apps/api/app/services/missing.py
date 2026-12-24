@@ -1,8 +1,9 @@
 """« Ce qu'il manque » (ADR-048): the missing items of a dossier, computed when read.
 
 The list is never stored: it is read from the text of the latest memoir's chapters (their
-``[À COMPLÉTER : …]`` markers) and from the latest pre-filled documents (DC1/DC2, lists of
-means…), so it is right even after a chapter was edited by hand. Answering in place and
+``[À COMPLÉTER : …]`` markers), so it is right even after a chapter was edited by hand; an item
+that a pre-filled document (DC1, DC2…) asks too says so. What only the documents lack is
+answered in their own step (ADR-078, ``app.services.document_answers``). Answering in place and
 removing a sentence change the chapters without the AI (a revision « edited »); completing
 with the AI is ``app.services.marker_fill``.
 """
@@ -113,22 +114,15 @@ def _items(db: Session, bid: Bid, memoir: Memoir | None) -> list[_Item]:
                     item.sections.append(section)
                 if item.kind is None and m.key in drawers:
                     item.kind = drawers[m.key]
-    for n, (kind, doc) in enumerate(latest_documents(db, bid).items()):
-        for i, text in enumerate(doc.to_complete):
-            drawer = classify(text)
-            if drawer == "tender":
-                continue  # the buyer's name, the signature: not something the profile gives
-            key = marker_key(text)
-            item = found.setdefault(key, _Item(key, text, (10_000 + n, i), drawer))
-            if kind not in item.documents:
-                item.documents.append(kind)
+    for kind, doc in latest_documents(db, bid).items():
+        for key in {marker_key(text) for text in doc.to_complete} & found.keys():
+            found[key].documents.append(kind)
     for item in found.values():
         if item.kind is None:
             item.kind = classify(item.text)
 
     def rank(item: _Item) -> tuple[int, int, tuple[int, int]]:
-        group = KINDS.index(item.kind or "tender") if item.sections else len(KINDS)
-        return group, -len(item.sections), item.order
+        return KINDS.index(item.kind or "tender"), -len(item.sections), item.order
 
     return sorted(found.values(), key=rank)
 
@@ -186,6 +180,12 @@ def missing_for_bid(db: Session, bid: Bid) -> MissingOut:
 
 def missing_count(db: Session, bid: Bid) -> int:
     return len(_items(db, bid, latest_memoir(db, bid)))
+
+
+def documents_missing(db: Session, bid: Bid) -> int:
+    """What the pre-filled documents still ask, each thing once."""
+    made = latest_documents(db, bid).values()
+    return len({marker_key(text) for doc in made for text in doc.to_complete})
 
 
 def _change(
