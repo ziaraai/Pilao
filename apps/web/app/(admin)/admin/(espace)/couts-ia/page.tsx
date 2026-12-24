@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { BalancesCard } from "@/components/admin/balances";
 import {
   AdminTitle,
   CELL,
@@ -53,6 +54,7 @@ export default function AdminAiCostsPage() {
           )
         }
       />
+      <BalancesCard />
       <Loaded state={costs}>
         {(d) => (
           <>

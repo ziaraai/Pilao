@@ -246,3 +246,76 @@ def test_the_administration_only(make_client: Factory, labs: ElevenLabs) -> None
     assert client.put(URL, json={"enabled": True}).status_code == 401
     assert client.put(f"{URL}/key", json={"key": KEY, "code": "1"}).status_code == 401
     assert client.delete(f"{URL}/key").status_code == 401
+
+
+# ---------- what is left on the account ------------------------------------------------------
+
+
+def balance(client: TestClient, service: str = "elevenlabs") -> Any:
+    res = client.get(f"/admin/settings/balances/{service}")
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def test_the_credits_left_at_elevenlabs(
+    operator: tuple[TestClient, list[str]], labs: ElevenLabs
+) -> None:
+    nothing = {"left": None, "total": None, "renews_at": None, "problem": None, "notes": []}
+    assert balance(operator[0]) == {"unit": "credits", "has_key": False, **nothing}
+    client = with_key(operator)
+    assert balance(client) == {
+        "unit": "credits",
+        "has_key": True,
+        "left": 84_000,
+        "total": 100_000,
+        "renews_at": "2027-01-02T00:00:00Z",
+        "problem": None,
+        "notes": [],
+    }
+
+
+def test_more_than_the_plan_was_used_and_a_bill_waits(
+    operator: tuple[TestClient, list[str]], labs: ElevenLabs
+) -> None:
+    client = with_key(operator)
+    assert labs.subscription is not None
+    labs.subscription |= {
+        "character_count": 104_000,
+        "current_overage": {"amount": "1.2", "currency": "usd"},
+        "has_open_invoices": True,
+        "next_character_count_reset_unix": None,
+    }
+    out = balance(client)
+    assert (out["left"], out["total"], out["renews_at"]) == (0, 100_000, None)
+    assert out["notes"] == [
+        "Dépassement en cours : 1,20 $, en plus du forfait.",
+        "Une facture ElevenLabs attend son paiement.",
+    ]
+
+
+def test_a_key_that_may_not_read_the_account(
+    operator: tuple[TestClient, list[str]], labs: ElevenLabs
+) -> None:
+    client = with_key(operator)
+    labs.subscription = None
+    out = balance(client)
+    assert out["left"] is None and "« User »" in out["problem"]
+    labs.subscription = {"character_count": "?"}  # not what is documented
+    assert balance(client)["problem"] == "La réponse d'ElevenLabs est illisible."
+
+
+def test_openrouter_s_balance_and_who_reads_them(
+    operator: tuple[TestClient, list[str]], openrouter: Any, make_client: Factory
+) -> None:
+    client, _ = operator
+    assert balance(client, "openrouter")["has_key"] is False
+    get_settings().openrouter_api_key = "sk-or-v1-good"
+    try:
+        out = balance(client, "openrouter")
+        openrouter.down = True
+        assert balance(client, "openrouter")["problem"] == "OpenRouter ne répond pas."
+    finally:
+        get_settings().openrouter_api_key = ""
+    assert (out["unit"], out["left"], out["total"]) == ("usd", 3.68, 5.0)
+    assert client.get("/admin/settings/balances/autre").status_code == 422
+    assert make_client().get("/admin/settings/balances/openrouter").status_code == 401

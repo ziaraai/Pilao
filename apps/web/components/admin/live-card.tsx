@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Balance } from "@/components/admin/balances";
 import {
   choiceOf,
   LiveVoices,
@@ -72,6 +73,7 @@ export function LiveCard({
             Active
           </label>
         </div>
+        {hasKey && <Balance key={live.key_last4} service="elevenlabs" />}
         {live.outdated && (
           <Alert tone="warning">
             Les réglages de la conversation ont changé avec la dernière version
@@ -107,7 +109,7 @@ export function LiveCard({
                 hint={
                   hasKey
                     ? `Clé enregistrée : •••• ${live.key_last4}`
-                    : "Sur elevenlabs.io, compte ouvert avec l'e-mail de l'entreprise : « Developers », « API Keys », une clé avec l'accès aux agents et aux voix."
+                    : "Sur elevenlabs.io, compte ouvert avec l'e-mail de l'entreprise : « Developers », « API Keys », une clé avec l'accès aux agents et aux voix, et « User » en lecture pour voir votre solde."
                 }
               >
                 <Input

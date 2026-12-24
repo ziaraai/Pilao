@@ -1127,6 +1127,17 @@ export type AdminApiKey = {
   credit: { total_usd: number; used_usd: number } | null;
 };
 
+/** What is left on an account Pilao pays with. */
+export type AdminBalance = {
+  unit: "usd" | "credits";
+  has_key: boolean;
+  left: number | null; // null: not known, `problem` says why
+  total: number | null;
+  renews_at: string | null;
+  problem: string | null;
+  notes: string[];
+};
+
 export type AdminImportSetting = {
   source: string;
   label: string;

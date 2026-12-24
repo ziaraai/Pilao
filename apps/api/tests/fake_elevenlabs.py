@@ -74,6 +74,15 @@ class ElevenLabs:
         self.script: list[str] = []
         self.speed = 15  # characters said in a second
         self.down = False  # the conversations are refused
+        self.subscription: dict[str, Any] | None = {  # None: a key that may not read it
+            "tier": "creator",
+            "status": "active",
+            "character_count": 16_000,
+            "character_limit": 100_000,
+            "next_character_count_reset_unix": 1_798_848_000,  # 2027-01-02, 00:00 UTC
+            "current_overage": {"amount": "0", "currency": "usd"},
+            "has_open_invoices": False,
+        }
         self.ask: Callable[[str, dict[str, str], dict[str, Any]], AsyncIterator[str]] = (
             _over_the_network
         )
@@ -98,6 +107,11 @@ class ElevenLabs:
         what = path.removeprefix("/v1/")
         if what == "convai/agents":
             return 200, {"agents": [], "has_more": False}
+        if what == "user/subscription":
+            if self.subscription is None:
+                about = "The API key you used is missing the permission user_read."
+                return 401, {"detail": {"status": "missing_permissions", "message": about}}
+            return 200, self.subscription
         if what == "voices":
             return 200, {"voices": self.voices}
         if what == "shared-voices":
