@@ -3,7 +3,7 @@
  * part of a lot. The dossier is lighter (Documents reçus · Prix · Devis), prices come
  * from « Ma liste de prix » or the company, the quote cites the CCTP. Pure functions.
  */
-import { centsToInput, parseEuros } from "@/lib/format";
+import { centsToInput, parseEuros, parseLinePrice } from "@/lib/format";
 import type {
   AddedLine,
   Bid,
@@ -279,14 +279,21 @@ function parseQuantity(text: string): number | null {
   return value > 0 ? value : null;
 }
 
+/** « -50 »: taken off the quote. */
+const isDiscount = (r: AddedRow) => (parseLinePrice(r.price) ?? 0) < 0;
+
 /** Row index → what is wrong with it (blank rows are dropped, never wrong). */
 export function addedErrors(rows: AddedRow[]): Record<number, string> {
   const errors: Record<number, string> = {};
   rows.forEach((r, i) => {
     if (blankRow(r)) return;
     if (!r.label.trim()) errors[i] = "Désignation manquante.";
-    else if (parseEuros(r.price) === null)
+    else if (parseLinePrice(r.price) === null)
       errors[i] = "Prix invalide (ex. : 1 200 ou 1,50).";
+    else if (isDiscount(r) && r.keep)
+      errors[i] = "Une remise ne se garde pas dans la liste de prix.";
+    else if (isDiscount(r) && r.option)
+      errors[i] = "Une remise ne se met pas en option.";
     else if (parseQuantity(r.quantity || "1") === null)
       errors[i] = "Quantité invalide (ex. : 1 ou 12,5).";
     else if (r.cost?.trim() && parseEuros(r.cost) === null)
@@ -302,7 +309,7 @@ export function addedFromRows(rows: AddedRow[]): AddedLineIn[] {
       label: r.label.trim(),
       unit: r.unit,
       quantity: String(parseQuantity(r.quantity || "1") ?? 1),
-      price_cents: parseEuros(r.price) ?? 0,
+      price_cents: parseLinePrice(r.price) ?? 0,
       option: r.option,
       keep: r.keep,
       ...costOf(r.cost),
@@ -312,11 +319,21 @@ export function addedFromRows(rows: AddedRow[]): AddedLineIn[] {
 /** The added lines' total HT (options apart), the unreadable ones left out. */
 export function addedTotal(rows: AddedRow[]): number {
   return rows.reduce((sum, r) => {
-    const price = parseEuros(r.price);
+    const price = parseLinePrice(r.price);
     const qty = parseQuantity(r.quantity || "1");
     if (r.option || price === null || qty === null) return sum;
     return sum + Math.round(price * qty);
   }, 0);
+}
+
+/** Why the lines cannot be saved as the whole quote; null when they can. */
+export function linesProblem(rows: AddedRow[]): string | null {
+  if (Object.keys(addedErrors(rows)).length)
+    return "Corrigez les lignes signalées en rouge.";
+  if (addedFromRows(rows).length === 0)
+    return "Ajoutez au moins une ligne au devis.";
+  if (addedTotal(rows) < 0) return "La remise dépasse le montant du devis.";
+  return null;
 }
 
 export function rowsFromAdded(lines: AddedLine[]): AddedRow[] {

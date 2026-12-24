@@ -9,7 +9,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
@@ -413,7 +413,7 @@ def _header(found: Found, read: QuoteReadOut, written: Written, today: date) -> 
     elif written.text is None:
         found.tell("number", CHECK_PHOTO)
     day = _day(read.issued_on)
-    if day and date(2000, 1, 1) <= day <= today + timedelta(days=1) and written.day(day):
+    if day and date(2000, 1, 1) <= day <= today and written.day(day):
         found.issued_on = day
     if found.issued_on is None:
         found.tell("issued_on", "Date pas lue : à compléter.")

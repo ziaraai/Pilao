@@ -32,6 +32,15 @@ export function parseEuros(text: string): number | null {
   return Math.round(parseFloat(cleaned) * 100);
 }
 
+/** Cents from « 1 200,50 », « -300 » (a deduction) or « − 12,5 € »; null when unreadable. */
+export function parseLinePrice(text: string): number | null {
+  const t = text.replace(/[\s\u00a0\u202f€]/g, "").replace(/^[−–]/, "-");
+  const negative = t.startsWith("-");
+  const value = parseEuros(negative ? t.slice(1) : t);
+  if (value == null) return null;
+  return negative ? -value : value;
+}
+
 export function centsToInput(cents: number | null | undefined): string {
   return cents == null
     ? ""

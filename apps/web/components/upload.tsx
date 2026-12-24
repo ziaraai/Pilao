@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import { Button } from "@/components/ui";
+import { Button, buttonClass } from "@/components/ui";
 import {
   type DroppedEntry,
   acceptsFile,
@@ -31,6 +31,7 @@ export function UploadButton({
   pickLabel = "Choisir sur mon ordinateur",
   compact = false,
   immediate = false,
+  camera = false,
 }: {
   id: string;
   label: string;
@@ -46,8 +47,11 @@ export function UploadButton({
   compact?: boolean;
   /** What is picked or dropped goes at once, without the button (« Tous les DCE »). */
   immediate?: boolean;
+  /** On a phone, « Prendre une photo » too: each one adds to what is chosen. */
+  camera?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const shots = useRef(0);
   const [chosen, setChosen] = useState<File[]>([]);
   const [over, setOver] = useState(false);
   const [refused, setRefused] = useState<string[]>([]);
@@ -150,6 +154,34 @@ export function UploadButton({
           {pickLabel}
         </span>
       </label>
+
+      {camera && (
+        <div className="hidden pointer-coarse:block">
+          <label className={buttonClass("secondary", "cursor-pointer")}>
+            {chosen.length > 0
+              ? "Prendre la page suivante"
+              : "Prendre une photo"}
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="sr-only"
+              onChange={(e) => {
+                // a phone names every photo « image.jpg »: numbered, none replaces another
+                const taken = Array.from(e.target.files ?? []).map((f) => {
+                  shots.current += 1;
+                  const ext = f.name.split(".").pop() ?? "jpg";
+                  return new File([f], `Photo ${shots.current}.${ext}`, {
+                    type: f.type,
+                  });
+                });
+                e.target.value = "";
+                choose(taken);
+              }}
+            />
+          </label>
+        </div>
+      )}
 
       {refused.length > 0 && (
         <p className="text-sm text-red-700" role="alert">

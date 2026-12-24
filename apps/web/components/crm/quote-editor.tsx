@@ -9,13 +9,14 @@ import { api } from "@/lib/api";
 import {
   type AddedRow,
   QUOTE_NUMBER_MAX,
-  addedErrors,
   addedFromRows,
   emptyRow,
+  linesProblem,
   quoteNumberError,
   rowsFromAdded,
   vatLabel,
 } from "@/lib/consultation";
+import { parisToday } from "@/lib/crm-execution";
 import { useAction, useApi } from "@/lib/hooks";
 import type { CrmClient, CrmClientItem, CrmQuote, Rates } from "@/lib/types";
 
@@ -45,6 +46,8 @@ export function QuoteEditor({
   const [validity, setValidity] = useState(String(quote?.validity_days ?? 30));
   const [vat, setVat] = useState(quote?.vat_bp ?? 2000);
   const [number, setNumber] = useState(quote?.number ?? "");
+  const imported = Boolean(quote?.source_file_id); // made before Pilao: its own date
+  const [dated, setDated] = useState(quote?.issued_on ?? "");
   const [bad, setBad] = useState<string | null>(null);
   const save = useAction();
 
@@ -67,22 +70,21 @@ export function QuoteEditor({
     const days = Number(validity);
     if (!Number.isInteger(days) || days < 1 || days > 365)
       return setBad("Validité : un nombre de jours entre 1 et 365.");
+    if (imported && !dated) return setBad("Indiquez la date du devis.");
     const numberError = quoteNumberError(number);
     if (numberError) return setBad(numberError);
-    if (Object.keys(addedErrors(rows)).length)
-      return setBad("Corrigez les lignes signalées en rouge.");
-    const lines = addedFromRows(rows);
-    if (lines.length === 0)
-      return setBad("Ajoutez au moins une ligne au devis.");
+    const linesError = linesProblem(rows);
+    if (linesError) return setBad(linesError);
     setBad(null);
     const json = {
       client_id: client,
       site_id: site || null,
       title: title.trim(),
-      lines,
+      lines: addedFromRows(rows),
       validity_days: days,
       vat_bp: vat,
       global_price: global,
+      ...(imported ? { dated_on: dated } : {}),
       // new: empty lets Pilao propose the number; changed: empty goes back to Pilao's
       number: quote ? number.trim() : number.trim() || null,
     };
@@ -160,7 +162,7 @@ export function QuoteEditor({
         votre profil si vous la laissez vide.
       </p>
       <GlobalPriceBox checked={global} onChange={setGlobal} />
-      <div className="grid gap-3 sm:grid-cols-[14rem_10rem_10rem]">
+      <div className="flex flex-wrap gap-3">
         <Field label="N° du devis" htmlFor="quote-number">
           <Input
             id="quote-number"
@@ -170,6 +172,17 @@ export function QuoteEditor({
             onChange={(e) => setNumber(e.target.value)}
           />
         </Field>
+        {imported && (
+          <Field label="Date du devis" htmlFor="quote-dated">
+            <Input
+              id="quote-dated"
+              type="date"
+              value={dated}
+              max={parisToday()}
+              onChange={(e) => setDated(e.target.value)}
+            />
+          </Field>
+        )}
         <Field label="Validité (jours)" htmlFor="quote-validity">
           <Input
             id="quote-validity"

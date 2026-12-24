@@ -162,6 +162,17 @@ export default function QuotePage() {
               enregistrez-le en PDF.
             </p>
           )}
+          {q.source_file_id && (
+            <p className="text-sm text-slate-700">
+              Devis importé :{" "}
+              <Link
+                href={`/fichier/${q.source_file_id}`}
+                className="font-semibold text-brand-navy underline"
+              >
+                voir le fichier d&apos;origine
+              </Link>
+            </p>
+          )}
           {download.error && <Alert tone="danger">{download.error}</Alert>}
           <div className="border-t border-slate-100 pt-4">
             <QuoteStagePanel quote={q} onChanged={updated} />

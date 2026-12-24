@@ -4,7 +4,7 @@
  * (half away from zero, to the cent) keeps the screen and the invoice equal.
  */
 import { apiAddress, type ListFilters } from "@/lib/list-filters";
-import { formatCents, parseEuros } from "@/lib/format";
+import { formatCents, parseLinePrice } from "@/lib/format";
 import type {
   Invoice,
   InvoiceLine,
@@ -242,15 +242,6 @@ export function rowsFromLines(lines: InvoiceLine[]): InvoiceRow[] {
     origin: l.origin === "credit" ? "free" : l.origin,
     flag: l.flag,
   }));
-}
-
-/** Cents from « 1 200,50 », « -300 » (a deduction) or « − 12,5 € »; null when unreadable. */
-export function parseLinePrice(text: string): number | null {
-  const t = text.replace(/[\s\u00a0\u202f€]/g, "").replace(/^[−–]/, "-");
-  const negative = t.startsWith("-");
-  const value = parseEuros(negative ? t.slice(1) : t);
-  if (value == null) return null;
-  return negative ? -value : value;
 }
 
 function quantityOf(text: string): string | null {

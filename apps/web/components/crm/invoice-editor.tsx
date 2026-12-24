@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { PRICE_UNITS } from "@/lib/consultation";
-import { formatCents } from "@/lib/format";
+import { formatCents, parseLinePrice } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import {
   type InvoiceRow,
@@ -16,7 +16,6 @@ import {
   invoiceRowErrors,
   lineTotal,
   linesFromRows,
-  parseLinePrice,
   rowsFromLines,
   vatLabel,
 } from "@/lib/invoices";

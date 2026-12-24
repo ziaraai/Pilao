@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
@@ -17,6 +18,15 @@ function NewQuote() {
         icon="quotes"
         color="green"
       />
+      <p className="text-sm text-slate-700">
+        Ce devis existe déjà en Excel, en PDF ou sur papier ?{" "}
+        <Link
+          href="/crm/devis/importer"
+          className="font-semibold text-brand-navy underline"
+        >
+          Importer un devis
+        </Link>
+      </p>
       <Card title="Le devis" color="green">
         <QuoteEditor
           clientId={client}

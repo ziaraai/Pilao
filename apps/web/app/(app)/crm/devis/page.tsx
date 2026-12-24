@@ -8,6 +8,7 @@ import { FlagBadges, StageBadge } from "@/components/crm/quote-stage";
 import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
 import {
   Alert,
+  buttonClass,
   Card,
   Empty,
   Loading,
@@ -19,7 +20,7 @@ import { QUOTE_FILTERS, marginText, percent, quotesPath } from "@/lib/crm";
 import { formatCents, formatDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { isNarrowed } from "@/lib/list-filters";
-import type { CrmQuote, CrmQuotes } from "@/lib/types";
+import type { CrmQuote, CrmQuotes, QuoteImport } from "@/lib/types";
 
 const GRID =
   "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_7rem_minmax(7rem,auto)]";
@@ -42,6 +43,8 @@ export default function QuotesPage() {
 function Quotes() {
   const [filters, setFilters] = useListFilters(QUOTE_FILTERS, "tous");
   const quotes = useApi<CrmQuotes>(quotesPath(filters));
+  const waiting = useApi<QuoteImport[]>("/crm/quote-imports");
+  const toCheck = waiting.data?.length ?? 0;
   const stats = quotes.data?.stats;
 
   return (
@@ -52,14 +55,30 @@ function Quotes() {
         icon="quotes"
         color="green"
         actions={
-          <Link
-            href="/crm/devis/nouveau"
-            className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-          >
-            Nouveau devis
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/crm/devis/importer"
+              className={buttonClass("secondary")}
+            >
+              Importer un devis
+            </Link>
+            <Link href="/crm/devis/nouveau" className={buttonClass()}>
+              Nouveau devis
+            </Link>
+          </div>
         }
       />
+      {toCheck > 0 && (
+        <Alert tone="warning">
+          {toCheck === 1
+            ? "Un devis importé attend votre relecture : "
+            : `${toCheck} devis importés attendent votre relecture : `}
+          <Link href="/crm/devis/importer" className="font-semibold underline">
+            {toCheck === 1 ? "le vérifier" : "les vérifier"}
+          </Link>
+          .
+        </Alert>
+      )}
       {stats && (
         <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
           <StatTile
@@ -106,7 +125,7 @@ function Quotes() {
           {isNarrowed(filters)
             ? "Aucun devis ne correspond à cette recherche."
             : filters.filter === "tous"
-              ? "Aucun devis : faites le premier depuis « Nouveau devis » ou depuis la fiche d'un client."
+              ? "Aucun devis : faites le premier depuis « Nouveau devis », ou importez ceux que vous avez déjà (Excel, PDF, photo)."
               : "Aucun devis à cette étape."}
         </Empty>
       ) : (

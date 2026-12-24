@@ -1679,6 +1679,51 @@ export type CrmQuote = Quote & {
   costs_missing: boolean;
   bid_id: string | null;
   contract_id: string | null;
+  source_file_id: string | null; // imported (ADR-080): the file it came from
+};
+
+/** « Importer un devis » (ADR-080): a quote made before, read then checked. */
+export type ImportNote = { on: string; text: string };
+export type FoundClient = Partial<
+  Record<
+    | "name"
+    | "siret"
+    | "address_line"
+    | "postal_code"
+    | "city"
+    | "email"
+    | "phone"
+    | "contact_name",
+    string
+  >
+>;
+export type QuoteFound = {
+  client: FoundClient;
+  site_address: string | null;
+  title: string | null;
+  number: string | null;
+  issued_on: string | null;
+  validity_days: number;
+  lines: AddedLine[];
+  vat_bp: number;
+  total_ht_cents: number;
+  written_ht_cents: number | null;
+  written_ttc_cents: number | null;
+  notes: ImportNote[];
+};
+export type QuoteImport = {
+  id: string;
+  status: "reading" | "ready" | "error" | "saved";
+  error: string | null;
+  file_id: string;
+  filename: string;
+  mime: string;
+  photo: boolean;
+  created_at: string;
+  found: QuoteFound | null;
+  clients: { id: string; name: string }[];
+  number_taken: string | null;
+  quote_id: string | null;
 };
 export type CrmQuoteStats = {
   pending_count: number;

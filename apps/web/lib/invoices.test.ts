@@ -1,3 +1,4 @@
+import { parseLinePrice } from "@/lib/format";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -14,7 +15,6 @@ import {
   lineTotal,
   linesFromRows,
   nextNumberPreview,
-  parseLinePrice,
   parsePercent,
   quotePartPreview,
   percentInput,
