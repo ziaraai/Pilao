@@ -72,10 +72,16 @@ from app.schemas.pricing import (
     SheetUpdateIn,
 )
 from app.services import credits
+from app.services.assistant import follow
 from app.services.dce_analysis import PRICE_KINDS
 from app.services.files import delete_file, discard_object, store_generated
 from app.services.jobs import set_job_status
-from app.services.surface_estimates import cadences_out, estimates_for, surfaces_out
+from app.services.surface_estimates import (
+    cadences_out,
+    estimates_for,
+    ready_sheets,
+    surfaces_out,
+)
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
 
@@ -323,7 +329,7 @@ def prices_for_bid(db: Session, bid: Bid) -> PricesOut:
 # ---------- reading (paid, in the background) -----------------------------------------------
 
 
-def _included(db: Session, bid: Bid) -> bool:
+def read_included(db: Session, bid: Bid) -> bool:
     """The reading of a consultation's documents also pays for one price file (25/11): until
     a price file read that way is reading or read. One that failed leaves it to the next."""
     if bid.kind != "consultation":
@@ -345,6 +351,7 @@ def close_stale(db: Session, sheet: PriceSheet) -> None:
     """A reading left for dead: failed, its credit given back (caller commits)."""
     sheet.status, sheet.error = "error", INTERRUPTED
     set_job_status(db, JOB_READ, sheet.id, "error", INTERRUPTED)
+    follow.tell(db, sheet.id, INTERRUPTED)  # asked to the assistant (ADR-084)
 
 
 def start_read(
@@ -362,7 +369,7 @@ def start_read(
         if sheet.updated_at >= datetime.now(UTC) - STALE_AFTER:
             return sheet  # already on its way: never charged twice
         close_stale(db, sheet)
-    included = _included(db, bid)
+    included = read_included(db, bid)
     if sheet is None:
         sheet = PriceSheet(org_id=bid.org_id, bid_id=bid.id, dce_file_id=dce_file.id)
         db.add(sheet)
@@ -695,6 +702,32 @@ def update_sheet(db: Session, user: User, sheet: PriceSheet, data: SheetUpdateIn
     )
     db.commit()
     return sheet_out(db, locked)
+
+
+def _kept(sheet: PriceSheet) -> dict[str, Any]:
+    return {
+        "entries": sheet.entries,
+        "rate_cents": sheet.rate_cents,
+        "excluded_sections": list(sheet.excluded_sections or []),
+    }
+
+
+def typed_of(db: Session, bid: Bid) -> dict[str, Any]:
+    """All that the company typed in the price files of a dossier, to come back to it."""
+    return {str(s.id): _kept(s) for s in ready_sheets(db, bid)}
+
+
+def put_back(db: Session, user: User, bid: Bid, typed: dict[str, Any]) -> None:
+    """The price files as they were (``typed_of``)."""
+    for sheet in ready_sheets(db, bid, lock=True):
+        kept = typed.get(str(sheet.id))
+        if kept is not None:
+            sheet.entries, sheet.rate_cents = kept["entries"], kept["rate_cents"]
+            sheet.excluded_sections = kept["excluded_sections"]
+    db.add(
+        AuditLog(user_id=user.id, action="restore_prices", entity="bid", entity_id=bid.id, meta={})
+    )
+    db.commit()
 
 
 def _dpgf(db: Session, sheet: PriceSheet, dce_file: DceFile) -> tuple[bytes, str]:

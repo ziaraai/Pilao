@@ -351,3 +351,36 @@ def number_said(value: Decimal, texts: Iterable[str]) -> bool:
             if Decimal(plain) == value:
                 return True
     return False
+
+
+_CLOCK = re.compile(
+    r"(\d+(?:[.,]\d+)?)\s*(?:heures?|hrs?|h)(?![a-zà-ÿ])\s*(?:et\s+(demie?|quart)|(\d{1,2})(?!\d|[.,]\d))?"
+)
+_PARTS = {"demi": 30, "demie": 30, "quart": 15}
+_MINUTES = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:minutes?|mins?|mn)\b")
+_LESS_THAN_ONE = (
+    (re.compile(r"\b(?:3|trois)\s+quarts?\s+d.heure"), 45),
+    (re.compile(r"\b(?:demi[\s-]*heure|1/2\s*h)"), 30),
+    (re.compile(r"(?<!3 )(?<!trois )\bquart\s+d.heure"), 15),
+)
+
+
+def _minutes_said(text: str) -> list[Decimal]:
+    out = []
+    for hours, part, minutes in _CLOCK.findall(text):
+        whole = Decimal(hours.replace(",", ".")) * 60
+        out.append(whole + (_PARTS[part] if part else int(minutes or 0)))
+    rest = _CLOCK.sub(" ", text)
+    out += [Decimal(m.replace(",", ".")) for m in _MINUTES.findall(rest)]
+    out += [Decimal(minutes) for said, minutes in _LESS_THAN_ONE if said.search(text)]
+    return out
+
+
+def hours_said(value: Decimal, texts: Iterable[str]) -> bool:
+    """The person gave this time, as people say it: « 2 h 30 », « deux heures et demie », « 45
+    minutes », « 2,5 h ». Half a minute apart is the same (20 minutes: 0,33 h)."""
+    for text in (form.lower() for said in texts for form in said_forms(said)):
+        times = _minutes_said(re.sub(r"\bune\s+heure", "1 heure", text))
+        if any(abs(time - value * 60) <= Decimal("0.5") for time in times):
+            return True
+    return False

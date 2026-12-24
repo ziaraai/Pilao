@@ -9,9 +9,10 @@ price too low. The cadences come from the company only: none is ever suggested.
 import re
 import uuid
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -111,7 +112,18 @@ def same(text: str) -> str:
     return re.sub(r"\s+", " ", fold(text)).strip()
 
 
-def line_refs(lines: list[PriceLine]) -> dict[str, str]:
+class Named(Protocol):
+    """A price line, as read or as shown."""
+
+    @property
+    def id(self) -> str: ...
+    @property
+    def section(self) -> str: ...
+    @property
+    def label(self) -> str: ...
+
+
+def line_refs(lines: Sequence[Named]) -> dict[str, str]:
     """Line id → its reference, the same in the twin files of a dossier (BPU and DQE): its
     rubrique and label, and « #2 », « #3 » for the repeats inside one file."""
     seen: Counter[str] = Counter()

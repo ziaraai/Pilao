@@ -42,6 +42,8 @@ def test_the_prompt_renders_with_its_guards() -> None:
     assert "`import_quote`" in system and "Ne le retape jamais" in system  # ADR-081
     assert "« devis.pdf », référence r-1a2b3c4d" in user
     assert "deux ou trois questions à la fois" in system  # DC1, DC2… filled by talking (ADR-078)
+    assert "`change_lines`" in system and "Pilao les compte" in system  # ADR-083
+    assert "`price_tender`" in system and "ne convertis pas" in system  # ADR-084
     assert "jamais ton avis" in system and "La signature reste à la personne" in system
     assert "`read_tender`" in system and "`search_tender`" in system
     assert "Tu parles français, avec « vous », comme" in system  # the operator's choice, aloud

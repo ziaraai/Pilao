@@ -45,6 +45,7 @@ from app.services.assistant import (
     journal,
     line_changes,
     memoir_acts,
+    price_acts,
     quote_files,
     sending,
     tender_acts,
@@ -874,6 +875,14 @@ TOOLS: dict[str, Tool] = {
         arg.TenderWork,
         tender_acts.work_on_tender,
         _bids_open,
+    ),
+    "price_tender": Tool(
+        "L'étape Prix d'un dossier, tout en un appel : heures ou prix des lignes, heures "
+        "proposées, taux horaire, tous les prix plus hauts ou plus bas, fichier de l'acheteur "
+        "rempli, devis d'une consultation ; ou annuler la dernière modification.",
+        arg.TenderPrices,
+        price_acts.price_tender,
+        lambda ask: _bids_open(ask) and ask.prices,
     ),
     "change_memoir": Tool(
         "Changer une phrase, un chiffre ou un passage du mémoire comme la personne le dit, ou "

@@ -35,7 +35,7 @@ from app.domain.assistant import (
 from app.domain.live import OWN_TONGUE, TONGUES
 from app.platform_settings import ASSISTANT_FAST
 from app.schemas.assistant import AnswerOut, CardOut, ToolOut
-from app.services.assistant import consent, follow, journal, quote_files, tools
+from app.services.assistant import consent, follow, journal, price_acts, quote_files, tools
 from app.services.assistant.asker import Asker, Means
 from app.services.company_word import tagless
 from app.services.crm_search import by_kind
@@ -439,18 +439,22 @@ def answer(
 
 
 def resume(db: Session, work: uuid.UUID, means: Means) -> None:
-    """The reading of a quote is over: its tool goes on with what was asked of the file in this
-    conversation, with the rights of today, and Pilao tells what comes of it. It never says yes
-    for the person: what leaves, and any doubt, is asked."""
+    """A reading is over (a quote, a price file, surfaces): its tool goes on with what was asked
+    in this conversation, with the rights of today, and Pilao tells what comes of it. It never
+    says yes for the person: what leaves, what costs, and any doubt, is asked."""
     for entry in follow.waited(db, work):
         scope_session(db, entry.org_id)
         talk = db.get_one(AssistantConversation, entry.conversation_id)
         user = db.get_one(User, talk.user_id)
         org = db.get_one(Organization, talk.org_id)
         ask = Asker(db, org, user, means, talk, today_paris())
-        # by its reference: another file may have been given since
-        out = tools.used(ask, quote_files.TOOL, {"file": ref_of(work)})
-        used = [(quote_files.TOOL, out)]
+        name, args = entry.tool or "", dict(entry.args or {})
+        if name == quote_files.TOOL:  # by its reference: another file may have been given since
+            args = {"file": ref_of(work)}
+        elif args.get("step") in price_acts.READINGS:
+            del args["step"]  # it is read
+        out = tools.used(ask, name, args)
+        used = [(name, out)]
         text = _asks(ask, used) or _own_words(ask, used, 0) or _plain(used)
         shown = {c.href for c in out.cards}
         cards = [c.model_dump(mode="json") for c in out.cards]

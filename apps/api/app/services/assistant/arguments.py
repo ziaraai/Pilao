@@ -292,6 +292,102 @@ class LineChange(Arguments):
         return _number(value)
 
 
+class HoursLine(Arguments):
+    line: Words = Field(description="Ses mots, son rang (« ligne 2 ») ou « toutes les lignes ».")
+    section: Words | None = Field(
+        default=None, description="Sa rubrique, si plusieurs lignes ont ce nom."
+    )
+    hours: Decimal | None = Field(
+        default=None,
+        gt=0,
+        le=10_000,
+        description="Les heures pour UNE unité de la ligne (un jour, un passage) : 2 h 30 = 2.5.",
+    )
+    price_euros: Decimal | None = Field(
+        default=None,
+        ge=0,
+        le=Decimal(10**8),
+        description="Le prix HT de cette unité, s'il est dit.",
+    )
+    proposed: Yes = Field(default=False, description="true : prendre les heures proposées.")
+    clear: Yes = Field(default=False, description="true : vider la ligne.")
+
+    @field_validator("hours", "price_euros", mode="before")
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+
+class Cadence(Arguments):
+    kind: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] = (
+        Field(description="Le type de local.")
+    )
+    m2_per_hour: Decimal = Field(ge=Decimal("0.1"), le=100_000)
+
+    @field_validator("m2_per_hour", mode="before")
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+
+Surcharge = Annotated[Decimal | None, Field(ge=0, le=300)]
+
+
+class TenderPrices(Arguments):
+    what: Words | None = Field(
+        default=None, description="Le dossier ; vide pour ne changer que le profil. " + WHAT
+    )
+    lines: Annotated[list[HoursLine], Field(max_length=60)] = []
+    proposed_hours: Yes = Field(
+        default=False,
+        description="true : les lignes vides prennent les heures proposées (surfaces, cadences).",
+    )
+    cadences: Annotated[list[Cadence], Field(max_length=20)] = []
+    rate_euros: Decimal | None = Field(
+        default=None, gt=0, le=1000, description="Le taux horaire HT, pour ce dossier."
+    )
+    in_profile: Yes = Field(default=False, description="true : ce taux pour tous les dossiers.")
+    profile_rate: Yes = Field(default=False, description="true : revenir au taux du profil.")
+    night_percent: Surcharge = Field(default=None, description="La majoration du profil.")
+    sunday_percent: Surcharge = None
+    holiday_percent: Surcharge = None
+    raise_percent: Decimal | None = Field(
+        default=None, ge=-90, le=300, description="Tous les prix montent (10) ou baissent (-10)."
+    )
+    set_aside: Words | None = Field(
+        default=None, description="Une rubrique que l'entreprise ne chiffre pas."
+    )
+    take_back: Words | None = Field(default=None, description="Une rubrique à chiffrer de nouveau.")
+    step: Literal["read", "read_surfaces", "file", "quote"] | None = Field(
+        default=None,
+        description="read : lire le fichier de prix ; read_surfaces : lire les surfaces du DCE ; "
+        "file : remplir le fichier de l'acheteur et l'ouvrir ; quote : préparer le devis d'une "
+        "consultation.",
+    )
+    file: Words | None = Field(default=None, description="Le fichier de prix, s'il y en a deux.")
+    quote_lines: Annotated[list[QuoteLine], Field(max_length=30)] = Field(
+        default=[], description="Avec quote, sans fichier de prix : ce que le devis contient."
+    )
+    undo: Yes = Field(default=False, description="true : annuler la dernière modification.")
+
+    @field_validator(
+        "rate_euros",
+        "night_percent",
+        "sunday_percent",
+        "holiday_percent",
+        "raise_percent",
+        mode="before",
+    )
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+    @field_validator("lines", "cadences", "quote_lines", mode="before")
+    @classmethod
+    def _none(cls, value: object) -> object:
+        return [] if value is None else value
+
+
 class DraftChange(Arguments):
     what: Words = Field(description="Le devis ou la facture. " + WHAT)
     kind: Literal["quote", "invoice"] | None = None

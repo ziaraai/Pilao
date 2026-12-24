@@ -11,10 +11,9 @@ from decimal import Decimal
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import select
 
 from app.core.errors import ApiError
-from app.db.models import AssistantEntry, AuditLog, Bid
+from app.db.models import Bid
 from app.domain import draft_lines as dl
 from app.domain.assistant import euros, percent, unit_of
 from app.domain.crm import normalize_name
@@ -26,7 +25,7 @@ from app.schemas.crm_search import SearchItemOut, SearchKind
 from app.schemas.pricing import ServiceOut
 from app.schemas.quotes import QuoteSettingsIn
 from app.services import credits, crm_invoices, crm_quotes, pricing, quotes
-from app.services.assistant import consent
+from app.services.assistant import consent, deeds
 from app.services.assistant.arguments import DraftChange, LineChange, QuoteLine
 from app.services.assistant.asker import Asker
 from app.services.assistant.drafts import priced_line
@@ -43,9 +42,6 @@ FROM_FILE = "Cette ligne vient du fichier de prix de l'acheteur : elle se change
 ONLY_LINE = "Il ne resterait aucune ligne : faut-il supprimer ce brouillon ?"
 NOTHING = "Que faut-il changer : une ligne, un prix, une remise, l'objet ?"
 RATES = "Quel taux de TVA : 20, 10, 5,5, 2,1 ou 0 % ?"
-NOT_UNDONE = (
-    "Il n'y a rien à annuler : il a été changé à l'écran depuis, ou jamais par l'assistant."
-)
 OF_DOSSIER = "L'objet et le client de ce devis sont ceux de sa consultation : ils se changent là."
 OF_QUOTE = "La durée de validité et le prix global n'existent que sur un devis."
 OLD_VERSION = "Le client a encore l'ancienne version : celle-ci est à lui renvoyer."
@@ -419,67 +415,7 @@ def _rest(
     return replace(draft, fields=fields, lines=lines), told
 
 
-# ---------- undoing ------------------------------------------------------------------------
-
-
-def _journal(ask: Asker, action: str, before: _Draft) -> None:
-    """What was there and what is there now, for the company's journal and to undo it."""
-    item_kind = "quote" if before.kind == "quote" else "crm_invoice"
-    now = _quote(ask, before.id) if before.kind == "quote" else _invoice(ask, before.id)
-    ask.db.add(
-        AuditLog(
-            org_id=ask.org.id,
-            user_id=ask.user.id,
-            action=action,
-            entity=item_kind,
-            entity_id=before.id,
-            meta={"before": before.kept(), "after": now.kept()},
-        )
-    )
-    ask.db.commit()
-
-
-def _before(ask: Asker, draft: _Draft) -> _Draft | None:
-    """What this document was before the assistant's last change still in place."""
-    logs = ask.db.scalars(
-        select(AuditLog)
-        .where(AuditLog.entity_id == draft.id, AuditLog.action == ACTION)
-        .order_by(AuditLog.at.desc(), AuditLog.id)
-    )
-    current = draft.kept()
-    log = next((x for x in logs if x.meta["after"] == current), None)
-    if log is None:
-        return None
-    kept = log.meta["before"]
-    return replace(draft, fields=kept["fields"], lines=kept["lines"])
-
-
 # ---------- the tool -----------------------------------------------------------------------
-
-
-def _done_already(ask: Asker, args: DraftChange) -> AssistantEntry | None:
-    """The same order given again by the model, the person having said nothing since."""
-    if ask.talk is None:
-        return None
-    entries = ask.db.scalars(
-        select(AssistantEntry)
-        .where(AssistantEntry.conversation_id == ask.talk.id)
-        .order_by(AssistantEntry.seq.desc())
-        .limit(12)
-    )
-    for e in entries:
-        if e.kind == "user":
-            return None
-        if e.tool == TOOL and e.ok and _same(e.args, args):
-            return e
-    return None
-
-
-def _same(kept: dict[str, Any] | None, args: DraftChange) -> bool:
-    try:
-        return DraftChange.model_validate(kept or {}) == args
-    except ValidationError:
-        return False
 
 
 def _shown(ask: Asker, item: SearchItemOut, **facts: Any) -> ToolOut:
@@ -518,16 +454,17 @@ def change_lines(ask: Asker, args: DraftChange) -> ToolOut:
     if item is None:
         return doubt(args.what, picked)
     credits.lock_org(ask.db, ask.org.id)  # one change at a time: each sees the one before
-    if _done_already(ask, args) is not None:
-        return _shown(ask, item, fait="C'est déjà fait.")
+    if deeds.repeated(ask, TOOL, args):
+        return _shown(ask, item, fait=deeds.DONE_ALREADY)
     draft = _read(ask, item)
     if draft.kind == "invoice" and draft.stage != "draft":
         raise ApiError(409, "invoice_issued", crm_invoices.ISSUED)
     try:
         if args.undo:
-            now, told = _before(ask, draft), ["Annulé"]
-            if now is None:
-                return ToolOut(ok=False, facts={"probleme": NOT_UNDONE}, cards=[card(item)])
+            kept = deeds.before_last(ask, ACTION, draft.id, draft.kept())
+            if kept is None:
+                raise _No(deeds.NOT_UNDONE)
+            now, told = replace(draft, fields=kept["fields"], lines=kept["lines"]), ["Annulé"]
         else:
             lines, told, asked = _apply(ask, draft, args)
             if not lines and not draft.file_lines:
@@ -544,7 +481,9 @@ def change_lines(ask: Asker, args: DraftChange) -> ToolOut:
         return ToolOut(ok=False, facts={exc.key: str(exc)}, cards=[card(item)])
     except ValidationError as exc:
         return ToolOut(ok=False, facts={"probleme": _problem(exc)}, cards=[card(item)])
-    _journal(ask, UNDONE if args.undo else ACTION, draft)
+    entity = "quote" if draft.kind == "quote" else "crm_invoice"
+    after = _read(ask, item).kept()
+    deeds.keep(ask, UNDONE if args.undo else ACTION, entity, draft.id, draft.kept(), after)
     facts = {"fait": ". ".join([*told, f"Nouveau total : {_amounts(ask, item)}"]) + "."}
     if draft.kind == "quote" and draft.stage in ("sent", "accepted"):
         facts["a_savoir"] = OLD_VERSION

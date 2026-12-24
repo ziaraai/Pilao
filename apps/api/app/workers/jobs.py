@@ -231,6 +231,7 @@ def org_export_job(request_id: str) -> None:
 def read_prices_job(sheet_id: str) -> None:
     with get_sessionmaker()() as db:
         run_read_prices(db, uuid.UUID(sheet_id), get_storage())
+        resume(db, uuid.UUID(sheet_id), _means())  # asked to the assistant (ADR-084)
 
 
 def _means() -> Means:
@@ -265,6 +266,7 @@ def change_passage_job(comment_id: str) -> None:
 def read_surfaces_job(read_id: str) -> None:
     with get_sessionmaker()() as db:
         run_read_surfaces(db, uuid.UUID(read_id))
+        resume(db, uuid.UUID(read_id), _means())
 
 
 def draft_quote_job(quote_id: str, summarize: bool) -> None:

@@ -30,6 +30,7 @@ from app.domain.surface_hours import SurfaceReadOut, Zone, check_zones, clean, u
 from app.schemas.surfaces import ZonesIn
 from app.services import credits
 from app.services import surface_estimates as estimates
+from app.services.assistant import follow
 from app.services.jobs import set_job_status
 from app.workers.queue import JobQueue
 
@@ -86,6 +87,7 @@ def close_stale(db: Session, read: SurfaceRead) -> None:
     """A reading left for dead: failed, its credit given back (caller commits)."""
     read.status, read.error = "error", INTERRUPTED
     set_job_status(db, JOB_READ, read.id, "error", INTERRUPTED)
+    follow.tell(db, read.id, INTERRUPTED)  # asked to the assistant (ADR-084)
 
 
 def _fail(db: Session, read: SurfaceRead, message: str) -> None:

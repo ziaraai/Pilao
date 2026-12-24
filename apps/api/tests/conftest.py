@@ -532,18 +532,23 @@ class FakeQueue:
             with _new_session(self._conn) as session:
                 run_read_consultation(session, read_id, self)
 
-    def drain_quote_imports(self) -> None:
+    def _resume(self, session: Session, work: uuid.UUID) -> None:
+        """Given or asked to the assistant: its tool goes on, like in the worker."""
         from app.services.assistant.asker import Means
         from app.services.assistant.talk import resume
+
+        mailer = self.outbox or Outbox()
+        means = Means(self, mailer, self._storage, NoDirectory(), self._embedder)  # type: ignore[arg-type]
+        resume(session, work, means)
+
+    def drain_quote_imports(self) -> None:
         from app.services.quote_import import run_import_quote
 
         while self.pending_quote_imports:
             import_id = self.pending_quote_imports.pop(0)
             with _new_session(self._conn) as session:
                 run_import_quote(session, import_id, self._storage)
-                mailer = self.outbox or Outbox()
-                means = Means(self, mailer, self._storage, NoDirectory(), self._embedder)  # type: ignore[arg-type]
-                resume(session, import_id, means)
+                self._resume(session, import_id)
 
     def drain_price_reads(self) -> None:
         from app.services.pricing import run_read_prices
@@ -552,6 +557,7 @@ class FakeQueue:
             sheet_id = self.pending_price_reads.pop(0)
             with _new_session(self._conn) as session:
                 run_read_prices(session, sheet_id, self._storage)
+                self._resume(session, sheet_id)
 
     def enqueue_review_point(self, comment_id: uuid.UUID) -> None:
         if self.down:
@@ -591,6 +597,7 @@ class FakeQueue:
             read_id = self.pending_surface_reads.pop(0)
             with _new_session(self._conn) as session:
                 run_read_surfaces(session, read_id)
+                self._resume(session, read_id)
 
     def drain_fills(self) -> None:
         from app.services.marker_fill import run_fill_marker

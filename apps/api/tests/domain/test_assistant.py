@@ -12,6 +12,7 @@ from app.domain.assistant import (
     days_named,
     duration,
     euros,
+    hours_said,
     long_day,
     percent,
     ref_in,
@@ -180,3 +181,26 @@ def test_a_name_is_not_the_one_on_the_screen(text: str) -> None:
 )
 def test_the_numbers_of_an_answer_were_said(answer: str, said: str, known: bool) -> None:
     assert assistant.digits_said(answer, [said]) is known
+
+
+@pytest.mark.parametrize(
+    ("hours", "said", "known"),
+    [
+        ("2.5", "2 h 30 par jour", True),
+        ("2.5", "mets 2h30 au gymnase", True),
+        ("2.5", "deux heures et demie par jour", True),
+        ("2.5", "2,5 h", True),
+        ("0.5", "une demi-heure par passage", True),
+        ("0.75", "45 minutes", True),
+        ("0.75", "trois quarts d'heure", True),
+        ("1.25", "une heure et quart", True),
+        ("0.33", "20 min", True),
+        ("3", "trois heures", True),
+        ("1", "une heure par jour", True),
+        ("2", "2 h 30 par jour", False),
+        ("4", "deux heures et demie", False),
+        ("30", "2 h 30", False),
+    ],
+)
+def test_the_hours_a_person_said(hours: str, said: str, known: bool) -> None:
+    assert hours_said(Decimal(hours), [said]) is known

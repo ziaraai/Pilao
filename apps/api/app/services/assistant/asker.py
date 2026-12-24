@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.ai.embeddings import Embedder, get_embedder
 from app.core.email import Mailer, get_mailer
 from app.db.models import AssistantConversation, Organization, User
-from app.domain.assistant import number_said
+from app.domain.assistant import hours_said, number_said
 from app.domain.live import OWN_TONGUE
 from app.integrations.recherche_entreprises import CompanyDirectory, get_company_directory
 from app.modules import has_module
@@ -89,6 +89,12 @@ class Asker:
         if number is None or not self.said or number_said(number, self.said):
             return number
         return None
+
+    def told_hours(self, hours: Decimal | None) -> Decimal | None:
+        """The same for a time: « 2 h 30 » is 2.5."""
+        if self.told(hours) is None and hours is not None and not hours_said(hours, self.said):
+            return None
+        return hours
 
     @property
     def kinds(self) -> list[SearchKind]:
