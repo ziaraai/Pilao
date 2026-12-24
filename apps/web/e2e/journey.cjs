@@ -3247,6 +3247,7 @@ function fakeMicrophone() {
     .getByText(/^Envoyé le .* à bellevue@example\.fr$/)
     .waitFor({ timeout: 30000 });
   await page.screenshot({ path: `${S}/assistant-devis-envoye.png` });
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
   const phone = await browser.newContext({
     storageState: await page.context().storageState(),
     viewport: { width: 390, height: 844 },
