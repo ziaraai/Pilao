@@ -55,6 +55,13 @@ def _yes(value: object) -> object:
 Yes = Annotated[bool, BeforeValidator(_yes)]
 
 
+def _maybe(value: object) -> object:
+    return None if value is None or value == "" else _yes(value)
+
+
+Maybe = Annotated[bool | None, BeforeValidator(_maybe)]  # None: nothing was said of it
+
+
 class Arguments(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -283,6 +290,39 @@ class Sending(Arguments):
     reminder: Yes = Field(
         default=False, description="true : relancer le client pour une facture pas encore payée."
     )
+
+
+class QuoteFile(Arguments):
+    file: Words | None = Field(
+        default=None,
+        description="La référence r-… du fichier joint, ou son nom. Rien : le dernier joint.",
+    )
+    save: Maybe = Field(
+        default=None, description="true : la personne demande de l'enregistrer, de l'ajouter."
+    )
+    send: Maybe = Field(
+        default=None,
+        description="true : elle demande de l'envoyer au client ; false : elle ne le veut plus.",
+    )
+    to: Words | None = Field(default=None, description="L'adresse e-mail dite pour l'envoi.")
+    client: Words | None = Field(
+        default=None, description="À qui est ce devis, si la personne le dit : un nom, ou r-…."
+    )
+    another: Maybe = Field(
+        default=None, description="true : un nouveau client, pas celui du nom proche déjà là."
+    )
+    issued_on: Day | None = Field(
+        default=None, description="La date du devis, si la personne la dit : AAAA-MM-JJ."
+    )
+    title: Words | None = Field(default=None, description="Son objet, si la personne le dit.")
+    number: Words | None = Field(default=None, description="Son numéro, si la personne le dit.")
+    stage: Literal["sent", "accepted"] | None = Field(
+        default=None, description="S'il a déjà été envoyé (sent) ou accepté (accepted) avant."
+    )
+    read_again: Maybe = Field(
+        default=None, description="true : le relire après un échec (1 crédit)."
+    )
+    drop: Maybe = Field(default=None, description="true : elle ne veut pas garder ce fichier.")
 
 
 class FileToOpen(Arguments):

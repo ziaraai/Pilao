@@ -50,11 +50,13 @@ def percent(bp: int | None) -> str | None:
     return f"{bp / 100:.2f}".rstrip("0").rstrip(".").replace(".", ",") + " %"
 
 
+def written_day(day: date) -> str:
+    """« 12 mars 2025 »."""
+    return f"{'1er' if day.day == 1 else day.day} {MONTHS[day.month - 1]} {day.year}"
+
+
 def long_day(day: date | None) -> str | None:
-    if day is None:
-        return None
-    number = "1er" if day.day == 1 else str(day.day)
-    return f"{DAYS[day.weekday()]} {number} {MONTHS[day.month - 1]} {day.year}"
+    return None if day is None else f"{DAYS[day.weekday()]} {written_day(day)}"
 
 
 def long_month(month: str) -> str:

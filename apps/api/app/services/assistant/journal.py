@@ -3,6 +3,7 @@ only by that person, removed after 90 days (``retention``)."""
 
 import re
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -10,7 +11,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
-from app.db.models import AssistantConversation, AssistantEntry, CrmInvoice, Quote, User
+from app.db.models import (
+    AssistantConversation,
+    AssistantEntry,
+    CrmInvoice,
+    Quote,
+    QuoteImport,
+    User,
+)
 from app.schemas.assistant import CardOut, Channel, EntryOut, HistoryOut, ToolOut
 from app.services.assistant import follow as follow_up
 from app.services.assistant.asker import PRICED
@@ -42,8 +50,11 @@ def _add(db: Session, talk: AssistantConversation, **what: Any) -> AssistantEntr
     return entry
 
 
-def asked(db: Session, talk: AssistantConversation, text: str) -> None:
-    _add(db, talk, kind="user", text=text)
+def asked(
+    db: Session, talk: AssistantConversation, text: str, files: Sequence[CardOut] = ()
+) -> None:
+    kept = [c.model_dump(mode="json") for c in files]
+    _add(db, talk, kind="user", text=text, cards=kept)
 
 
 def answered(
@@ -110,6 +121,8 @@ def readable(user: User, text: str) -> bool:
 def _as_it_is(db: Session, card: CardOut) -> CardOut | None:
     """A draft as it is today: sent or issued since, it is a record like another; deleted,
     there is nothing left to open."""
+    if card.kind == "import":  # a file given with a question, thrown away since
+        return card if db.get(QuoteImport, card.id) is not None else None
     if not card.draft:
         return card
     if card.kind == "quote":

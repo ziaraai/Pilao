@@ -79,7 +79,8 @@ def use_tool(
 def ask(body: MessageIn, ctx: CurrentAuth, db: ScopedDb, means: With) -> AnswerOut:
     """A written question: the answer, the records found and the screen to open."""
     _questions_limiter.check(str(ctx.user.id))
-    return talk.answer(_asker(ctx, db, means), body.text, body.conversation_id, body.page)
+    asker = _asker(ctx, db, means)
+    return talk.answer(asker, body.text, body.conversation_id, body.page, body.files)
 
 
 @router.get("/voice")

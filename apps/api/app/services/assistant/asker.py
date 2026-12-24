@@ -28,7 +28,8 @@ def _go_on(_: Next) -> None:
     """In writing, nothing comes in between."""
 
 
-PRICED: frozenset[str] = frozenset({"quote", "invoice", "order"})  # made of prices
+# made of prices, a quote given as a file included
+PRICED: frozenset[str] = frozenset({"quote", "invoice", "order", "import"})
 
 
 @dataclass(frozen=True)

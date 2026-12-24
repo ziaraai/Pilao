@@ -103,7 +103,7 @@ def _here(ask: Asker, siret: str | None, name: str | None) -> CrmClient | None:
     return next((c for c in same if siret is None or c.siret is None), None)
 
 
-def _alike(ask: Asker, name: str) -> list[CrmClient]:
+def alike(ask: Asker, name: str) -> list[CrmClient]:
     """« Dupont » when « Dupont SA » is a client already."""
     known = ask.db.scalars(select(CrmClient).where(CrmClient.archived_at.is_(None)))
     return [c for c in known if bare(c.name) == bare(name) or matches(bare(name), [c.name])][:5]
@@ -152,16 +152,16 @@ def create_client(ask: Asker, args: arg.NewClient) -> ToolOut:
     if known is not None:
         return _done(ask, known.id, deja_la="Ce client existe déjà : sa fiche est ouverte.")
     if args.name is not None and siret is None and not args.another:
-        alike = _alike(ask, args.name)
-        if alike:
+        close = alike(ask, args.name)
+        if close:
             return ToolOut(
                 ok=False,
                 facts={
-                    "a_demander": f"{alike[0].name} est déjà dans vos clients : c'est ce client, "
+                    "a_demander": f"{close[0].name} est déjà dans vos clients : c'est ce client, "
                     "ou un autre à créer (another) ?",
-                    "clients": [c.name for c in alike],
+                    "clients": [c.name for c in close],
                 },
-                cards=[client_card(c) for c in alike],
+                cards=[client_card(c) for c in close],
             )
     found: CompanyInfo | None = None
     several: list[CompanyInfo] = []

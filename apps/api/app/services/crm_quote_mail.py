@@ -18,6 +18,7 @@ from app.schemas.crm import CrmQuoteOut
 from app.schemas.crm_billing import EmailDraftOut, InvoiceMailIn, RecipientOut
 from app.services import crm_quotes, quotes
 from app.services.crm_invoice_mail import PDF_MIME, company_email, recipients, signature
+from app.services.documents import today_paris
 from app.storage.objects import ObjectStorage
 
 NOT_READY = "Le PDF du devis n'est pas prêt : attendez-le ou refaites-le."
@@ -48,7 +49,8 @@ def one_draft(db: Session, quote_id: uuid.UUID) -> EmailDraftOut:
     body = f"Veuillez trouver ci-joint notre devis {quote.number}"
     body += f" pour « {title} »" if title else ""
     body += f", d'un montant de {money(total)} HT." if total is not None else "."
-    body += f" Il est valable jusqu'au {until.strftime('%d/%m/%Y')}." if until else ""
+    if until is not None and until >= today_paris():  # an old one says nothing of it
+        body += f" Il est valable jusqu'au {until.strftime('%d/%m/%Y')}."
     body += " Pour l'accepter, il suffit de nous le renvoyer signé."
     return EmailDraftOut(
         to=found[0].email if found else None,

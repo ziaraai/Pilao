@@ -5,13 +5,14 @@ invoice is issued first, a draft order placed first: the question says so."""
 import re
 import uuid
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from pydantic import ValidationError
 
 from app.db.models import CrmClient, CrmInvoice, CrmSupplier, Organization
-from app.domain.assistant import euros, long_day
-from app.domain.crm import matches
+from app.domain.assistant import euros, long_day, ref_of, written_day
+from app.domain.crm import matches, valid_until
 from app.schemas.assistant import ToolOut
 from app.schemas.crm import ClientIn
 from app.schemas.crm_billing import EmailDraftOut, InvoiceMailIn, RecipientOut
@@ -30,11 +31,11 @@ from app.services.assistant import arguments as arg
 from app.services.assistant import consent
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import said
-from app.services.assistant.records import card, doubt, pick
+from app.services.assistant.records import card, doubt, one_of, pick
 from app.services.documents import PARIS
 
 _SENT: tuple[SearchKind, ...] = ("quote", "invoice", "order")
-_ADDRESS = re.compile(r"[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+")
+ADDRESS = re.compile(r"[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+")
 CHORUS = "Client public : la facture se dépose aussi sur Chorus Pro, depuis sa page."
 
 
@@ -50,6 +51,7 @@ class _Letter:
     amount: int | None
     client_id: uuid.UUID | None = None
     before: str | None = None  # « déjà envoyé le … »
+    warning: str | None = None  # « il n'est plus valable depuis le … »
     known: dict[str, Any] | None = None
 
 
@@ -65,6 +67,13 @@ def _already(sent_at: Any, sent_to: str | None) -> str | None:
     )
 
 
+def over(until: date | None, today: date) -> str | None:
+    """A quote whose validity is over: said before it leaves."""
+    if until is None or until >= today:
+        return None
+    return f"il n'est plus valable depuis le {written_day(until)}"
+
+
 def _quote(ask: Asker, item: SearchItemOut) -> _Letter:
     out = crm_quotes.one_quote(ask.db, item.id)
     amount = f" ({euros(out.total_ht_cents)} HT)" if out.total_ht_cents is not None else ""
@@ -78,6 +87,7 @@ def _quote(ask: Asker, item: SearchItemOut) -> _Letter:
         out.total_ht_cents,
         client_id=out.client_id,
         before=_already(out.sent_at, out.sent_to),
+        warning=over(valid_until(out.issued_on, out.validity_days), ask.today),
     )
 
 
@@ -133,7 +143,7 @@ def _address(ask: Asker, letter: _Letter, to: str | None) -> tuple[str | None, s
         if letter.people:
             return letter.people[0].email, None
         return None, f"Aucune adresse e-mail pour {letter.named} : à quelle adresse l'envoyer ?"
-    written = _ADDRESS.search(to)
+    written = ADDRESS.search(to)
     if written is not None:
         return written.group().strip("."), None
     named = [p for p in letter.people if matches(to, [p.name])]
@@ -224,10 +234,12 @@ def send_document(ask: Asker, args: arg.Sending) -> ToolOut:
     if to is None:
         return _asked(question or "", item)
     others = [f"{p.name} : {p.email}" for p in letter.people if p.email != to]
-    again = f" (il est {letter.before})" if letter.before else ""
+    notes = [f"il est {letter.before}"] if letter.before else []
+    notes += [letter.warning] if letter.warning else []
+    noted = f" ({', '.join(notes)})" if notes else ""
     waits = consent.first(
         ask,
-        f"{letter.first} à {to}{again} ?",
+        f"{letter.first} à {to}{noted} ?",
         "send",
         letter.kind,
         letter.record_id,
@@ -238,13 +250,23 @@ def send_document(ask: Asker, args: arg.Sending) -> ToolOut:
     )
     if waits is not None:
         return waits.model_copy(update={"cards": [card(item)]})
+    return _leave(ask, item, letter, to, args.note)
+
+
+def send_quote(ask: Asker, quote_id: uuid.UUID, to: str) -> ToolOut:
+    """A quote the person has just said yes to send to this address."""
+    item = one_of(ask, ref_of(quote_id), ["quote"])
+    return item if isinstance(item, ToolOut) else _leave(ask, item, _quote(ask, item), to, None)
+
+
+def _leave(ask: Asker, item: SearchItemOut, letter: _Letter, to: str, note: str | None) -> ToolOut:
     try:
         checked = InvoiceMailIn(to=to, subject="-", message="-")
     except ValidationError:
         return _asked(f"L'adresse « {to} » n'est pas bonne : pouvez-vous la redire ?", item)
     _ready(ask, letter)
     draft = _draft_mail(ask, letter)
-    data = InvoiceMailIn(to=checked.to, subject=draft.subject, message=_text(draft, args.note))
+    data = InvoiceMailIn(to=checked.to, subject=draft.subject, message=_text(draft, note))
     work = crm_post.deliver(
         ask.db,
         ask.user,
@@ -255,7 +277,7 @@ def send_document(ask: Asker, args: arg.Sending) -> ToolOut:
         ask.means.storage,
     )
     kept = _keep_address(ask, letter, to)
-    now = pick(ask, f"r-{letter.record_id.hex[:8]}", [item.kind]).one or item
+    now = pick(ask, ref_of(letter.record_id), [item.kind]).one or item
     org = ask.db.get_one(Organization, ask.org.id)
     return ToolOut(
         ok=True,

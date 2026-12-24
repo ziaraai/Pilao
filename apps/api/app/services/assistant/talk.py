@@ -4,6 +4,7 @@ figure of the model's own: it is asked again once, then replaced by a plain sent
 
 import json
 import uuid
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -15,12 +16,14 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from sqlalchemy.orm import Session
 
 from app.ai import llm
 from app.ai.prompts import load_prompt
 from app.core import runtime
 from app.core.errors import ApiError
-from app.db.models import AssistantEntry
+from app.core.tenancy import scope_session
+from app.db.models import AssistantConversation, AssistantEntry, Organization, User
 from app.domain.assistant import (
     days_named,
     long_day,
@@ -32,10 +35,11 @@ from app.domain.assistant import (
 from app.domain.live import OWN_TONGUE, TONGUES
 from app.platform_settings import ASSISTANT_FAST
 from app.schemas.assistant import AnswerOut, CardOut, ToolOut
-from app.services.assistant import consent, journal, tools
-from app.services.assistant.asker import Asker
+from app.services.assistant import consent, follow, journal, quote_files, tools
+from app.services.assistant.asker import Asker, Means
 from app.services.company_word import tagless
 from app.services.crm_search import by_kind
+from app.services.documents import today_paris
 
 TASK = "assistant"
 MAX_TOOLS = 8  # a dossier: read it, search its pieces, search again with other words
@@ -70,13 +74,18 @@ _OPENS = frozenset({"find", "open_page", "open_file"})
 _ONLY_LOOKS = _LOOKS | _OPENS
 
 
+def _wrote(name: str, ok: bool, facts: dict[str, Any]) -> bool:
+    """``fait`` with a question: the first half is done, the rest waits for a yes."""
+    return name not in _ONLY_LOOKS and (ok or "fait" in facts)
+
+
 def changed(entries: list[AssistantEntry], answer: uuid.UUID) -> bool:
     """What was asked before this answer wrote something: the pages open are out of date."""
     wrote = False
     for e in entries:
         if e.kind == "user":
             wrote = False
-        wrote = wrote or (e.kind == "tool" and e.ok is True and e.tool not in _ONLY_LOOKS)
+        wrote = wrote or (e.tool is not None and _wrote(e.tool, e.ok, e.facts or {}))
         if e.id == answer:
             return wrote
     return False
@@ -141,6 +150,12 @@ def _data(value: object) -> str:
     return tagless(json.dumps(value, ensure_ascii=False))
 
 
+def _files(cards: Sequence[dict[str, Any]]) -> str:
+    """The files given with a question, by their references."""
+    named = (f"« {c['title']} », référence {ref_of(uuid.UUID(str(c['id'])))}" for c in cards)
+    return tagless(" ; ".join(named)) or "(aucun)"
+
+
 def _history(ask: Asker, before: list[AssistantEntry]) -> str:
     """The last exchanges, with what the tools gave: « le deuxième » needs its reference."""
     lines = []
@@ -154,7 +169,8 @@ def _history(ask: Asker, before: list[AssistantEntry]) -> str:
                 continue
             lines.append(f"[outil {e.tool} {args[:ARGS_KEPT]}] {facts[:FACTS_KEPT]}")
         elif e.kind == "user":
-            lines.append(f"La personne : {tagless(e.text or '')}")
+            joined = f" [fichiers joints : {_files(e.cards)}]" if e.cards else ""
+            lines.append(f"La personne : {tagless(e.text or '')}{joined}")
         elif journal.readable(ask.user, e.text or ""):
             lines.append(f"Vous : {tagless(e.text or '')}")
     return "\n".join(lines) or "(début de la conversation)"
@@ -177,7 +193,11 @@ def _page(ask: Asker, page: str | None) -> str:
 
 
 def _messages(
-    ask: Asker, text: str, page: str | None, before: list[AssistantEntry]
+    ask: Asker,
+    text: str,
+    page: str | None,
+    before: list[AssistantEntry],
+    files: list[CardOut],
 ) -> tuple[list[dict[str, Any]], str]:
     prompt = load_prompt(TASK)
     system, user = prompt.render(
@@ -189,6 +209,7 @@ def _messages(
         tools=tools.written(ask),
         page=_page(ask, page),
         history=_history(ask, before),
+        files=_files([c.model_dump(mode="json") for c in files]),
         question=tagless(text),
     )
     return [
@@ -220,7 +241,8 @@ def _plain(used: list[tuple[str, ToolOut]]) -> str:
     if last.ok:
         return FOUND
     asked = last.facts.get("a_demander") or last.facts.get("probleme") or NOT_FOUND
-    return " ".join(asked) if isinstance(asked, list) else str(asked)
+    words = asked if isinstance(asked, list) else [asked]
+    return " ".join(str(w) for w in (last.facts.get("fait"), *words) if w)
 
 
 def _asks(ask: Asker, used: list[tuple[str, ToolOut]]) -> str | None:
@@ -229,7 +251,7 @@ def _asks(ask: Asker, used: list[tuple[str, ToolOut]]) -> str | None:
     wording = consent.question(used[-1][1]) if used and ask.tongue == OWN_TONGUE else None
     if wording is None:
         return None
-    done = [str(out.facts["fait"]) for _, out in used if out.ok and out.facts.get("fait")]
+    done = [str(out.facts["fait"]) for _, out in used if out.facts.get("fait")]
     return " ".join([*done, wording])
 
 
@@ -353,27 +375,54 @@ def _think(
         )
 
 
-def answer(ask: Asker, text: str, conversation_id: uuid.UUID | None, page: str | None) -> AnswerOut:
+def _unread(ask: Asker, files: list[CardOut], used: list[tuple[str, ToolOut]]) -> list[str]:
+    """A file given is always read and told, whatever the model did of it."""
+    told = []
+    taken = {str(out.facts.get("fichier")) for name, out in used if name == quote_files.TOOL}
+    for ref in (ref_of(c.id) for c in files):
+        if ref not in taken:
+            out = tools.used(ask, quote_files.TOOL, {"file": ref})
+            used.append((quote_files.TOOL, out))
+            told.append(_plain(used) if not out.ok else str(out.facts.get("fait", "")))
+    return told
+
+
+def _same_files(question: AssistantEntry, given: list[CardOut]) -> bool:
+    """« Réessayer » gives the same files, or none; another file is another question."""
+    return not given or {str(c.id) for c in given} == {str(c["id"]) for c in question.cards}
+
+
+def answer(
+    ask: Asker,
+    text: str,
+    conversation_id: uuid.UUID | None,
+    page: str | None,
+    files: Sequence[uuid.UUID] = (),
+) -> AnswerOut:
+    given = quote_files.given(ask, files)
     talk = (
         journal.get(ask.db, ask.user, conversation_id)
         if conversation_id is not None
         else journal.start(ask.db, ask.user, "text")
     )
     before = journal.entries(ask.db, talk)
-    pending = journal.unanswered(before)
-    again = pending is not None and pending.text == text
-    if again:  # « Réessayer » after a failure: the question is in the journal already. What its
-        # tools did before the failure stays: a draft is not made twice
-        before = [e for e in before if e is not pending]
+    again = journal.unanswered(before)
+    if again is not None and (again.text != text or not _same_files(again, given)):
+        again = None
+    if again is not None:  # « Réessayer » after a failure: the question is in the journal already.
+        # What its tools did before the failure stays: a draft is not made twice
+        before = [e for e in before if e is not again]
+        given = [CardOut.model_validate(c) for c in again.cards]
     said = [e.text or "" for e in before if e.kind == "user"]
     ask = replace(ask, talk=talk, page=page, said=(*said, text))
-    messages, version = _messages(ask, text, page, before)
+    messages, version = _messages(ask, text, page, before, given)
     history = str(messages[1]["content"])  # what was said before, the question, the open screen
-    if not again:
-        journal.asked(ask.db, talk, text)
+    if again is None:
+        journal.asked(ask.db, talk, text, given)
     sentence, wanted, used = _think(
         ask, messages, version, [history], consent.allowed(before, text)
     )
+    sentence = " ".join([sentence, *_unread(ask, given, used)])
     ask.before("answer")
     screen = _screen(used, wanted)
     cards = _shown(used)
@@ -385,5 +434,25 @@ def answer(ask: Asker, text: str, conversation_id: uuid.UUID | None, page: str |
         open=screen,
         cards=cards,
         pending=any(out.follows for _, out in used),
-        changed=any(out.ok and name not in _ONLY_LOOKS for name, out in used),
+        changed=any(_wrote(name, out.ok, out.facts) for name, out in used),
     )
+
+
+def resume(db: Session, work: uuid.UUID, means: Means) -> None:
+    """The reading of a quote is over: its tool goes on with what was asked of the file in this
+    conversation, with the rights of today, and Pilao tells what comes of it. It never says yes
+    for the person: what leaves, and any doubt, is asked."""
+    for entry in follow.waited(db, work):
+        scope_session(db, entry.org_id)
+        talk = db.get_one(AssistantConversation, entry.conversation_id)
+        user = db.get_one(User, talk.user_id)
+        org = db.get_one(Organization, talk.org_id)
+        ask = Asker(db, org, user, means, talk, today_paris())
+        # by its reference: another file may have been given since
+        out = tools.used(ask, quote_files.TOOL, {"file": ref_of(work)})
+        used = [(quote_files.TOOL, out)]
+        text = _asks(ask, used) or _own_words(ask, used, 0) or _plain(used)
+        shown = {c.href for c in out.cards}
+        cards = [c.model_dump(mode="json") for c in out.cards]
+        follow.told(db, entry, work, text, cards, None if out.open in shown else out.open)
+        db.commit()

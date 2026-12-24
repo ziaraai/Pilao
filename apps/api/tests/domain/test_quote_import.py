@@ -256,3 +256,34 @@ def test_the_client_is_found_by_its_siret_then_its_name_then_its_e_mail() -> Non
     assert qi.same_client({"name": "Personne"}, known) == []
     twins = [*known, qi.Known("c", "Syndic les tilleuls", None, None)]
     assert qi.same_client({"name": "Syndic Les Tilleuls"}, twins) == ["a", "c"]
+
+
+def _serious(found: qi.Found) -> list[str]:
+    return [n.on for n in found.notes if n.serious]
+
+
+def test_an_amount_that_does_not_hold_is_serious() -> None:
+    assert _serious(_found(None)) == []  # a photo: to look at, but its sums are right
+    assert _serious(_found(total_ht="999")) == ["total"]
+    assert _serious(_found(lines=[CLEANING, {**WINDOWS, "total": "150"}], total_ht="430")) == [
+        "lines.1"
+    ]
+    assert _serious(_found(lines=[], total_ht="430")) == ["total"]
+    assert _serious(_found(is_quote=False)) == ["file"]
+    assert _serious(_found(vat_rates=[], total_ttc=None)) == []  # 20 % by default: told
+    assert _serious(_found(issuer_name="Autre SARL")) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "siret", "kind"),
+    [
+        ("Mairie de Lyon", None, "public"),
+        ("Mme Durand", None, "individual"),
+        ("M. Petit", None, "individual"),
+        ("Monsieur Bricolage", "12345678900012", "company"),
+        ("Mrs Clean", None, "company"),
+        ("Syndic Les Tilleuls", None, "company"),
+    ],
+)
+def test_the_kind_of_a_client(name: str, siret: str | None, kind: str) -> None:
+    assert qi.kind_of(name, siret) == kind

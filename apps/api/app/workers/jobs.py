@@ -12,8 +12,11 @@ from app.db.session import get_sessionmaker
 from app.documents.ocr import get_ocr_engine
 from app.exports.pdf import get_archive_converter, get_pdf_converter
 from app.integrations.atexo import get_robot
+from app.integrations.recherche_entreprises import get_company_directory
 from app.services.alerts import run_daily
 from app.services.analysis_comments import run_review_point
+from app.services.assistant.asker import Means
+from app.services.assistant.talk import resume
 from app.services.consultation_read import run_read_consultation
 from app.services.crm_invoice_files import run_invoice_file
 from app.services.crm_invoice_sources import prepare_contracts as prepare_contract_invoices
@@ -230,9 +233,18 @@ def read_prices_job(sheet_id: str) -> None:
         run_read_prices(db, uuid.UUID(sheet_id), get_storage())
 
 
+def _means() -> Means:
+    """What the assistant acts with, in the worker."""
+    return Means(
+        get_job_queue(), get_mailer(), get_storage(), get_company_directory(), get_embedder()
+    )
+
+
 def import_quote_job(import_id: str) -> None:
     with get_sessionmaker()() as db:
         run_import_quote(db, uuid.UUID(import_id), get_storage())
+        # given to the assistant (ADR-081): it goes on with what was asked of it
+        resume(db, uuid.UUID(import_id), _means())
 
 
 def read_consultation_job(read_id: str) -> None:

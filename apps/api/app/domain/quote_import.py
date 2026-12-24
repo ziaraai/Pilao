@@ -11,10 +11,11 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.domain.company_names import looks_public
 from app.domain.crm import normalize_name
 
 DEFAULT_VALIDITY = 30
@@ -148,10 +149,13 @@ class Known:
 
 @dataclass(frozen=True)
 class Note:
-    """Something to check: ``on`` names the field (« number », « lines.2 », « total »…)."""
+    """Something to check: ``on`` names the field (« number », « lines.2 », « total »…).
+    ``serious``: an amount that does not hold. Only someone who has the file before their eyes
+    can say what is right: never saved from a conversation (ADR-081)."""
 
     on: str
     text: str
+    serious: bool = False
 
 
 @dataclass(frozen=True)
@@ -178,8 +182,8 @@ class Found:
     written_ttc_cents: int | None = None
     notes: list[Note] = field(default_factory=list)
 
-    def tell(self, on: str, text: str) -> None:
-        self.notes.append(Note(on, text))
+    def tell(self, on: str, text: str, serious: bool = False) -> None:
+        self.notes.append(Note(on, text, serious))
 
 
 # ---------- figures as people write them ---------------------------------------------------
@@ -343,7 +347,7 @@ def check(read: QuoteReadOut, text: str | None, company: Company, today: date) -
     compare with, so what no sum confirms is told."""
     found, written = Found(), Written(text)
     if not read.is_quote:
-        found.tell("file", NOT_A_QUOTE)
+        found.tell("file", NOT_A_QUOTE, serious=True)
     issuer = normalize_name(read.issuer_name or "")
     if issuer and not _same_name(issuer, normalize_name(company.name)):
         found.tell("file", OTHER_COMPANY.format(read.issuer_name))
@@ -435,7 +439,7 @@ def _lines(found: Found, read: QuoteReadOut, written: Written) -> None:
         if quantity is None and price is None and total is None and not free:
             continue  # a title, a comment
         if len(found.lines) == MAX_LINES:
-            found.tell("file", TOO_MANY.format(MAX_LINES))
+            found.tell("file", TOO_MANY.format(MAX_LINES), serious=True)
             break
         _line(found, item, written, quantity, price, total, free)
     discount = cents_of(read.discount)
@@ -458,6 +462,7 @@ def _line(
     label = " ".join(item.label.split())[:300] or "Prestation"
     unit = unit_of(item.unit) if item.unit else None
     told: list[str] = []
+    wrong: list[str] = []
     if item.unit and unit is None:
         told.append(f"Unité « {item.unit[:40]} » inconnue de Pilao : « u » à la place.")
         unit = "u"
@@ -477,7 +482,7 @@ def _line(
             label = f"{label[:270]} ({format(quantity.normalize(), 'f')} {unit})"
             unit, quantity, price = "forfait", Decimal(1), total
     elif price is None:
-        told.append("Prix pas lu : à compléter.")
+        wrong.append("Prix pas lu : à compléter.")
         price = 0
     elif total is not None:
         made = _round(quantity * price)
@@ -485,17 +490,17 @@ def _line(
         if abs(made - total) <= 1 + _round(quantity / 2):
             confirmed = True
         else:
-            told.append(f"Quantité × prix = {euros(made)}, le fichier écrit {euros(total)}.")
+            wrong.append(f"Quantité × prix = {euros(made)}, le fichier écrit {euros(total)}.")
     # a quantity of 1 is often left out: the model may say it
     if any(f is not None and f != 1 and not written.number(f) for f in figures):
-        told.append(NOT_IN_FILE)
-    elif not told and not confirmed and written.text is None:
+        wrong.append(NOT_IN_FILE)
+    elif not told and not wrong and not confirmed and written.text is None:
         told.append(CHECK_PHOTO)
     found.lines.append(
         Line(label, unit, format(quantity.normalize(), "f"), price or 0, item.option)
     )
-    if told:
-        found.tell(place, " ".join(told))
+    if told or wrong:
+        found.tell(place, " ".join([*told, *wrong]), serious=bool(wrong))
 
 
 def _vat(found: Found, read: QuoteReadOut) -> None:
@@ -542,23 +547,32 @@ def _total(found: Found, read: QuoteReadOut) -> None:
     ht, ttc = cents_of(read.total_ht), cents_of(read.total_ttc)
     found.written_ht_cents, found.written_ttc_cents = ht, ttc
     if not found.lines:
-        found.tell("total", "Aucune ligne lue : ajoutez-les, ou un prix global.")
+        found.tell("total", "Aucune ligne lue : ajoutez-les, ou un prix global.", serious=True)
     elif ht is not None:
         if abs(made - ht) <= 1 + len(found.lines):
             return
         if ttc is not None and ttc != ht and abs(made - ttc) <= 1 + len(found.lines):
-            found.tell("total", "Les prix des lignes sont TTC : passez-les en HT.")
+            found.tell("total", "Les prix des lignes sont TTC : passez-les en HT.", serious=True)
             return
-        found.tell("total", f"Les lignes font {euros(made)} HT, le fichier écrit {euros(ht)} HT.")
+        gap = f"Les lignes font {euros(made)} HT, le fichier écrit {euros(ht)} HT."
+        found.tell("total", gap, serious=True)
     elif ttc is not None:
         with_tax = made + _round(Decimal(made) * found.vat_bp / 10_000)
         if abs(with_tax - ttc) > 1 + len(found.lines):
-            found.tell(
-                "total", f"Les lignes font {euros(with_tax)} TTC, le fichier écrit {euros(ttc)}."
-            )
+            gap = f"Les lignes font {euros(with_tax)} TTC, le fichier écrit {euros(ttc)}."
+            found.tell("total", gap, serious=True)
 
 
 # ---------- the client -------------------------------------------------------------------------
+
+_PERSON = re.compile(r"^(m\.|(mr|mme|mlle|monsieur|madame)\b)", re.IGNORECASE)
+
+
+def kind_of(name: str, siret: str | None) -> Literal["company", "public", "individual"]:
+    """The kind of a client from what the quote says of it: changed on its record if wrong."""
+    if looks_public(name):
+        return "public"
+    return "individual" if siret is None and _PERSON.match(name.strip()) else "company"
 
 
 def same_client(client: Mapping[str, str], known: Iterable[Known]) -> list[Any]:

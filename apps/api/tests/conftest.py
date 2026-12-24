@@ -533,12 +533,17 @@ class FakeQueue:
                 run_read_consultation(session, read_id, self)
 
     def drain_quote_imports(self) -> None:
+        from app.services.assistant.asker import Means
+        from app.services.assistant.talk import resume
         from app.services.quote_import import run_import_quote
 
         while self.pending_quote_imports:
             import_id = self.pending_quote_imports.pop(0)
             with _new_session(self._conn) as session:
                 run_import_quote(session, import_id, self._storage)
+                mailer = self.outbox or Outbox()
+                means = Means(self, mailer, self._storage, NoDirectory(), self._embedder)  # type: ignore[arg-type]
+                resume(session, import_id, means)
 
     def drain_price_reads(self) -> None:
         from app.services.pricing import run_read_prices

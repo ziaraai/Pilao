@@ -49,6 +49,7 @@ from app.schemas.quote_import import (
 )
 from app.services import credits, crm_clients, crm_quotes, quotes
 from app.services import files as files_svc
+from app.services.assistant import follow
 from app.services.documents import PARIS
 from app.services.file_view import VIEWED
 from app.services.jobs import set_job_status
@@ -177,6 +178,7 @@ def close_stale(db: Session, item: QuoteImport) -> None:
     """A reading left for dead: failed, its credit given back (caller commits)."""
     item.status, item.error = "error", INTERRUPTED
     set_job_status(db, JOB, item.id, "error", INTERRUPTED)
+    follow.tell(db, item.id, INTERRUPTED)  # given to the assistant (ADR-081)
 
 
 # ---------- the reading --------------------------------------------------------------------
@@ -288,7 +290,8 @@ def _clients(db: Session, found: FoundOut) -> list[SameClientOut]:
     return [SameClientOut(id=i, name=rows[i].name) for i in same_client(found.client, known)]
 
 
-def _taken(db: Session, number: str | None) -> str | None:
+def taken(db: Session, number: str | None) -> str | None:
+    """What the quote that has this number is about."""
     if number is None:
         return None
     for quote in db.scalars(select(Quote)):  # the session is scoped
@@ -312,7 +315,7 @@ def import_out(db: Session, item: QuoteImport) -> QuoteImportOut:
         created_at=item.created_at,
         found=found,
         clients=_clients(db, found) if found is not None and asked else [],
-        number_taken=_taken(db, found.number) if found is not None and asked else None,
+        number_taken=taken(db, found.number) if found is not None and asked else None,
         quote_id=item.quote_id,
     )
 
@@ -372,7 +375,13 @@ def _site_of(db: Session, client: CrmClient, address: str | None) -> uuid.UUID |
 
 
 def save_import(
-    db: Session, user: User, import_id: uuid.UUID, data: QuoteImportSaveIn, queue: JobQueue
+    db: Session,
+    user: User,
+    import_id: uuid.UUID,
+    data: QuoteImportSaveIn,
+    queue: JobQueue,
+    *,
+    by_assistant: bool = False,
 ) -> CrmQuoteOut:
     credits.lock_org(db, user.org_id)  # a second click waits here; numbers never collide
     item = db.get(QuoteImport, import_id, populate_existing=True)
@@ -404,6 +413,7 @@ def save_import(
         dated_on=data.issued_on,
         issued_on=data.issued_on,
         source_file_id=item.file_id,
+        by_assistant=by_assistant,
         created_by=user.id,
     )
     # when it was sent or answered is not known: the quote's own day, so that an old sale does

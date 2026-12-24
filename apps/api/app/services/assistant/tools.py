@@ -44,6 +44,7 @@ from app.services.assistant import (
     filling,
     journal,
     memoir_acts,
+    quote_files,
     sending,
     tender_acts,
     visits,
@@ -589,6 +590,7 @@ def _screens(ask: Asker) -> dict[str, str]:
         out |= {
             "devis": "/crm/devis",
             "nouveau_devis": "/crm/devis/nouveau",
+            "importer_devis": "/crm/devis/importer",
             "factures": "/crm/factures",
             "commandes": "/crm/commandes",
             "statistiques": "/crm/statistiques",
@@ -769,6 +771,14 @@ TOOLS: dict[str, Tool] = {
         "de commande, avec son PDF ; ou relancer une facture en retard. Demande un « oui » avant.",
         arg.Sending,
         sending.send_document,
+        _money,
+    ),
+    "import_quote": Tool(
+        "Un devis joint à la conversation (Excel, PDF, Word, photo), fait avant ou ailleurs : le "
+        "lire, l'enregistrer dans les devis avec son client, l'envoyer au client. Pilao dit "
+        "lui-même ici ce qu'il a lu et demande un « oui » quand il le faut.",
+        arg.QuoteFile,
+        quote_files.import_quote,
         _money,
     ),
     "change_quote": Tool(

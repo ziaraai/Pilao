@@ -58,6 +58,8 @@ class MessageIn(BaseModel):
     text: Said
     conversation_id: uuid.UUID | None = None  # None: a new conversation
     page: Annotated[str, StringConstraints(max_length=500)] | None = None  # the open screen
+    # the quotes given with it (ADR-081), deposited before by « Importer un devis »
+    files: list[uuid.UUID] = Field(default=[], max_length=5)
 
 
 class AnswerOut(BaseModel):

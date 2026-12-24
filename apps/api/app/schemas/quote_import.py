@@ -23,6 +23,7 @@ class FoundLineOut(BaseModel):
 class NoteOut(BaseModel):
     on: str  # « number », « client.name », « lines.2 », « vat », « total », « file »
     text: str
+    serious: bool = False  # an amount that does not hold: read on the screen, with the file
 
 
 class FoundOut(BaseModel):
