@@ -182,8 +182,9 @@ export function useVoice(ask: Ask, view: View) {
     };
   }, [cancel]);
 
-  /** From the tap on the microphone to the last word; `first`: a question already said. */
-  async function converse(first: Blob | null) {
+  /** From the tap on the microphone to the last word; `first`: a question already said;
+   * `apart`: files go with the first one, which the real time cannot carry. */
+  async function converse(first: Blob | null, apart = false) {
     talk.current?.abort();
     const mine = new AbortController();
     talk.current = mine;
@@ -196,7 +197,7 @@ export function useVoice(ask: Ask, view: View) {
     setPhase("asking");
     const rested = since(failedAt.current) > REST;
     const ticket =
-      !first && realTime && canTalk() && (rested || !ready)
+      !first && !apart && realTime && canTalk() && (rested || !ready)
         ? openLive(around.current, way.current)
         : null;
     try {
@@ -213,7 +214,7 @@ export function useVoice(ask: Ask, view: View) {
         if (!ready) return end({ problem: CLOSED });
         if (!(await mic.open())) return still() ? end() : undefined;
       }
-      await turns(first, still, mine.signal);
+      await turns(first, still, mine.signal, apart);
     } catch (err) {
       hangUpLate(ticket);
       if (still()) end({ problem: microphoneProblem(err) });
@@ -296,12 +297,13 @@ export function useVoice(ask: Ask, view: View) {
     first: Blob | null,
     live: () => boolean,
     signal: AbortSignal,
+    apart: boolean,
   ) {
     const began = performance.now();
     let sound = first;
     let answered = false;
     let missed = 0;
-    if (realTime) setNote(SPARE);
+    if (realTime && !apart) setNote(SPARE);
     while (live()) {
       if (!sound) {
         setPhase("on");
@@ -381,6 +383,7 @@ export function useVoice(ask: Ask, view: View) {
     speaks: ready || realTime,
     realTime, // said before one speaks: ElevenLabs asks for it, and people have a right to know
     canListen: (ready && canRecord()) || (realTime && canTalk()),
+    canListenApart: ready && canRecord(), // with files joined
     phase,
     live,
     seconds: live ? 0 : mic.seconds,
@@ -388,7 +391,7 @@ export function useVoice(ask: Ask, view: View) {
     problem,
     note,
     retry: kept ? () => void converse(kept) : null,
-    start: () => void converse(null),
+    start: (apart = false) => void converse(null, apart),
     send: mic.send,
     interrupt,
     cancel,

@@ -211,6 +211,7 @@ const ICONS: Record<string, IconName> = {
   agent: "team",
   product: "stock",
   notice: "tenders",
+  import: "quotes",
 };
 
 export function kindIcon(kind: string): IconName {

@@ -346,7 +346,7 @@ def _quote(ask: Asker, seen: QuoteImportOut, wanted: arg.QuoteFile) -> _Quote | 
         missing.append("sa date")
     if name is None or day is None:
         asked = f"J'ai lu ce devis ({_summary(found)}), mais pas {' ni '.join(missing)} : "
-        asked += "pouvez-vous me le dire ?"
+        asked += "pouvez-vous compléter ?"
         return ToolOut(ok=False, facts={"a_demander": asked})
     whose = _whose(ask, seen, wanted, name)
     if isinstance(whose, ToolOut):

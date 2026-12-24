@@ -99,9 +99,25 @@ export function Said({
 }) {
   if (turn.kind === "user")
     return (
-      <p className="ml-14 self-end rounded-3xl bg-slate-100 px-4 py-2.5 text-[15px] whitespace-pre-line text-slate-900 [overflow-wrap:anywhere]">
-        {turn.text}
-      </p>
+      <div className="ml-14 flex flex-col items-end gap-1.5 self-end">
+        {turn.cards.map((card) => (
+          <Link
+            key={card.id}
+            href={inApp(card.href) ?? "/accueil"}
+            onClick={onOpen}
+            className="flex min-h-10 max-w-full items-center gap-2 rounded-2xl border border-slate-200 px-3 text-sm text-slate-900 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand-navy"
+          >
+            <Icon
+              name={kindIcon(card.kind)}
+              className="h-5 w-5 text-slate-500"
+            />
+            <span className="truncate">{card.title}</span>
+          </Link>
+        ))}
+        <p className="rounded-3xl bg-slate-100 px-4 py-2.5 text-[15px] whitespace-pre-line text-slate-900 [overflow-wrap:anywhere]">
+          {turn.text}
+        </p>
+      </div>
     );
   const drafts = turn.cards.filter((c) => removal(c));
   const records = turn.cards.filter((c) => !removal(c));
@@ -344,7 +360,8 @@ export function Failed({
 // ---------- the bar --------------------------------------------------------------------------------
 
 const BAR =
-  "flex items-end gap-1 rounded-[28px] border border-slate-200 bg-white py-1.5 pr-1.5 shadow-[0_2px_12px_rgba(15,23,42,0.07)] focus-within:border-slate-400";
+  "rounded-[28px] border border-slate-200 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.07)] focus-within:border-slate-400";
+const ROW = "flex items-end gap-1 py-1.5 pr-1.5";
 const GO =
   "grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-navy text-white hover:bg-[#0a2a63] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:bg-slate-200 disabled:text-slate-500";
 
@@ -364,6 +381,7 @@ export function Talking({
   onEnd,
   onSend,
   onInterrupt,
+  joined,
 }: {
   phase: Exclude<Phase, "off">;
   seconds: number;
@@ -371,62 +389,66 @@ export function Talking({
   onEnd: () => void;
   onSend: (() => void) | null; // null: in real time there is nothing to send
   onInterrupt: () => void;
+  joined?: React.ReactNode; // the files that go with what is said
 }) {
   const words = WORDS[phase];
   const reading = phase === "reading";
   return (
-    <div className={`${BAR} pl-1.5`}>
-      <RoundButton
-        icon="close"
-        label="Terminer la conversation"
-        onClick={onEnd}
-      />
-      <p role="status" className="sr-only">
-        {phase === "on" ? words : ""}
-      </p>
-      <div
-        aria-hidden="true"
-        className="flex h-11 min-w-0 flex-1 items-center gap-3 px-1 text-[15px] text-slate-600"
-      >
-        {phase === "on" ? (
-          <>
-            <span className="shrink-0">{words}</span>
-            <span className="flex h-7 min-w-0 flex-1 items-center justify-end gap-[3px] overflow-hidden">
-              {(wave.length ? wave : Array<number>(BARS).fill(0)).map(
-                (level, i) => (
-                  <span
-                    key={i}
-                    className="w-[3px] shrink-0 rounded-full bg-brand-navy"
-                    style={{ height: `${Math.max(12, level * 100)}%` }}
-                  />
-                ),
-              )}
-            </span>
-            {seconds > LONGEST - 10 && (
-              <span className="font-semibold text-amber-800 tabular-nums">
-                {clock(seconds)}
+    <div className={BAR}>
+      {joined}
+      <div className={`${ROW} pl-1.5`}>
+        <RoundButton
+          icon="close"
+          label="Terminer la conversation"
+          onClick={onEnd}
+        />
+        <p role="status" className="sr-only">
+          {phase === "on" ? words : ""}
+        </p>
+        <div
+          aria-hidden="true"
+          className="flex h-11 min-w-0 flex-1 items-center gap-3 px-1 text-[15px] text-slate-600"
+        >
+          {phase === "on" ? (
+            <>
+              <span className="shrink-0">{words}</span>
+              <span className="flex h-7 min-w-0 flex-1 items-center justify-end gap-[3px] overflow-hidden">
+                {(wave.length ? wave : Array<number>(BARS).fill(0)).map(
+                  (level, i) => (
+                    <span
+                      key={i}
+                      className="w-[3px] shrink-0 rounded-full bg-brand-navy"
+                      style={{ height: `${Math.max(12, level * 100)}%` }}
+                    />
+                  ),
+                )}
               </span>
-            )}
-          </>
-        ) : (
-          <>
-            <span className="h-3 w-3 shrink-0 rounded-full bg-brand-navy motion-safe:animate-pulse" />
-            {words}
-          </>
+              {seconds > LONGEST - 10 && (
+                <span className="font-semibold text-amber-800 tabular-nums">
+                  {clock(seconds)}
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="h-3 w-3 shrink-0 rounded-full bg-brand-navy motion-safe:animate-pulse" />
+              {words}
+            </>
+          )}
+        </div>
+        {(reading || onSend) && (
+          <button
+            type="button"
+            aria-label={reading ? "Interrompre Pilao" : "Envoyer tout de suite"}
+            title={reading ? "Interrompre" : "Envoyer tout de suite"}
+            disabled={!reading && phase !== "on"}
+            onClick={reading ? onInterrupt : (onSend ?? undefined)}
+            className={GO}
+          >
+            <Icon name={reading ? "stop" : "send"} />
+          </button>
         )}
       </div>
-      {(reading || onSend) && (
-        <button
-          type="button"
-          aria-label={reading ? "Interrompre Pilao" : "Envoyer tout de suite"}
-          title={reading ? "Interrompre" : "Envoyer tout de suite"}
-          disabled={!reading && phase !== "on"}
-          onClick={reading ? onInterrupt : (onSend ?? undefined)}
-          className={GO}
-        >
-          <Icon name={reading ? "stop" : "send"} />
-        </button>
-      )}
     </div>
   );
 }
@@ -438,6 +460,9 @@ export function Composer({
   onListen,
   busy,
   field,
+  join = null,
+  joined = null,
+  count = 0,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -445,58 +470,65 @@ export function Composer({
   onListen: (() => void) | null; // null: no voice here
   busy: boolean;
   field: React.RefObject<HTMLTextAreaElement | null>;
+  join?: React.ReactNode; // « + »
+  joined?: React.ReactNode; // what is joined, above the question
+  count?: number; // files joined: they may go without a word
 }) {
-  const ready = !busy && value.trim() !== "";
+  const ready = !busy && (value.trim() !== "" || count > 0);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         if (ready) onSend();
       }}
-      className={`${BAR} pl-5`}
+      className={BAR}
     >
-      {/* the copy under the field gives it its height as it is written, up to the limit */}
-      <div className="grid max-h-40 min-w-0 flex-1 overflow-y-auto">
-        <span
-          aria-hidden="true"
-          className="invisible py-2.5 text-base leading-6 whitespace-pre-wrap [grid-area:1/1] [overflow-wrap:anywhere]"
+      {joined}
+      <div className={`${ROW} ${join ? "pl-1.5" : "pl-5"}`}>
+        {join}
+        {/* the copy under the field gives it its height as it is written, up to the limit */}
+        <div className="grid max-h-40 min-w-0 flex-1 overflow-y-auto">
+          <span
+            aria-hidden="true"
+            className="invisible py-2.5 text-base leading-6 whitespace-pre-wrap [grid-area:1/1] [overflow-wrap:anywhere]"
+          >
+            {`${value} `}
+          </span>
+          <textarea
+            ref={field}
+            rows={1}
+            value={value}
+            maxLength={2000}
+            aria-label="Votre demande"
+            placeholder="Demandez à Pilao"
+            enterKeyHint="send"
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing)
+                return;
+              e.preventDefault();
+              if (ready) onSend();
+            }}
+            className="w-full resize-none overflow-hidden bg-transparent py-2.5 [grid-area:1/1] text-base leading-6 text-slate-900 outline-none placeholder:text-slate-500"
+          />
+        </div>
+        {onListen && (
+          <RoundButton
+            icon="mic"
+            label="Parler à Pilao"
+            onClick={onListen}
+            disabled={busy}
+          />
+        )}
+        <button
+          type="submit"
+          aria-label="Envoyer"
+          disabled={!ready}
+          className={GO}
         >
-          {`${value} `}
-        </span>
-        <textarea
-          ref={field}
-          rows={1}
-          value={value}
-          maxLength={2000}
-          aria-label="Votre demande"
-          placeholder="Demandez à Pilao"
-          enterKeyHint="send"
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing)
-              return;
-            e.preventDefault();
-            if (ready) onSend();
-          }}
-          className="w-full resize-none overflow-hidden bg-transparent py-2.5 [grid-area:1/1] text-base leading-6 text-slate-900 outline-none placeholder:text-slate-500"
-        />
+          <Icon name="send" />
+        </button>
       </div>
-      {onListen && (
-        <RoundButton
-          icon="mic"
-          label="Parler à Pilao"
-          onClick={onListen}
-          disabled={busy}
-        />
-      )}
-      <button
-        type="submit"
-        aria-label="Envoyer"
-        disabled={!ready}
-        className={GO}
-      >
-        <Icon name="send" />
-      </button>
     </form>
   );
 }

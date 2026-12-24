@@ -138,6 +138,7 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [x] VOC-3f La voix en temps réel choisie dans l'administration (voix, langue, vitesse, réactivité), l'écran dit laquelle parle, second chemin quand un réseau bloque (US-8.8, US-8.9, ADR-076)
 - [x] VOC-3g L'assistant agit : commentaire sur un point et sa validation, analyse relancée et ce qui a changé, client créé, devis, facture et commande envoyés après « oui », fichiers ouverts dans Pilao, actions du CRM et des dossiers (US-8.10, ADR-077). À essayer avec un vrai modèle
 - [x] VOC-3h L'assistant explique et remplit ce qui manque dans DC1, DC2 et le mémoire, corrige un passage du mémoire (US-8.10, ADR-078) ; plus rapide : plusieurs outils en un tour, un ordre simple dit fait par Pilao, consignes plus courtes et gardées par le fournisseur, « Réponses rapides » dans l'administration (ADR-079). Le gain se lit dans l'administration, « Coûts IA », avec de vraies questions
+- [x] VOC-3i Un ancien devis donné à l'assistant, en fichier ou en photo (« + », glisser, coller, voix) : lu, enregistré avec son client, envoyé après « oui » (US-8.11, ADR-081). À essayer avec le vrai modèle
 - [ ] VOC-4 Trente questions types, limite de minutes, liste des anciennes conversations
 
 ## V2 (après validation)

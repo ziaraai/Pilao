@@ -131,6 +131,7 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
     text: string,
     page: string,
     spoken: boolean,
+    files: AssistantCard[],
   ): Promise<AssistantAnswer> {
     for (let renewed = false; ; renewed = true) {
       if (id.current === null) {
@@ -142,11 +143,16 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
       }
       try {
         return await api<AssistantAnswer>("/assistant/messages", {
-          json: { text, conversation_id: id.current, page },
+          json: {
+            text,
+            conversation_id: id.current,
+            page,
+            ...(files.length > 0 && { files: files.map((f) => f.id) }),
+          },
         });
       } catch (err) {
         const gone = err instanceof ApiError && err.status === 404;
-        if (!gone || renewed) throw err;
+        if (!gone || renewed) throw err; // twice: a file joined is gone, not the conversation
         id.current = null; // erased since: the question starts a new one
       }
     }
@@ -157,20 +163,21 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
     text: string,
     page: string,
     spoken = false,
+    files: AssistantCard[] = [], // joined to the question
   ): Promise<AssistantAnswer | null> {
     const question = text.trim();
     if (!question || busy) return null;
     setTurns((before) => [
       ...before,
-      { kind: "user", text: question, cards: [] },
+      { kind: "user", text: question, cards: files },
     ]);
-    return run(question, page, answersIn(turns), false, spoken);
+    return run(question, page, answersIn(turns), false, files, spoken);
   }
 
   async function retry(page: string): Promise<AssistantAnswer | null> {
     const last = lastSaid(turns);
     if (busy || last?.kind !== "user") return null;
-    return run(last.text, page, answersIn(turns), true);
+    return run(last.text, page, answersIn(turns), true, last.cards);
   }
 
   async function run(
@@ -178,6 +185,7 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
     page: string,
     known: number,
     again: boolean,
+    files: AssistantCard[],
     spoken = false,
   ): Promise<AssistantAnswer | null> {
     setBusy(true);
@@ -196,7 +204,7 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
           return null;
         }
       }
-      const answer = await post(question, page, spoken);
+      const answer = await post(question, page, spoken, files);
       const { id: said, text, cards, pending } = answer;
       arrived({ id: said, kind: "assistant", text, cards }, pending);
       return answer;

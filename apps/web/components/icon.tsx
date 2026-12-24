@@ -27,6 +27,8 @@ export type IconName =
   | "bell"
   | "chevron"
   | "comment"
+  | "plus"
+  | "camera"
   | "assistant"
   | "send"
   | "compose"
@@ -217,6 +219,13 @@ const PATHS: Record<IconName, React.ReactNode> = {
   ),
   stop: (
     <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  camera: (
+    <>
+      <path d="M4.5 8h3.2l1.5-2.5h5.6L16.3 8h3.2A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-8A1.5 1.5 0 0 1 4.5 8Z" />
+      <circle cx="12" cy="13.2" r="3.3" />
+    </>
   ),
   comment: (
     <path d="M5.5 5h13a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 4v-4h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5Z" />

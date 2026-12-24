@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { JoinButton, JoinedFiles } from "@/components/assistant/joined";
 import {
   Composer,
   Failed,
@@ -13,6 +14,7 @@ import {
   Welcome,
 } from "@/components/assistant/parts";
 import { useConversation } from "@/components/assistant/use-conversation";
+import { useFiles } from "@/components/assistant/use-files";
 import { useVoice } from "@/components/assistant/use-voice";
 import { Icon } from "@/components/icon";
 import {
@@ -24,6 +26,9 @@ import {
   type AssistantCard,
   type Turn,
 } from "@/lib/assistant";
+import { questionWith, toDeposit } from "@/lib/assistant-files";
+import { useMe } from "@/lib/auth";
+import { missing, withPrice } from "@/lib/credits";
 import type { LiveState } from "@/lib/live";
 import { announceWritten, onAsked } from "@/lib/written";
 
@@ -53,6 +58,15 @@ export function Assistant({
   const talk = useConversation(userId, told);
   const { open, setOpen, turns, busy, loading, failed } = talk;
   const [draft, setDraft] = useState("");
+  const { me, refresh } = useMe();
+  const files = useFiles(refresh); // a quote joined to the question (ADR-081)
+  const [over, setOver] = useState(false); // a file held above the window
+  const canJoin = seesPrices && modules.includes("crm");
+  const price =
+    (me.credits?.prices.quote_import ?? 0) * toDeposit(files.joined);
+  const short = me.credits
+    ? missing(price, me.credits.total, me.support_email)
+    : null;
   const [note, setNote] = useState<string | null>(null); // an answer said while closed
   const field = useRef<HTMLTextAreaElement>(null);
   const bubble = useRef<HTMLButtonElement>(null);
@@ -149,8 +163,11 @@ export function Assistant({
   async function send(text: string) {
     voice.cancel(); // written after all: nothing more to say about the microphone
     voice.stopReading();
+    const joined = await files.deposit();
+    if (joined === null) return; // the bar says why, nothing written is lost
     setDraft("");
-    act(await talk.ask(text, pathname), pathname);
+    const question = questionWith(text, joined.length);
+    act(await talk.ask(question, pathname, false, joined), pathname);
   }
 
   // « Demander à l'assistant », anywhere in the page
@@ -165,15 +182,20 @@ export function Assistant({
 
   function listen() {
     show();
-    voice.start();
+    voice.start(files.joined.length > 0);
     requestAnimationFrame(() => box.current?.focus()); // « Échap » ends the conversation
   }
 
   /** A question said aloud, after the words already in the bar; gives the answer to read. */
   async function say(text: string, live: () => boolean) {
     const from = now.current.pathname;
+    const joined = await files.deposit();
+    if (joined === null) {
+      if (!now.current.open) show(); // the bar says why
+      return null;
+    }
     setDraft("");
-    const answer = await talk.ask(`${draft} ${text}`, from, true);
+    const answer = await talk.ask(`${draft} ${text}`, from, true, joined);
     act(answer, from, live());
     if (!answer && live() && !now.current.open) show(); // the window says why
     return answer?.id ?? null;
@@ -193,7 +215,24 @@ export function Assistant({
     if (pathname === card.href) router.replace(list);
   }
 
+  function take(added: File[]) {
+    files.add(added);
+    field.current?.focus();
+  }
+
   const started = turns.length > 0;
+  const count = files.joined.length;
+  // files go with a question said aloud too, in the voice that takes turns
+  const canTell = count > 0 ? voice.canListenApart : voice.canListen;
+  const joined = (
+    <JoinedFiles
+      joined={files.joined}
+      sending={files.sending}
+      cost={price > 0 ? withPrice("Lecture", price) : null}
+      problem={files.problem ?? (count > 0 ? short : null)}
+      onRemove={files.remove}
+    />
+  );
   return (
     <>
       {!open && (
@@ -234,7 +273,7 @@ export function Assistant({
                         <RoundButton
                           icon="mic"
                           label="Parler à Pilao"
-                          onClick={voice.start}
+                          onClick={() => voice.start()}
                         />
                       )
                     )}
@@ -288,8 +327,34 @@ export function Assistant({
           if (talking) voice.cancel();
           else close();
         }}
+        onPaste={(e) => {
+          const pasted = Array.from(e.clipboardData.files);
+          if (!canJoin || pasted.length === 0) return;
+          e.preventDefault();
+          take(pasted);
+        }}
+        onDragOver={(e) => {
+          if (!canJoin || !e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+            setOver(false);
+        }}
+        onDrop={(e) => {
+          if (!canJoin || !e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setOver(false);
+          take(Array.from(e.dataTransfer.files));
+        }}
         className={`outline-none ${open ? "flex" : "hidden"} fixed inset-x-0 top-0 z-50 h-dvh flex-col bg-white sm:left-auto sm:w-[26rem] sm:border-l sm:border-slate-200 sm:shadow-xl xl:sticky xl:inset-x-auto xl:z-auto xl:shadow-none ${wide ? "xl:w-auto xl:min-w-0 xl:flex-1" : "xl:w-96 xl:shrink-0"} print:hidden`}
       >
+        {over && (
+          <p className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-3xl border-2 border-dashed border-brand-navy bg-white/95 text-base font-semibold text-brand-navy">
+            Déposez le devis ici
+          </p>
+        )}
         <header className="flex items-center pt-2.5 pr-2.5 pb-1.5 pl-5">
           <h2 className="mr-auto text-base font-semibold text-slate-900">
             Assistant
@@ -383,9 +448,19 @@ export function Assistant({
               value={draft}
               onChange={setDraft}
               onSend={() => void send(draft)}
-              onListen={voice.canListen ? listen : null}
-              busy={busy || loading}
+              onListen={canTell ? listen : null}
+              busy={busy || loading || files.sending || (count > 0 && !!short)}
               field={field}
+              join={
+                canJoin && (
+                  <JoinButton
+                    onFiles={take}
+                    disabled={busy || loading || files.sending}
+                  />
+                )
+              }
+              joined={joined}
+              count={count}
             />
           ) : (
             <Talking
@@ -395,6 +470,7 @@ export function Assistant({
               onEnd={voice.cancel}
               onSend={voice.live ? null : voice.send}
               onInterrupt={voice.interrupt}
+              joined={joined}
             />
           )}
           <p

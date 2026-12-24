@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import { Button, buttonClass } from "@/components/ui";
+import { numbered } from "@/lib/photos";
 import {
   type DroppedEntry,
   acceptsFile,
@@ -167,14 +168,11 @@ export function UploadButton({
               capture="environment"
               className="sr-only"
               onChange={(e) => {
-                // a phone names every photo « image.jpg »: numbered, none replaces another
-                const taken = Array.from(e.target.files ?? []).map((f) => {
-                  shots.current += 1;
-                  const ext = f.name.split(".").pop() ?? "jpg";
-                  return new File([f], `Photo ${shots.current}.${ext}`, {
-                    type: f.type,
-                  });
-                });
+                const taken = numbered(
+                  Array.from(e.target.files ?? []),
+                  shots.current,
+                );
+                shots.current += taken.length;
                 e.target.value = "";
                 choose(taken);
               }}

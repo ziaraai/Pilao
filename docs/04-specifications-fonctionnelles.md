@@ -614,7 +614,7 @@ En tant que chef d'entreprise, je dépose un ancien devis (Excel, PDF, Word ou p
 
 ---
 
-## Module 8 — Assistant (ADR-069 à ADR-076)
+## Module 8 — Assistant (ADR-069 à ADR-081)
 
 L'assistant répond à une demande écrite ou dite en français, dans une fenêtre ouverte depuis toutes les pages.
 
@@ -706,6 +706,18 @@ En tant qu'utilisateur, je dis ce qu'il faut faire, et c'est fait, sans chercher
 - CA7 Ce qu'il ne fait pas (profil, réglages, utilisateurs, suppression d'un dossier) : il le dit et ouvre l'écran.
 - CA8 (ADR-078) « Qu'est-ce qu'il manque dans le DC1 ? » : il l'explique ligne par ligne. « Lyon, le 5 janvier, et on se présente seuls » : les deux réponses sont écrites dans le DC1 et le DC2. « Dans le mémoire, mets 1 heure au lieu de 2 » : le passage est corrigé ; deux passages possibles, il demande lequel.
 - CA9 (ADR-079) Un ordre simple (« ouvre le CCTP », « note de rappeler Dupont ») est dit fait dès qu'il l'est, sans attendre une seconde réponse du modèle ; une question sur la fiche ouverte a sa réponse sans autre recherche.
+
+**US-8.11 Donner un devis à l'assistant** (ADR-081)
+En tant que chef d'entreprise, je donne un ancien devis à l'assistant, en fichier ou en photo, et je lui dis « enregistre-le et envoie-le au client ».
+- CA1 « + » dans la barre, avec le module CRM et le droit « Voit les prix ». Sur un ordinateur, il ouvre le choix du fichier ; sur un téléphone, « Prendre une photo » ou « Choisir un fichier ». On peut aussi glisser un fichier dans la fenêtre ou coller une image. Excel, PDF, Word, photos ; les photos ensemble sont les pages d'un même devis ; 5 devis au plus par question.
+- CA2 Ce qui est joint s'affiche au-dessus de la question, avec le prix de la lecture en crédits et une croix pour le retirer. Rien n'est envoyé ni payé avant « Envoyer ». Sans un mot, la question est « Lis ce devis. ».
+- CA3 L'assistant dit « Je lis… » aussitôt ; la suite arrive toute seule dans la conversation, page quittée ou non.
+- CA4 Tout est écrit et tombe juste, et la personne a dit de l'enregistrer : c'est fait, avec le client (retrouvé, ou créé), et la carte du devis. Sinon une seule question, avec le client, le numéro, la date, l'objet, le total et ce qu'il y a à vérifier.
+- CA5 Il manque le client ou la date : c'est demandé, la réponse suffit. Un nom proche d'un client connu : « c'est ce client, ou un nouveau ? ». Un numéro déjà pris : c'est dit, et le devis peut prendre un numéro de Pilao.
+- CA6 Un montant qui ne tombe pas juste, un prix pas lu, un fichier qui n'est pas un devis : rien n'est enregistré, la raison est dite, la carte ouvre la relecture.
+- CA7 « Envoie-le au client » : rien ne part avant « oui », avec l'adresse. Un devis dont la validité est passée : c'est dit dans la question.
+- CA8 La lecture échoue : le crédit est rendu, « Je recommence ? ». « Laisse tomber » supprime le fichier, après un « oui ».
+- CA9 À la voix : on joint, on touche le micro, on parle.
 
 ## Hors périmètre V1
 

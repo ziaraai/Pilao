@@ -11,6 +11,17 @@ export function isPhoto(file: { name: string; type: string }): boolean {
   return file.type.startsWith("image/") || PHOTO.test(file.name);
 }
 
+/** Photos just taken, numbered after ``before``: a phone names them all « image.jpg », and none
+ * may replace another. */
+export function numbered(photos: File[], before: number): File[] {
+  return photos.map((photo, i) => {
+    const ext = photo.name.split(".").pop() ?? "jpg";
+    return new File([photo], `Photo ${before + i + 1}.${ext}`, {
+      type: photo.type,
+    });
+  });
+}
+
 /** The width and height once the longest side is at most ``side``. */
 export function fitted(
   width: number,

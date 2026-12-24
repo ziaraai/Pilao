@@ -3220,6 +3220,70 @@ function fakeMicrophone() {
     "the assistant acts: a comment on the element, seen at once and validated, its answer told by itself; a line of DC1 and a passage of the memoir changed by saying it; the CCTP opened at its page; a public client without a SIRET; a quote sent by e-mail only after « oui »",
   );
 
+  // 16 octies. ADR-081: a quote given to the assistant. The Excel of above again: its number is
+  // taken, so it is asked; one « oui » saves it and sends it. Then, on a phone, two photos of a
+  // paper quote taken now: its date is not on it, it is asked.
+  await page.goto(`${WEB}/crm`);
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  await page.getByRole("button", { name: "Nouvelle conversation" }).click();
+  await page.setInputFiles('[aria-label="Fichiers à joindre"]', [
+    `${S}/devis_bellevue.xlsx`,
+    `${S}/devis_papier_1.jpg`,
+  ]);
+  await talk.getByText(/^Lecture · 2/).waitFor();
+  await talk
+    .getByRole("button", { name: "Retirer devis_papier_1.jpg" })
+    .click();
+  await talk.getByText(/^Lecture · 1/).waitFor();
+  await page.screenshot({ path: `${S}/assistant-devis-joint.png` });
+  await order("enregistre ce devis et envoie-le au client");
+  await talk.getByText(/Je lis «\sdevis_bellevue\.xlsx\s»/).waitFor();
+  await talk
+    .getByText(/déjà un devis EG-2025-041.*je l'envoie à bellevue@example\.fr/)
+    .waitFor({ timeout: 30000 }); // told by itself
+  await order("oui");
+  await page.waitForURL("**/crm/devis/*");
+  await page
+    .getByText(/^Envoyé le .* à bellevue@example\.fr$/)
+    .waitFor({ timeout: 30000 });
+  await page.screenshot({ path: `${S}/assistant-devis-envoye.png` });
+  const phone = await browser.newContext({
+    storageState: await page.context().storageState(),
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const hand = await phone.newPage();
+  await hand.goto(`${WEB}/crm`);
+  await hand.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  for (const photo of ["devis_papier_1.jpg", "devis_papier_2.jpg"]) {
+    await hand.getByRole("button", { name: "Joindre un devis" }).click();
+    const [camera] = await Promise.all([
+      hand.waitForEvent("filechooser"),
+      hand.getByRole("button", { name: "Prendre une photo" }).click(),
+    ]);
+    await camera.setFiles(`${S}/${photo}`);
+  }
+  await hand.getByText("2 photos").waitFor(); // the pages of one quote
+  await hand.screenshot({ path: `${S}/assistant-devis-photos.png` });
+  await hand.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await hand.getByText("Lis ce devis.", { exact: true }).waitFor();
+  await hand
+    .getByText(/mais pas sa date/)
+    .last()
+    .waitFor({ timeout: 30000 });
+  await hand.getByLabel("Votre demande").fill("il est du 2024-11-05");
+  await hand.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await hand
+    .getByText(/lu sur une photo.*Je l'enregistre\s\?/)
+    .last()
+    .waitFor({ timeout: 30000 });
+  await hand.screenshot({ path: `${S}/assistant-devis-question.png` });
+  await phone.close(); // not said yes: nothing is saved
+  step(
+    "a quote given to the assistant: an Excel saved and sent after one « oui », its number already taken told; two photos taken on a phone read as one quote, the missing date asked, nothing saved without a yes",
+  );
+
   // 17. Lot 4: plans and credits. A small plan for the company of the journey: no credits
   // left this month, the paid buttons are greyed out; Pilao adds credits, the analysis runs.
   await admin.getByRole("link", { name: "Formules", exact: true }).click();
@@ -3437,9 +3501,21 @@ function fakeMicrophone() {
   await mic.waitFor();
   if (await page.evaluate(() => window.microphone.readyState !== "ended"))
     throw new Error("the microphone stays open after the conversation");
+  // a quote joined goes with the words said (ADR-081)
+  await page.setInputFiles(
+    '[aria-label="Fichiers à joindre"]',
+    `${S}/devis_bellevue.xlsx`,
+  );
+  await mic.click();
+  await turnOf("Je vous écoute").waitFor();
+  await page.evaluate(() => window.say(1.5));
+  await turnOf(/Je lis «\sdevis_bellevue\.xlsx\s»/).waitFor();
+  await turnOf("Je vous écoute").waitFor();
+  await page.getByRole("button", { name: "Terminer la conversation" }).click();
+  await mic.waitFor();
   await page.getByRole("button", { name: "Fermer", exact: true }).click();
   step(
-    "the assistant's voice: refused until tried, tried and switched on by Pilao; one tap, two questions said and answered aloud, each end found by itself, the microphone given back",
+    "the assistant's voice: refused until tried, tried and switched on by Pilao; one tap, two questions said and answered aloud, each end found by itself, the microphone given back; a quote joined goes with the words said",
   );
 
   // 18 ter. ADR-073: the same in real time, with a stand-in for ElevenLabs that really asks

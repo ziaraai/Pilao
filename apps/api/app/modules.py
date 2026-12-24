@@ -125,11 +125,12 @@ MODULES: tuple[Module, ...] = (
     Module(
         key="assistant",
         name="Assistant",
-        description="Demander à Pilao, qui répond, ouvre le bon écran ou prépare un brouillon.",
+        description="Demander à Pilao, qui répond, ouvre le bon écran ou fait le travail demandé.",
         contents=(
             "retrouver un devis, une facture, un chantier, un client par son nom",
             "le planning, les heures, le stock, les chiffres, selon les droits du compte",
-            "un devis ou une facture préparés en brouillon, jamais envoyés",
+            "faire ce qu'on lui demande ; ce qui part ou s'efface attend un « oui »",
+            "un ancien devis donné en fichier ou en photo : lu, enregistré, envoyé",
         ),
         nav=(),
     ),

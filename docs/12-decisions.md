@@ -1006,3 +1006,17 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : ranger seulement le fichier (ni montant, ni relance, ni copie) ; enregistrer sans relecture ; un modèle d'Excel à remplir (c'est retaper).
 - **Pas essayé** : un vrai devis lu par le vrai modèle (aucune clé dans l'environnement de développement). À faire à la mise en ligne, avec un Excel et une photo.
 - **Statut** : fait.
+
+## ADR-081 — Donner un devis à l'assistant, en fichier ou en photo
+
+- **Date** : 2026-12-24
+- **Contexte** : suite de l'ADR-080. Au téléphone ou sur un chantier, personne n'ouvre la page Devis : on parle à l'assistant, on lui montre le papier, on lui dit « enregistre ce devis et envoie-le au client ».
+- **Décision** :
+  - **Le même import, par un autre chemin.** Le fichier passe par « Importer un devis » (antivirus, lecture, 1 crédit, « À relire ») ; la question porte ses identifiants (`files`), gardés sur elle dans le journal. L'outil `import_quote` fait la suite ; aucun texte du fichier n'est donné au modèle qui parle, seulement ce que Pilao a lu et vérifié.
+  - **L'ordre survit à la lecture.** L'assistant dit tout de suite « Je lis… ». À la fin, la tâche reprend l'outil avec ce qui a été demandé pour ce fichier dans la conversation (`talk.resume`), avec les droits du moment, et Pilao écrit la suite. Ce que la personne ajoute (« c'est pour Dupont », « le 12 mars ») complète l'ordre sans le remplacer.
+  - **Enregistré sans question seulement si tout est sûr** : tout est écrit dans le fichier et les calculs tombent juste. Une photo, un nom proche d'un client connu, un numéro déjà pris ou un taux de TVA pas lu : une question, avec ce qui a été lu. Un montant qui ne tombe pas juste (`serious`) : jamais enregistré depuis la conversation, même sur un « oui » ; la relecture s'ouvre, le fichier à côté.
+  - **Rien ne part sans « oui »** (ADR-077), même demandé d'avance. Quand il faut confirmer la lecture, une seule question vaut pour enregistrer et envoyer, avec le montant et l'adresse. Un devis dont la validité est passée le dit avant de partir, et l'e-mail n'annonce plus une date passée.
+  - **« + » dans la barre** : fichier, photo sur téléphone, glisser, coller. Rien n'est envoyé ni payé avant « Envoyer » ; une coupure ne fait ni perdre la question, ni payer deux fois un devis arrivé. Avec un fichier joint, la question dite passe par la voix qui prend son tour : le temps réel ne porte pas de fichier.
+- **Alternatives écartées** : attendre la lecture dans la réponse (20 à 60 secondes d'attente, perdues à la première coupure) ; attendre que la personne redemande ; donner l'image au modèle qui parle (il recopierait lui-même les montants, sans contrôle).
+- **Pas essayé** : le vrai modèle, comme pour l'ADR-080.
+- **Statut** : fait.

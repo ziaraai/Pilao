@@ -70,6 +70,12 @@ def assistant(talk):
             return {"answer": f"Le brouillon est prêt, {given['montant_ht']} HT : relisez-le."}
         return {"answer": str(given.get("fait") or "Voici, c'est ouvert à côté."), "open": True}
     said = talk[1]["content"].split("<question>")[1].split("</question>")[0].strip()
+    joined = re.findall(r"référence (r-[0-9a-f]+)", re.search(r"Les fichiers joints[^\n]*", talk[1]["content"])[0])
+    if joined:  # ADR-081: a quote given with the question
+        asked = {k: True for k, word in (("save", "enregistre"), ("send", "envoie")) if word in said.lower()}
+        return {"tools": [{"tool": "import_quote", "args": {"file": f, **asked}} for f in joined], "last": True}
+    if day := re.search(r"^il est du ([\d-]+)", said):
+        return {"tool": "import_quote", "args": {"issued_on": day[1]}, "last": True}
     if place := re.search(r"^le lieu et la date : (.+)", said):
         answers = [{"missing": "Lieu et date", "answer": place[1]}]
         return {"tools": [{"tool": "fill_missing", "args": {"what": "ce dossier", "answers": answers}}], "last": True}

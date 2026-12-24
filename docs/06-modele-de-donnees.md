@@ -359,7 +359,7 @@ assistant_entries (
   kind,                    -- user | assistant | tool
   text null, tool null, args jsonb null,
   ok, facts jsonb null,    -- ce que l'outil a rendu au modèle
-  cards jsonb, open null,  -- les fiches montrées, l'écran ouvert
+  cards jsonb, open null,  -- les fiches montrées, l'écran ouvert ; sur une question, les devis joints (ADR-081)
   follows uuid[],          -- les travaux lancés, ou celui dont la fin est racontée (ADR-077, migration 0053) ; index GIN
   at
 )

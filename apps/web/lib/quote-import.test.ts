@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { emptyRow, linesProblem } from "./consultation";
-import { fitted, isPhoto } from "./photos";
+import { fitted, isPhoto, numbered } from "./photos";
 import {
   type ImportDraft,
   clientDraft,
@@ -170,4 +170,14 @@ describe("saving", () => {
     );
     expect(importLine(null)).toBe("");
   });
+});
+
+it("numbers the photos of a phone, which names them all the same", () => {
+  const taken = [1, 2].map(
+    () => new File(["x"], "image.jpg", { type: "image/jpeg" }),
+  );
+  expect(numbered(taken, 3).map((f) => f.name)).toEqual([
+    "Photo 4.jpg",
+    "Photo 5.jpg",
+  ]);
 });
