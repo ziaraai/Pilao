@@ -971,7 +971,7 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - Un chapitre rédigé de nouveau reçoit les demandes passées : elles ne se perdent pas.
   - Un nombre ou un nom venu de nulle part est surligné « à vérifier ». Un prix n'est jamais écrit.
   - Action `passage_change`, réglable dans l'administration, 0 crédit au départ : on corrige sans compter.
-- **Avec l'assistant** : `fill_missing` (plusieurs réponses en une phrase, pour les documents et le mémoire) et `change_memoir` (un passage, un chapitre, partout, ou annuler). Il demande quand deux passages correspondent ; il n'écrit que ce que la personne a dit.
+- **Avec l'assistant** : `fill_missing` (plusieurs réponses en une phrase, pour les documents et le mémoire) et `change_memoir` (un passage, un chapitre, partout, ou annuler). Il demande quand deux passages correspondent ; il n'écrit que ce que la personne a dit. La page à côté s'ouvre au chapitre lu ou corrigé (`?onglet=memoire&chapitre={id}`).
 - **Alternatives écartées** : modifier le Word dans le navigateur (lourd, et la réponse se perd à la génération suivante) ; faire récrire tout le chapitre pour une phrase (lent, cher, et le reste change) ; laisser l'IA remplir les cases du DC1 (elle engagerait l'entreprise à sa place).
 - **Statut** : fait, essayé contre la fausse IA.
 
