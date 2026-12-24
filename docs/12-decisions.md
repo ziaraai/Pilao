@@ -1045,7 +1045,7 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **Tout ou rien.** Un doute sur une ligne (deux « vitres ») est demandé et rien n'est écrit.
   - **Pilao compte.** Le modèle ne donne ni remise ni total calculé : « fais-lui un total de 1 200 € » devient une remise calculée par Pilao, une par taux de TVA. Un prix vient de la personne ou de « Ma liste de prix ».
   - **« Annule » remet l'état d'avant**, gardé dans le journal de l'entreprise.
-  - **Brouillon seulement.** Une facture émise ne change pas (avoir) ; un devis envoyé se copie.
+  - **Un devis déjà envoyé ou accepté ne change qu'après un « oui »**, avec son nouveau total ; l'assistant rappelle que le client a encore l'ancienne version. Une facture émise ne change jamais (avoir).
 - **Alternatives écartées** : un outil par geste (plusieurs allers-retours pour une phrase, un devis à moitié changé en cas de doute) ; laisser le modèle calculer.
 - **Statut** : fait.
 

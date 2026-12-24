@@ -728,7 +728,7 @@ En tant que chef d'entreprise, je donne un ancien devis à l'assistant, en fichi
 **US-8.12 Corriger un brouillon et chiffrer en parlant** (ADR-083, ADR-084)
 En tant que chef d'entreprise, je dis ce qu'il faut changer dans un devis, une facture ou l'étape Prix, sans toucher aux cases.
 - CA1 « Mets 150 m² », « ajoute les vitres à 3 € », « enlève la dernière ligne », « 5 % de remise », « fais-lui un total de 1 200 € » : le brouillon est changé en une fois, le nouveau total est dit. Deux lignes possibles : il demande laquelle, et rien n'est changé.
-- CA2 « Annule » remet le brouillon comme avant. Un devis envoyé ou une facture émise ne change pas : l'assistant dit quoi faire.
+- CA2 « Annule » remet le brouillon comme avant. Un devis déjà envoyé : le nouveau total est dit et rien ne change avant « oui », puis l'assistant rappelle de le renvoyer. Une facture émise ne change pas : l'assistant dit quoi faire.
 - CA3 « 2 h 30 par jour au gymnase B », « reprends les heures proposées », « baisse mes prix de 3 % », « remplis le bordereau » : l'étape Prix est remplie. Une durée dite pour une autre période que la ligne est demandée.
 - CA4 L'assistant ne propose jamais un prix. Une lecture payante est demandée d'abord, avec son prix en crédits.
 
