@@ -330,7 +330,7 @@ class H(BaseHTTPRequestHandler):
         talk = request.get("messages", [])
         answer = (assistant(talk) if len(talk) > 1 and "<question>" in str(talk[1]["content"])
                   else old_quote(prompt) if "devis qu'elle a fait avant" in system
-                  else {"kind": "illisible"} if "document administratif français" in system  # typed by hand
+                  else ["illisible"] if "document administratif français" in system  # typed by hand
                   else {"ok": True} if '{"ok": true}' in system  # lot 5: a model's trial
                   else review(prompt) if "<commentaire>" in prompt
                   else change(system, prompt) if "<comment>" in prompt
