@@ -333,6 +333,13 @@ def unknown_figures(answer: str, given: Iterable[str]) -> list[str]:
 _NUMBER_SAID = re.compile(r"\d+(?:[\s\u00a0\u202f.]\d{3})*(?:[.,]\d+)?")
 
 
+def digits_said(answer: str, texts: Iterable[str]) -> bool:
+    """Every number of the answer is in the person's words, however it is spaced (« 04 78 » for
+    « 0478 », « 850 000 » for « 850 mille »)."""
+    heard = [re.sub(r"\D", "", form) for said in texts for form in said_forms(said)]
+    return all(any(n in digits for digits in heard) for n in re.findall(r"\d+", answer))
+
+
 def number_said(value: Decimal, texts: Iterable[str]) -> bool:
     """The person gave this number, whatever its spaces and its comma, in digits or in words."""
     for text in (form for said in texts for form in said_forms(said)):

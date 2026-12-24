@@ -25,10 +25,12 @@ from app.domain.assistant import euros
 from app.domain.dce import normalize
 from app.domain.deadlines import parse_datetime
 from app.domain.page_search import search, stems
+from app.exports.dc_forms import FORMS
 from app.schemas.assistant import ToolOut
 from app.services import analysis_comments, bid_facts, dce_analysis, missing, pricing
 from app.services import bids as bids_svc
 from app.services.assistant import arguments as arg
+from app.services.assistant import gaps
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import Facts, moment, said
 from app.services.assistant.records import NAMES, card, doubt, pick
@@ -338,7 +340,6 @@ def _requirements(ask: Asker, bid: Bid, data: Data) -> Facts:
 def _documents(ask: Asker, bid: Bid, data: Data) -> Facts:
     checks, _ = dce_analysis.review(ask.db, ask.org, bid, data)
     asked = data.get("required_documents") or []
-    made = missing.latest_documents(ask.db, bid)
     return said(
         nombre=len(checks),
         pieces=[
@@ -350,7 +351,15 @@ def _documents(ask: Asker, bid: Bid, data: Data) -> Facts:
             )
             for c, d in zip(checks, asked, strict=True)
         ][:ROWS],
-        documents_deja_prepares_par_pilao=[kind.upper() for kind in made],
+    ) | _prepared(ask, bid)
+
+
+def _prepared(ask: Asker, bid: Bid) -> Facts:
+    """DC1, DC2… already made, and what they still ask."""
+    made = missing.latest_documents(ask.db, bid)
+    return said(
+        documents_deja_prepares_par_pilao=[FORMS[kind][0] for kind in made],
+        a_completer_dans_ces_documents=gaps.asked_by(made.values())[:ROWS],
     )
 
 
@@ -452,15 +461,19 @@ def _memoir(ask: Asker, bid: Bid) -> Facts:
 
 def _missing(ask: Asker, bid: Bid) -> Facts:
     found = missing.missing_for_bid(ask.db, bid)
-    gaps = found.profile_gaps
+    empty_parts = found.profile_gaps
+    documents = gaps.asked_by(
+        missing.latest_documents(ask.db, bid).values(), {i.key for i in found.items}
+    )
     return said(
-        nombre=len(found.items),
+        nombre=len(found.items) + len(documents),
+        manques_des_documents=documents[:ROWS],
         profil_vide=[
             word
             for word, empty in (
-                ("équipe", gaps.staff),
-                ("matériel", gaps.equipment),
-                ("références", gaps.references),
+                ("équipe", empty_parts.staff),
+                ("matériel", empty_parts.equipment),
+                ("références", empty_parts.references),
             )
             if empty
         ],
@@ -560,6 +573,8 @@ def read_tender(ask: Asker, args: arg.Tender) -> ToolOut:
     analysis = analysis_of(ask, bid)
     if analysis is None or analysis.status != "ready" or analysis.data is None:
         facts = {"dossier": bid.title, "analyse": _state(analysis)}
+        if part == "documents":  # DC1, DC2… are made without the analysis too
+            facts |= _prepared(ask, bid)
         return ToolOut(ok=True, facts=facts, open=href, cards=cards_of(ask, bid))
     get, step = _READ[part]
     return ToolOut(

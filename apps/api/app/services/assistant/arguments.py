@@ -557,12 +557,24 @@ class ChapterRewrite(Arguments):
     instruction: Text | None = Field(default=None, description="Ce qu'il faut y changer.")
 
 
+class Filled(Arguments):
+    missing: Words = Field(description="Le manque, comme read_tender l'écrit : « Lieu et date ».")
+    answer: Text | None = Field(
+        default=None,
+        description="La réponse de la personne. Une case à cocher : les mots du choix, "
+        "seulement si la personne l'a dit.",
+    )
+    remove: Yes = Field(
+        default=False,
+        description="true : l'entreprise ne l'a pas (retire la phrase du mémoire) ou reprend sa "
+        "réponse.",
+    )
+
+
 class MissingFilled(Arguments):
     what: Words = Field(description="Le dossier. " + WHAT)
-    missing: Words = Field(description="Les mots du manque, comme read_tender missing le dit.")
-    answer: Text | None = Field(default=None, description="La réponse de la personne.")
-    remove: Yes = Field(
-        default=False, description="true : retirer la phrase, l'entreprise ne l'a pas."
+    answers: list[Filled] = Field(
+        min_length=1, max_length=30, description="Toutes les réponses données, en une fois."
     )
 
 

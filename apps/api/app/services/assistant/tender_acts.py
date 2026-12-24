@@ -28,7 +28,7 @@ from app.services import (
 )
 from app.services import memoir as memoir_svc
 from app.services.assistant import arguments as arg
-from app.services.assistant import consent
+from app.services.assistant import consent, gaps
 from app.services.assistant.asker import Asker
 from app.services.assistant.dossier import cards_of, dossier_of
 from app.services.assistant.facts import credits_spent, moment, said
@@ -235,6 +235,7 @@ def _forms(ask: Asker, bid: Bid, one: str | None) -> ToolOut:
         documents=[
             said(document=FORMS[d.kind][0], a_completer=len(d.to_complete) or None) for d in made
         ],
+        a_completer=gaps.asked_by(made)[:25] or None,
     )
     if len(made) == 1 and made[0].file_id is not None:
         return out.model_copy(update={"open": f"/fichier/{made[0].file_id}"})
@@ -329,42 +330,6 @@ def rewrite_chapter(ask: Asker, args: arg.ChapterRewrite) -> ToolOut:
         chapitre=section.title,
         credits=None if free else credits_spent(ask, "chapter_regeneration"),
     )
-
-
-def fill_missing(ask: Asker, args: arg.MissingFilled) -> ToolOut:
-    bid = dossier_of(ask, args.what)
-    if isinstance(bid, ToolOut):
-        return bid
-    items = missing.missing_for_bid(ask.db, bid).items
-    wanted = normalize_name(args.missing)
-    exact = [i for i in items if normalize_name(i.text) == wanted]
-    found = exact or [i for i in items if matches(said_words(args.missing), [i.text])]
-    if len(found) != 1:
-        return _asks(
-            ask,
-            bid,
-            "Lequel de ces manques ?" if items else "Il ne manque plus rien dans ce dossier.",
-            manques=[i.text for i in found or items][:25] or None,
-        )
-    item = found[0]
-    if not item.sections:
-        return ToolOut(
-            ok=False,
-            facts={
-                "probleme": f"« {item.text} » se complète dans le profil de l'entreprise ou dans "
-                "le document lui-même, à l'écran."
-            },
-            open=_screen(bid, "memoire"),
-        )
-    if args.remove:
-        left = missing.remove_marker(ask.db, ask.user, bid, item.key)
-        text = f"Phrase retirée : « {item.text} »."
-    elif args.answer is None:
-        return _asks(ask, bid, f"« {item.text} » : quelle est la réponse ?")
-    else:
-        left = missing.answer_marker(ask.db, ask.user, bid, item.key, args.answer)
-        text = f"Complété : « {item.text} » → « {args.answer} »."
-    return _done(ask, bid, text, "memoire", reste_a_completer=len(left.items))
 
 
 # ---------- the notices --------------------------------------------------------------------

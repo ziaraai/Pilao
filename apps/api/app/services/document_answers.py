@@ -68,7 +68,8 @@ def _option(said: str, line: Line) -> str:
     return near[0]
 
 
-def _checked(line: Line, text: str) -> str:
+def checked(line: Line, text: str) -> str:
+    """The answer as the document will say it: clean, or the words of the boxes ticked."""
     text = str(storable(text)).strip()
     if not text:
         raise ApiError(422, "empty_answer", "Écrivez la réponse avant de valider.")
@@ -126,7 +127,7 @@ def fill(
     change: dict[str, str | int] = {}
     for s in said:
         line = lines[s.key]
-        text = None if s.text is None else _checked(line, s.text)
+        text = None if s.text is None else checked(line, s.text)
         here[s.key] = text
         if s.keep and text is not None:
             filed = profile_change(s.key, text)

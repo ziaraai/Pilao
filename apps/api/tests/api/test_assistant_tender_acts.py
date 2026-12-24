@@ -167,14 +167,87 @@ def test_what_is_missing_is_filled_or_taken_out(
     items = [i for i in c.get(f"/bids/{bid}/missing").json()["items"] if i["sections"]]
     assert items, "the model leaves something to complete"
     text = items[0]["text"]
-    asked = use(c, "fill_missing", what=what, missing=text)
+    asked = use(c, "fill_missing", what=what, answers=[{"missing": text}])
     assert not asked["ok"] and text in asked["facts"]["a_demander"]
-    out = use(c, "fill_missing", what=what, missing=text, answer="trois agents")
+    out = use(c, "fill_missing", what=what, answers=[{"missing": text, "answer": "trois agents"}])
     assert out["ok"] and "trois agents" in out["facts"]["fait"], out
     left = c.get(f"/bids/{bid}/missing").json()["items"]
     assert text not in [i["text"] for i in left if i["sections"]]
     assert "trois agents" in str(c.get(f"/memoirs/{memoir['id']}").json()["sections"])
-    assert not use(c, "fill_missing", what=what, missing="couleur du camion", remove=True)["ok"]
+    unknown = [{"missing": "couleur du camion", "remove": True}]
+    assert not use(c, "fill_missing", what=what, answers=unknown)["ok"]
+
+
+def use_bid(c: TestClient) -> str:
+    return f"/bids/{c.get('/bids').json()[0]['id']}/documents"
+
+
+def gap(facts: dict[str, Any], label: str) -> dict[str, Any]:
+    return next(dict(g) for g in facts if g["manque"] == label)  # type: ignore[index]
+
+
+def test_the_documents_are_explained_then_filled_in_one_go(c: TestClient, db: Session) -> None:
+    """ADR-078: « seul, à Lyon le 5 janvier, le téléphone c'est… » is written in DC1 and DC2."""
+    use(c, "create_tender", title="Nettoyage de l'école")
+    made = use(c, "work_on_tender", what="école", step="forms", form="dc1")
+    assert gap(made["facts"]["a_completer"], "Lieu et date")["dans"] == "DC1"
+    use(c, "work_on_tender", what="école", step="forms", form="dc2")
+    read = use(c, "read_tender", what="école", part="documents")["facts"]
+    alone = gap(read["a_completer_dans_ces_documents"], "Seul ou en groupement")
+    assert alone["cases_a_cocher"][0] == "Le candidat se présente seul"
+    assert "votre entreprise répond en son nom" in alone["explication"]
+    signed = gap(read["a_completer_dans_ces_documents"], "Lieu et date")
+    assert signed["dans"] == "DC1, DC2"
+    everything = use(c, "read_tender", what="école", part="missing")["facts"]
+    assert gap(everything["manques_des_documents"], "Téléphone")
+
+    conversation = talk(c)
+    says(db, conversation, "seul, à Lyon le 5 janvier 2027, et le téléphone c'est le 0478 111213")
+    out = use(
+        c,
+        "fill_missing",
+        conversation,
+        what="école",
+        answers=[
+            {"missing": "seul ou en groupement", "answer": "seul"},
+            {"missing": "Lieu et date", "answer": "Lyon, le 5 janvier 2027"},
+            {"missing": "Téléphone", "answer": "04 78 11 12 13"},
+            {"missing": "Sous-traitance", "answer": "peut-être"},
+            {"missing": "Chiffre d'affaires N-1", "answer": "850 000 €"},
+        ],
+    )
+    facts = out["facts"]
+    assert out["ok"] and out["open"].endswith("?onglet=documents"), out
+    assert "« Seul ou en groupement » : Le candidat se présente seul" in facts["fait"]
+    assert facts["documents_mis_a_jour"] == ["DC1", "DC2"]
+    assert "Téléphone" in str(facts["garde_dans_le_profil_pour_tous_les_dossiers"])
+    assert c.get("/profile/company").json()["phone"] == "04 78 11 12 13"
+    # what was not said is asked: a box, and a figure of the company that nobody gave
+    assert "Sous-traitance" in facts["a_demander"] and "850" not in str(facts["fait"])
+    assert "Chiffre d'affaires N-1" in facts["a_demander"]
+    assert c.get("/profile").json()["revenue_y1_cents"] is None
+    left = use(c, "read_tender", what="école", part="documents")["facts"]
+    asked = [g["manque"] for g in left["a_completer_dans_ces_documents"]]
+    assert "Lieu et date" not in asked and "Téléphone" not in asked and "Sous-traitance" in asked
+
+    # a line already filled is corrected, for this dossier only; then taken back
+    says(db, conversation, "finalement le téléphone, mets le 06 01 02 03 04")
+    again = [{"missing": "Téléphone", "answer": "06 01 02 03 04"}]
+    assert use(c, "fill_missing", conversation, what="école", answers=again)["ok"]
+    assert c.get("/profile/company").json()["phone"] == "04 78 11 12 13"
+    back = [{"missing": "Téléphone", "remove": True}]
+    assert use(c, "fill_missing", conversation, what="école", answers=back)["ok"]
+    lines = c.get(use_bid(c)).json()[0]["latest"]["lines"]
+    assert next(x for x in lines if x["label"] == "Téléphone")["value"] == "04 78 11 12 13"
+
+
+def test_an_answer_waits_for_its_document(c: TestClient) -> None:
+    use(c, "create_tender", title="Nettoyage de l'école")
+    answers = [{"missing": "Lieu et date", "answer": "Lyon, demain"}]
+    out = use(c, "fill_missing", what="école", answers=answers)
+    assert out["ok"] and "pas encore générés" in out["facts"]["a_savoir"]
+    made = use(c, "work_on_tender", what="école", step="forms", form="dc1")
+    assert "Lieu et date" not in str(made["facts"]["a_completer"])
 
 
 def test_the_forms_are_prepared(c: TestClient) -> None:

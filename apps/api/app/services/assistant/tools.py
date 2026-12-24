@@ -41,6 +41,7 @@ from app.services.assistant import (
     dossier,
     drafts,
     files,
+    filling,
     journal,
     sending,
     tender_acts,
@@ -861,9 +862,11 @@ TOOLS: dict[str, Tool] = {
         _bids_open,
     ),
     "fill_missing": Tool(
-        "Compléter une information qui manque dans le mémoire, ou retirer sa phrase.",
+        "Écrire ce que la personne répond à ce qui manque dans les documents (DC1, DC2, listes, "
+        "planning) et dans le mémoire, ou corriger une ligne d'un document. Plusieurs réponses "
+        "en une fois. Gratuit.",
         arg.MissingFilled,
-        tender_acts.fill_missing,
+        filling.fill_missing,
         _bids_open,
     ),
     "follow_notice": Tool(

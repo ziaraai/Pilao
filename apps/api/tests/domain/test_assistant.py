@@ -165,3 +165,18 @@ def test_the_one_on_the_screen(text: str) -> None:
 @pytest.mark.parametrize("text", ["", "Dupont", "ce dossier de la mairie", "le devis n° 41", "r-1"])
 def test_a_name_is_not_the_one_on_the_screen(text: str) -> None:
     assert not assistant.this_one(text)
+
+
+@pytest.mark.parametrize(
+    ("answer", "said", "known"),
+    [
+        ("04 78 11 12 13", "le téléphone c'est le 0478 111213", True),
+        ("850 000 €", "on a fait 850000 euros", True),
+        ("12 rue de la Paix, 69001 Lyon", "douze rue de la Paix à Lyon 69001", True),
+        ("Lyon", "à Lyon", True),  # no number: nothing to check
+        ("850 000 €", "je ne sais pas", False),
+        ("14 salariés", "on est une petite équipe", False),
+    ],
+)
+def test_the_numbers_of_an_answer_were_said(answer: str, said: str, known: bool) -> None:
+    assert assistant.digits_said(answer, [said]) is known
