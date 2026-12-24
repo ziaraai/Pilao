@@ -84,10 +84,10 @@ export default function Privacy() {
       <Section title="3. L'intelligence artificielle">
         <List>
           <li>
-            Pilao utilise des modèles d&apos;IA pour lire les DCE et rédiger les
-            brouillons. Les extraits nécessaires (DCE, données de votre profil,
-            passages de vos anciens mémoires) leur sont envoyés au moment de la
-            tâche.
+            Pilao utilise des modèles d&apos;IA pour lire les DCE et les devis
+            que vous importez, et pour rédiger les brouillons. Les extraits
+            nécessaires (DCE, devis importés, données de votre profil, passages
+            de vos anciens mémoires) leur sont envoyés au moment de la tâche.
           </li>
           <li>
             <strong>Vos données n&apos;entraînent aucun modèle.</strong> Les

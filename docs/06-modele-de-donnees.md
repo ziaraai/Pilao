@@ -413,7 +413,19 @@ quotes (                   -- le devis de l'entreprise : un par dossier, ou sans
   sent_at null, sent_to null, decided_at null,      -- sent_to : envoyé par e-mail depuis Pilao (ADR-077, migration 0053)
   mail_waiting jsonb null,  -- l'e-mail demandé avant que le PDF soit prêt : il part avec lui ; aussi sur crm_invoices et crm_orders
   lost_reason text null check (lost_reason in ('price','delay','competitor','no_follow_up','other')),
-  issued_on date null, total_ht_cents bigint null   -- date et total du document préparé
+  issued_on date null, total_ht_cents bigint null,  -- date et total du document préparé
+  -- devis importé (ADR-080, migration 0056) ; dans added_lines, price_cents négatif : une remise
+  dated_on date null,        -- la date d'origine : celle du document, à la place du jour où il est préparé
+  source_file_id null        -- le fichier déposé, supprimé avec le devis
+)
+
+quote_imports (            -- un devis fait avant Pilao, lu puis relu (ADR-080, migration 0056)
+  id, org_id, file_id,     -- plusieurs photos : un seul PDF
+  status text check (status in ('reading','ready','error','saved')), error null,
+  photo bool,              -- lu sur une image : tout est à vérifier
+  found jsonb null,        -- ce qui a été lu et gardé : client, numéro, date, lignes, TVA, totaux, notes [{on, text}]
+  text null,               -- le texte d'un Excel ou d'un Word, montré à côté du formulaire
+  quote_id null, created_by null
 )
 ```
 

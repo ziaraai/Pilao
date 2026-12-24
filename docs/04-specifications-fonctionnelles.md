@@ -600,6 +600,18 @@ En tant qu'utilisateur du CRM, je retrouve un devis, un contrat ou un chantier p
 - CA3 Le filtre, les mots et les dates sont dans l'adresse : recharger, revenir en arrière ou partager le lien garde la liste.
 - CA4 Un compte sans « Voit les prix » ne trouve ni devis, ni facture, ni commande.
 
+**US-7.20 Importer un devis fait avant Pilao** (ADR-080)
+En tant que chef d'entreprise, je dépose un ancien devis (Excel, PDF, Word ou photo) et je le retrouve dans « Devis », avec son client dans « Clients », sans rien retaper.
+- CA1 « Importer un devis » dans la liste des devis et dans « Nouveau devis ». On glisse un fichier, on le choisit, ou, sur un téléphone, « Prendre une photo » puis « Prendre la page suivante ». Des photos déposées ensemble (6 au plus) sont les pages d'un même devis ; plusieurs Excel, PDF ou Word sont des devis différents. Le prix en crédits est sur le bouton « Lire le devis ».
+- CA2 La lecture se fait en arrière-plan : on peut partir, le devis attend dans « À relire », et la liste des devis le rappelle. Une lecture qui échoue rend le crédit : « Relancer la lecture » ou « Saisir à la main ».
+- CA3 La relecture montre le fichier déposé à côté du formulaire (ses pages, ou le texte d'un Excel et d'un Word). En jaune : ce qui n'a pas été lu, ce qui n'est pas écrit dans le fichier, ce qui ne tombe pas juste (quantité × prix, somme des lignes, total écrit). « Total juste : 400,00 € HT » quand tout tombe juste. Un devis lu sur une photo le dit en haut.
+- CA4 Le client : « Déjà dans mes clients » quand le SIRET, sinon le nom, sinon l'e-mail est connu ; sa fiche n'est complétée que dans ses cases vides. Sinon « Nouveau client », avec ce qui a été lu, modifiable.
+- CA5 Le devis garde son numéro et sa date d'origine ; sans numéro, Pilao donne le sien. Un numéro déjà pris est dit à la relecture et refusé à l'enregistrement. Une date à venir est refusée. Le numéro proposé ensuite suit le devis le plus récent par sa date, jamais un ancien devis importé après coup.
+- CA6 Une remise s'écrit en ligne à prix négatif ; elle ne dépasse jamais le montant du devis, n'est pas une option et ne va pas dans « Ma liste de prix ». Vrai aussi pour un devis fait dans Pilao.
+- CA7 « Où en est ce devis ? » : brouillon, envoyé, accepté ou perdu. Un ancien devis accepté compte au jour de sa date, pas dans le mois de l'import. Pilao fait son Word et son PDF comme pour tout devis ; « voir le fichier d'origine » reste sur sa page.
+- CA8 « Ne pas importer » efface le fichier. Un import jamais enregistré est effacé avec son fichier au bout de 30 jours. Supprimer le devis supprime son fichier d'origine.
+- CA9 Réservé au module CRM et aux comptes qui voient les prix.
+
 ---
 
 ## Module 8 — Assistant (ADR-069 à ADR-076)

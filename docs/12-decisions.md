@@ -990,3 +990,19 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Pas mesuré** : le temps gagné avec le vrai modèle (aucune clé dans l'environnement de développement). Il se lit dans l'administration, « Coûts IA » : durée et coût moyens de la tâche « assistant », avant et après la mise en ligne.
 - **Alternatives écartées** : un modèle plus petit pour choisir l'outil (deux modèles à régler, deux mémoires, plus d'erreurs sur quarante outils) ; ne donner que les outils devinés utiles (le début changerait à chaque question et ne serait plus gardé) ; répondre au fil de l'eau (un chiffre serait lu avant d'être vérifié).
 - **Statut** : fait ; à confirmer sur les chiffres de production.
+
+## ADR-080 — Importer un devis fait avant Pilao
+
+- **Date** : 2026-12-24
+- **Contexte** : une entreprise a ses anciens devis dans Excel ou sur papier. Elle veut les retrouver dans Pilao, client compris, sans les retaper ; dans la fenêtre des devis d'abord, en les donnant à l'assistant ensuite.
+- **Décision** :
+  - **Lu, montré à côté du fichier, enregistré d'un clic.** Rien n'entre dans « Devis » ni dans « Clients » avant « Enregistrer le devis ». Un chiffre mal lu sur une photo irait sinon dans les statistiques et sur une facture.
+  - **Le modèle recopie, Pilao vérifie.** Quand le fichier a du texte, un numéro, un SIRET, un e-mail ou un montant qui n'y est pas écrit est retiré. Pilao refait quantité × prix, la somme des lignes et le total écrit ; l'écart est dit. Sur une photo, ce que le calcul ne confirme pas est en jaune.
+  - **Son numéro, sa date, son fichier.** `quotes.dated_on` remplace le jour de préparation sur le document ; envoyé ou accepté, il compte à cette date ; l'original reste joint. Le numéro proposé ensuite suit le devis le plus récent par sa date.
+  - **Le client retrouvé** par son SIRET, sinon son nom, sinon son e-mail ; une fiche existante n'est complétée que dans ses cases vides.
+  - **Une remise est une ligne à prix négatif**, pour tout devis de Pilao : elle ne dépasse pas le devis, n'est ni une option ni une prestation de la liste de prix, et n'a pas de coût.
+  - **Deux taux de TVA** : Pilao n'en gère qu'un par devis ; le HT est juste, l'écart est dit, le fichier d'origine fait foi.
+  - **1 crédit par devis lu**, réglable dans l'administration, rendu si la lecture échoue. C'est la première action payante du module CRM : une entreprise qui n'a que le CRM voit donc ses crédits.
+- **Alternatives écartées** : ranger seulement le fichier (ni montant, ni relance, ni copie) ; enregistrer sans relecture ; un modèle d'Excel à remplir (c'est retaper).
+- **Pas essayé** : un vrai devis lu par le vrai modèle (aucune clé dans l'environnement de développement). À faire à la mise en ligne, avec un Excel et une photo.
+- **Statut** : fait.
