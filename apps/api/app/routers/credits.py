@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 
 from app.core.deps import CurrentAuth, ScopedDb
-from app.modules import PAID_ACTIONS
+from app.modules import MODULE_OF_ACTION, PAID_ACTIONS, has_module
 from app.schemas.credits import CreditsOut, HistoryOut, PlanBriefOut, PriceOut
 from app.services import credits as svc
 
@@ -23,7 +23,11 @@ def my_credits(ctx: CurrentAuth, db: ScopedDb) -> CreditsOut:
         extra=balance.extra,
         total=balance.total,
         renews_on=balance.renews_on,
-        prices=[PriceOut(action=a.key, name=a.name, credits=prices[a.key]) for a in PAID_ACTIONS],
+        prices=[  # only what this company can do
+            PriceOut(action=a.key, name=a.name, credits=prices[a.key])
+            for a in PAID_ACTIONS
+            if has_module(ctx.org, MODULE_OF_ACTION[a.key])
+        ],
         history=[
             # the note a super admin writes with a top-up stays in the administration
             HistoryOut(**{**vars(r), "reason": None if r.kind == "grant" else r.reason})

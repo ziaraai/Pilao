@@ -28,6 +28,7 @@ PRICES = {
     "price_read": 1,
     "surface_read": 1,
     "quote_draft": 1,
+    "quote_import": 1,
 }
 
 
@@ -100,6 +101,16 @@ def test_credits_page(make_client: Factory, outbox: Outbox) -> None:
     ]
     [line] = body["history"]
     assert (line["kind"], line["credits"], line["action_name"]) == ("welcome", 7, None)
+
+
+def test_the_prices_are_those_of_the_company_s_modules(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    org = org_of(db, "user1@example.fr")
+    org.modules = ["crm"]
+    db.commit()
+    assert [p["action"] for p in c.get("/credits").json()["prices"]] == ["quote_import"]
 
 
 def test_no_euro_on_the_client_side(make_client: Factory, outbox: Outbox) -> None:

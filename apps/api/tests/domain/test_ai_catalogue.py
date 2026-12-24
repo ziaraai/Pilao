@@ -25,7 +25,7 @@ def test_usable() -> None:
     assert not usable(replace(M, completion_usd=-1.0), needs_images=False)
     assert not usable(M, needs_images=True)
     assert usable(replace(M, reads_images=True), needs_images=True)
-    assert NEEDS_IMAGES == {"compliance_reading"}
+    assert NEEDS_IMAGES == {"compliance_reading", "quote_import"}
 
 
 def test_eur_per_million() -> None:
