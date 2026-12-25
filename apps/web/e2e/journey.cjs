@@ -1157,9 +1157,10 @@ function fakeMicrophone() {
   await quoteWord.saveAs(`${S}/devis.docx`);
   const quoteText = docxText(`${S}/devis.docx`);
   for (const expected of [
-    `Devis n° D-${year}-0001`,
+    `DEVIS\nN° D-${year}-0001`,
     "Entreprise générale Exemple",
-    "Mme Exemple — contact@eg-exemple.fr",
+    "À l'attention de Mme Exemple",
+    "contact@eg-exemple.fr",
     "Nettoyage avant OPR",
     "Total TTC",
   ])
@@ -1221,14 +1222,14 @@ function fakeMicrophone() {
   await lumpWord.saveAs(`${S}/devis-forfait.docx`);
   const lumpText = docxText(`${S}/devis-forfait.docx`);
   for (const expected of [
-    "Devis n° EG-2026-119",
+    "DEVIS\nN° EG-2026-119",
     "Nettoyage de fin de chantier",
     "Évacuation des déchets",
     "Prix global et forfaitaire HT",
   ])
     if (!lumpText.includes(expected))
       throw new Error(`the lump-sum quote lacks « ${expected} »`);
-  if (lumpText.includes("Prix unitaire HT"))
+  if (lumpText.includes("PU HT"))
     throw new Error("the lump-sum quote shows its unit prices");
   await page.screenshot({
     path: `${S}/consultation-devis.png`,
