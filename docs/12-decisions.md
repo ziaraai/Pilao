@@ -1095,3 +1095,20 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **Tout se voit et se retire** dans « Rappels et historique », par la personne seule ; ses collègues n'y ont pas accès.
 - **Alternatives écartées** : une mémoire que l'IA remplit d'elle-même (personne ne saurait ce qu'elle retient) ; une mémoire commune à l'entreprise (les conversations sont personnelles) ; rappels qui se répètent (non demandé ; un contrat a déjà ses passages).
 - **Statut** : fait.
+
+## ADR-088 — L'assistant cherche sur Internet
+
+- **Date** : 2026-12-25
+- **Contexte** : Abdraouf a demandé à l'assistant l'adresse du consulat d'Algérie à Saint-Étienne pour en faire un client. L'assistant ne connaissait que Pilao et le registre des entreprises : il a répondu qu'il ne pouvait pas.
+- **Décision** :
+  - **Un outil de plus, `search_web`**, que l'assistant prend seul quand Pilao n'a pas la réponse : coordonnées d'un organisme, horaires, règle, prix public. La réponse montre ses sites (quatre au plus), qui s'ouvrent à côté de Pilao, et la suite se fait d'un trait : « ajoute-le comme client ».
+  - **Le même modèle que d'habitude.** OpenRouter donne un outil de recherche à n'importe quel modèle ; « Recherche sur Internet » a sa ligne dans les modèles de l'administration, et un modèle n'y est enregistré que s'il a vraiment trouvé une page.
+  - **Un appel à part, qui ne reçoit que la question** : ni la conversation, ni le nom de l'entreprise, ni son profil. Les pages sont écrites par n'importe qui : elles n'atteignent pas la boucle qui agit, il n'en revient qu'un texte court et des liens. Il est marqué comme une donnée, et ce qui part attend toujours un « oui » (ADR-077).
+  - **Une réponse sans page est jetée** : ce serait la mémoire du modèle. Un numéro de téléphone que l'assistant dirait sans l'avoir reçu est refusé, comme un chiffre.
+  - **Moteur Exa**, le même avec tous les modèles et au prix connu ; la recherche propre à chaque fournisseur n'a ni le même prix ni la même limite. `WEB_SEARCH_ENGINE` le change.
+  - **Ce qui vient d'Internet n'est jamais une donnée de l'entreprise** : ni dans le mémoire, ni dans les documents, ni dans les prix. Dans la fiche d'un client, seulement sur l'ordre de la personne. Pas de recherche sur un particulier.
+  - **50 recherches par jour et par entreprise**, dans le budget d'IA du mois, journalisées dans `ai_calls`. Aucun crédit pour le client.
+  - **Allumée au départ, avec « Essayer la recherche » dans l'administration** (la question, la réponse, les sites, le prix) et un interrupteur.
+- **Alternatives écartées** : passer tout l'assistant à un autre modèle (inutile, et la recherche Google de Gemini ne se limite pas) ; donner la recherche au modèle qui agit (une page pourrait lui donner des ordres) ; un moteur de recherche à part (une clé et un sous-traitant de plus à gérer).
+- **Reste ouvert** : l'essai avec le vrai service, et l'information des clients (Q32).
+- **Statut** : fait, à essayer.

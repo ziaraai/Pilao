@@ -144,6 +144,7 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [x] VOC-3k L'assistant change les lignes, la remise et le total d'un brouillon, et remplit l'étape Prix (US-8.12, ADR-083, ADR-084)
 - [x] VOC-3l Tous les fichiers donnés à l'assistant, rangés au bon endroit ou seulement lus (US-8.13, ADR-085)
 - [x] VOC-3m Le point du jour, les rappels, ce qu'il faut retenir, les anciennes conversations (US-8.14, US-8.15, ADR-086, ADR-087)
+- [x] VOC-3n L'assistant cherche sur Internet ce que Pilao n'a pas, avec ses sites ; « Essayer la recherche » dans l'administration (US-8.16, US-6.25, ADR-088). À essayer avec le vrai service
 - [ ] VOC-4 Trente questions types, limite de minutes
 
 ## V2 (après validation)

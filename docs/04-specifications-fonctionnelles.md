@@ -469,6 +469,11 @@ En tant qu'exploitant, je veux voir chaque fichier partir, retrouver tous les fi
 - CA3 : en rouge quand il reste moins de 5 $ ou moins d'un dixième du forfait ; un dépassement ou une facture ElevenLabs à payer est dit. « Recharger chez … » ouvre le bon compte.
 - CA4 : une clé ElevenLabs sans l'accès « User » en lecture : la carte dit comment le donner.
 
+**US-6.25 La recherche sur Internet de l'assistant** (ADR-088)
+- CA1 : Réglages, « Recherche sur Internet de l'assistant » : un interrupteur, pour toutes les entreprises.
+- CA2 : « Essayer la recherche » fait une vraie recherche et montre la question, la réponse, les sites et le prix ; un échec dit pourquoi (clé, modèle, aucune page trouvée).
+- CA3 : le modèle se choisit avec les autres ; il n'est enregistré que s'il a trouvé une page. Chaque recherche est dans « Coûts de l'IA ».
+
 ## Module 7 — CRM
 
 Un second espace de Pilao, vendu en module (ADR-058) : la gestion commerciale de tous les jours d'une PME de services. En quatre lots : 1. Ventes (**fait**) ; 2. Exécution (**fait**, ADR-059) ; 3. Chiffres (**fait**, ADR-060) ; 4. Logistique (**fait**, ADR-061) (`docs/10-roadmap-taches.md`). Conception : `docs/superpowers/specs/2026-12-16-module-crm-lot1-ventes-design.md`. Le module « CRM » n'est jamais donné par défaut : il s'active par formule ou entreprise par entreprise dans l'admin. Aucun appel d'IA, aucun crédit.
@@ -751,6 +756,15 @@ En tant qu'utilisateur, je demande à l'assistant de me rappeler une chose, ou d
 - CA2 À l'heure dite : un point rouge sur la bulle, une carte avec « C'est fait », « Plus tard » et la fiche concernée, et un e-mail à la personne. « Reporte-le à mardi » le déplace.
 - CA3 « Retiens que Dupont veut ses factures le 25 » : l'assistant en tient compte à chaque question. Il ne retient rien de lui-même, ni mot de passe, ni numéro de carte. « Oublie que… » l'efface.
 - CA4 « Rappels et historique », en haut de la fenêtre : les rappels, ce qui est retenu, les conversations des 90 derniers jours ; rouvrir, supprimer. Chacun ne voit que les siens.
+
+**US-8.16 Chercher sur Internet** (ADR-088)
+En tant qu'utilisateur, je demande à l'assistant ce que Pilao n'a pas : l'adresse d'un consulat, les horaires d'une mairie, une règle.
+- CA1 L'assistant regarde d'abord dans Pilao, puis cherche sur Internet sans qu'on lui dise où. Il ne répond pas « je ne peux pas » à une information publique.
+- CA2 Sous la réponse, les sites où il l'a trouvée ; ils s'ouvrent dans un autre onglet. Deux sites qui se contredisent : il le dit.
+- CA3 « Ajoute-le comme client » : la fiche est créée avec l'adresse et le téléphone trouvés, à relire.
+- CA4 Rien de trouvé : il le dit, sans rien inventer. Il ne cherche pas l'adresse ni la vie d'un particulier.
+- CA5 Ce qui vient d'Internet n'entre jamais dans un mémoire, un document ou un prix.
+- CA6 À la voix aussi. Au plus 50 recherches par jour et par entreprise ; aucun crédit.
 
 ## Module 9 — Lecteur de fichiers (ADR-082)
 

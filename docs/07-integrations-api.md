@@ -95,6 +95,11 @@ Les appels d'IA passent par LiteLLM (`app/ai/llm.py`). L'administration (lot 5, 
 - Prix relevés le 2026-12-23 : environ 0,004 $ la minute écoutée et 13 $ le million de signes lus (Voxtral, de Mistral). Voix françaises de Voxtral 3 : Marie (`voice_592`), Manon, Léa, Camille ; pas de voix d'homme en français parmi les voix prêtes.
 - `provider.data_collection: "deny"` est envoyé aussi : si aucun fournisseur ne l'accepte, l'essai échoue et la voix reste éteinte.
 
+**La recherche sur Internet** (ADR-088, `app/ai/web_search.py`). Formats lus dans la bibliothèque officielle le 2026-12-25, **à vérifier au premier vrai essai** (« Essayer la recherche » dans l'administration le fait) :
+- `POST /chat/completions` avec `tools: [{type: "openrouter:web_search", parameters}]` : OpenRouter fait la recherche et rend la réponse finale, sans tour de plus. Paramètres envoyés : `engine: "exa"` (aussi `auto`, `native`, `firecrawl`, `parallel`, `perplexity`), `max_results`, `max_uses`, `max_characters`, `user_location` (France).
+- Les pages sont dans `choices[0].message.annotations[]` : `{type: "url_citation", url_citation: {url, title}}`.
+- Le prix est dans `usage.cost` (dollars, tout compris) ; à défaut, `usage.server_tool_use_details.web_search_requests` × `WEB_SEARCH_USD`. Prix d'Exa relevé dans des sources qui ne disent pas la même chose : 0,005 à 0,007 $ par recherche, plus la lecture par le modèle.
+
 ## 7 bis. ElevenLabs — la conversation en temps réel (ADR-073)
 
 Formats lus dans leurs bibliothèques officielles (Python et `@elevenlabs/client` 1.44.1) le 2026-12-23, **à vérifier au premier vrai essai** (« Essayer la conversation » le fait de bout en bout). Tout passe par `app/ai/realtime.py`, en-tête `xi-api-key`, adresse `ELEVENLABS_API_URL`.

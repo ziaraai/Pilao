@@ -113,6 +113,11 @@ export default function ProcessingAgreement() {
             .
           </li>
           <li>
+            Recherche sur Internet de l&apos;assistant : Exa (États-Unis), par
+            OpenRouter, qui reçoit la question seule ; Pilao n&apos;y joint ni
+            le nom de l&apos;entreprise ni celui de l&apos;utilisateur.
+          </li>
+          <li>
             Voix de la conversation en temps réel avec l&apos;assistant, quand
             elle est proposée : ElevenLabs (États-Unis), sans enregistrement ni
             conservation, et sans entraînement de ses modèles. Garanties du

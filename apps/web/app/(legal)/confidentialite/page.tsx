@@ -109,6 +109,14 @@ export default function Privacy() {
             option ; Pilao ne garde aucun son.
           </li>
           <li>
+            <strong>La recherche sur Internet</strong> : quand Pilao n&apos;a
+            pas la réponse, l&apos;assistant peut la chercher sur Internet.
+            Seule la question part à un moteur de recherche, par OpenRouter ;
+            Pilao n&apos;y joint ni votre nom, ni celui de votre entreprise, ni
+            vos fichiers, ni le reste de la conversation. Les sites trouvés sont
+            sous la réponse.
+          </li>
+          <li>
             <strong>La conversation en temps réel</strong>, quand elle vous est
             proposée : le micro reste ouvert jusqu&apos;à la fin de la
             conversation, même quand Pilao répond, pour que vous puissiez lui
@@ -151,6 +159,10 @@ export default function Privacy() {
               }
             </Fact>
             .
+          </li>
+          <li>
+            Recherche sur Internet de l&apos;assistant : Exa (États-Unis),
+            choisi par OpenRouter, qui reçoit la question seule.
           </li>
           <li>
             Conversation en temps réel avec l&apos;assistant, seulement quand
