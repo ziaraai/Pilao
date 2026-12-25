@@ -27,6 +27,13 @@ def test_a_site_is_given_once_and_four_at_most() -> None:
     assert [s.host for s in found] == ["site0.test", "site1.test", "site2.test", "site3.test"]
 
 
+def test_one_page_of_each_site() -> None:
+    """Seen with the real service: three pages of the same ministry, and no other site."""
+    notes = [cited(f"https://www.ville.test/{n}") for n in range(3)] + [cited("https://b.test/1")]
+    found = sites("lue sur https://www.ville.test/2", notes)
+    assert [s.url for s in found] == ["https://www.ville.test/2", "https://b.test/1"]
+
+
 def test_only_a_public_page_is_a_site() -> None:
     for url in (
         "javascript:alert(1)",

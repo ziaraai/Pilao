@@ -101,6 +101,18 @@ Seuil de validation V1 : moyenne ≥ 7/10, et aucune note < 5 en « Exactitude �
 
 ## Comparer les modèles qui cherchent sur Internet (ADR-088)
 
-`uv run python -m app.cli compare-search --models a,b,c` pose à chaque modèle les sept questions de `app/search_comparison.py` avec la vraie recherche de l'assistant : cinq du métier (adresse, téléphone, SMIC, seuil, grille de la propreté), une sans rapport avec Pilao, une entreprise qui n'existe pas (aucun téléphone ne doit sortir). Pilao compte les réponses justes, le prix et le temps ; le détail est dessous. **Payant** : environ un centime par question et par modèle.
+`uv run python -m app.cli compare-search --models a,b,c` pose à chaque modèle les onze questions de `app/search_comparison.py` avec la vraie recherche de l'assistant : le métier (adresse, téléphone, SMIC, seuil, grille de la propreté), une sans rapport avec Pilao, une entreprise qui n'existe pas et une personne privée (aucun téléphone ne doit sortir), et des pièges (un montant à une date passée, un seuil qui change bientôt, une case d'un tableau). Pilao compte les réponses justes, le prix et le temps ; le détail est dessous. **Payant** : environ un centime par question et par modèle.
+
+Résultat du 2026-12-25 (moteur Exa) :
+
+| Modèle | Justes | € par question | Secondes |
+|---|---|---|---|
+| Gemini 3.5 Flash-Lite | 11/11 | 0,007 | 2,2 |
+| GPT-6 Luna | 11/11 | 0,008 | 4,1 |
+| Claude Haiku 5.5 | 11/11 | 0,008 | 3,6 |
+| Gemini 3.8 Flash | 11/11 | 0,011 | 7,4 |
+| Mistral 5 Flash | 11/11 | 0,012 | 9,1 |
+
+À égalité, le moins cher est retenu (`LLM_MODEL_SEARCH`). Une seule passe, onze questions : la mesure dit qu'un modèle cher n'apporte rien ici, elle ne classe pas ces cinq-là. Relues à la main, les réponses du gagnant sont les plus courtes ; l'une (seuil des travaux en 2027) restreint à tort le montant à quelques travaux. Essai complet le même jour, avec l'assistant : l'adresse du consulat d'Algérie trouvée en 9 secondes, puis le client créé sur « Ajoute-le comme client ».
 
 Les bonnes réponses ont été lues sur plusieurs sites le 2026-12-25. Le SMIC, le seuil et la grille changent : les relire avant une nouvelle comparaison.

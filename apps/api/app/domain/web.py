@@ -60,7 +60,7 @@ def _host(url: str) -> str | None:
 
 
 def sites(text: str, annotations: object) -> list[Site]:
-    """The pages the answer comes from: those its text names first, each once."""
+    """The pages the answer comes from: those its text names first, one of each site."""
     found: dict[str, Site] = {}
     for note in annotations if isinstance(annotations, list) else []:
         kind = note.get("type") if isinstance(note, dict) else None
@@ -73,7 +73,10 @@ def sites(text: str, annotations: object) -> list[Site]:
             continue
         title = " ".join(str(page.get("title") or "").split()) or host
         found[url] = Site(url, _cut(title, TITLE), host)
-    return sorted(found.values(), key=lambda s: s.url not in text)[:SITES]
+    first: dict[str, Site] = {}
+    for site in sorted(found.values(), key=lambda s: s.url not in text):
+        first.setdefault(site.host, site)
+    return list(first.values())[:SITES]
 
 
 def _named(link: re.Match[str]) -> str:

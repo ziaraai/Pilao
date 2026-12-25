@@ -26,6 +26,7 @@ def test_an_answer_is_right_when_it_holds_what_was_checked() -> None:
     phone = Question("téléphone ?", (r"04 ?77 ?48 ?77 ?48",))
     assert right(phone, found("Tél. 04 77 48 77 48."))
     assert right(phone, found("Tél. 04.77.48.77.48."))  # however it is written
+    assert right(phone, found("Tél. +33 4 77 48 77 48."))
     assert not right(phone, found("Tél. 04 77 48 77 49."))
     assert not right(phone, found(""))
     price = Question("SMIC ?", (r"12,51",))
