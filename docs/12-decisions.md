@@ -1143,7 +1143,8 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **Un devis au numéro saisi à la main** (« EG-2026-118 ») ne consomme plus de numéro de la série, et le suivant le suit, jusqu'à ce qu'un préfixe ou un premier numéro soit choisi dans les réglages.
   - **Un nouveau devis commence avec** la validité, la TVA, l'acompte et les conditions de règlement de l'entreprise. L'acompte d'un devis accepté est proposé à la facturation.
 - **Alternatives écartées** : un éditeur de modèle (trop long à prendre en main, et chaque entreprise pourrait retirer une mention obligatoire) ; copier le modèle d'un logiciel du marché (nous reprenons la disposition commune, pas un dessin).
-- **Statut** : fait. À voir plus tard : les mêmes réglages pour les contrats.
+- **Contrats** : même préfixe et même premier numéro réglables que les autres (migration 0061). Un contrat garde le numéro que sa série lui a donné (`crm_contracts.base_number`), quels que soient les réglages ensuite ; un numéro saisi à la main est sauté.
+- **Statut** : fait.
 
 ## ADR-091 — Envoi des e-mails : le serveur réglé dans l'administration, la boîte de chaque entreprise
 

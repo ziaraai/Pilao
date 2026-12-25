@@ -15,6 +15,7 @@ SERIES_FR: dict[Series, str] = {
     "invoice": "factures",
     "credit": "avoirs",
     "order": "bons de commande",
+    "contract": "contrats",
 }
 
 
@@ -34,6 +35,7 @@ class DocumentSettingsIn(BaseModel):
     invoice: SeriesIn
     credit: SeriesIn
     order: SeriesIn
+    contract: SeriesIn
     quote_validity_days: int = Field(default=30, ge=1, le=365)
     quote_vat_bp: int = Field(default=2000, ge=0, le=10_000)
     quote_deposit_bp: int = Field(default=0, ge=0, le=10_000)
@@ -86,6 +88,7 @@ class DocumentSettingsOut(BaseModel):
     invoice: SeriesOut
     credit: SeriesOut
     order: SeriesOut
+    contract: SeriesOut
     quote_validity_days: int
     quote_vat_bp: int
     quote_deposit_bp: int

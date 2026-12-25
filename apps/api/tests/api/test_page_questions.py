@@ -171,6 +171,7 @@ def one_more(db: Session, org_id: uuid.UUID, i: int) -> None:
             site_id=site.id,
             year=2026,
             seq=seq,
+            base_number=f"C-2026-{seq:04d}",
             title=f"Contrat {i}",
             annual_price_cents=120_000,
             starts_on=today - timedelta(days=60),

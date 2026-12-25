@@ -78,6 +78,7 @@ def settings_out(db: Session, org: Organization, row: OrgBillingSettings) -> Doc
         invoice=_series_out(db, row, "invoice", year),
         credit=_series_out(db, row, "credit", year),
         order=_series_out(db, row, "order", year),
+        contract=_series_out(db, row, "contract", year),
         quote_validity_days=row.quote_validity_days,
         quote_vat_bp=row.quote_vat_bp,
         quote_deposit_bp=row.quote_deposit_bp,
@@ -286,6 +287,7 @@ def example_pictures(converter: PdfConverter) -> dict[str, bytes]:
             invoice=SeriesIn(prefix="F"),
             credit=SeriesIn(prefix="AV"),
             order=SeriesIn(prefix="BC"),
+            contract=SeriesIn(prefix="C"),
             quote_deposit_bp=3000,
         )
         look = Look(template=template, color="#1f4e79")

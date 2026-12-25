@@ -506,7 +506,7 @@ En tant qu'utilisateur d'une entreprise qui a les deux espaces, je choisis « Ap
 - CA5 Liste (`/crm/devis`) : en attente (nombre et HT), acceptés cette année (HT), taux de réussite sur 12 mois (acceptés ÷ (acceptés + perdus)), marge moyenne des devis acceptés qui ont leurs coûts ; filtres par étape ; colonnes numéro, client et objet, date, valable jusqu'au, montant HT, marge, étape et ses alertes.
 
 **US-7.4 Les contrats d'entretien**
-- CA1 Un contrat (C-AAAA-NNNN, modifiable) : client, adresse d'intervention, prestation, fréquence (n passages par semaine, mois ou an, et une précision), prix par an HT, facturation (mensuelle, trimestrielle, annuelle), début, échéance, reconduction tacite et préavis en jours, état (actif, en pause, arrêté), remarques.
+- CA1 Un contrat (C-AAAA-NNNN au départ, préfixe et premier numéro réglables : US-7.21 ; modifiable) : client, adresse d'intervention, prestation, fréquence (n passages par semaine, mois ou an, et une précision), prix par an HT, facturation (mensuelle, trimestrielle, annuelle), début, échéance, reconduction tacite et préavis en jours, état (actif, en pause, arrêté), remarques.
 - CA2 Pilao calcule l'échéance en cours (un contrat reconduit avance d'un an tant qu'elle est passée ; un 29 février devient le 28) et la date limite de résiliation (échéance − préavis), dite en clair sur la fiche : « Pour arrêter (ou renégocier), la résiliation doit partir au plus tard le … ».
 - CA3 Liste (`/crm/contrats`) : contrats actifs, chiffre d'affaires récurrent par an, à renouveler (échéance dans les 90 jours) ; filtres Actifs · En pause · Arrêtés · Tous ; alertes « Préavis proche » (date limite dans les 30 jours) et « Échéance proche ».
 - CA4 « Créer le contrat » sur un devis accepté : client, adresse, objet et montant repris, reconduction tacite ; un second clic ouvre le même contrat.
@@ -633,7 +633,7 @@ En tant que chef d'entreprise, je dépose un ancien devis (Excel, PDF, Word ou p
 En tant que chef d'entreprise, je choisis à quoi ressemblent mes devis et factures, et comment ils sont numérotés.
 - CA1 « Réglages » dans le menu du CRM, et onglet « Devis et factures » du Profil ; réservé aux comptes qui voient les prix.
 - CA2 Trois modèles à voir avant de choisir : Classique, Moderne, Épuré. « Voir un devis avec vos données » et « Voir une facture » montrent la première page, sans rien enregistrer. Lignes numérotées et sous-totaux au choix.
-- CA3 Pour les devis, factures, avoirs et bons de commande : un préfixe et « Commencer à » (le premier numéro) ; le prochain numéro s'affiche pendant la saisie. L'écriture (année sur quatre ou deux chiffres, ou sans année, nombre de chiffres) est la même pour tous.
+- CA3 Pour les devis, factures, avoirs, bons de commande et contrats : un préfixe et « Commencer à » (le premier numéro) ; le prochain numéro s'affiche pendant la saisie. L'écriture (année sur quatre ou deux chiffres, ou sans année, nombre de chiffres) est la même pour tous.
 - CA4 Les factures ne reviennent jamais en arrière : un premier numéro déjà dépassé est refusé, avec le dernier numéro émis.
 - CA5 « Un nouveau devis commence avec » : validité, TVA, acompte à la commande, conditions de règlement, moyens de paiement. Tout reste modifiable sur chaque devis.
 - CA6 L'acompte s'écrit sur le devis (« Acompte 30 % ») et il est proposé quand on facture ce devis.

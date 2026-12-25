@@ -3299,6 +3299,8 @@ function fakeMicrophone() {
     .waitFor({ timeout: 40000 });
   await page.fill("#number-quote-prefix", "ne-dev");
   await page.fill("#number-quote-next", "118");
+  await page.fill("#number-contract-prefix", "ct");
+  await page.fill("#number-contract-next", "45");
   await page.fill("#start-deposit", "30");
   const firstNumber = `NE-DEV-${new Date().getFullYear()}-0118`;
   await page.getByText(firstNumber).waitFor();
@@ -3326,6 +3328,17 @@ function fakeMicrophone() {
   await ownBox.screenshot({ path: `${S}/boite-entreprise.png` });
   if ((await page.content()).includes(MAIL_PASSWORD))
     throw new Error("the password of the mailbox is shown again");
+
+  await page.goto(`${WEB}/crm/contrats/nouveau`);
+  await page.selectOption("#contract-client", { index: 1 });
+  await page.fill("#contract-title", "Entretien des bureaux");
+  await page.fill("#contract-price", "1200");
+  await page.getByRole("button", { name: "Enregistrer le contrat" }).click();
+  await page
+    .getByRole("heading", {
+      name: `Contrat n° CT-${new Date().getFullYear()}-0045`,
+    })
+    .waitFor();
 
   await page.goto(`${WEB}/crm/devis/nouveau`);
   await page.selectOption("#quote-client", { index: 1 });

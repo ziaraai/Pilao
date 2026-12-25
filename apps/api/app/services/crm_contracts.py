@@ -1,5 +1,5 @@
-"""The maintenance contracts of the CRM (ADR-058): numbered « C-AAAA-NNNN », their term, their
-notice; made by hand, from a won dossier or from an accepted quote."""
+"""The maintenance contracts of the CRM (ADR-058): their number (the company's series, ADR-090),
+their term, their notice; made by hand, from a won dossier or from an accepted quote."""
 
 import uuid
 from collections.abc import Sequence
@@ -13,7 +13,8 @@ from app.db.lookup import by_id
 from app.db.models import AuditLog, Bid, CrmClient, CrmContract, CrmSite, CrmVisit, Quote, User
 from app.domain.crm import contract_flags, matches, normalize_name, notice_deadline, term_end
 from app.schemas.crm import ContractIn, ContractOut, ContractsOut, ContractStatsOut
-from app.services import credits, crm_invoices, crm_quotes, crm_visits
+from app.services import credits, crm_invoices, crm_quotes, crm_visits, numbers
+from app.services.crm_billing_settings import settings_row
 from app.services.crm_clients import ensure_bid_client
 from app.services.documents import PARIS
 
@@ -96,7 +97,7 @@ def _contract_out(
     return ContractOut(
         id=contract.id,
         number=contract.number,
-        proposed_number=contract.proposed_number,
+        proposed_number=contract.base_number,
         client_id=contract.client_id,
         client_name=client.name,
         site_id=contract.site_id,
@@ -193,10 +194,10 @@ def _audit(db: Session, user: User, action: str, contract: CrmContract) -> None:
 
 def _set_number(db: Session, contract: CrmContract, number: str | None) -> None:
     """The company's own number, never one another contract already has (its own or Pilao's,
-    whatever the case); empty: back to Pilao's C-AAAA-NNNN."""
+    whatever the case); empty: back to the one its series gave."""
     if number is None:
         return
-    if number == "" or number.casefold() == contract.proposed_number.casefold():
+    if number == "" or number.casefold() == contract.base_number.casefold():
         contract.custom_number = None
         return
     wanted = number.casefold()
@@ -204,8 +205,8 @@ def _set_number(db: Session, contract: CrmContract, number: str | None) -> None:
         CrmContract.org_id == contract.org_id, CrmContract.id != contract.id
     )
     for other in db.scalars(query):
-        if wanted in (other.number.casefold(), other.proposed_number.casefold()):
-            taken = other.number if other.number.casefold() == wanted else other.proposed_number
+        if wanted in (other.number.casefold(), other.base_number.casefold()):
+            taken = other.number if other.number.casefold() == wanted else other.base_number
             raise ApiError(
                 409,
                 "number_taken",
@@ -214,24 +215,17 @@ def _set_number(db: Session, contract: CrmContract, number: str | None) -> None:
     contract.custom_number = number
 
 
-def _next_seq(db: Session, org_id: uuid.UUID, year: int) -> int:
-    top = db.scalar(
-        select(func.max(CrmContract.seq)).where(
-            CrmContract.org_id == org_id, CrmContract.year == year
-        )
-    )
-    return (top or 0) + 1
-
-
 def _new(db: Session, user: User, client: CrmClient, **fields: object) -> CrmContract:
-    """A contract numbered after the company's last one of the year (the caller holds the
+    """A contract under the next number of the company's series (the caller holds the
     company's lock: two contracts at once never share a number)."""
     year = _today().year
+    seq, number = numbers.upcoming(db, settings_row(db, client.org_id), "contract", year)
     contract = CrmContract(
         org_id=client.org_id,
         client_id=client.id,
         year=year,
-        seq=_next_seq(db, client.org_id, year),
+        seq=seq,
+        base_number=number,
         created_by=user.id,
         **fields,
     )

@@ -64,6 +64,7 @@ function numbersOf(settings: DocumentSettings): Numbers {
     invoice: of("invoice"),
     credit: of("credit"),
     order: of("order"),
+    contract: of("contract"),
   };
 }
 

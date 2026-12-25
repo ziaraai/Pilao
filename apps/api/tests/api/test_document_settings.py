@@ -9,10 +9,10 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 from pypdf import PdfWriter
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.db.models import CrmInvoice, Quote
+from app.db.models import CrmContract, CrmInvoice, Quote
 from app.exports.pdf import get_pdf_converter
 from app.main import app
 from tests.api.crm_helpers import (
@@ -27,6 +27,7 @@ from tests.api.crm_helpers import (
     new_invoice,
     paris_today,
 )
+from tests.api.test_crm_contracts import contract_body, new_contract
 from tests.api.test_crm_orders import draft_with_line
 from tests.api.test_crm_quotes import lump, new_quote, stage
 from tests.api.test_exports import FakeConverter
@@ -53,7 +54,7 @@ def body(c: TestClient, **changes: Any) -> dict[str, Any]:
     now = c.get(PATH).json()
     series = {
         name: {"prefix": now[name]["prefix"], "next": None}
-        for name in ("quote", "invoice", "credit", "order")
+        for name in ("quote", "invoice", "credit", "order", "contract")
     }
     kept = {k: v for k, v in now.items() if k not in series}
     out: dict[str, Any] = {**kept, **series}
@@ -84,6 +85,7 @@ def test_what_a_company_starts_with(c: TestClient) -> None:
     assert s["invoice"]["next_number"] == f"F-{YEAR}-0001"
     assert s["credit"]["next_number"] == f"AV-{YEAR}-0001"
     assert s["order"]["next_number"] == f"BC-{YEAR}-0001"
+    assert s["contract"]["next_number"] == f"C-{YEAR}-0001"
     assert (s["quote_validity_days"], s["quote_vat_bp"], s["quote_deposit_bp"]) == (30, 2000, 0)
     assert s["quote_terms"] is None and s["payment_methods"] is None
 
@@ -193,6 +195,54 @@ def test_invoices_credits_and_orders_follow_their_settings(c: TestClient, db: Se
     # the billing settings, saved apart, leave the numbering alone
     c.put("/crm/billing-settings", json=BILLING)
     assert c.get(PATH).json()["invoice"]["next_number"] == f"FAC-{yy}-0043"
+
+
+def test_contracts_follow_their_settings_and_keep_their_number(c: TestClient) -> None:
+    client = new_client(c, "Résidence Les Tilleuls")
+    before = new_contract(c, client)
+    assert before["number"] == f"C-{YEAR}-0001"
+    assert save(c)["contract"] == {
+        "prefix": "C",
+        "next": 2,
+        "next_number": f"C-{YEAR}-0002",
+        "last_number": f"C-{YEAR}-0001",
+        "follows": None,
+    }
+    out = save(c, contract={"prefix": "ct", "next": 45}, number_year="yy", number_digits=3)
+    assert out["contract"]["next_number"] == f"CT-{YEAR % 100}-045"
+    assert new_contract(c, client)["number"] == f"CT-{YEAR % 100}-045"
+    assert new_contract(c, client)["number"] == f"CT-{YEAR % 100}-046"
+    # the one made before keeps its own, saved again or emptied
+    path = f"/crm/contracts/{before['id']}"
+    for number in (before["number"], "ENT-7", ""):
+        res = c.put(path, json=contract_body(client, number=number))
+        assert res.status_code == 200, res.text
+        assert res.json()["number"] == (number or before["number"])
+        assert res.json()["proposed_number"] == before["number"]
+    assert refused(c, contract={"next": 46}) == (
+        f"Le numéro CT-{YEAR % 100}-046 est déjà donné : choisissez un numéro plus grand."
+    )
+
+
+def test_a_contract_jumps_over_a_number_typed_by_hand(c: TestClient) -> None:
+    client = new_client(c, "Résidence Les Tilleuls")
+    new_contract(c, client, number=f"c-{YEAR}-0002")
+    assert c.get(PATH).json()["contract"]["next_number"] == f"C-{YEAR}-0003"
+    assert new_contract(c, client)["number"] == f"C-{YEAR}-0003"
+
+
+def test_contracts_without_the_year_go_on_from_one_year_to_the_next(
+    c: TestClient, db: Session
+) -> None:
+    client = new_client(c, "Résidence Les Tilleuls")
+    new_contract(c, client)
+    new_contract(c, client)
+    was = func.replace(CrmContract.base_number, str(YEAR), str(YEAR - 1))
+    db.execute(update(CrmContract).values(year=YEAR - 1, base_number=was))
+    db.commit()
+    assert new_contract(c, client)["number"] == f"C-{YEAR}-0001"  # a year of its own
+    assert save(c, number_year="none")["contract"]["next_number"] == "C-0003"
+    assert new_contract(c, client)["number"] == "C-0003"
 
 
 def test_without_the_year_the_series_goes_on_forever(c: TestClient, db: Session) -> None:

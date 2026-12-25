@@ -40,6 +40,7 @@ def settings_row(db: Session, org_id: uuid.UUID) -> OrgBillingSettings:
         invoice_prefix="F",
         credit_prefix="AV",
         order_prefix="BC",
+        contract_prefix="C",
         quote_validity_days=30,
         quote_vat_bp=2000,
         quote_deposit_bp=0,

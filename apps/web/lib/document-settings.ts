@@ -14,6 +14,7 @@ export const SERIES: { key: SeriesKey; label: string; next: string }[] = [
   { key: "invoice", label: "Factures", next: "Prochaine facture" },
   { key: "credit", label: "Avoirs", next: "Prochain avoir" },
   { key: "order", label: "Bons de commande", next: "Prochain bon" },
+  { key: "contract", label: "Contrats", next: "Prochain contrat" },
 ];
 
 export const TEMPLATES: {

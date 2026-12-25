@@ -1,5 +1,5 @@
-"""How a company numbers its quotes, invoices, credit notes and orders (ADR-090): a prefix for
-each series, one way of writing the year and the counter for all, a first number to start from.
+"""How a company numbers its quotes, invoices, credit notes, orders and contracts (ADR-090): a
+prefix for each series, one way of writing the year and the counter for all, a first number to start from.
 
 The counter starts again each year when the year is written in the number, and goes on forever
 when it is not. A number never goes back, and is never given twice."""
@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 YearStyle = Literal["yyyy", "yy", "none"]
-Series = Literal["quote", "invoice", "credit", "order"]
-SERIES: tuple[Series, ...] = ("quote", "invoice", "credit", "order")
+Series = Literal["quote", "invoice", "credit", "order", "contract"]
+SERIES: tuple[Series, ...] = ("quote", "invoice", "credit", "order", "contract")
 _PREFIX = re.compile(r"^[A-Z0-9.\-]{0,10}$")
 
 

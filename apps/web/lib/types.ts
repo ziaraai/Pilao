@@ -2115,7 +2115,7 @@ export type BillingSettings = {
 };
 
 /** « Devis et factures » (ADR-090): how the documents look, are numbered and start. */
-export type SeriesKey = "quote" | "invoice" | "credit" | "order";
+export type SeriesKey = "quote" | "invoice" | "credit" | "order" | "contract";
 export type SeriesNumbers = {
   prefix: string;
   /** The counter the series would give now, and what the next document takes. */
@@ -2136,6 +2136,7 @@ export type DocumentSettings = {
   invoice: SeriesNumbers;
   credit: SeriesNumbers;
   order: SeriesNumbers;
+  contract: SeriesNumbers;
   quote_validity_days: number;
   quote_vat_bp: number;
   quote_deposit_bp: number;

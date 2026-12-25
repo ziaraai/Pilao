@@ -1,5 +1,5 @@
-"""The number the next quote, invoice, credit note or order takes (ADR-090), from the company's
-settings. The caller holds the company's lock until it commits: two documents never read the
+"""The number the next quote, invoice, credit note, order or contract takes (ADR-090), from the
+company's settings. The caller holds the company's lock until it commits: two documents never read the
 same last number."""
 
 import uuid
@@ -7,8 +7,11 @@ import uuid
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.db.models import CrmInvoice, CrmOrder, OrgBillingSettings, Quote
+from app.db.models import CrmContract, CrmInvoice, CrmOrder, OrgBillingSettings, Quote
 from app.domain.numbering import NumberFormat, Series, following
+
+# the documents the company may also number by hand: the series' number, and its own over it
+_TYPED: dict[Series, type[Quote] | type[CrmContract]] = {"quote": Quote, "contract": CrmContract}
 
 
 def format_of(row: OrgBillingSettings) -> NumberFormat:
@@ -44,9 +47,10 @@ def _asked(row: OrgBillingSettings, series: Series, year: int) -> int | None:
 
 def last_of(db: Session, row: OrgBillingSettings, series: Series, year: int) -> int | None:
     """The highest counter given: this year's, or ever when the year is not written."""
-    if series == "quote":
-        asked = select(func.max(Quote.seq)).where(Quote.org_id == row.org_id)
-        dated = asked.where(Quote.year == year)
+    if series in _TYPED:
+        kept = _TYPED[series]
+        asked = select(func.max(kept.seq)).where(kept.org_id == row.org_id)
+        dated = asked.where(kept.year == year)
     elif series == "order":
         asked = select(func.max(CrmOrder.seq)).where(CrmOrder.org_id == row.org_id)
         dated = asked.where(CrmOrder.year == year)
@@ -59,11 +63,11 @@ def last_of(db: Session, row: OrgBillingSettings, series: Series, year: int) -> 
 
 
 def _taken(db: Session, org_id: uuid.UUID, series: Series, number: str) -> bool:
-    if series == "quote":
-        said = number.lower()
-        found = select(Quote.id).where(
-            Quote.org_id == org_id,
-            or_(func.lower(Quote.base_number) == said, func.lower(Quote.custom_number) == said),
+    if series in _TYPED:
+        kept, said = _TYPED[series], number.lower()
+        found = select(kept.id).where(
+            kept.org_id == org_id,
+            or_(func.lower(kept.base_number) == said, func.lower(kept.custom_number) == said),
         )
     elif series == "order":
         found = select(CrmOrder.id).where(CrmOrder.org_id == org_id, CrmOrder.number == number)
@@ -86,9 +90,10 @@ def upcoming(db: Session, row: OrgBillingSettings, series: Series, year: int) ->
 
 def last_number(db: Session, row: OrgBillingSettings, series: Series, year: int) -> str | None:
     """The number of the last document of the series, as it was written."""
-    if series == "quote":
-        found = select(Quote.base_number).where(Quote.org_id == row.org_id, Quote.seq.is_not(None))
-        order, dated = Quote.seq.desc(), Quote.year == year
+    if series in _TYPED:
+        kept = _TYPED[series]
+        found = select(kept.base_number).where(kept.org_id == row.org_id, kept.seq.is_not(None))
+        order, dated = kept.seq.desc(), kept.year == year
     elif series == "order":
         found = select(CrmOrder.number).where(
             CrmOrder.org_id == row.org_id, CrmOrder.seq.is_not(None)

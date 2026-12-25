@@ -108,6 +108,7 @@ class CrmContract(IdMixin, TimestampMixin, OrgScoped, Base):
     __tablename__ = "crm_contracts"
     __table_args__ = (
         UniqueConstraint("org_id", "year", "seq", name="uq_crm_contracts_org_id_year_seq"),
+        Index("uq_crm_contracts_org_id_base_number", "org_id", "base_number", unique=True),
         CheckConstraint("status in ('active','paused','stopped')", name="status"),
         CheckConstraint("billing in ('monthly','quarterly','yearly')", name="billing"),
         CheckConstraint(
@@ -134,6 +135,8 @@ class CrmContract(IdMixin, TimestampMixin, OrgScoped, Base):
     )
     year: Mapped[int] = mapped_column(Integer, nullable=False)
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    # as the series wrote it the day it was made (ADR-090), and the company's own over it
+    base_number: Mapped[str] = mapped_column(Text, nullable=False)
     custom_number: Mapped[str | None] = mapped_column(Text)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     frequency_count: Mapped[int | None] = mapped_column(Integer)
@@ -184,9 +187,5 @@ class CrmContract(IdMixin, TimestampMixin, OrgScoped, Base):
     invoiced_through: Mapped[date | None] = mapped_column(Date)
 
     @property
-    def proposed_number(self) -> str:
-        return f"C-{self.year}-{self.seq:04d}"
-
-    @property
     def number(self) -> str:
-        return self.custom_number or self.proposed_number
+        return self.custom_number or self.base_number

@@ -462,6 +462,7 @@ crm_sites (id, org_id, client_id, name, address_line null, postal_code null, cit
 crm_notes (id, org_id, client_id, body, author_id null)   -- notes datées de l'historique
 crm_contracts (
   id, org_id, client_id, site_id null, year int, seq int, unique (org_id, year, seq),  -- « C-2026-0001 »
+  base_number text, unique (org_id, base_number),  -- donné par la série (ADR-090, migration 0061), ne change plus
   custom_number text null, title,
   frequency_count int null, frequency_period text null check (in ('week','month','year')), frequency_note null,
   annual_price_cents bigint, billing text check (in ('monthly','quarterly','yearly')),
@@ -510,8 +511,9 @@ org_billing_settings (id, org_id unique,           -- « Facturation » du Profi
   doc_line_numbers bool default true, doc_section_totals bool default true,
   number_year default 'yyyy' check (in ('yyyy','yy','none')), number_digits int default 4 check (3..8),
   number_separator default '-' check (in ('-','')),   -- la même écriture pour toutes les séries
-  quote_prefix default 'D', credit_prefix default 'AV', order_prefix default 'BC',
+  quote_prefix default 'D', credit_prefix default 'AV', order_prefix default 'BC', contract_prefix default 'C',
   quote_start_year/_seq null, credit_start_year/_seq null, order_start_year/_seq null,  -- « Commencer à »
+  contract_start_year/_seq null,                   -- les contrats aussi (migration 0061)
   quotes_from timestamptz null,                    -- avant : les numéros saisis à la main ne mènent plus la série
   quote_validity_days int default 30, quote_vat_bp int default 2000, quote_deposit_bp int default 0,
   quote_terms null, payment_methods null)          -- ce qu'un nouveau devis reprend ; quotes.deposit_bp

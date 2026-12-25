@@ -108,12 +108,17 @@ class OrgBillingSettings(IdMixin, TimestampMixin, OrgScoped, Base):
     order_prefix: Mapped[str] = mapped_column(
         Text, nullable=False, default="BC", server_default="BC"
     )
+    contract_prefix: Mapped[str] = mapped_column(
+        Text, nullable=False, default="C", server_default="C"
+    )
     quote_start_year: Mapped[int | None] = mapped_column(Integer)
     quote_start_seq: Mapped[int | None] = mapped_column(Integer)
     credit_start_year: Mapped[int | None] = mapped_column(Integer)
     credit_start_seq: Mapped[int | None] = mapped_column(Integer)
     order_start_year: Mapped[int | None] = mapped_column(Integer)
     order_start_seq: Mapped[int | None] = mapped_column(Integer)
+    contract_start_year: Mapped[int | None] = mapped_column(Integer)
+    contract_start_seq: Mapped[int | None] = mapped_column(Integer)
     # the numbers typed on quotes before this moment no longer lead: the series does
     quotes_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # what a new quote starts with
