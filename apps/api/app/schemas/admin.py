@@ -7,9 +7,9 @@ text of a memoir, a DCE or a document, the title of a bid or a line of a company
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 
 from app.domain.dce_library import PieceKind, Rank, State, Trade
 from app.domain.live import TONGUES
@@ -739,6 +739,51 @@ class LiveTestOut(BaseModel):
     live: LiveSettingOut
 
 
+MailHost = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        to_lower=True,
+        min_length=3,
+        max_length=253,
+        pattern=r"^[A-Za-z0-9]([A-Za-z0-9.\-]*[A-Za-z0-9])?$",
+    ),
+]
+
+
+class SmtpIn(BaseModel):
+    """The mail server of Pilao's e-mails (ADR-091)."""
+
+    host: MailHost
+    port: int = Field(ge=1, le=65_535)
+    security: Literal["ssl", "starttls"]
+    user: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=320)]
+    password: str = Field(default="", max_length=500)  # empty: the one kept, for the same server
+    sender_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = "Pilao"
+    sender_address: EmailStr
+    code: str = Field(min_length=1, max_length=40)
+
+
+class SmtpOut(BaseModel):
+    source: Literal["admin", "server", "none"]
+    host: str
+    port: int
+    security: Literal["ssl", "starttls", "none"]
+    user: str
+    sender: str
+    sender_name: str
+    sender_address: str
+    unreadable: bool = False  # set here, but its password can no longer be read
+    updated_at: datetime | None = None
+    tried_to: str | None = None  # where the trial e-mail just went
+
+
+class SmtpTestOut(BaseModel):
+    ok: bool
+    to: str
+    error: str | None
+
+
 class SettingsOut(BaseModel):
     models: list[ModelSettingOut]
     embedding_model: str
@@ -747,6 +792,7 @@ class SettingsOut(BaseModel):
     general: list[GeneralSettingOut]
     dce_robot: DceRobotSettingOut
     dce_mail: DceMailSettingOut
+    smtp: SmtpOut
     web_search: WebSearchOut
     voice: VoiceSettingOut
     live: LiveSettingOut

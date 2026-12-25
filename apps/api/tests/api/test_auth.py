@@ -220,8 +220,6 @@ def test_console_mailer_is_refused_in_production(monkeypatch) -> None:  # type: 
     from app.core.email import get_mailer
     from app.core.errors import ApiError
 
-    get_mailer.cache_clear()
     monkeypatch.setattr(get_settings(), "environment", "production")
     with pytest.raises(ApiError):
         get_mailer()
-    get_mailer.cache_clear()

@@ -32,6 +32,9 @@ from app.schemas.admin import (
     ModelChoiceIn,
     ModelSettingOut,
     SettingsOut,
+    SmtpIn,
+    SmtpOut,
+    SmtpTestOut,
     VoiceSettingOut,
     VoiceSwitchIn,
     VoiceTestOut,
@@ -42,6 +45,7 @@ from app.schemas.admin import (
 from app.services.admin import balances
 from app.services.admin import live as live_svc
 from app.services.admin import settings as svc
+from app.services.admin import smtp as smtp_svc
 from app.services.admin import voice as voice_svc
 from app.workers.queue import JobQueue, get_job_queue
 
@@ -52,7 +56,7 @@ Mailboxes = Annotated[Opener, Depends(get_mailbox_opener)]
 
 @router.get("")
 def settings_state(db: AdminReadDb, client: Client) -> SettingsOut:
-    return svc.state(db, client, voice_svc.voice_out(), live_svc.live_out(db))
+    return svc.state(db, client, voice_svc.voice_out(), live_svc.live_out(db), smtp_svc.smtp_out())
 
 
 @router.get("/balances/{service}")
@@ -171,6 +175,23 @@ def reset_dce_mail_password(request: Request, ctx: CurrentAdmin, db: AdminDb) ->
 @router.post("/dce-mail/test")
 def try_dce_mail(ctx: CurrentAdmin, opener: Mailboxes) -> DceMailTestOut:
     return svc.try_dce_mail(opener)
+
+
+@router.put("/smtp")
+def set_smtp(data: SmtpIn, request: Request, ctx: CurrentAdmin, db: AdminDb) -> SmtpOut:
+    """The mail server of Pilao's e-mails, tried with a real one first (ADR-091)."""
+    return smtp_svc.set_smtp(db, ctx, data, client_ip(request))
+
+
+@router.delete("/smtp", status_code=204)
+def reset_smtp(request: Request, ctx: CurrentAdmin, db: AdminDb) -> Response:
+    smtp_svc.reset_smtp(db, ctx.admin, client_ip(request))
+    return Response(status_code=204)
+
+
+@router.post("/smtp/test")
+def try_smtp(ctx: CurrentAdmin) -> SmtpTestOut:
+    return smtp_svc.try_smtp(ctx.admin)
 
 
 @router.put("/web-search")

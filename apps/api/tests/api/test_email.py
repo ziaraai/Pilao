@@ -120,19 +120,13 @@ def test_smtp_sends_the_attachment_the_reply_to_and_a_hidden_copy(smtp: type[Fak
 
 def test_the_sender_follows_the_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     s = get_settings()
-    try:
-        monkeypatch.setattr(s, "smtp_host", "")
-        get_mailer.cache_clear()
-        assert isinstance(get_mailer(), ConsoleMailer)
-        monkeypatch.setattr(s, "environment", "production")
-        get_mailer.cache_clear()
-        with pytest.raises(ApiError):  # production without SMTP: nothing goes out
-            get_mailer()
-        monkeypatch.setattr(s, "smtp_host", "mail.pilao.pro")
-        get_mailer.cache_clear()
-        assert isinstance(get_mailer(), SmtpMailer)
-    finally:
-        get_mailer.cache_clear()
+    monkeypatch.setattr(s, "smtp_host", "")
+    assert isinstance(get_mailer(), ConsoleMailer)
+    monkeypatch.setattr(s, "environment", "production")
+    with pytest.raises(ApiError):  # production without SMTP: nothing goes out
+        get_mailer()
+    monkeypatch.setattr(s, "smtp_host", "mail.pilao.pro")
+    assert isinstance(get_mailer(), SmtpMailer)
 
 
 class Flaky:
@@ -185,14 +179,11 @@ def test_the_test_email_command(
     from app import cli
 
     monkeypatch.setattr(get_settings(), "smtp_host", "host.docker.internal")
-    get_mailer.cache_clear()
-    try:
-        assert cli.main(["send-test-email", "faycal@example.fr"]) == 0
-        [msg] = smtp.instances[-1].sent
-        assert msg["To"] == "faycal@example.fr" and msg["Subject"] == "Pilao — e-mail de test"
-        assert "Envoyé à faycal@example.fr par host.docker.internal." in capsys.readouterr().out
-        smtp.fail = True
-        assert cli.main(["send-test-email", "faycal@example.fr"]) == 1
-        assert "Échec" in capsys.readouterr().err
-    finally:
-        get_mailer.cache_clear()
+    assert cli.main(["send-test-email", "faycal@example.fr"]) == 0
+    [msg] = smtp.instances[-1].sent
+    assert msg["To"] == "faycal@example.fr" and msg["Subject"] == "Pilao — e-mail de test"
+    assert "Envoyé à faycal@example.fr par host.docker.internal." in capsys.readouterr().out
+    smtp.fail = True
+    assert cli.main(["send-test-email", "faycal@example.fr"]) == 1
+    said = capsys.readouterr().err  # why, on the screen, without reading the logs
+    assert "Échec" in said and "« host.docker.internal » ne répond pas sur le port 587" in said

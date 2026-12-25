@@ -52,6 +52,7 @@ from app.schemas.admin import (
     LiveSettingOut,
     ModelSettingOut,
     SettingsOut,
+    SmtpOut,
     VoiceSettingOut,
     WebPageOut,
     WebSearchOut,
@@ -408,7 +409,11 @@ def general_out(name: str) -> GeneralSettingOut:
 
 
 def state(
-    db: Session, client: OpenRouter, voice: VoiceSettingOut, live: LiveSettingOut
+    db: Session,
+    client: OpenRouter,
+    voice: VoiceSettingOut,
+    live: LiveSettingOut,
+    smtp: SmtpOut,
 ) -> SettingsOut:
     try:
         by_id: dict[str, CatalogueModel] | None = {m.id: m for m in read_catalogue(client)}
@@ -423,6 +428,7 @@ def state(
         general=[general_out(name) for name in GENERAL],
         dce_robot=dce_robot_out(db),
         dce_mail=dce_mail_out(db),
+        smtp=smtp,
         web_search=web_search_out(),
         voice=voice,
         live=live,

@@ -48,7 +48,7 @@ MODEL_LABELS = {
     "web_search": "Recherche sur Internet",
 }
 
-Kind = Literal["model", "secret", "bool", "int", "email", "voice"]
+Kind = Literal["model", "secret", "bool", "int", "email", "voice", "smtp"]
 
 
 @dataclass(frozen=True)
@@ -82,6 +82,10 @@ SETTINGS: tuple[SettingDef, ...] = (
         minimum=1,
         maximum=10_000,
     ),
+    # The mail server of Pilao's e-mails (ADR-091): {"host", "port", "security", "user",
+    # "sender_name", "sender_address"}, kept once a real e-mail left by it
+    SettingDef("smtp.server", "Envoi des e-mails : serveur", "smtp", lambda s: None),
+    SettingDef("smtp.password", "Envoi des e-mails : mot de passe", "secret", lambda s: ""),
     SettingDef("assistant.fast", "Assistant : réponses rapides", "bool", lambda s: True),
     SettingDef("support_email", "Adresse de support", "email", _attr("support_email")),
     SettingDef("feedback_email", "Adresse des avis des testeurs", "email", _attr("feedback_email")),

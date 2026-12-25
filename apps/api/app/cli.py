@@ -229,10 +229,11 @@ def _sample(t: TenderIn) -> str:
 
 
 def send_test_email(to: str) -> int:
-    from app.core.email import Email
+    from app.core.email import Email, MailRefused
     from app.core.errors import ApiError
+    from app.services.admin.smtp import smtp_out
 
-    s = get_settings()
+    host = smtp_out().host
     try:
         get_mailer().send(
             Email(
@@ -240,14 +241,15 @@ def send_test_email(to: str) -> int:
                 subject="Pilao — e-mail de test",
                 body=(
                     "Bonjour,\n\nCet e-mail confirme que Pilao peut envoyer des messages "
-                    f"depuis {s.app_base_url} (serveur SMTP : {s.smtp_host or 'aucun'}).\n"
+                    f"depuis {get_settings().app_base_url} (serveur SMTP : {host or 'aucun'}).\n"
                 ),
             )
         )
     except ApiError as exc:
-        print(f"Échec : {exc.message} Voir les journaux ci-dessus.", file=sys.stderr)
+        reason = exc.reason if isinstance(exc, MailRefused) else exc.message
+        print(f"Échec : {reason}", file=sys.stderr)
         return 1
-    print(f"Envoyé à {to} par {s.smtp_host or 'la console (aucun SMTP configuré)'}.")
+    print(f"Envoyé à {to} par {host or 'la console (aucun SMTP configuré)'}.")
     return 0
 
 
