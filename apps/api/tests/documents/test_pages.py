@@ -1,5 +1,7 @@
 import io
+import os
 import shutil
+import threading
 import time
 
 import pytest
@@ -8,8 +10,9 @@ from PIL import Image
 from reportlab.lib.pagesizes import A0, A1, A3, A4, landscape
 from reportlab.pdfgen import canvas
 
+from app.documents import pages
 from app.documents.ocr import OcrUnavailable, TesseractOcr
-from app.documents.pages import extract_pages
+from app.documents.pages import extract_pages, quick_pages
 from app.domain.dce import kind_from_content, kind_from_filename
 from app.domain.filetypes import DOCX, PDF, PNG, XLSX
 from tests.documents_helpers import make_docx, make_mixed_pdf, make_pdf, make_scanned_pdf
@@ -55,6 +58,62 @@ def test_scanned_pages_go_through_ocr_only_when_needed() -> None:
     result = extract_pages(io.BytesIO(make_scanned_pdf(["Page scannee"], pages=3)), PDF.mime, ocr)
     assert ocr.calls == 3 and result.ocr_used and result.status == "ready"
     assert all(p.ocr_used and "OCR" in p.text for p in result.pages)
+
+
+class TogetherOcr:
+    """Reads a page only when another one is being read too; tells each by its shade."""
+
+    def __init__(self, at_once: int) -> None:
+        self._together, self._lock = threading.Barrier(at_once, timeout=5), threading.Lock()
+        self.now = self.most = 0
+
+    def image_to_text(self, image: Image.Image) -> str:
+        with self._lock:
+            self.now += 1
+            self.most = max(self.most, self.now)
+        self._together.wait()
+        time.sleep(0.05)
+        with self._lock:
+            self.now -= 1
+        return f"TEINTE {image.convert('L').getpixel((5, 5))} DE LA PAGE LUE PAR OCR, ENTIEREMENT"
+
+
+def shaded(shades: list[int]) -> bytes:
+    first, *others = (Image.new("L", (600, 800), shade) for shade in shades)
+    out = io.BytesIO()
+    first.save(out, "PDF", save_all=True, append_images=others, quality=100)
+    return out.getvalue()
+
+
+def test_the_scanned_pages_of_a_file_are_read_together(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Three at once, no more (each one is an image in memory), given in their order."""
+    monkeypatch.setattr(pages, "AT_ONCE", 3)
+    shades = [250, 200, 150, 100, 50, 0]
+    ocr = TogetherOcr(3)
+    result = extract_pages(io.BytesIO(shaded(shades)), PDF.mime, ocr)
+    assert result.status == "ready" and ocr.most == 3
+    assert [p.page for p in result.pages] == [1, 2, 3, 4, 5, 6]
+    read = [int(p.text.split()[1]) for p in result.pages]
+    assert all(abs(a - b) <= 3 for a, b in zip(read, shades, strict=True))
+    ocr = TogetherOcr(3)
+    quick = quick_pages(io.BytesIO(shaded(shades[:3])), PDF.mime, ocr, scanned=3)
+    assert ocr.most == 3 and [p.page for p in quick] == [1, 2, 3]
+
+
+def test_a_reading_keeps_to_one_processor(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tesseract takes them all by itself: four pages at once then hinder each other, and go
+    from 4 seconds to more than 100 (ADR-089)."""
+    monkeypatch.setenv("OMP_THREAD_LIMIT", "")
+    monkeypatch.delenv("OMP_THREAD_LIMIT")
+    seen: list[str | None] = []
+
+    def read(*_: object, **__: object) -> str:
+        seen.append(os.environ.get("OMP_THREAD_LIMIT"))
+        return ""
+
+    monkeypatch.setattr("pytesseract.image_to_string", read)
+    TesseractOcr().image_to_text(Image.new("L", (10, 10)))
+    assert seen == ["1"]
 
 
 def test_text_drawn_as_images_goes_through_ocr_too() -> None:

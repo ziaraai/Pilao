@@ -5,8 +5,12 @@ Every page keeps its number so that each extracted fact can cite "file + page"
 """
 
 import io
+import os
+from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, BinaryIO
 
 import pdfplumber
@@ -34,6 +38,9 @@ MIN_TEXT_CHARS = 40  # a page with less text is treated as scanned
 STRIP_MAX_HEIGHT = 60.0  # points: a line or two of text drawn as an image
 STRIP_MIN_RATIO = 3.0
 OCR_RESOLUTION = 200
+# Scanned pages of a file read at the same time (ADR-089), one processor each: one is left to
+# the others, and no more images wait in memory
+AT_ONCE = max(1, min(3, (os.cpu_count() or 1) - 1))
 SCAN_SIDE = 2400  # pixels: a page read while someone waits
 PLAN_MIN_SIDE = 1200.0  # points: beyond an A3 (1191), the sheet is a plan
 MAX_SHEET_ROWS = 5000
@@ -149,45 +156,67 @@ def quick_pages(
         return []
     finally:
         fileobj.seek(0)
-    for n, image in images.items():  # PDFium is free again: an OCR takes seconds
-        read = _ocr(ocr, image)
-        if read:
-            pages[n] = PageText(n + 1, read, True)
+    with ThreadPoolExecutor(AT_ONCE) as pool:  # PDFium is free again: an OCR takes seconds
+        for n, read in zip(images, pool.map(partial(_ocr, ocr), images.values()), strict=True):
+            if read:
+                pages[n] = PageText(n + 1, read, True)
     return [p for p in pages if p.text]
+
+
+def _joined(text: str, read: str | None) -> tuple[str, bool]:
+    """The text of a page once read by OCR, and whether the OCR gave some of it."""
+    if read is None:
+        return text, False
+    if len(read) > len(text):
+        return read, True  # the whole page read, in its order
+    if len(text) < MIN_TEXT_CHARS:
+        return text, False
+    extra = _missing_lines(text, read)
+    return (f"{text}\n{extra}", True) if extra else (text, False)
 
 
 def _pdf(fileobj: BinaryIO, ocr: OcrEngine | None) -> Extraction:
     result = Extraction()
     ocr_budget, ocr_missing, total = MAX_OCR_PAGES, False, 0
+    reading: deque[tuple[PageText, Future[str | None]]] = deque()
+
+    def settle(most: int) -> None:
+        """The oldest readings waited for, until ``most`` are left under way."""
+        nonlocal ocr_missing, total
+        while len(reading) > most:
+            page, answer = reading.popleft()
+            read, before = answer.result(), len(page.text)
+            ocr_missing = ocr_missing or read is None
+            page.text, page.ocr_used = _joined(page.text, read)
+            total += len(page.text) - before
+
     try:
-        with pdfplumber.open(fileobj) as pdf:  # type: ignore[arg-type]
+        with (
+            ThreadPoolExecutor(AT_ONCE) as pool,
+            pdfplumber.open(fileobj) as pdf,  # type: ignore[arg-type]
+        ):
             if len(pdf.pages) > MAX_PAGES:
                 return Extraction(status="error", error=f"Plus de {MAX_PAGES} pages.")
             for number, page in enumerate(pdf.pages, start=1):
                 plan = max(page.width, page.height) > PLAN_MIN_SIDE
                 text = _plan_text(fileobj, number) if plan else (page.extract_text() or "").strip()
-                used = False
-                scanned = len(text) < MIN_TEXT_CHARS
-                if not plan and (scanned or _drawn_text(page)):
+                found = PageText(number, text)
+                if not plan and (len(text) < MIN_TEXT_CHARS or _drawn_text(page)):
                     if ocr_budget > 0:
                         ocr_budget -= 1
+                        settle(AT_ONCE - 1)
                         image = page.to_image(resolution=OCR_RESOLUTION).original
-                        read = _ocr(ocr, image)
-                        if read is None:
-                            ocr_missing = True
-                        elif len(read) > len(text):
-                            text, used = read, True  # the whole page read, in its order
-                        elif not scanned:
-                            extra = _missing_lines(text, read)
-                            if extra:
-                                text, used = f"{text}\n{extra}", True
+                        reading.append((found, pool.submit(_ocr, ocr, image)))
                     else:
                         ocr_missing = True
                 page.close()  # frees the page's parsed objects: memory stays flat on long PDFs
                 total += len(text)
+                result.pages.append(found)
                 if total > MAX_CHARS:
-                    return Extraction(status="error", error="Document trop volumineux.")
-                result.pages.append(PageText(number, text, used))
+                    break
+            settle(0)
+            if total > MAX_CHARS:
+                return Extraction(status="error", error="Document trop volumineux.")
     except Exception:  # noqa: BLE001 - corrupt or encrypted PDF
         return Extraction(status="error", error="PDF illisible (corrompu ou protégé).")
     if ocr_missing:

@@ -1,5 +1,6 @@
 """OCR of scanned pages (Tesseract, French) behind a small interface."""
 
+import os
 from functools import lru_cache
 from typing import Protocol
 
@@ -21,6 +22,9 @@ class TesseractOcr:
     def image_to_text(self, image: Image) -> str:
         import pytesseract
 
+        # Tesseract spreads over every processor by itself: a little slower for one page, and
+        # several pages read at once then hinder each other (4 s become more than 100, ADR-089)
+        os.environ.setdefault("OMP_THREAD_LIMIT", "1")
         try:
             text: str = pytesseract.image_to_string(
                 image, lang=self._lang, timeout=self._timeout, config="--psm 3"
