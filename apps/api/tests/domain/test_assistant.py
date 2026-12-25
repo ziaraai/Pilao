@@ -20,6 +20,7 @@ from app.domain.assistant import (
     said_words,
     screen_of,
     unknown_figures,
+    unknown_phones,
 )
 
 
@@ -204,3 +205,11 @@ def test_the_numbers_of_an_answer_were_said(answer: str, said: str, known: bool)
 )
 def test_the_hours_a_person_said(hours: str, said: str, known: bool) -> None:
     assert hours_said(Decimal(hours), [said]) is known
+
+
+def test_a_phone_number_of_nowhere_is_seen() -> None:
+    given = ["Tél. +33 4 77 59 31 41, et 06.12.34.56.78"]
+    for said in ("04 77 59 31 41", "0477593141", "+33 6 12 34 56 78", "le 06-12-34-56-78."):
+        assert unknown_phones(f"Appelez {said}", given) == [], said
+    assert unknown_phones("Tél. : 04 77 59 31 42", given) == ["04 77 59 31 42"]
+    assert unknown_phones("SIRET 12345678900019, 42000 Saint-Étienne, 2026", given) == []

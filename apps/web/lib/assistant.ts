@@ -226,6 +226,11 @@ export function inApp(href: string | null): string | null {
   return href && /^\/(?![/\\])/.test(href) ? href : null;
 }
 
+/** A page found on the Internet (ADR-088): it opens apart, Pilao stays where it is. */
+export function outside(href: string | null): string | null {
+  return href && /^https?:\/\/[^/]/i.test(href) ? href : null;
+}
+
 const ICONS: Record<string, IconName> = {
   client: "clients",
   quote: "quotes",
@@ -238,6 +243,7 @@ const ICONS: Record<string, IconName> = {
   product: "stock",
   notice: "tenders",
   import: "quotes",
+  web: "web",
 };
 
 export function kindIcon(kind: string): IconName {

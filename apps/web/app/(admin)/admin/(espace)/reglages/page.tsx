@@ -7,6 +7,7 @@ import { DceMailCard } from "@/components/admin/dce-mail-card";
 import { DceRobotCard } from "@/components/admin/dce-robot-card";
 import { LiveCard } from "@/components/admin/live-card";
 import { VoiceCard } from "@/components/admin/voice-card";
+import { WebSearchCard } from "@/components/admin/web-search-card";
 import { ModelPicker } from "@/components/admin/model-picker";
 import {
   AdminTitle,
@@ -87,6 +88,7 @@ export default function AdminSettingsPage() {
             <Imports imports={s.imports} run={run} onStarted={setNotice} />
             <DceRobotCard robot={s.dce_robot} run={run} />
             <DceMailCard box={s.dce_mail} run={run} onSaved={state.reload} />
+            <WebSearchCard search={s.web_search} run={run} />
             <VoiceCard voice={s.voice} run={run} onTried={state.reload} />
             <LiveCard live={s.live} run={run} onChanged={state.reload} />
             <General settings={s.general} run={run} />

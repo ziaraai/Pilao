@@ -31,6 +31,7 @@ from app.domain.assistant import (
     screen_of,
     storable,
     unknown_figures,
+    unknown_phones,
 )
 from app.domain.live import OWN_TONGUE, TONGUES
 from app.platform_settings import ASSISTANT_FAST
@@ -45,6 +46,7 @@ from app.services.assistant import (
     price_acts,
     quote_files,
     tools,
+    web,
 )
 from app.services.assistant.asker import Asker, Means
 from app.services.company_word import tagless
@@ -79,6 +81,7 @@ _LOOKS = frozenset(
         "hours",
         "stock",
         "price_list",
+        web.TOOL,
     }
 )
 _OPENS = frozenset({"find", "open_page", "open_file"})
@@ -250,8 +253,8 @@ def _plain(used: list[tuple[str, ToolOut]]) -> str:
     if not used:
         return NOT_FOUND
     last = used[-1][1]
-    if last.ok:
-        return FOUND
+    if last.ok:  # what the Internet says is told as it is; a record is on the screen
+        return str(last.facts.get("trouve") or FOUND)
     asked = last.facts.get("a_demander") or last.facts.get("probleme") or NOT_FOUND
     words = asked if isinstance(asked, list) else [asked]
     return " ".join(str(w) for w in (last.facts.get("fait"), *words) if w)
@@ -280,8 +283,8 @@ def _own_words(ask: Asker, used: list[tuple[str, ToolOut]], before: int) -> str 
     """What was just done (the tools after ``before``), said by Pilao without asking the model
     for a sentence: half the wait. None when something is left to say, or in another language."""
     done = used[before:]
-    if ask.tongue != OWN_TONGUE:
-        return None
+    if ask.tongue != OWN_TONGUE or any(name == web.TOOL for name, _ in used):
+        return None  # what was found on the Internet: the person is told where it comes from
     if all(name in _OPENS for name, _ in done) and any(name in _LOOKS for name, _ in used[:before]):
         return None  # read first, then opened: what was read is the answer
     said = []
@@ -371,7 +374,7 @@ def _think(
             continue
         messages.append({"role": "assistant", "content": step.model_dump_json(exclude_none=True)})
         answer = step.answer or ""
-        invented = unknown_figures(answer, words)
+        invented = unknown_figures(answer, words) + unknown_phones(answer, words)
         if not invented:
             return answer, step.open, used
         if corrected:

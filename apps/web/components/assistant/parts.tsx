@@ -11,6 +11,7 @@ import { ApiError, apiDone, errorMessage } from "@/lib/api";
 import {
   inApp,
   kindIcon,
+  outside,
   removal,
   type AssistantCard,
   type Idea,
@@ -145,25 +146,7 @@ export function Said({
               key={`${card.kind}-${card.id}`}
               className="border-b border-slate-200 last:border-b-0"
             >
-              <Link
-                href={inApp(card.href) ?? "/accueil"}
-                onClick={onOpen}
-                className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-navy"
-              >
-                <Icon
-                  name={kindIcon(card.kind)}
-                  className="h-5 w-5 text-slate-500"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-slate-900">
-                    {card.title}
-                  </span>
-                  <span className="block truncate text-[13px] text-slate-600">
-                    {card.detail}
-                  </span>
-                </span>
-                <Icon name="chevron" className="h-4 w-4 text-slate-400" />
-              </Link>
+              <Record card={card} onOpen={onOpen} />
             </li>
           ))}
         </ul>
@@ -236,6 +219,45 @@ function Copy({ text }: { text: string }) {
     >
       <Icon name={done ? "check" : "copy"} className="h-[18px] w-[18px]" />
     </button>
+  );
+}
+
+const RECORD =
+  "flex items-center gap-3 px-3.5 py-2.5 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-navy";
+
+/** A record of Pilao, or a page found on the Internet: that one opens in another tab. */
+function Record({ card, onOpen }: { card: AssistantCard; onOpen: () => void }) {
+  const page = outside(card.href);
+  const shown = (
+    <>
+      <Icon name={kindIcon(card.kind)} className="h-5 w-5 text-slate-500" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold text-slate-900">
+          {card.title}
+        </span>
+        <span className="block truncate text-[13px] text-slate-600">
+          {card.detail}
+        </span>
+      </span>
+      <Icon
+        name={page ? "external" : "chevron"}
+        className="h-4 w-4 text-slate-400"
+      />
+    </>
+  );
+  return page ? (
+    <a href={page} target="_blank" rel="noopener noreferrer" className={RECORD}>
+      {shown}
+      <span className="sr-only">(nouvel onglet)</span>
+    </a>
+  ) : (
+    <Link
+      href={inApp(card.href) ?? "/accueil"}
+      onClick={onOpen}
+      className={RECORD}
+    >
+      {shown}
+    </Link>
   );
 }
 

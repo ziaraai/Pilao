@@ -609,6 +609,30 @@ class DceMailTestOut(BaseModel):
     error: str | None
 
 
+class WebSearchOut(BaseModel):
+    """The assistant's search on the Internet (ADR-088)."""
+
+    enabled: bool
+
+
+class WebSearchIn(BaseModel):
+    enabled: bool
+
+
+class WebPageOut(BaseModel):
+    title: str
+    url: str
+
+
+class WebSearchTestOut(BaseModel):
+    ok: bool
+    question: str
+    text: str
+    sites: list[WebPageOut]
+    cost_eur: float
+    error: str | None
+
+
 class VoiceSettingOut(BaseModel):
     """The assistant's voice (ADR-071): the switch, and what the last good trial kept."""
 
@@ -723,6 +747,7 @@ class SettingsOut(BaseModel):
     general: list[GeneralSettingOut]
     dce_robot: DceRobotSettingOut
     dce_mail: DceMailSettingOut
+    web_search: WebSearchOut
     voice: VoiceSettingOut
     live: LiveSettingOut
 

@@ -57,6 +57,8 @@ TASK_LABELS = {
     "assistant_speak": "Assistant : réponse lue",
     "assistant_live": "Assistant : conversation en temps réel",
     "voice_check": "Essai de la voix",
+    "web_search": "Recherche sur Internet",
+    "web_search_check": "Essai de la recherche sur Internet",
     "quote_draft": "Prestations d'un devis",
     "quote_import": "Lecture d'un devis importé",
     "embedding": "Indexation",

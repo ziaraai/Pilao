@@ -10,6 +10,7 @@ import {
   kindIcon,
   lastSaid,
   news,
+  outside,
   byDay,
   recall,
   ringing,
@@ -161,6 +162,23 @@ describe("inApp", () => {
     expect(inApp("/crm/devis/1?x=2")).toBe("/crm/devis/1?x=2");
     for (const bad of [null, "", "https://a.fr", "//a.fr", "/\\a.fr", "crm"])
       expect(inApp(bad)).toBeNull();
+  });
+});
+
+describe("outside", () => {
+  it("only links to a page of the web", () => {
+    expect(outside("https://a.fr/x")).toBe("https://a.fr/x");
+    expect(outside("http://a.fr")).toBe("http://a.fr");
+    for (const bad of [
+      null,
+      "",
+      "/crm",
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "https:/a",
+    ])
+      expect(outside(bad)).toBeNull();
+    expect(kindIcon("web")).toBe("web");
   });
 });
 

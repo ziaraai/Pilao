@@ -17,7 +17,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.ai import llm
-from app.ai.routing import provider_choice
+from app.ai.route import Refused, post, shown
 from app.core import runtime
 from app.core.config import get_settings
 from app.domain.speech import aloud
@@ -28,10 +28,6 @@ SPEAK = "assistant_speak"
 CHECK = "voice_check"  # the trial from the administration: no company
 TIMEOUT_SECONDS = 30  # a question of one minute at most: longer, the person has given up
 UNAVAILABLE = "La voix est momentanément indisponible. Vous pouvez écrire votre question."
-
-
-class _Refused(Exception):
-    """The provider's reason, for the journal and the operator."""
 
 
 @lru_cache
@@ -59,25 +55,7 @@ def _ready() -> dict[str, str]:
 
 
 def _post(path: str, body: dict[str, Any]) -> httpx.Response:
-    choice = provider_choice()
-    try:
-        res = _http().post(
-            f"{get_settings().openrouter_api_url.rstrip('/')}{path}",
-            headers={"Authorization": f"Bearer {runtime.api_key() or ''}"},
-            json={**body, **({"provider": choice} if choice else {})},
-        )
-    except httpx.HTTPError as exc:
-        raise _Refused(f"injoignable ({type(exc).__name__})") from None
-    if res.status_code != 200:
-        raise _Refused(f"{res.status_code} {_reason(res)}".strip())
-    return res
-
-
-def _reason(res: httpx.Response) -> str:
-    try:
-        return str(res.json()["error"]["message"])
-    except (ValueError, KeyError, TypeError):
-        return res.text
+    return post(_http(), path, body)
 
 
 def _heard(model: str, sound: bytes, fmt: str, seconds: float) -> tuple[str, float]:
@@ -98,7 +76,7 @@ def _heard(model: str, sound: bytes, fmt: str, seconds: float) -> tuple[str, flo
     except (ValueError, KeyError, TypeError, AttributeError):
         text = cost = None
     if not isinstance(text, str):
-        raise _Refused("réponse illisible")
+        raise Refused("réponse illisible")
     if not isinstance(cost, int | float) or cost < 0:
         cost = seconds / 60 * get_settings().voice_listen_usd_per_minute
     return " ".join(text.split()), float(cost)
@@ -109,7 +87,7 @@ def _said(model: str, voice: str, text: str) -> tuple[bytes, float]:
     body = {"model": model, "input": text, "voice": voice, "response_format": "mp3"}
     res = _post("/audio/speech", body)
     if not res.content or not res.headers.get("content-type", "").startswith("audio/"):
-        raise _Refused("la réponse n'est pas un son")
+        raise Refused("la réponse n'est pas un son")
     return res.content, len(text) * get_settings().voice_speak_usd_per_million_chars / 1_000_000
 
 
@@ -123,11 +101,8 @@ def _journaled[T](
     began = time.monotonic()
     try:
         out, dollars = call()
-    except _Refused as exc:
-        reason = str(exc)[:300]
-        key = runtime.api_key()
-        if key:
-            reason = reason.replace(key, "•••")  # never a key on the screen or in the journal
+    except Refused as exc:
+        reason = shown(exc)
         llm.journal(db, org_id, None, task, model, None, 0, 0, 0.0, began, reason)
         raise llm.LlmProviderError(reason if task == CHECK else UNAVAILABLE) from None
     euros = dollars * get_settings().usd_eur_rate

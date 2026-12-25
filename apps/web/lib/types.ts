@@ -1177,6 +1177,7 @@ export type AdminSettings = {
   general: AdminGeneralSetting[];
   dce_robot: AdminDceRobot;
   dce_mail: AdminDceMail;
+  web_search: AdminWebSearch;
   voice: AdminVoice;
   live: AdminLive;
 };
@@ -1222,6 +1223,18 @@ export type AdminLiveTest = {
   sound: string | null; // WAV in base64
   error: string | null;
   live: AdminLive;
+};
+
+/** The assistant's search on the Internet (ADR-088). */
+export type AdminWebSearch = { enabled: boolean };
+
+export type AdminWebSearchTest = {
+  ok: boolean;
+  question: string;
+  text: string;
+  sites: { title: string; url: string }[];
+  cost_eur: number;
+  error: string | null;
 };
 
 /** The assistant's voice (ADR-071): the switch, and what the last good trial kept. */

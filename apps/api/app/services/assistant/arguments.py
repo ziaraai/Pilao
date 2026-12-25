@@ -556,6 +556,14 @@ class FileToOpen(Arguments):
     )
 
 
+class WebSearch(Arguments):
+    question: Words = Field(
+        description="Ce qu'il faut trouver, en une phrase complète, avec la ville (« adresse et "
+        "téléphone du consulat d'Algérie à Saint-Étienne »). Rien d'autre de l'entreprise ni de "
+        "ses clients."
+    )
+
+
 class NewClient(Arguments):
     name: Words | None = Field(
         default=None, description="Le nom du client ou de l'entreprise, en lettres latines."
@@ -566,11 +574,13 @@ class NewClient(Arguments):
         description="Si la personne le dit : company, public (mairie, consulat, école…) ou "
         "individual (un particulier).",
     )
-    address: Words | None = Field(default=None, description="Numéro et rue, si c'est dit.")
+    address: Words | None = Field(
+        default=None, description="Numéro et rue, si c'est dit ou trouvé avec search_web."
+    )
     postal_code: Words | None = None
-    city: Words | None = Field(default=None, description="Sa ville, si elle est dite.")
-    phone: Words | None = Field(default=None, description="Seulement s'il est dit.")
-    email: Words | None = Field(default=None, description="Seulement s'il est dit.")
+    city: Words | None = Field(default=None, description="Sa ville, si elle est dite ou trouvée.")
+    phone: Words | None = Field(default=None, description="Seulement s'il est dit ou trouvé.")
+    email: Words | None = Field(default=None, description="Seulement s'il est dit ou trouvé.")
     contact_name: Words | None = Field(default=None, description="Une personne chez ce client.")
     another: Yes = Field(
         default=False, description="true : un autre client que celui du même nom, déjà là."

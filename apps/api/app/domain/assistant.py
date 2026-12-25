@@ -332,6 +332,19 @@ def unknown_figures(answer: str, given: Iterable[str]) -> list[str]:
     return [shown for shown, value in _figures(answer) if value not in known]
 
 
+_PHONE = re.compile(r"(?<!\d)(?:\+33\s?|0)[1-9](?:[\s.\-\u00a0\u202f]?\d{2}){4}(?!\d)")
+
+
+def unknown_phones(answer: str, given: Iterable[str]) -> list[str]:
+    """The same for the phone numbers: one wrong digit is someone else's."""
+    known = [re.sub(r"\D", "", form) for text in given for form in said_forms(text)]
+    return [
+        phone
+        for phone in _PHONE.findall(answer)
+        if not any(re.sub(r"\D", "", phone)[-9:] in digits for digits in known)
+    ]
+
+
 _NUMBER_SAID = re.compile(r"\d+(?:[\s\u00a0\u202f.]\d{3})*(?:[.,]\d+)?")
 
 

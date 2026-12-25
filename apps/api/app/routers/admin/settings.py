@@ -35,6 +35,9 @@ from app.schemas.admin import (
     VoiceSettingOut,
     VoiceSwitchIn,
     VoiceTestOut,
+    WebSearchIn,
+    WebSearchOut,
+    WebSearchTestOut,
 )
 from app.services.admin import balances
 from app.services.admin import live as live_svc
@@ -168,6 +171,20 @@ def reset_dce_mail_password(request: Request, ctx: CurrentAdmin, db: AdminDb) ->
 @router.post("/dce-mail/test")
 def try_dce_mail(ctx: CurrentAdmin, opener: Mailboxes) -> DceMailTestOut:
     return svc.try_dce_mail(opener)
+
+
+@router.put("/web-search")
+def switch_web_search(
+    data: WebSearchIn, request: Request, ctx: CurrentAdmin, db: AdminDb
+) -> WebSearchOut:
+    """The assistant's search on the Internet on or off for every company (ADR-088)."""
+    return svc.set_web_search(db, ctx.admin, data.enabled, client_ip(request))
+
+
+@router.post("/web-search/test")
+def try_web_search(ctx: CurrentAdmin, db: AdminDb) -> WebSearchTestOut:
+    """A real search, with the answer, its sites and its price."""
+    return svc.try_web_search(db)
 
 
 @router.put("/voice")

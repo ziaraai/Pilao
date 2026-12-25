@@ -27,6 +27,7 @@ TASK_MODELS = {
     "quote_import": "llm_model_vision",  # a quote made before, read to be kept (ADR-080)
     "quote_draft": "llm_model_generation",  # a quote's « Prestations comprises » (ADR-052)
     "assistant": "llm_model_generation",  # the written questions to the assistant (ADR-069)
+    "web_search": "llm_model_generation",  # what is looked for on the Internet (ADR-088)
 }
 # The screen's labels of the tasks (not the AI costs' labels, admin_watch.TASK_LABELS)
 MODEL_LABELS = {
@@ -44,6 +45,7 @@ MODEL_LABELS = {
     "quote_import": "Lecture des devis importés",
     "quote_draft": "Prestations des devis",
     "assistant": "Assistant (questions écrites)",
+    "web_search": "Recherche sur Internet",
 }
 
 Kind = Literal["model", "secret", "bool", "int", "email", "voice"]
@@ -99,6 +101,8 @@ SETTINGS: tuple[SettingDef, ...] = (
         "secret",
         _attr("dce_mail_password"),
     ),
+    # The assistant looks on the Internet for what Pilao does not know (ADR-088)
+    SettingDef("web_search.enabled", "Recherche sur Internet", "bool", lambda s: True),
     # The assistant's voice (ADR-071): the switch, then the models and the French voice that
     # the operator tried with success ({"listen", "speak", "voice"})
     SettingDef("voice.enabled", "Voix de l'assistant", "bool", lambda s: False),
@@ -123,6 +127,7 @@ DCE_ROBOT = "dce_robot.enabled"
 DCE_LIBRARY = "dce_library."  # + a trade of domain.dce_library
 DCE_MAIL = "dce_mail.enabled"
 DCE_MAIL_PASSWORD = "dce_mail.password"
+WEB_SEARCH = "web_search.enabled"
 VOICE = "voice.enabled"
 VOICE_SETUP = "voice.setup"
 LIVE = "live.enabled"

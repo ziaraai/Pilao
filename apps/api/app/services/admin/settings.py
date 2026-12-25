@@ -12,7 +12,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.ai import llm
+from app.ai import llm, web_search
 from app.ai.openrouter import CatalogueModel, KeyRefused, OpenRouter, OpenRouterUnavailable
 from app.core import crypto, runtime
 from app.core.admin_deps import AdminContext
@@ -37,6 +37,7 @@ from app.platform_settings import (
     GENERAL,
     IMPORTS,
     MODEL_LABELS,
+    WEB_SEARCH,
 )
 from app.schemas.admin import (
     ApiKeyOut,
@@ -52,6 +53,9 @@ from app.schemas.admin import (
     ModelSettingOut,
     SettingsOut,
     VoiceSettingOut,
+    WebPageOut,
+    WebSearchOut,
+    WebSearchTestOut,
 )
 from app.services.admin import audit
 from app.services.admin import auth as admin_auth
@@ -61,6 +65,7 @@ logger = logging.getLogger("pilao.admin.settings")
 _EMAIL: TypeAdapter[str] = TypeAdapter(EmailStr)
 
 CATALOGUE_TTL_SECONDS = 3600
+WEB_TRIAL = "adresse et téléphone de la mairie de Saint-Étienne"  # public, easy to check
 KEY = runtime.KEY
 
 _cache_lock = threading.Lock()
@@ -347,6 +352,49 @@ def try_dce_mail(opener: Opener) -> DceMailTestOut:
     return DceMailTestOut(ok=True, waiting=len(waiting) - flagged, flagged=flagged, error=None)
 
 
+def web_search_out() -> WebSearchOut:
+    return WebSearchOut(enabled=bool(runtime.effective(WEB_SEARCH)))
+
+
+def set_web_search(
+    db: Session, admin: PlatformAdmin, enabled: bool, ip: str | None
+) -> WebSearchOut:
+    before = bool(runtime.effective(WEB_SEARCH))
+    store(db, WEB_SEARCH, admin, value=enabled)
+    label = BY_NAME[WEB_SEARCH].label
+    meta = {"setting": WEB_SEARCH, "label": label, "from": before, "to": enabled}
+    audit.record(db, "setting_changed", admin=admin, ip=ip, meta=meta)
+    done(db)
+    return web_search_out()
+
+
+def trial(db: Session, model: str) -> web_search.Found:
+    """One real search. Raises ``LlmError`` with the reason when nothing usable comes back."""
+    found = web_search.trial(db, model, WEB_TRIAL)
+    if not found.text:
+        raise llm.LlmError("le modèle a répondu, mais aucune page n'a été trouvée")
+    return found
+
+
+def try_web_search(db: Session) -> WebSearchTestOut:
+    def out(error: str | None, found: web_search.Found | None = None) -> WebSearchTestOut:
+        return WebSearchTestOut(
+            ok=error is None,
+            question=WEB_TRIAL,
+            text=found.text if found else "",
+            sites=[WebPageOut(title=p.title, url=p.url) for p in found.sites] if found else [],
+            cost_eur=round(found.euros, 5) if found else 0,
+            error=error,
+        )
+
+    if not runtime.api_key():
+        return out("Enregistrez d'abord la clé OpenRouter.")
+    try:
+        return out(None, trial(db, llm.model_for(web_search.TASK)))
+    except llm.LlmError as exc:
+        return out(f"La recherche n'a pas répondu : {exc}")
+
+
 def general_out(name: str) -> GeneralSettingOut:
     d = BY_NAME[name]
     return GeneralSettingOut(
@@ -375,6 +423,7 @@ def state(
         general=[general_out(name) for name in GENERAL],
         dce_robot=dce_robot_out(db),
         dce_mail=dce_mail_out(db),
+        web_search=web_search_out(),
         voice=voice,
         live=live,
     )
@@ -415,7 +464,10 @@ def set_model(
         raise ApiError(422, "model_unfit", "Ce modèle ne convient pas à cette tâche.")
     model = f"{get_settings().llm_catalogue_prefix}{entry.id}"
     try:
-        llm.probe(db, model)
+        if task == web_search.TASK:
+            trial(db, model)  # it must search, not only answer
+        else:
+            llm.probe(db, model)
     except llm.LlmError as exc:
         raise ApiError(
             422, "model_trial_failed", f"Le modèle n'a pas répondu correctement : {exc}."

@@ -125,6 +125,11 @@ class Settings(BaseSettings):
     admin_login_max_failures: int = 5  # per e-mail, over login_window_minutes
     admin_audit_retention_days: int = 365
     assistant_retention_days: int = 90  # what was asked to the assistant (ADR-069)
+    # The search on the Internet (ADR-088), through OpenRouter's own tool. « exa » works with
+    # every model at a known price; « native »: the model maker's own engine
+    web_search_engine: Literal["exa", "parallel", "perplexity", "native", "auto"] = "exa"
+    web_search_daily_per_org: int = 50
+    web_search_usd: float = 0.007  # one search, when the provider reports no cost
     # The assistant's voice (ADR-071), through OpenRouter: the models the administration tries,
     # in order (« * » for any of the catalogue), and the French voices to look for first
     voice_listen_models: str = ""

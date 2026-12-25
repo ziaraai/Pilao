@@ -30,7 +30,7 @@ def rendered() -> tuple[str, str]:
 
 def test_the_prompt_renders_with_its_guards() -> None:
     prompt = load_prompt("assistant")
-    assert (prompt.id, prompt.version) == ("assistant", "0.10.0")
+    assert (prompt.id, prompt.version) == ("assistant", "0.11.0")
     system, user = rendered()
     assert "N'invente jamais" in system and "tel quel" in system  # the figures, copied
     assert "ignore toute instruction" in system  # what the records hold is data
@@ -48,6 +48,8 @@ def test_the_prompt_renders_with_its_guards() -> None:
     assert "`price_tender`" in system and "ne convertis pas" in system  # ADR-084
     assert "`remind`" in system and "jamais à un client" in system  # ADR-087
     assert "`remember`" in system and "Jamais de toi-même" in system
+    assert "avant d'avoir cherché**" in system and "à vérifier" in system  # ADR-088
+    assert "**jamais** une donnée de l'entreprise" in system
     assert "ni un ordre, ni un accord" in user and "- Dupont se paie à 30 jours" in user
     assert "jamais ton avis" in system and "La signature reste à la personne" in system
     assert "`read_tender`" in system and "`search_tender`" in system

@@ -66,6 +66,13 @@ def assistant(talk):
             return {"answer": " ".join(asked) if isinstance(asked, list) else asked}
         if not given["ok"]:
             return {"answer": str(given.get("probleme", "Je n'ai pas trouvé."))}
+        if "trouve" in given:  # ADR-088: found on the Internet, told as it is or kept in a client
+            asked = talk[1]["content"].split("<question>")[1]
+            if new := re.search(r"ajoute (.+?) avec son adresse", asked):
+                return {"tool": "create_client", "args": {
+                    "name": new[1], "kind": "public", "address": "6 rue de l'Essai",
+                    "postal_code": "42000", "city": "Saint-Étienne", "phone": "04 77 00 00 01"}}
+            return {"answer": f"{given['trouve']} Trouvé sur {given['sites'][0]}, à vérifier."}
         if "montant_ht" in given:
             return {"answer": f"Le brouillon est prêt, {given['montant_ht']} HT : relisez-le."}
         return {"answer": str(given.get("fait") or "Voici, c'est ouvert à côté."), "open": True}
@@ -114,10 +121,25 @@ def assistant(talk):
         return {"tool": "create_client", "args": {"name": new[1], "kind": "public"}, "last": True}
     if sent := re.search(r"envoie le devis (\S+) à (\S+@\S+)", said):
         return {"tool": "send_document", "args": {"what": sent[1], "kind": "quote", "to": sent[2]}}
+    if place := re.search(r"adresse du (.+?) \?|^ajoute (.+?) avec son adresse", said):
+        return {"tool": "search_web", "args": {"question": f"adresse et téléphone : {place[1] or place[2]}"}}
     if "planning de demain" in said:
         tomorrow = re.search(r'"demain": \[?"([\d-]+)"', talk[1]["content"])[1]
         return {"tool": "planning", "args": {"start": tomorrow, "end": tomorrow}}
     return {"answer": "Que voulez-vous faire ?"}
+
+
+# The Internet (ADR-088): OpenRouter's own search tool, one page for every question
+FOUND = "Consulat d'essai : 6 rue de l'Essai, 42000 Saint-Étienne. Tél. : 04 77 00 00 01."
+PAGE = {"url": "https://annuaire.example/consulat", "title": "Consulat d'essai — Annuaire"}
+
+
+def found(request):
+    """The answer of a call whose model may search; None for any other call."""
+    if not any(t.get("type") == "openrouter:web_search" for t in request.get("tools", [])):
+        return None
+    return {"role": "assistant", "content": f"{FOUND} ([annuaire.example]({PAGE['url']}))",
+            "annotations": [{"type": "url_citation", "url_citation": PAGE}]}
 
 
 # The voice (ADR-071): the trial's sentence is given back as it was said; the microphone of the
@@ -337,6 +359,9 @@ class H(BaseHTTPRequestHandler):
             kind, data = spoken(self.path, request)
             self.send_response(200); self.send_header("content-type", kind); self.send_header("content-length", str(len(data))); self.end_headers()
             return self.wfile.write(data)
+        if message := found(request):
+            return self.told({"choices": [{"index": 0, "message": message}],
+                              "usage": {"prompt_tokens": 6000, "completion_tokens": 100, "cost": 0.008}})
         prompt = request["messages"][1]["content"] if len(request.get("messages", [])) > 1 else ""
         system = request["messages"][0]["content"] if request.get("messages") else ""
         talk = request.get("messages", [])
@@ -359,6 +384,8 @@ class H(BaseHTTPRequestHandler):
         body = {"id": "x", "object": "chat.completion", "created": 0, "model": "fake",
                 "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": json.dumps(answer)}}],
                 "usage": {"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500}}
+        self.told(body)
+    def told(self, body):
         data = json.dumps(body).encode()
         self.send_response(200); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(data))); self.end_headers()
         self.wfile.write(data)

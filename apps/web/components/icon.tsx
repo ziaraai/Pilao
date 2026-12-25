@@ -49,7 +49,9 @@ export type IconName =
   | "rotate"
   | "panel"
   | "download"
-  | "photo";
+  | "photo"
+  | "web"
+  | "external";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   dashboard: (
@@ -194,6 +196,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <path d="M6.5 16.5v-5.5a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14l1.5-2ZM10 21h4M12 3.5v2" />
   ),
   chevron: <path d="m9 6 6 6-6 6" />,
+  web: (
+    <path d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17ZM3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5Z" />
+  ),
+  external: (
+    <path d="M13.5 5H19v5.5M19 5l-8 8M10 6.5H6A1.5 1.5 0 0 0 4.5 8v10A1.5 1.5 0 0 0 6 19.5h10a1.5 1.5 0 0 0 1.5-1.5v-4" />
+  ),
   assistant: (
     <>
       <path d="M11 4.5c.8 4.5 2.7 6.4 7.2 7.2-4.5.8-6.4 2.7-7.2 7.2-.8-4.5-2.7-6.4-7.2-7.2 4.5-.8 6.4-2.7 7.2-7.2Z" />

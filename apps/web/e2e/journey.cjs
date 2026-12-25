@@ -3496,6 +3496,26 @@ function fakeMicrophone() {
   await admin.getByText("3,68 $ restants sur 5,00 $").waitFor();
   if ((await admin.content()).includes("sk-or-v1-e2e-test"))
     throw new Error("the key is shown again");
+  // ADR-088: the search on the Internet, tried with the key just saved, then off and on
+  const internet = admin.getByRole("region", {
+    name: "Recherche sur Internet de l'assistant",
+  });
+  await internet.getByRole("button", { name: "Essayer la recherche" }).click();
+  await internet.getByText("La recherche marche", { exact: false }).waitFor();
+  await internet
+    .getByRole("link", { name: "Consulat d'essai — Annuaire" })
+    .waitFor();
+  await internet.scrollIntoViewIfNeeded();
+  await admin.screenshot({ path: `${S}/admin-internet.png` });
+  const search = internet.getByLabel("Recherche sur Internet active");
+  await search.click();
+  await admin.waitForFunction(
+    () => !document.querySelector("#internet input").checked,
+  );
+  await search.click();
+  await admin.waitForFunction(
+    () => document.querySelector("#internet input").checked,
+  );
   await admin.getByLabel("Import TED actif").click(); // flips once the server has saved it
   await admin
     .getByRole("button", { name: "Importer maintenant" })
@@ -3630,6 +3650,36 @@ function fakeMicrophone() {
   await page.getByRole("button", { name: "Fermer", exact: true }).click();
   step(
     "the assistant's voice: refused until tried, tried and switched on by Pilao; one tap, two questions said and answered aloud, each end found by itself, the microphone given back; a quote joined goes with the words said",
+  );
+
+  // 18 bis, continued. ADR-088: what Pilao does not have, looked for on the Internet; the page
+  // opens apart, and the address goes into a new client
+  await page.goto(`${WEB}/crm`);
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  await order("quelle est l'adresse du consulat d'essai ?");
+  await talk.getByText("6 rue de l'Essai", { exact: false }).last().waitFor();
+  const site = talk.getByRole("link", { name: /Consulat d'essai — Annuaire/ });
+  await site.last().waitFor();
+  if (
+    (await site.last().getAttribute("href")) !==
+      "https://annuaire.example/consulat" ||
+    (await site.last().getAttribute("target")) !== "_blank"
+  )
+    throw new Error("the site found does not open apart");
+  await page.screenshot({ path: `${S}/assistant-internet.png` });
+  const abroad = `Consulat de l'Essai ${n}`;
+  await order(`ajoute ${abroad} avec son adresse`);
+  await page.waitForURL("**/crm/clients/*");
+  await page.getByRole("heading", { name: abroad }).waitFor();
+  await page
+    .getByText("6 rue de l'Essai", { exact: false })
+    .filter({ visible: true })
+    .first()
+    .waitFor();
+  await page.screenshot({ path: `${S}/assistant-internet-client.png` });
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  step(
+    "the assistant on the Internet: tried by Pilao with its price, off and on; an address Pilao does not have found with its site, then put in a new client",
   );
 
   // 18 ter. ADR-073: the same in real time, with a stand-in for ElevenLabs that really asks

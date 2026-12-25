@@ -55,6 +55,7 @@ from app.services.assistant import (
     sending,
     tender_acts,
     visits,
+    web,
 )
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import (
@@ -767,6 +768,13 @@ TOOLS: dict[str, Tool] = {
         arg.PriceList,
         price_list,
         _money,
+    ),
+    web.TOOL: Tool(
+        "Chercher sur Internet ce que Pilao n'a pas : l'adresse, le téléphone ou les horaires "
+        "d'un organisme, d'un client, d'un fournisseur ; une règle, un produit, une actualité.",
+        arg.WebSearch,
+        web.search_web,
+        web.available,
     ),
     "create_client": Tool(
         "Créer un client : un nom ou un SIRET suffit, Pilao cherche l'entreprise dans le registre "
