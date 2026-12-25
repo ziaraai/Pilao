@@ -1177,6 +1177,7 @@ export type AdminSettings = {
   general: AdminGeneralSetting[];
   dce_robot: AdminDceRobot;
   dce_mail: AdminDceMail;
+  smtp: AdminSmtp;
   web_search: AdminWebSearch;
   voice: AdminVoice;
   live: AdminLive;
@@ -1256,6 +1257,53 @@ export type AdminVoiceTest = {
 };
 
 /** The DCE mailbox (ADR-055): never any part of its password. */
+export type MailSecurity = "ssl" | "starttls";
+
+/** The mail server of Pilao's e-mails (ADR-091): never its password. */
+export type AdminSmtp = {
+  source: "admin" | "server" | "none";
+  host: string;
+  port: number;
+  security: MailSecurity | "none";
+  user: string;
+  sender: string;
+  sender_name: string;
+  sender_address: string;
+  unreadable: boolean;
+  updated_at: string | null;
+  tried_to: string | null;
+};
+
+/** What an e-mail of trial gave. */
+export type MailTest = { ok: boolean; to: string; error: string | null };
+
+/** The mailbox the company's documents leave by (ADR-091): never its password. */
+export type CompanyMailbox = {
+  active: boolean;
+  can_edit: boolean;
+  sender: string;
+  address: string;
+  sender_name: string;
+  host: string;
+  port: number;
+  security: MailSecurity;
+  username: string;
+  tried_at: string | null;
+  last_error: string | null;
+  last_error_at: string | null;
+  tried_to: string | null;
+};
+
+/** The mail server of an address, known from its provider. */
+export type MailboxGuess = {
+  provider: string | null;
+  host: string;
+  port: number;
+  security: MailSecurity;
+  username: string;
+  help: string;
+};
+
 export type AdminDceMail = {
   enabled: boolean;
   origin: SettingOrigin;
@@ -2236,6 +2284,8 @@ export type InvoiceEmail = {
   recipients: { name: string; email: string }[];
   subject: string;
   message: string;
+  /** Who it comes from, as the client reads it (ADR-091). */
+  sender: string;
   level: number | null;
 };
 

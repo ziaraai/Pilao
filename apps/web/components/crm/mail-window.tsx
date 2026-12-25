@@ -72,6 +72,9 @@ function MailWindow<T>({
         )
       ) : (
         <form onSubmit={onSubmit} noValidate className="space-y-4">
+          <p className="text-sm text-slate-700">
+            De : <span className="break-words">{d.sender}</span>
+          </p>
           <Field label="À" htmlFor={`${id}-to`}>
             <Input
               id={`${id}-to`}

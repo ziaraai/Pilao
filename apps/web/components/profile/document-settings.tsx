@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { VAT_RATES } from "@/components/dossier/quote";
 import { BillingSettingsCard } from "@/components/profile/billing-settings";
+import { MailboxCard } from "@/components/profile/mailbox-card";
 import {
   Alert,
   Button,
@@ -33,7 +34,7 @@ import type { DocumentSettings, SeriesKey } from "@/lib/types";
 
 /**
  * « Devis et factures » (ADR-090): the template, the numbers and the starting values of the
- * company's documents, then the mentions of its invoices (CRM). Shown in the CRM (« Réglages »)
+ * company's documents, then the mentions of its invoices and the mailbox they leave by (CRM). Shown in the CRM (« Réglages »)
  * and in the Profile.
  */
 export function DocumentSettingsCards({ crm }: { crm: boolean }) {
@@ -49,6 +50,7 @@ export function DocumentSettingsCards({ crm }: { crm: boolean }) {
         />
       )}
       {crm && <BillingSettingsCard />}
+      {crm && <MailboxCard />}
     </div>
   );
 }

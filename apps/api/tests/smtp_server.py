@@ -1,8 +1,15 @@
-"""A real little mail server on this machine, for the tests: TLS from the start (« ssl ») or
-STARTTLS, one account, and what it was given. Its certificate is made for the test."""
+"""A real little mail server on this machine, for the tests and the journey: TLS from the start
+(« ssl ») or STARTTLS, one account, and what it was given. Its certificate is made on the spot.
 
+    python -m tests.smtp_server FOLDER --port 5465
+
+serves the journey: the certificate goes to FOLDER/localhost.pem (``SSL_CERT_FILE`` of the API
+and the workers), each message received is a line of FOLDER/smtp.log."""
+
+import argparse
 import base64
 import datetime as dt
+import json
 import socketserver
 import ssl
 import threading
@@ -87,7 +94,7 @@ class _Talk(socketserver.StreamRequestHandler):
             elif verb == "DATA":
                 self.say("354 allez-y")
                 body = b"".join(iter(self.rfile.readline, b".\r\n"))
-                mail.received.append(cast(EmailMessage, message_from_bytes(body, policy=default)))
+                mail.receive(cast(EmailMessage, message_from_bytes(body, policy=default)))
                 self.say("250 merci")
             elif verb == "QUIT":
                 self.say("221 au revoir")
@@ -105,14 +112,19 @@ class MailServer(socketserver.ThreadingTCPServer):
     daemon_threads = True
     timeout: ClassVar[int] = 5  # type: ignore[misc]
 
-    def __init__(self, cert: Path, tls: Literal["ssl", "starttls"] = "starttls") -> None:
-        super().__init__(("127.0.0.1", 0), _Talk)
+    def __init__(
+        self, cert: Path, tls: Literal["ssl", "starttls"] = "starttls", port: int = 0
+    ) -> None:
+        super().__init__(("127.0.0.1", port), _Talk)
         self.tls, self.user, self.password = tls, USER, PASSWORD
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.load_cert_chain(cert)
         self.received: list[EmailMessage] = []
         self.recipients: list[str] = []
         self.unknown: set[str] = set()
+
+    def receive(self, message: EmailMessage) -> None:
+        self.received.append(message)
 
     @property
     def port(self) -> int:
@@ -128,3 +140,24 @@ class MailServer(socketserver.ThreadingTCPServer):
     def __exit__(self, *_: object) -> None:
         self.shutdown()
         self.server_close()
+
+
+class _Journey(MailServer):
+    log: Path
+
+    def receive(self, message: EmailMessage) -> None:
+        files = [part.get_filename() for part in message.iter_attachments()]
+        line = {**{h: str(message[h]) for h in ("From", "To", "Subject")}, "files": files}
+        with self.log.open("a", encoding="utf-8") as out:
+            out.write(json.dumps(line, ensure_ascii=False) + "\n")
+
+
+if __name__ == "__main__":
+    asked = argparse.ArgumentParser()
+    asked.add_argument("folder", type=Path)
+    asked.add_argument("--port", type=int, default=5465)
+    options = asked.parse_args()
+    server = _Journey(certificate(options.folder), "ssl", options.port)
+    server.log = options.folder / "smtp.log"
+    server.log.write_text("", encoding="utf-8")
+    server.serve_forever()

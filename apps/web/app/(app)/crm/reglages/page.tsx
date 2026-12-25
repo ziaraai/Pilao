@@ -9,7 +9,7 @@ export default function CrmSettingsPage() {
     <>
       <PageTitle
         title="Réglages"
-        subtitle="Le modèle, les numéros et les mentions de vos devis et factures."
+        subtitle="Le modèle, les numéros et l'envoi de vos devis et factures."
         icon="settings"
         color="brand"
       />
