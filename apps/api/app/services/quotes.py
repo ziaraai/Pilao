@@ -266,16 +266,18 @@ def close_stale(db: Session, quote: Quote) -> None:
 
 def _set_number(db: Session, quote: Quote, number: str | None) -> None:
     """The company's own number (25/11), never one another quote of the company already has
-    (typed, or its number in the series); empty: back to the series, whose next number it takes
-    when it had none."""
+    (typed, or its number in the series); empty, or the number proposed: the one of the series,
+    whose next it takes when it had none."""
     if number is None:
         return
-    if number == "" or number == quote.base_number:
+    if quote.base_number is None:
+        row = settings_row(db, quote.org_id)
+        with db.no_autoflush:  # not counted among the others
+            seq, proposed = numbers.upcoming(db, row, "quote", quote.year)
+        if number in ("", proposed):  # a page sends back the number it was proposed
+            quote.seq, quote.base_number = seq, proposed
+    if number in ("", quote.base_number):
         quote.custom_number = None
-        if quote.base_number is None:
-            row = settings_row(db, quote.org_id)
-            with db.no_autoflush:  # not counted among the others
-                quote.seq, quote.base_number = numbers.upcoming(db, row, "quote", quote.year)
         return
     wanted = number.casefold()
     for other in db.scalars(select(Quote).where(Quote.id != quote.id)):

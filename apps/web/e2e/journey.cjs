@@ -1176,7 +1176,7 @@ function fakeMicrophone() {
   await page
     .getByRole("heading", { name: "Devis n° EG-2026-118" })
     .waitFor({ timeout: 90000 });
-  await page.getByText(`Numéro de Pilao : D-${year}-0001`).waitFor();
+  await page.getByText(`Numéro de votre série : D-${year}-0001`).waitFor();
   // 30/11: a line the company adds to its quote, kept in its price list
   await page.getByRole("button", { name: "Ajouter une ligne" }).click();
   await page

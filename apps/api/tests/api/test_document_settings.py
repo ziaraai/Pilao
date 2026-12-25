@@ -123,6 +123,24 @@ def test_the_number_typed_leads_until_the_settings_say_otherwise(c: TestClient) 
     assert new_quote(c, client)["number"] == f"DEV-{YEAR}-0200"
 
 
+def test_the_number_proposed_sent_back_is_the_one_of_the_series(
+    c: TestClient, queue: FakeQueue, converter: FakeConverter
+) -> None:
+    """A dossier's page fills the field with the number proposed, and sends it."""
+    client = new_client(c, "Résidence Les Tilleuls")
+    proposed = save(c, quote={"prefix": "DEV", "next": 118})["quote"]["next_number"]
+    quote = new_quote(c, client, number=proposed)
+    assert quote["number"] == quote["proposed_number"] == f"DEV-{YEAR}-0118"
+    s = c.get(PATH).json()["quote"]
+    assert (s["next"], s["last_number"], s["follows"]) == (119, proposed, None)
+    # its own number typed afterwards: the one of the series stays, to come back to
+    queue.drain_quotes(converter)
+    fields = {"client_id": client, "title": "Vitres", "lines": [lump(100)], "number": "EG-2026-7"}
+    renamed = c.put(f"/crm/quotes/{quote['id']}", json=fields)
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["proposed_number"] == proposed
+
+
 def test_a_quote_with_its_own_number_takes_none_of_the_series(c: TestClient) -> None:
     client = new_client(c, "Résidence Les Tilleuls")
     save(c, quote={"next": 119})
