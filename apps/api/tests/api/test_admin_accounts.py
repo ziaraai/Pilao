@@ -1,5 +1,6 @@
 """Administration, lot 2: create, suspend, reactivate and delete a company (spec §2.1 to §2.3)."""
 
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
@@ -9,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import DataRequest, File, Organization, PlatformAuditLog, PurgeLog, User
+from app.domain.totp import STEP
 from app.services.admin.access import grant_access
 from tests.api.admin_helpers import ADMIN_EMAIL, ADMIN_PASSWORD, code
 from tests.api.helpers import PASSWORD, register_payload, signed_in_client, valid_siret
@@ -29,6 +31,10 @@ def admin(make_client: Factory, db: Session) -> tuple[TestClient, str, list[str]
     assert chosen.status_code == 200, chosen.text
     secret = chosen.json()["secret"]
     # Computed right before the confirmation: the password hashing above takes time.
+    # Never on the edge of a step: a tick before the server looks would make it two steps old.
+    left = STEP - time.time() % STEP
+    if left < 2:
+        time.sleep(left)
     previous = code(secret, when=datetime.now(UTC) - timedelta(seconds=30))
     done = client.post("/admin/auth/setup/confirm", json={"token": token, "code": previous})
     assert done.status_code == 200, done.text
