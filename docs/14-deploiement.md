@@ -87,6 +87,7 @@ Les fichiers déposés sont stockés sur le disque du serveur, dans le volume `p
    - `PILAO_SMTP_PASSWORD` : le mot de passe de la boîte de l'étape 5.
 5. **Boîte d'envoi** : Plesk > Mail > Create Email Address `noreply@pilao.pro`, avec un mot de passe fort. Les e-mails partent par le serveur de messagerie de Plesk (`app.env` : `SMTP_HOST=host.docker.internal`).
    - Si Plesk gère le DNS de `pilao.pro`, activer **DKIM** et vérifier **SPF** (Mail Settings), sinon les messages risquent de finir en indésirables.
+   - Plus simple depuis l'ADR-091 : Administration > Réglages > « Envoi des e-mails (SMTP) » change de serveur sans déploiement, essaie avec un vrai e-mail et dit pourquoi un envoi échoue. Ce réglage passe avant `app.env`, qui reste le secours.
    - Pour un fournisseur (Brevo…), changer `SMTP_HOST`, `SMTP_USER` et `SMTP_VERIFY_TLS=true` dans `app.env`.
 6. **nginx** : Plesk > Websites & Domains > app.pilao.pro > Apache & nginx Settings.
    - Décocher **Proxy mode**.
@@ -159,7 +160,7 @@ Les fichiers de « Tous les DCE » (dossier `library/`, ADR-063) ne sont **pas**
 
 - L'image de l'API, du worker et du planificateur contient Chromium (sa version sans écran, dans `/opt/pw-browsers`, ≈ 300 Mo de plus) ; le job `images` de la CI vérifie qu'il démarre.
 - Le worker doit pouvoir joindre en HTTPS les plateformes des acheteurs (`www.marches-publics.gouv.fr`, `marches.maximilien.fr`…) : pas de pare-feu sortant qui les bloque.
-- `DCE_ROBOT_ALLOW_PRIVATE_HOSTS` reste faux (le serveur refuse de démarrer sinon).
+- `DCE_ROBOT_ALLOW_PRIVATE_HOSTS` et `COMPANY_MAIL_ALLOW_PRIVATE_HOSTS` restent faux (le serveur refuse de démarrer sinon).
 - Premier contrôle après la mise en ligne : dans un dossier d'essai, coller le lien d'une consultation PLACE ouverte, « Récupérer le DCE » en anonyme, vérifier les pièces, puis supprimer le dossier. En cas de souci avec une plateforme : Admin › Réglages › « Robot de récupération des DCE » coupé (le mode guidé reste).
 
 ### Conversation en temps réel (ADR-073)

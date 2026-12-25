@@ -3304,25 +3304,25 @@ function fakeMicrophone() {
   await page.screenshot({ path: `${S}/reglages-crm.png`, fullPage: true });
   await page.getByRole("button", { name: "Enregistrer les réglages" }).click();
   await page.getByText("Réglages enregistrés").waitFor();
-  const mailbox = page.locator("#envoi");
-  await mailbox.getByText(/via Pilao/).waitFor();
-  await mailbox.getByRole("button", { name: "Relier ma boîte e-mail" }).click();
-  await mailbox.getByLabel("Votre adresse e-mail").fill("contact@netpro.fr");
-  await mailbox.getByRole("button", { name: "Continuer" }).click();
-  await mailbox.getByLabel("Serveur d'envoi (SMTP)").fill("127.0.0.1");
-  await mailbox.getByLabel("Port", { exact: true }).fill("5465");
-  await mailbox.getByLabel("Nom que vos clients verront").fill("Net Pro");
-  await mailbox.getByLabel("Mot de passe").fill("pas le bon");
-  const tryMailbox = mailbox.getByRole("button", {
+  const ownBox = page.locator("#envoi");
+  await ownBox.getByText(/via Pilao/).waitFor();
+  await ownBox.getByRole("button", { name: "Relier ma boîte e-mail" }).click();
+  await ownBox.getByLabel("Votre adresse e-mail").fill("contact@netpro.fr");
+  await ownBox.getByRole("button", { name: "Continuer" }).click();
+  await ownBox.getByLabel("Serveur d'envoi (SMTP)").fill("127.0.0.1");
+  await ownBox.getByLabel("Port", { exact: true }).fill("5465");
+  await ownBox.getByLabel("Nom que vos clients verront").fill("Net Pro");
+  await ownBox.getByLabel("Mot de passe").fill("pas le bon");
+  const tryMailbox = ownBox.getByRole("button", {
     name: "Envoyer un e-mail d'essai et enregistrer",
   });
   await tryMailbox.click();
-  await mailbox.getByText(/refuse l'identifiant ou le mot de passe/).waitFor();
-  await mailbox.getByLabel("Mot de passe").fill(MAIL_PASSWORD);
+  await ownBox.getByText(/refuse l'identifiant ou le mot de passe/).waitFor();
+  await ownBox.getByLabel("Mot de passe").fill(MAIL_PASSWORD);
   await tryMailbox.click();
-  await mailbox.getByText(/Un e-mail d'essai est parti à/).waitFor();
-  await mailbox.getByText("Net Pro <contact@netpro.fr>").waitFor();
-  await mailbox.screenshot({ path: `${S}/boite-entreprise.png` });
+  await ownBox.getByText(/Un e-mail d'essai est parti à/).waitFor();
+  await ownBox.getByText("Net Pro <contact@netpro.fr>").waitFor();
+  await ownBox.screenshot({ path: `${S}/boite-entreprise.png` });
   if ((await page.content()).includes(MAIL_PASSWORD))
     throw new Error("the password of the mailbox is shown again");
 

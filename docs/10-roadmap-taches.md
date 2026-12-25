@@ -122,6 +122,8 @@ Un second espace de Pilao, vendu en module : la gestion commerciale de tous les 
 - [x] CRM-3 Chiffres : factures numérotées en PDF Factur-X (contrats, devis en acompte, situation et solde, chantiers au temps passé, libres), avoirs, envoi par e-mail, Chorus Pro guidé, encaissements et relances, statistiques, heures par agent pour la paie, exports Excel et comptables (US-7.10 à US-7.14, ADR-060). Suite : dépôt par une plateforme agréée (2027)
 - [x] CRM-4 Logistique : stock du dépôt (articles, matériel, rangements, inventaire, mouvements), fournisseurs et commandes (« Préparer les commandes », BC-AAAA-NNNN en Word et PDF, envoi par e-mail sur un clic, réception partielle, commande livrée sur un chantier dans sa marge), listes « à emporter » faites depuis le planning (liste type des contrats et chantiers, page « À emporter », panneau du passage, téléphone de l'agent), « Il manque… », alertes dans « À traiter » (US-7.15 à US-7.18, ADR-061). Suite : refacturer les consommables, factures fournisseurs, stock par véhicule (`docs/13`)
 - [x] CRM-5 Importer un devis fait avant Pilao (Excel, PDF, Word, photo), relu à côté du fichier, avec son client ; remises en ligne à prix négatif (US-7.20, ADR-080)
+- [x] CRM-6 Devis et factures à l'image de l'entreprise : trois modèles français, préfixes et premiers numéros, valeurs de départ, acompte (US-7.21, ADR-090)
+- [x] CRM-7 Envoi des e-mails : le serveur SMTP réglé et essayé dans l'administration (US-6.26), la boîte de chaque entreprise (US-7.22, ADR-091)
 
 ## Assistant vocal
 

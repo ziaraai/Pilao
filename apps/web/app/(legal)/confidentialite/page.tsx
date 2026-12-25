@@ -74,6 +74,14 @@ export default function Privacy() {
             qu&apos;il est lu. Base légale : le contrat.
           </li>
           <li>
+            <strong>Envoyer vos documents de votre adresse</strong> : si vous
+            reliez votre boîte e-mail, Pilao garde son adresse, son serveur et
+            son mot de passe (chiffré, jamais remontré), pour envoyer les devis,
+            factures, relances et commandes que vous lui demandez
+            d&apos;envoyer. Vous la retirez quand vous voulez : tout est alors
+            effacé. Base légale : le contrat.
+          </li>
+          <li>
             <strong>Préremplir votre entreprise</strong> : à partir du SIRET,
             Pilao interroge l&apos;annuaire public des entreprises (raison
             sociale, adresse, activité).

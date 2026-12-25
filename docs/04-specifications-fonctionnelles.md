@@ -474,6 +474,12 @@ En tant qu'exploitant, je veux voir chaque fichier partir, retrouver tous les fi
 - CA2 : « Essayer la recherche » fait une vraie recherche et montre la question, la réponse, les sites et le prix ; un échec dit pourquoi (clé, modèle, aucune page trouvée).
 - CA3 : le modèle se choisit avec les autres ; il n'est enregistré que s'il a trouvé une page. Chaque recherche est dans « Coûts de l'IA ».
 
+**US-6.26 Le serveur d'envoi des e-mails** (ADR-091)
+- CA1 : Réglages, « Envoi des e-mails (SMTP) » : l'adresse d'envoi et le serveur en service, et d'où vient ce réglage (« réglé ici » ou « valeur du serveur »).
+- CA2 : « Changer de serveur » : adresse d'envoi, nom affiché, serveur, sécurité (SSL ou STARTTLS), port, identifiant, mot de passe, code de l'application. Un vrai e-mail part à l'administrateur d'abord ; refusé, rien n'est gardé et la raison est dite.
+- CA3 : le mot de passe n'est jamais remontré ; il n'est redemandé que pour un autre serveur ou un autre identifiant.
+- CA4 : « Envoyer un e-mail d'essai » dit si l'e-mail est parti, sinon pourquoi. « Revenir au serveur d'origine » efface le réglage.
+
 ## Module 7 — CRM
 
 Un second espace de Pilao, vendu en module (ADR-058) : la gestion commerciale de tous les jours d'une PME de services. En quatre lots : 1. Ventes (**fait**) ; 2. Exécution (**fait**, ADR-059) ; 3. Chiffres (**fait**, ADR-060) ; 4. Logistique (**fait**, ADR-061) (`docs/10-roadmap-taches.md`). Conception : `docs/superpowers/specs/2026-12-16-module-crm-lot1-ventes-design.md`. Le module « CRM » n'est jamais donné par défaut : il s'active par formule ou entreprise par entreprise dans l'admin. Aucun appel d'IA, aucun crédit.
@@ -622,6 +628,24 @@ En tant que chef d'entreprise, je dépose un ancien devis (Excel, PDF, Word ou p
 - CA7 « Où en est ce devis ? » : brouillon, envoyé, accepté ou perdu. Un ancien devis accepté compte au jour de sa date, pas dans le mois de l'import. Pilao fait son Word et son PDF comme pour tout devis ; « voir le fichier d'origine » reste sur sa page.
 - CA8 « Ne pas importer » efface le fichier. Un import jamais enregistré est effacé avec son fichier au bout de 30 jours. Supprimer le devis supprime son fichier d'origine.
 - CA9 Réservé au module CRM et aux comptes qui voient les prix.
+
+**US-7.21 Mes devis et factures à mon image** (ADR-090)
+En tant que chef d'entreprise, je choisis à quoi ressemblent mes devis et factures, et comment ils sont numérotés.
+- CA1 « Réglages » dans le menu du CRM, et onglet « Devis et factures » du Profil ; réservé aux comptes qui voient les prix.
+- CA2 Trois modèles à voir avant de choisir : Classique, Moderne, Épuré. « Voir un devis avec vos données » et « Voir une facture » montrent la première page, sans rien enregistrer. Lignes numérotées et sous-totaux au choix.
+- CA3 Pour les devis, factures, avoirs et bons de commande : un préfixe et « Commencer à » (le premier numéro) ; le prochain numéro s'affiche pendant la saisie. L'écriture (année sur quatre ou deux chiffres, ou sans année, nombre de chiffres) est la même pour tous.
+- CA4 Les factures ne reviennent jamais en arrière : un premier numéro déjà dépassé est refusé, avec le dernier numéro émis.
+- CA5 « Un nouveau devis commence avec » : validité, TVA, acompte à la commande, conditions de règlement, moyens de paiement. Tout reste modifiable sur chaque devis.
+- CA6 L'acompte s'écrit sur le devis (« Acompte 30 % ») et il est proposé quand on facture ce devis.
+- CA7 Changer de modèle refait les devis en brouillon ; un devis envoyé, une facture émise et une commande passée ne changent pas.
+
+**US-7.22 Mes e-mails partent de mon adresse** (ADR-091)
+En tant que chef d'entreprise, je veux que mes clients reçoivent mes devis et factures de mon adresse, pas de celle de Pilao.
+- CA1 « Envoi des e-mails », dans les Réglages : de quelle adresse partent les documents. « Relier ma boîte e-mail » demande l'adresse ; Pilao trouve le serveur (OVHcloud, IONOS, Gandi, Infomaniak, Google, Microsoft, Orange…) et dit quel mot de passe donner. Sinon, le serveur se saisit à la main.
+- CA2 Un e-mail d'essai arrive d'abord à la personne qui règle ; refusé, rien n'est gardé et la raison est dite.
+- CA3 Devis, factures, relances et bons de commande partent ensuite de cette adresse, au nom choisi, avec une copie dans cette boîte. La fenêtre d'envoi montre « De : … ».
+- CA4 La boîte refuse un envoi (mot de passe changé…) : rien ne part, la raison est dite sur place et dans les Réglages, jusqu'à ce qu'un envoi réussisse.
+- CA5 « Repasser par l'adresse de Pilao » efface le mot de passe. Administrateurs de l'entreprise seulement ; les autres voient l'adresse.
 
 ---
 

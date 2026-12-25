@@ -1131,3 +1131,32 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : garder les pages en mémoire (un chiffre périmé vaut moins qu'un chiffre lu en 0,1 s) ; plusieurs processus d'API (les limites par minute et « Je cherche sur Internet… » vivent dans un seul ; à revoir quand il y aura du monde) ; un modèle plus petit pour choisir les outils (déjà écarté, ADR-079) ; couper une analyse moyenne en deux questions (à comparer d'abord avec un vrai modèle : la qualité passe avant).
 - **Reste** : le temps du modèle lui-même (1 à 1,5 s par tour) ne dépend pas de Pilao.
 - **Statut** : fait.
+
+## ADR-090 — Devis et factures : un modèle et des numéros au choix de l'entreprise
+
+- **Date** : 2026-12-25
+- **Contexte** : l'exploitant juge que les devis et factures de Pilao ne ressemblent pas à ceux qu'on voit en France, et veut choisir le modèle, le préfixe et le premier numéro. Une entreprise qui arrive d'un autre logiciel doit continuer sa numérotation.
+- **Décision** :
+  - **Trois modèles**, pour les devis, factures, avoirs et bons de commande : « Classique » (tableau quadrillé, celui du bâtiment et du nettoyage, au départ), « Moderne » (bandeau à la couleur de l'entreprise) et « Épuré ». Même mise en page que les devis français courants : l'entreprise en haut à gauche, le titre et le numéro à droite, le client dans son cadre, l'objet, le tableau N° / Désignation / Qté / Unité / PU HT / Total HT avec les sous-totaux, les totaux à droite, « Bon pour accord », les mentions en bas de page. Une seule page commune (`app/exports/commercial_docx.py`) : le Word et le PDF sont les mêmes.
+  - **Réglages** : page « Réglages » du CRM, et onglet « Devis et factures » du Profil (`/document-settings`). Le modèle se voit avec les données de l'entreprise avant d'être gardé. Changer de modèle refait les devis encore en brouillon ; ce qui est envoyé ou émis ne change pas.
+  - **Numéros** (`app/domain/numbering.py`, `app/services/numbers.py`) : un préfixe et un premier numéro par sorte de document, une écriture pour tous (`F-2026-0001`, `F-26-0001`, `F20260001`, `F-0001`, de 3 à 8 chiffres). Un numéro déjà pris est sauté. Les factures ne reviennent jamais en arrière et se suivent sans trou (exigence légale) : un premier numéro plus petit que le dernier émis est refusé.
+  - **Un devis au numéro saisi à la main** (« EG-2026-118 ») ne consomme plus de numéro de la série, et le suivant le suit, jusqu'à ce qu'un préfixe ou un premier numéro soit choisi dans les réglages.
+  - **Un nouveau devis commence avec** la validité, la TVA, l'acompte et les conditions de règlement de l'entreprise. L'acompte d'un devis accepté est proposé à la facturation.
+- **Alternatives écartées** : un éditeur de modèle (trop long à prendre en main, et chaque entreprise pourrait retirer une mention obligatoire) ; copier le modèle d'un logiciel du marché (nous reprenons la disposition commune, pas un dessin).
+- **Statut** : fait. À voir plus tard : les mêmes réglages pour les contrats.
+
+## ADR-091 — Envoi des e-mails : le serveur réglé dans l'administration, la boîte de chaque entreprise
+
+- **Date** : 2026-12-25
+- **Contexte** : les e-mails partaient déjà par un serveur SMTP (la messagerie du serveur, ADR-032), mais réglé seulement sur le serveur : l'exploitant ne pouvait ni le voir, ni le changer, ni savoir pourquoi un e-mail ne partait pas. Et tous les devis partaient de l'adresse de Pilao.
+- **Décision** :
+  - **Dans l'administration** (Réglages, « Envoi des e-mails (SMTP) ») : le serveur en service, un formulaire, un e-mail d'essai. Le nouveau serveur n'est gardé qu'après un vrai e-mail à l'administrateur et le code de son application (qui règle ce serveur lit tous les liens de connexion) ; mot de passe chiffré, jamais remontré. La valeur de l'administration passe avant celle du serveur, sans redémarrage ; « Revenir au serveur d'origine ». Si le mot de passe ne peut plus être lu, Pilao repasse par le serveur d'origine et le dit.
+  - **Chaque entreprise relie sa boîte** (« Envoi des e-mails », dans les Réglages du CRM) : devis, factures, relances et bons de commande partent alors de son adresse, à son nom. L'entreprise écrit son adresse, Pilao trouve le serveur (son domaine, sinon les serveurs qui reçoivent son courrier, `app/domain/mail_providers.py`), il reste le mot de passe à écrire. Un vrai e-mail à la personne qui règle, puis c'est gardé (`app/services/mailbox.py`, table `org_mailboxes`).
+  - **Jamais de repli en silence** : une boîte reliée qui refuse, et rien ne part ; l'écran dit pourquoi et où corriger. Un client doit toujours recevoir l'e-mail de l'adresse annoncée.
+  - **Sans boîte reliée**, rien ne change : « Entreprise via Pilao », les réponses vont à l'entreprise. Les e-mails de compte (inscription, mot de passe, alertes) restent toujours ceux de Pilao.
+  - **La raison d'un refus en français** (`why`, `app/core/email.py`) : identifiant, certificat, port, nom du serveur, destinataire.
+  - **Un client refusé n'est plus dit « envoyé »** : quand le serveur prenait la copie cachée mais refusait l'adresse du client, Pilao notait l'envoi. Trouvé avec le petit serveur d'essai des tests (`tests/smtp_server.py`).
+- **Sécurité** : adresse publique vérifiée puis utilisée pour la connexion (le nom ne peut pas changer entre les deux), certificat toujours vérifié, ports 465, 587 et 2525, dix essais par heure, administrateurs seulement, mot de passe absent de l'export.
+- **À savoir** : Microsoft ferme l'envoi par mot de passe de Microsoft 365 (fin décembre 2026 pour les comptes existants) ; l'écran le dit. Google demande un mot de passe d'application. Une connexion « Se connecter avec Microsoft / Google » (OAuth) viendra si des clients en ont besoin.
+- **Alternatives écartées** : envoyer au nom de l'entreprise depuis le serveur de Pilao (les messageries le rejettent ou le classent en indésirable, SPF et DMARC) ; un service d'envoi pour tous (chaque client devrait changer ses réglages DNS).
+- **Statut** : fait.

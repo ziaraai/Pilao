@@ -111,7 +111,7 @@ LOGIN_ATTEMPTS_RETENTION_DAYS=30   # puis effacées (tâche horaire)
 INVITATION_TTL_HOURS=168           # lien d'invitation d'un collaborateur (7 jours)
 MAX_USERS_PER_ORG=25               # garde-fou en attendant les formules
 FEEDBACK_EMAIL=equipe@…            # chaque avis « Votre avis » y est transmis aussitôt
-SMTP_HOST=… SMTP_PORT=587 SMTP_USER=… SMTP_PASSWORD=… SMTP_FROM=…  # envoi des e-mails (ADR-032)
+SMTP_HOST=… SMTP_PORT=587 SMTP_USER=… SMTP_PASSWORD=… SMTP_FROM=…  # envoi des e-mails (ADR-032) ; l'administration passe avant (ADR-091)
 SMTP_VERIFY_TLS=true               # false seulement pour la messagerie du serveur lui-même
 STORAGE_BACKEND=s3                 # ou disk : fichiers sur le disque d'un seul serveur (ADR-033)
 STORAGE_DIR=/data/files            # avec disk

@@ -504,7 +504,21 @@ org_billing_settings (id, org_id unique,           -- « Facturation » du Profi
   products_markup_bp int default 0 check (0..100000),  -- produits refacturés : coût + marge
   mediator null, insurer null,                     -- médiateur (particuliers), assurance (BTP)
   invoice_prefix text default 'F', start_year null, start_seq null check (>= 1),  -- reprise d'un logiciel
-  footer null)
+  footer null,
+  -- les documents (ADR-090, migration 0059)
+  doc_template default 'classique' check (in ('classique','moderne','epure')),
+  doc_line_numbers bool default true, doc_section_totals bool default true,
+  number_year default 'yyyy' check (in ('yyyy','yy','none')), number_digits int default 4 check (3..8),
+  number_separator default '-' check (in ('-','')),   -- la même écriture pour toutes les séries
+  quote_prefix default 'D', credit_prefix default 'AV', order_prefix default 'BC',
+  quote_start_year/_seq null, credit_start_year/_seq null, order_start_year/_seq null,  -- « Commencer à »
+  quotes_from timestamptz null,                    -- avant : les numéros saisis à la main ne mènent plus la série
+  quote_validity_days int default 30, quote_vat_bp int default 2000, quote_deposit_bp int default 0,
+  quote_terms null, payment_methods null)          -- ce qu'un nouveau devis reprend ; quotes.deposit_bp
+org_mailboxes (id, org_id unique,                  -- la boîte d'envoi de l'entreprise (ADR-091, migration 0060)
+  address, sender_name, host, port int, security check (in ('ssl','starttls')), username,
+  secret,                                          -- mot de passe chiffré (app.core.crypto), jamais exporté
+  tried_at, last_error null, last_error_at null, updated_by null -> users set null)
 crm_invoices (id, org_id,
   kind check (in ('contract','quote','project','free','credit')),
   status default 'draft' check (in ('draft','issued','cancelled')),  -- payée, en retard : calculés
