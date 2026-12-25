@@ -17,6 +17,7 @@ from app.schemas.assistant import (
     BriefOut,
     ConversationIn,
     ConversationOut,
+    DoingOut,
     GivenFileOut,
     HeardOut,
     HistoryOut,
@@ -125,6 +126,12 @@ def remove_note(note_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> None:
 @router.get("/conversations/{conversation_id}")
 def history(conversation_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> HistoryOut:
     return journal.history(db, ctx.user, journal.get(db, ctx.user, conversation_id))
+
+
+@router.get("/conversations/{conversation_id}/doing")
+def doing(conversation_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> DoingOut:
+    """What the answer being made waits for: the page says it (ADR-089)."""
+    return DoingOut(doing=talk.doing(journal.get(db, ctx.user, conversation_id).id))
 
 
 @router.post("/conversations/{conversation_id}/tools")

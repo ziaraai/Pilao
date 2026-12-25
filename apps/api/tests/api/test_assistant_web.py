@@ -3,6 +3,7 @@
 rule, an opening time. Its answer comes with its sites, and a client is filled in from it."""
 
 import json
+import uuid
 from typing import Any
 
 import httpx
@@ -11,10 +12,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai import llm, web_search
 from app.core.config import get_settings
 from app.db.models import AiCall, CrmClient
 from app.integrations.recherche_entreprises import get_company_directory
 from app.main import app
+from app.services.assistant import talk
 from tests.ai.test_web_search import Web, web  # noqa: F401 - the fixture
 from tests.api.assistant_helpers import Registry
 from tests.api.crm_helpers import Factory, crm_company
@@ -64,6 +67,63 @@ def test_an_address_pilao_does_not_have_is_found(
     assert kept["cards"][0]["href"] == "https://annuaire.test/consulat"
     tasks = sorted(t for (t,) in db.execute(select(AiCall.task)))
     assert tasks == ["assistant", "assistant", "web_search"]
+
+
+def test_a_question_that_only_asks_for_it_is_answered_at_once(
+    c: TestClient, model: Model, web: Web
+) -> None:
+    """Pilao tells what the pages say, and where it comes from: one turn of the model less."""
+    model.steps = [{**LOOK, "last": True}]
+    out = say(c, QUESTION)
+    assert out["text"] == f"{TEXT} D'après annuaire.test, à vérifier."
+    assert [card["kind"] for card in out["cards"]] == ["web"] and model.steps == []
+
+
+def test_a_search_with_something_else_is_told_by_the_model(
+    c: TestClient, model: Model, web: Web
+) -> None:
+    both = {"tools": [{k: LOOK[k] for k in ("tool", "args")}, {"tool": "to_do", "args": {}}]}
+    model.steps = [{**both, "last": True}, {"answer": "Voilà les deux."}]
+    assert say(c, QUESTION)["text"] == "Voilà les deux."
+    web.notes = []  # nothing sure was found: what to do next is for the model to say
+    model.steps = [{**LOOK, "last": True}, {"answer": "Je n'ai rien trouvé."}]
+    assert say(c, QUESTION)["text"] == "Je n'ai rien trouvé."
+
+
+def test_the_person_sees_what_takes_time(
+    c: TestClient, model: Model, web: Web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """« Je cherche sur Internet… », then « Je lis ce que j'ai trouvé… » (ADR-089)."""
+    talk_id = c.post("/assistant/conversations", json={"channel": "text"}).json()["id"]
+    seen: list[str | None] = []
+    look, think = web_search.search, llm.complete
+
+    def looking(*args: Any, **more: Any) -> Any:
+        seen.append(talk.doing(uuid.UUID(talk_id)))
+        return look(*args, **more)
+
+    def thinking(*args: Any, **more: Any) -> Any:
+        seen.append(talk.doing(uuid.UUID(talk_id)))
+        return think(*args, **more)
+
+    monkeypatch.setattr(web_search, "search", looking)
+    monkeypatch.setattr(llm, "complete", thinking)
+    model.steps = [LOOK, {"answer": "Voilà."}]
+    say(c, QUESTION, conversation_id=talk_id)
+    assert seen == [None, "web", "reading"]
+    assert c.get(f"/assistant/conversations/{talk_id}/doing").json() == {"doing": None}  # over
+    model.steps = []  # the model does not answer: nothing is left behind
+    c.post("/assistant/messages", json={"text": "et là ?", "conversation_id": talk_id})
+    assert talk.doing(uuid.UUID(talk_id)) is None
+
+
+def test_only_the_person_sees_what_is_done_for_them(
+    c: TestClient, make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    talk_id = c.post("/assistant/conversations", json={"channel": "text"}).json()["id"]
+    other = colleague_of(c, make_client, outbox, prices=True)
+    assert other.get(f"/assistant/conversations/{talk_id}/doing").status_code == 404
+    assert c.get(f"/assistant/conversations/{talk_id}/doing").status_code == 200
 
 
 def test_nothing_of_the_conversation_goes_with_the_question(

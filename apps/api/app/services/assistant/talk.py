@@ -35,7 +35,7 @@ from app.domain.assistant import (
 )
 from app.domain.live import OWN_TONGUE, TONGUES
 from app.platform_settings import ASSISTANT_FAST
-from app.schemas.assistant import AnswerOut, CardOut, ToolOut
+from app.schemas.assistant import AnswerOut, CardOut, Doing, ToolOut
 from app.services.assistant import (
     consent,
     follow,
@@ -86,6 +86,14 @@ _LOOKS = frozenset(
 )
 _OPENS = frozenset({"find", "open_page", "open_file"})
 _ONLY_LOOKS = _LOOKS | _OPENS
+
+
+# What takes time in the answer being made, for the page that waits: this process only
+_doing: dict[uuid.UUID, Doing] = {}
+
+
+def doing(talk: uuid.UUID) -> Doing | None:
+    return _doing.get(talk)
 
 
 def _wrote(name: str, ok: bool, facts: dict[str, Any]) -> bool:
@@ -283,7 +291,11 @@ def _own_words(ask: Asker, used: list[tuple[str, ToolOut]], before: int) -> str 
     """What was just done (the tools after ``before``), said by Pilao without asking the model
     for a sentence: half the wait. None when something is left to say, or in another language."""
     done = used[before:]
-    if ask.tongue != OWN_TONGUE or any(name == web.TOOL for name, _ in used):
+    if ask.tongue != OWN_TONGUE:
+        return None
+    if [name for name, _ in used] == [web.TOOL]:  # nothing else was asked
+        return web.told(used[0][1])
+    if any(name == web.TOOL for name, _ in used):
         return None  # what was found on the Internet: the person is told where it comes from
     if all(name in _OPENS for name, _ in done) and any(name in _LOOKS for name, _ in used[:before]):
         return None  # read first, then opened: what was read is the answer
@@ -310,16 +322,38 @@ def _think(
     words: list[str],
     allowed: AssistantEntry | None,
 ) -> tuple[str, bool, list[tuple[str, ToolOut]]]:
+    """The answer, whether its screen opens, and what each tool gave."""
+    try:
+        return _steps(ask, messages, version, words, allowed)
+    finally:
+        if ask.talk is not None:
+            _doing.pop(ask.talk.id, None)
+
+
+def _steps(
+    ask: Asker,
+    messages: list[dict[str, Any]],
+    version: str,
+    words: list[str],
+    allowed: AssistantEntry | None,
+) -> tuple[str, bool, list[tuple[str, ToolOut]]]:
     used: list[tuple[str, ToolOut]] = []
     corrected = False
+
+    def now(step: Doing) -> None:
+        if ask.talk is not None:
+            _doing[ask.talk.id] = step
 
     def run(calls: list[Call], who: Asker = ask) -> str | None:
         """What each tool gives, until one does not work: the next ones may need it."""
         given = []
         for n, call in enumerate(calls, start=1):
             ask.before("tool")
+            if call.tool == web.TOOL:
+                now("web")
             out = tools.used(who, call.tool, call.args)
             used.append((call.tool, out))
+            now("reading")
             result = _data({"ok": out.ok, **out.facts})
             words.append(result)
             given.append(f"<donnees outil={call.tool!r}>\n{result}\n</donnees>")

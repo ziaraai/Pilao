@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from threading import Thread
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,6 +10,8 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.ai import llm
+from app.core.compress import CompressMiddleware
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.limits import BodySizeLimitMiddleware
@@ -65,6 +68,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if problems:  # fail closed: never serve with development settings (ADR-025)
         raise RuntimeError("Configuration de production incomplète : " + " ".join(problems))
     get_scanner()  # production without CLAMAV_HOST: refuse to start (ADR-011), fail closed
+    # aside, the API answers meanwhile: the first question to the assistant does not wait for it
+    Thread(target=llm.warm_up, daemon=True).start()
     yield
 
 
@@ -83,6 +88,7 @@ app.add_middleware(
     allow_headers=["Content-Type", "Range"],
     expose_headers=["Accept-Ranges", "Content-Range", "Content-Length"],
 )
+app.add_middleware(CompressMiddleware)  # the last one added: around all the others
 app.include_router(auth.router)
 app.include_router(companies.router)
 app.include_router(profile.router)

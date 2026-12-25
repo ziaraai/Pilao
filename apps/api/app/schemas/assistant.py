@@ -93,6 +93,14 @@ class ConversationOut(BaseModel):
     id: uuid.UUID
 
 
+# « Je cherche sur Internet… », « Je lis ce que j'ai trouvé… »: what the person waits for
+Doing = Literal["web", "reading"]
+
+
+class DoingOut(BaseModel):
+    doing: Doing | None
+
+
 class MessageIn(BaseModel):
     text: Said
     conversation_id: uuid.UUID | None = None  # None: a new conversation

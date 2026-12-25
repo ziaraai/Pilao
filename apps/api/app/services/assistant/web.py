@@ -39,3 +39,10 @@ def search_web(ask: Asker, args: arg.WebSearch) -> ToolOut:
         "a_savoir": TO_CHECK,
     }
     return ToolOut(ok=True, facts=facts, cards=[_card(s) for s in found.sites])
+
+
+def told(out: ToolOut) -> str | None:
+    """What was found, with the site it comes from; None: nothing sure, the model says it."""
+    if not out.ok:
+        return None
+    return f"{out.facts['trouve']} D'après {out.facts['sites'][0]}, à vérifier."
