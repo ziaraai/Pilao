@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -597,9 +598,8 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
         prompt = load_prompt(PROMPT)
         schema = SCHEMA_PATH.read_text(encoding="utf-8")
         company = company_summary(db, org)
-        results: list[DceExtraction] = []
-        model = ""
-        for call in calls:
+
+        def read(call: Call) -> llm.LlmResult[DceExtraction]:
             system, user = prompt.render(
                 company_summary=company,
                 documents=call.documents,
@@ -607,18 +607,20 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
                 company_comments=said.text,
                 json_schema=schema,
             )
-            result = llm.complete(
+            return llm.complete(
                 db,
-                org_id=org.id,
+                org_id=org_id,
                 task=TASK,
-                bid_id=analysis.bid_id,
+                bid_id=bid_id,
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
                 response_model=DceExtraction,
                 prompt_version=prompt.version,
                 max_tokens=MAX_OUTPUT_TOKENS,
             )
-            results.append(result.data)
-            model = result.model
+
+        org_id, bid_id = org.id, analysis.bid_id
+        answered = llm.together([partial(read, call) for call in calls])
+        results, model = [r.data for r in answered], answered[-1].model
     except llm.LlmProviderError:
         _fail(
             db,

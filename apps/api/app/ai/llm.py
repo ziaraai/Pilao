@@ -13,8 +13,11 @@ later rollback. Call it when the session holds no uncommitted work you want to k
 import json
 import os
 import re
+import threading
 import time
 import uuid
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -86,13 +89,20 @@ def model_for(task: str) -> str:
     return model
 
 
+def _turn(db: Session) -> threading.RLock:
+    """The questions asked together share one session: each uses it in its turn."""
+    turn: threading.RLock = db.info.setdefault("ai_turn", threading.RLock())
+    return turn
+
+
 def month_spend_eur(db: Session, org_id: uuid.UUID) -> float:
     start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    total = db.scalar(
-        select(func.coalesce(func.sum(AiCall.cost_eur), 0)).where(
-            AiCall.org_id == org_id, AiCall.created_at >= start
+    with _turn(db):
+        total = db.scalar(
+            select(func.coalesce(func.sum(AiCall.cost_eur), 0)).where(
+                AiCall.org_id == org_id, AiCall.created_at >= start
+            )
         )
-    )
     return float(total or 0)
 
 
@@ -270,6 +280,24 @@ def complete[T: BaseModel](
     raise LlmInvalidOutput("Le modèle n'a pas produit de réponse exploitable.")
 
 
+TOGETHER = 3  # questions of one work sent at the same time
+
+
+def together[R](asks: Sequence[Callable[[], R]]) -> list[R]:
+    """Several ``complete`` of one work (a DCE read in parts), a few at the same time: their
+    answers, in the order of the questions. When one fails, those not sent yet are not, and its
+    error is raised. The caller does not touch its session meanwhile."""
+    if len(asks) < 2:
+        return [ask() for ask in asks]
+    with ThreadPoolExecutor(TOGETHER) as pool:
+        answers = [pool.submit(ask) for ask in asks]
+        try:
+            return [answer.result() for answer in answers]
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+
+
 def journal(
     db: Session,
     org_id: uuid.UUID | None,
@@ -283,22 +311,23 @@ def journal(
     began: float,
     error: str | None,
 ) -> None:
-    db.add(
-        AiCall(
-            org_id=org_id,
-            bid_id=bid_id,
-            task=task,
-            model=model,
-            prompt_version=prompt_version,
-            input_tokens=t_in,
-            output_tokens=t_out,
-            cost_eur=Decimal(str(round(cost, 5))),
-            latency_ms=int((time.monotonic() - began) * 1000),
-            success=error is None,
-            error=error,
+    with _turn(db):
+        db.add(
+            AiCall(
+                org_id=org_id,
+                bid_id=bid_id,
+                task=task,
+                model=model,
+                prompt_version=prompt_version,
+                input_tokens=t_in,
+                output_tokens=t_out,
+                cost_eur=Decimal(str(round(cost, 5))),
+                latency_ms=int((time.monotonic() - began) * 1000),
+                success=error is None,
+                error=error,
+            )
         )
-    )
-    db.commit()
+        db.commit()
 
 
 # Lot 5: the trial of a model before the administration saves it (spec §3.3)

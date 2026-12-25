@@ -11,6 +11,7 @@ import unicodedata
 import uuid
 from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 
 from sqlalchemy import select
@@ -41,7 +42,6 @@ from app.documents.convert import ConversionUnavailable, soffice_convert
 from app.domain.price_grid import PriceFileError, grid_text, read_workbook
 from app.domain.pricing import (
     DocPriceReadOut,
-    LineIn,
     MatchOut,
     Priced,
     PriceLine,
@@ -480,19 +480,14 @@ def _read_grid(
     if not filled:
         raise PriceFileError("Ce fichier ne contient aucune case remplie.")
     prompt = load_prompt(PROMPT)
-    proposed: list[LineIn] = []
-    notes: list[str] = []
-    cut = False
-    for part in filled:  # one call per sheet: a DPGF often has one sheet per lot
-        grid, part_cut = grid_text([part])
-        cut = cut or part_cut
-        system, user_msg = prompt.render(
-            file_name=dce_file.path.replace("<", "‹"),
-            grid=grid.replace("</grid", "‹/grid"),
-        )
-        result = llm.complete(
+    file_name, org_id, bid_id = dce_file.path.replace("<", "‹"), sheet.org_id, sheet.bid_id
+    grids = [grid_text([part]) for part in filled]  # one call per sheet: often one per lot
+
+    def read(grid: str) -> llm.LlmResult[PriceReadOut]:
+        system, user_msg = prompt.render(file_name=file_name, grid=grid.replace("</grid", "‹/grid"))
+        return llm.complete(
             db,
-            org_id=sheet.org_id,
+            org_id=org_id,
             task=TASK,
             messages=[
                 {"role": "system", "content": system},
@@ -500,11 +495,14 @@ def _read_grid(
             ],
             response_model=PriceReadOut,
             prompt_version=prompt.version,
-            bid_id=sheet.bid_id,
+            bid_id=bid_id,
             max_tokens=MAX_OUTPUT_TOKENS,
         )
-        proposed.extend(result.data.lines)
-        notes.extend(n for n in result.data.notes if n not in notes)
+
+    answers = [r.data for r in llm.together([partial(read, grid) for grid, _ in grids])]
+    proposed = [line for answer in answers for line in answer.lines]
+    notes = list(dict.fromkeys(note for answer in answers for note in answer.notes))
+    cut = any(part_cut for _, part_cut in grids)
     lines, warnings = validate_lines(proposed, sheets)
     if not lines:
         _fail(db, sheet, NO_LINES)

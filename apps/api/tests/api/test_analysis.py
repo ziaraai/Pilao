@@ -195,14 +195,15 @@ def test_large_dce_is_analyzed_in_several_calls(
     c = signed_in_client(make_client, outbox)
     _, a = analyzed(c, queue, DCE)
     assert a["status"] == "ready" and len(model.prompts) == 3  # RC call + one call per CCTP page
-    assert "SAUF `requirements`" in model.prompts[0] and "ne remplis QUE" in model.prompts[1]
+    (general,) = [p for p in model.prompts if "SAUF `requirements`" in p]  # asked together
+    assert sum("ne remplis QUE" in p for p in model.prompts) == 2
     assert [r["text"] for r in a["requirements"]] == [
         "Nettoyage quotidien des bureaux avant 8h",
         "Vitrerie intérieure trimestrielle",
     ]
     assert [r["ref"] for r in a["requirements"]] == ["CCTP-1", "CCTP-2"]
     # RC page 2 did not fit: what the model "cites" from it cannot have been read, so it is dropped.
-    assert "[[PAGE 2]]" not in model.prompts[0]
+    assert "[[PAGE 2]]" not in general
     assert a["data"]["award_criteria"] == [] and any("premières pages" in w for w in a["warnings"])
     assert a["data"]["key_info"]["buyer_name"]["value"] == "Ville de Lyon"  # page 1 was sent
 

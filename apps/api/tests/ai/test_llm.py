@@ -1,4 +1,6 @@
 import json
+import threading
+import time
 import uuid
 from types import SimpleNamespace
 from typing import Any
@@ -320,3 +322,56 @@ def test_a_model_that_refuses_the_effort_answers_without_it(
     monkeypatch.setattr(litellm, "completion", refused)
     with pytest.raises(BadRequestError):  # refused for another reason: said, not tried again
         llm._call_provider("openrouter/maker/model", said, 100)
+
+
+# ---------- several questions at once (ADR-089) ---------------------------------------------
+
+
+def ask(db: Session, org_id: uuid.UUID, word: str) -> Any:
+    return lambda: llm.complete(
+        db,
+        org_id=org_id,
+        task="compliance_reading",
+        messages=[{"role": "user", "content": word}],
+        response_model=Answer,
+    )
+
+
+def test_the_questions_of_one_work_are_asked_together(
+    db: Session, configured: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A long DCE is read in several calls of a minute each: at the same time, the answers in
+    the order of the questions, and each call in the journal."""
+    org_id, all_there = make_org(db), threading.Barrier(3, timeout=10)
+
+    def provider(model: str, messages: list[dict[str, Any]], *_: Any, **__: Any) -> Any:
+        word = messages[0]["content"]
+        all_there.wait()  # broken after 10 s when they come one after the other
+        time.sleep({"un": 0.2, "deux": 0.1, "trois": 0}[word])  # the last one answers first
+        return json.dumps({"kind": word, "score": 1}), 10, 5, 0.01
+
+    monkeypatch.setattr(llm, "_call_provider", provider)
+    found = llm.together([ask(db, org_id, word) for word in ("un", "deux", "trois")])
+    assert [r.data.kind for r in found] == ["un", "deux", "trois"]
+    assert len(db.scalars(select(AiCall).where(AiCall.org_id == org_id)).all()) == 3
+    assert llm.month_spend_eur(db, org_id) == pytest.approx(0.03)
+
+
+def test_a_question_that_fails_stops_those_not_asked_yet(
+    db: Session, configured: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org_id, asked = make_org(db), []
+
+    def provider(model: str, messages: list[dict[str, Any]], *_: Any, **__: Any) -> Any:
+        asked.append(messages[0]["content"])
+        if messages[0]["content"] == "0":
+            raise RuntimeError("503 overloaded")
+        time.sleep(0.2)
+        return json.dumps({"kind": "bon", "score": 1}), 10, 5, 0.01
+
+    monkeypatch.setattr(llm, "_call_provider", provider)
+    with pytest.raises(llm.LlmProviderError):
+        llm.together([ask(db, org_id, str(n)) for n in range(12)])
+    assert len(asked) < 12  # what is not asked is not paid
+    calls = db.scalars(select(AiCall).where(AiCall.org_id == org_id)).all()
+    assert len(calls) == len(asked) and sum(not c.success for c in calls) == 1
