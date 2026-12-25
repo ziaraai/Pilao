@@ -231,6 +231,7 @@ class FakeQueue:
         self.pending_reviews: list[uuid.UUID] = []
         self.pending_changes: list[uuid.UUID] = []
         self.pending_quotes: list[tuple[uuid.UUID, bool]] = []
+        self.pending_restyles: list[uuid.UUID] = []
         self.pending_invoice_files: list[uuid.UUID] = []
         self.pending_order_files: list[uuid.UUID] = []
         self.pending_imports: list[str] = []
@@ -491,6 +492,17 @@ class FakeQueue:
             with _new_session(self._conn) as session:
                 run_draft_quote(session, quote_id, self._storage, converter, summarize)
                 self._post(session, "quote", quote_id)
+
+    def enqueue_restyle_quotes(self, org_id: uuid.UUID) -> None:
+        self.pending_restyles.append(org_id)
+
+    def drain_restyles(self, converter) -> None:  # type: ignore[no-untyped-def]
+        from app.services.document_settings import restyle_quotes
+
+        while self.pending_restyles:
+            org_id = self.pending_restyles.pop(0)
+            with _new_session(self._conn) as session:
+                restyle_quotes(session, org_id, self._storage, converter)
 
     def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None:
         if self.down:

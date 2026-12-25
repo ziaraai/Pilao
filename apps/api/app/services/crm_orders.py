@@ -24,8 +24,8 @@ from app.db.models import (
     User,
 )
 from app.domain.crm import matches, within
-from app.domain.crm_billing import format_number, line_total_cents
-from app.domain.crm_logistics import ORDER_PREFIX, order_status, stock_state, suggested_qty
+from app.domain.crm_billing import line_total_cents
+from app.domain.crm_logistics import order_status, stock_state, suggested_qty
 from app.schemas.crm_logistics import (
     OrderIn,
     OrderLineOut,
@@ -38,8 +38,8 @@ from app.schemas.crm_logistics import (
     ReceivedIn,
     ReceiveIn,
 )
-from app.services import credits
-from app.services.crm_billing_settings import paris_today
+from app.services import credits, numbers
+from app.services.crm_billing_settings import paris_today, settings_row
 from app.services.crm_stock import move, qty
 from app.services.crm_suppliers import usable_supplier
 from app.workers.queue import JobQueue
@@ -382,12 +382,6 @@ def delete_draft(db: Session, user: User, order_id: uuid.UUID) -> None:
 # ---------- placing, terms, cancel ----------------------------------------------------------
 
 
-def last_seq(db: Session, org_id: uuid.UUID, year: int) -> int | None:
-    return db.scalar(
-        select(func.max(CrmOrder.seq)).where(CrmOrder.org_id == org_id, CrmOrder.year == year)
-    )
-
-
 def queue_file(db: Session, order: CrmOrder, queue: JobQueue) -> None:
     """Ask the worker for the bon de commande; a queue down leaves the order placed."""
     order.file_status = "making"
@@ -413,8 +407,8 @@ def place(db: Session, user: User, order_id: uuid.UUID, queue: JobQueue) -> Orde
     _check_project(db, order.destination, order.project_id)
     today = paris_today()
     order.year = today.year
-    order.seq = (last_seq(db, order.org_id, today.year) or 0) + 1
-    order.number = format_number(ORDER_PREFIX, today.year, order.seq)
+    settings = settings_row(db, order.org_id)
+    order.seq, order.number = numbers.upcoming(db, settings, "order", today.year)
     order.ordered_on = today
     order.status = "ordered"
     order.total_ht_cents = sum(line_total_cents(ln.quantity, ln.unit_cost_cents) for ln in lines)

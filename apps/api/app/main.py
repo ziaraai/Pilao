@@ -42,6 +42,7 @@ from app.routers import (
     dce_mail,
     dce_retrieval,
     dce_uploads,
+    document_settings,
     documents,
     feedback,
     files,
@@ -109,6 +110,7 @@ app.include_router(pricing.profile_prices_router)
 app.include_router(pricing.router)
 app.include_router(surfaces.router)
 app.include_router(quotes.router)
+app.include_router(document_settings.router)
 app.include_router(crm_clients.router)
 app.include_router(crm_search.router)
 app.include_router(assistant.router)

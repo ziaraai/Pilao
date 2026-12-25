@@ -112,8 +112,6 @@ def sample(
         engagement_number="EJ-42",
         service_code="SERV1",
         reverse_charge=reverse_charge,
-        brand_color=None,
-        logo=None,
     )
 
 

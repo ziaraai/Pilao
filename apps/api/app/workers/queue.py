@@ -61,6 +61,7 @@ class JobQueue(Protocol):
     def enqueue_draft_quote(self, quote_id: uuid.UUID, summarize: bool) -> None: ...
     def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None: ...
     def enqueue_order_file(self, order_id: uuid.UUID) -> None: ...
+    def enqueue_restyle_quotes(self, org_id: uuid.UUID) -> None: ...
 
 
 class RqJobQueue:
@@ -273,6 +274,16 @@ class RqJobQueue:
             "app.workers.jobs.order_file_job",
             str(order_id),
             job_timeout=300,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_restyle_quotes(self, org_id: uuid.UUID) -> None:
+        # another template (ADR-090): the drafts' files made again, behind everything else
+        self._background.enqueue(
+            "app.workers.jobs.restyle_quotes_job",
+            str(org_id),
+            job_timeout=3600,
             result_ttl=3600,
             failure_ttl=7 * 24 * 3600,
         )

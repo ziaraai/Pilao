@@ -210,6 +210,9 @@ class InlineQueue:
     def enqueue_order_file(self, order_id: uuid.UUID) -> None:
         pass  # nor orders
 
+    def enqueue_restyle_quotes(self, org_id: uuid.UUID) -> None:
+        pass  # no template either
+
     def enqueue_profile_prefill(self, org_id: uuid.UUID) -> None:
         pass  # the model comparison does not pre-fill profiles
 

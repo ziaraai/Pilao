@@ -9,7 +9,6 @@ from datetime import date
 from decimal import ROUND_CEILING, Decimal
 from typing import Literal
 
-ORDER_PREFIX = "BC"  # « BC-2026-0001 »: C- is already the contracts'
 StockState = Literal["ok", "to_order", "to_count"]
 OrderStatus = Literal["ordered", "partial", "received"]
 _TOKENS = re.compile(r"\d+|\D+")

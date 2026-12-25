@@ -13,8 +13,16 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.core.tenancy import scope_session
-from app.db.models import CrmOrder, CrmOrderLine, CrmSupplier, Organization, User
-from app.services import crm_orders
+from app.db.models import (
+    CrmOrder,
+    CrmOrderLine,
+    CrmSupplier,
+    Organization,
+    OrgBillingSettings,
+    User,
+)
+from app.domain.numbering import Series
+from app.services import crm_orders, numbers
 from app.services.crm_billing_settings import paris_today
 from tests.api.test_credits_race import NullQueue
 
@@ -70,20 +78,20 @@ def meet_at_the_last_number(monkeypatch: pytest.MonkeyPatch) -> None:
     """Both clicks read the last number together, unless the company's lock holds one back
     (then the first one waits 2 s at most and goes on alone)."""
     barrier = threading.Barrier(2)
-    real = crm_orders.last_seq
+    real = numbers.last_of
 
-    def last_seq(db: Session, org_id: uuid.UUID, year: int) -> int | None:
+    def last_of(db: Session, row: OrgBillingSettings, series: Series, year: int) -> int | None:
         try:
             barrier.wait(timeout=2)
         except threading.BrokenBarrierError:
             pass
-        return real(db, org_id, year)
+        return real(db, row, series, year)
 
-    monkeypatch.setattr(crm_orders, "last_seq", last_seq)
+    monkeypatch.setattr(numbers, "last_of", last_of)
 
 
 def test_two_orders_at_once_take_two_numbers(engine: Engine, company: Company) -> None:
-    numbers: list[str] = []
+    given: list[str] = []
 
     def run(i: int) -> None:
         with Session(engine, expire_on_commit=False) as db:
@@ -91,11 +99,11 @@ def test_two_orders_at_once_take_two_numbers(engine: Engine, company: Company) -
             user = db.get_one(User, company.user_id)
             try:
                 out = crm_orders.place(db, user, company.drafts[i], NullQueue())
-                numbers.append(str(out.number))
+                given.append(str(out.number))
             except ApiError as exc:
-                numbers.append(exc.code)
+                given.append(exc.code)
             except Exception as exc:  # noqa: BLE001 — a duplicate number, reported as such
-                numbers.append(type(exc).__name__)
+                given.append(type(exc).__name__)
 
     threads = [threading.Thread(target=run, args=(i,)) for i in range(2)]
     for t in threads:
@@ -103,4 +111,4 @@ def test_two_orders_at_once_take_two_numbers(engine: Engine, company: Company) -
     for t in threads:
         t.join(timeout=30)
     year = paris_today().year
-    assert sorted(numbers) == [f"BC-{year}-0001", f"BC-{year}-0002"]
+    assert sorted(given) == [f"BC-{year}-0001", f"BC-{year}-0002"]

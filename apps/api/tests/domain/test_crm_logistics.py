@@ -5,7 +5,6 @@ from datetime import date
 from decimal import Decimal
 
 from app.domain.crm_logistics import (
-    ORDER_PREFIX,
     carrying_visits,
     order_status,
     stock_state,
@@ -74,7 +73,3 @@ def test_order_status_from_lines() -> None:
     assert order_status([(D(12), D(12)), (D(3), D(0))]) == "partial"
     assert order_status([(D(12), D("0.5")), (D(3), D(0))]) == "partial"
     assert order_status([(D(12), D(12)), (D(3), D(3))]) == "received"
-
-
-def test_the_order_prefix() -> None:
-    assert ORDER_PREFIX == "BC"

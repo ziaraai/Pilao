@@ -27,14 +27,12 @@ def test_billing_settings_are_saved_and_cleaned(
             **BILLING,
             "iban": "fr76 3000 6000 0112 3456 7890 189",
             "vat_number": "fr 44 732829320",
-            "invoice_prefix": "FA",
         },
     )
     assert res.status_code == 200
     body = res.json()
     assert body["iban"] == "FR76 3000 6000 0112 3456 7890 189"
     assert body["vat_number"] == "FR44732829320"
-    assert body["next_number"] == f"FA-{paris_today().year}-0001"
     assert c.get("/crm/billing-settings").json()["registry"] == "RCS Lyon"
 
 
@@ -43,8 +41,6 @@ def test_billing_settings_are_saved_and_cleaned(
     [
         ("iban", "FR7630006000011234567890188"),
         ("vat_number", "FR12345"),
-        ("invoice_prefix", "AV"),
-        ("invoice_prefix", "F/X"),
         ("payment_days", 61),
         ("bic", "AGRI"),
     ],

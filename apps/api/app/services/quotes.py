@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai import llm
@@ -27,6 +27,7 @@ from app.db.models import (
     Bid,
     CrmClient,
     CrmContact,
+    CrmSite,
     DceFile,
     DcePage,
     DceVersion,
@@ -52,8 +53,9 @@ from app.domain.quote import (
     vat_of,
     with_added,
 )
+from app.exports.commercial_docx import place, where
 from app.exports.pdf import PdfConverter, PdfUnavailable
-from app.exports.quote_docx import Company, QuoteDocData, build_quote
+from app.exports.quote_docx import QuoteDocData, build_quote
 from app.modules import has_module
 from app.schemas.files import DownloadUrlOut
 from app.schemas.quotes import (
@@ -64,10 +66,12 @@ from app.schemas.quotes import (
     QuoteSettingsIn,
     QuoteStateOut,
 )
-from app.services import credits
+from app.services import credits, numbers
 from app.services import pricing as pricing_svc
+from app.services.crm_billing_settings import settings_row
 from app.services.crm_clients import ensure_bid_client
-from app.services.documents import DOCX_MIME, PARIS, load_logo
+from app.services.document_look import look_of, quote_seller
+from app.services.documents import DOCX_MIME, PARIS
 from app.services.files import delete_file, discard_object, store_generated
 from app.services.jobs import set_job_status
 from app.storage.objects import ObjectStorage
@@ -215,12 +219,13 @@ def quote_from(quote: Quote, found: PricedSheet | None) -> QuoteOut:
     return QuoteOut(
         id=quote.id,
         number=quote.number,
-        proposed_number=quote.proposed_number,
+        proposed_number=quote.base_number,
         status=quote.status,
         error=quote.error,
         inclusions=[InclusionItem.model_validate(i) for i in quote.inclusions],
         validity_days=quote.validity_days,
         vat_bp=quote.vat_bp,
+        deposit_bp=quote.deposit_bp,
         total_ht_cents=ht,
         vat_cents=vat,
         total_ttc_cents=ht + vat if ht is not None and vat is not None else None,
@@ -239,10 +244,7 @@ def quote_state(db: Session, bid: Bid) -> QuoteStateOut:
     blocked = blocking(db, bid)
     proposed = None
     if quote is None:
-        year = datetime.now(UTC).astimezone(PARIS).year
-        proposed = _following_number(db, bid.org_id, year) or (
-            f"D-{year}-{_next_seq(db, bid.org_id, year):04d}"
-        )
+        proposed = next_quote_number(db, settings_row(db, bid.org_id))
     return QuoteStateOut(
         quote=quote_out(db, bid, quote) if quote is not None else None,
         blocking=blocked[1] if blocked else None,
@@ -264,43 +266,71 @@ def close_stale(db: Session, quote: Quote) -> None:
 
 def _set_number(db: Session, quote: Quote, number: str | None) -> None:
     """The company's own number (25/11), never one another quote of the company already has
-    (its own or Pilao's); empty: back to Pilao's D-AAAA-NNNN."""
+    (typed, or its number in the series); empty: back to the series, whose next number it takes
+    when it had none."""
     if number is None:
         return
-    if number == "" or number == quote.proposed_number:
+    if number == "" or number == quote.base_number:
         quote.custom_number = None
+        if quote.base_number is None:
+            row = settings_row(db, quote.org_id)
+            with db.no_autoflush:  # not counted among the others
+                quote.seq, quote.base_number = numbers.upcoming(db, row, "quote", quote.year)
         return
     wanted = number.casefold()
     for other in db.scalars(select(Quote).where(Quote.id != quote.id)):
-        # its Pilao number too: it comes back when the other quote's field is emptied
-        if wanted in (other.number.casefold(), other.proposed_number.casefold()):
-            title = other.title or (db.get_one(Bid, other.bid_id).title if other.bid_id else "")
-            taken = other.number if other.number.casefold() == wanted else other.proposed_number
-            raise ApiError(
-                409,
-                "number_taken",
-                f"Le numéro {taken} est déjà celui du devis « {title} ».",
-            )
+        # its number in the series too: it comes back when the other quote's field is emptied
+        for taken in (other.number, other.base_number):
+            if taken and taken.casefold() == wanted:
+                title = other.title or (db.get_one(Bid, other.bid_id).title if other.bid_id else "")
+                raise ApiError(
+                    409,
+                    "number_taken",
+                    f"Le numéro {taken} est déjà celui du devis « {title} ».",
+                )
     quote.custom_number = number
 
 
-def _following_number(db: Session, org_id: uuid.UUID, year: int) -> str | None:
-    """The number after the company's own last one (30/11): « EG-2026-118 » → « EG-2026-119 »,
-    skipping one already taken; None when its last quote has Pilao's number."""
+def number_new(db: Session, quote: Quote, number: str | None) -> None:
+    """The number of a new quote: the one typed, else the one after the company's own last one
+    (30/11), else the next of its series."""
+    db.add(quote)
+    db.flush()
+    if number is None:
+        row = settings_row(db, quote.org_id)
+        number = following_number(db, row, datetime.now(PARIS).year, but=quote.id)[0]
+    _set_number(db, quote, number or "")
+
+
+def next_quote_number(db: Session, row: OrgBillingSettings) -> str:
+    """The number the next quote would take now."""
+    year = datetime.now(PARIS).year
+    return following_number(db, row, year)[0] or numbers.upcoming(db, row, "quote", year)[1]
+
+
+def following_number(
+    db: Session, row: OrgBillingSettings, year: int, but: uuid.UUID | None = None
+) -> tuple[str | None, str | None]:
+    """The number after the company's own last one (30/11), and that one: « EG-2026-119 » after
+    « EG-2026-118 », skipping one already taken. Nothing when its last quote has a number of
+    the series, or was made before the settings took over (ADR-090)."""
     quotes = sorted(  # by their own date: an old quote imported today is not the last one
-        db.scalars(select(Quote).where(Quote.org_id == org_id)),
+        db.scalars(select(Quote).where(Quote.org_id == row.org_id, Quote.id != but)),
         key=lambda q: (q.dated_on or q.created_at.astimezone(PARIS).date(), q.created_at),
         reverse=True,
     )
-    if not quotes or not quotes[0].custom_number:
-        return None
-    taken = {q.number.casefold() for q in quotes} | {q.proposed_number.casefold() for q in quotes}
-    candidate = next_number(quotes[0].custom_number, quotes[0].year, year)
+    last = quotes[0] if quotes else None
+    if last is None or not last.custom_number:
+        return None, None
+    if row.quotes_from is not None and last.created_at < row.quotes_from:
+        return None, None
+    taken = {n.casefold() for q in quotes for n in (q.number, q.base_number) if n}
+    candidate = next_number(last.custom_number, last.year, year)
     for _ in range(200):
         if candidate is None or candidate.casefold() not in taken:
-            return candidate
+            return candidate, last.custom_number if candidate else None
         candidate = next_number(candidate, year, year)
-    return None
+    return None, None
 
 
 def _apply(
@@ -322,9 +352,13 @@ def _apply(
         quote.global_price = global_price
 
 
-def _next_seq(db: Session, org_id: uuid.UUID, year: int) -> int:
-    top = db.scalar(select(func.max(Quote.seq)).where(Quote.org_id == org_id, Quote.year == year))
-    return (top or 0) + 1
+def starting_terms(row: OrgBillingSettings) -> dict[str, int]:
+    """What a new quote starts with (« Devis et factures »): its validity, VAT and deposit."""
+    return {
+        "validity_days": row.quote_validity_days,
+        "vat_bp": 0 if row.vat_regime == "franchise" else row.quote_vat_bp,
+        "deposit_bp": row.quote_deposit_bp,
+    }
 
 
 def start_quote(
@@ -358,16 +392,15 @@ def start_quote(
             org_id=bid.org_id,
             bid_id=bid.id,
             year=year,
-            seq=_next_seq(db, bid.org_id, year),
             inclusions=[],
             added_lines=[],
             global_price=False,
             created_by=user.id,
+            **starting_terms(settings_row(db, bid.org_id)),
         )
-        if number is None:  # 30/11: the number after the company's own last one
-            number = _following_number(db, bid.org_id, year)
-        db.add(quote)
-    _set_number(db, quote, number)
+        number_new(db, quote, number)
+    else:
+        _set_number(db, quote, number)
     _apply(db, quote, added_lines, global_price)
     org = db.get_one(Organization, bid.org_id)
     if has_module(org, "crm"):  # the buyer becomes a client of the CRM (ADR-058)
@@ -418,6 +451,8 @@ def update_quote(
         quote.validity_days = data.validity_days
     if data.vat_bp is not None:
         quote.vat_bp = data.vat_bp
+    if data.deposit_bp is not None:
+        quote.deposit_bp = data.deposit_bp
     if data.inclusions is not None:
         quote.inclusions = [i.model_dump() for i in data.inclusions]  # a new list: saved
     _set_number(db, quote, data.number)
@@ -483,22 +518,44 @@ def _summarize(db: Session, quote: Quote, bid: Bid, org: Organization, table: Qu
     quote.inclusions = keep_sourced(result.data.inclusions, sent)
 
 
-def _client_lines(db: Session, quote: Quote, bid: Bid | None) -> tuple[str | None, str | None]:
-    """(client, « contact — e-mail ») of the document: the dossier's, else the CRM client's and
-    its first contact."""
+def _buyer(db: Session, quote: Quote, bid: Bid | None) -> dict[str, Any]:
+    """Who the quote is for: what its dossier says, else the CRM client, its first contact and
+    where the work is done."""
     if bid is not None:
-        return bid.buyer_name, " — ".join(x for x in (bid.contact_name, bid.contact_email) if x)
+        address = [x.strip() for x in (bid.client_address or "").splitlines() if x.strip()]
+        site = bid.site_address if bid.site_address != bid.client_address else None
+        return {
+            "name": bid.buyer_name,
+            "contact": bid.contact_name,
+            "address": address,
+            "phone": bid.contact_phone,
+            "email": bid.contact_email,
+            "site": site,
+        }
     client = db.get(CrmClient, quote.client_id) if quote.client_id else None
     if client is None:
-        return None, None
+        return {}
     first = db.scalars(
         select(CrmContact)
         .where(CrmContact.client_id == client.id)
         .order_by(CrmContact.created_at)
         .limit(1)
     ).first()
-    contact = " — ".join(x for x in (first.name, first.email) if x) if first else None
-    return client.name, contact
+    spot = db.get(CrmSite, quote.site_id) if quote.site_id else None
+    home = {
+        "address_line": client.address_line,
+        "postal_code": client.postal_code,
+        "city": client.city,
+    }
+    fields = ("name", "address_line", "postal_code", "city")
+    return {
+        "name": client.name,
+        "contact": first.name if first else None,
+        "address": place(home),
+        "phone": (first.phone if first else None) or client.phone,
+        "email": (first.email if first else None) or client.email,
+        "site": where({f: getattr(spot, f) for f in fields} if spot else None, home),
+    }
 
 
 def _doc_data(
@@ -512,35 +569,26 @@ def _doc_data(
     *,
     client_file: bool = True,
 ) -> QuoteDocData:
-    client, contact = _client_lines(db, quote, bid)
+    row = settings_row(db, org.id)
     return QuoteDocData(
         number=quote.number,
         issued=issued,
         validity_days=quote.validity_days,
         vat_bp=quote.vat_bp,
-        company=Company(
-            name=org.name,
-            legal_form=org.legal_form,
-            siret=org.siret,
-            address_line=org.address_line,
-            postal_code=org.postal_code,
-            city=org.city,
-            phone=org.phone,
-            email=org.contact_email,
-            signatory_name=org.signatory_name,
-            signatory_role=org.signatory_role,
-        ),
-        client=client,
-        contact=contact or None,
+        seller=quote_seller(org, row),
+        buyer=_buyer(db, quote, bid),
         subject=bid.title if bid is not None else (quote.title or "Devis"),
         reference=(bid.lot_label or bid.reference) if bid is not None else None,
         inclusions=list(quote.inclusions),
         table=table,
+        look=look_of(db, org, row, storage),
         global_price=quote.global_price,
         client_file=client_file,
-        brand_color=org.brand_color,
-        logo=load_logo(db, org, storage),
         mediator=_mediator(db, quote) if bid is None else None,
+        franchise=row.vat_regime == "franchise",
+        deposit_bp=quote.deposit_bp,
+        terms=row.quote_terms,
+        payment_methods=row.payment_methods,
     )
 
 
@@ -569,6 +617,7 @@ def _written(quote: Quote) -> tuple[object, ...]:
         quote.site_id,
         quote.added_lines,
         quote.vat_bp,
+        quote.deposit_bp,
         quote.validity_days,
         quote.global_price,
         quote.dated_on,

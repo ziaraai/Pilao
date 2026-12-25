@@ -25,7 +25,6 @@ Text200 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200
 Text1000 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 VatRegime = Literal["normal", "franchise"]
 _BIC = re.compile(r"^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$")
-_PREFIX = re.compile(r"^[A-Z0-9]{1,10}$")
 
 
 def _blank_to_none(value: object) -> object:
@@ -59,8 +58,6 @@ class BillingSettingsIn(BaseModel):
     products_markup_bp: int = Field(default=0, ge=0, le=100_000)
     mediator: Text1000 | None = None
     insurer: Text200 | None = None
-    invoice_prefix: str = "F"
-    start_seq: int | None = Field(default=None, ge=1, le=999_999)
     footer: Text1000 | None = None
 
     @field_validator(
@@ -108,18 +105,6 @@ class BillingSettingsIn(BaseModel):
             raise ValueError("BIC invalide : 8 ou 11 lettres et chiffres.")
         return bic
 
-    @field_validator("invoice_prefix", mode="before")
-    @classmethod
-    def _prefix(cls, value: object) -> object:
-        if not isinstance(value, str):
-            return value
-        prefix = value.strip().upper()
-        if not _PREFIX.match(prefix):
-            raise ValueError("Préfixe : 1 à 10 lettres ou chiffres.")
-        if prefix == "AV":
-            raise ValueError("« AV » est réservé aux avoirs.")
-        return prefix
-
 
 class BillingSettingsOut(BaseModel):
     vat_number: str | None
@@ -134,8 +119,6 @@ class BillingSettingsOut(BaseModel):
     products_markup_bp: int
     mediator: str | None
     insurer: str | None
-    invoice_prefix: str
-    start_seq: int | None
     footer: str | None
     last_number: str | None  # the last invoice issued this year
     next_number: str  # the number the next invoice will take

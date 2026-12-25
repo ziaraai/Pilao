@@ -11,6 +11,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Text,
     UniqueConstraint,
@@ -22,13 +23,15 @@ from app.db.base import Base, IdMixin, OrgScoped, TimestampMixin
 
 
 class Quote(IdMixin, TimestampMixin, OrgScoped, Base):
-    """A quote, numbered per company and year (« D-2026-0001»): one per consultation, or made
-    in the CRM for a client without any dossier (ADR-058)."""
+    """A quote, numbered in the company's own way (« D-2026-0001 », ADR-090): one per
+    consultation, or made in the CRM for a client without any dossier (ADR-058)."""
 
     __tablename__ = "quotes"
     __table_args__ = (
         UniqueConstraint("bid_id", name="uq_quotes_bid_id"),
         UniqueConstraint("org_id", "year", "seq", name="uq_quotes_org_id_year_seq"),
+        Index("uq_quotes_org_id_base_number", "org_id", "base_number", unique=True),
+        CheckConstraint("deposit_bp between 0 and 10000", name="deposit"),
         CheckConstraint("status in ('drafting','ready','error')", name="status"),
         CheckConstraint("validity_days between 1 and 365", name="validity"),
         CheckConstraint("vat_bp between 0 and 10000", name="vat"),
@@ -69,8 +72,11 @@ class Quote(IdMixin, TimestampMixin, OrgScoped, Base):
     )
     total_ht_cents: Mapped[int | None] = mapped_column(BigInteger)  # set with its files
     year: Mapped[int] = mapped_column(Integer, nullable=False)
-    seq: Mapped[int] = mapped_column(Integer, nullable=False)
-    # the company's own number (its office software, 25/11): shown instead of D-AAAA-NNNN
+    # its place in the series and its number there, written once for good (ADR-090); none while
+    # the quote has the company's own number and never took one of the series
+    seq: Mapped[int | None] = mapped_column(Integer)
+    base_number: Mapped[str | None] = mapped_column(Text)
+    # the number typed by the company (its office software, 25/11): shown instead
     custom_number: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="drafting")
     error: Mapped[str | None] = mapped_column(Text)
@@ -78,6 +84,8 @@ class Quote(IdMixin, TimestampMixin, OrgScoped, Base):
     inclusions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
     validity_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
     vat_bp: Mapped[int] = mapped_column(Integer, nullable=False, default=2000)  # 20,00 %
+    # asked with the order, a share of the total with VAT (3000 = 30 %)
+    deposit_bp: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     file_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("files.id", ondelete="SET NULL")
     )
@@ -108,9 +116,5 @@ class Quote(IdMixin, TimestampMixin, OrgScoped, Base):
     )
 
     @property
-    def proposed_number(self) -> str:
-        return f"D-{self.year}-{self.seq:04d}"
-
-    @property
     def number(self) -> str:
-        return self.custom_number or self.proposed_number
+        return self.custom_number or self.base_number or ""

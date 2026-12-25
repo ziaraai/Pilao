@@ -151,19 +151,6 @@ def quote_part_amount(
     return share - invoiced_cents
 
 
-def format_number(prefix: str, year: int, seq: int) -> str:
-    return f"{prefix}-{year}-{seq:04d}"
-
-
-def next_seq(last_seq: int | None, start_year: int | None, start_seq: int | None, year: int) -> int:
-    """The next number of the year; a starting number set for this year (an invoice book
-    begun elsewhere) is used when it is higher."""
-    following = (last_seq or 0) + 1
-    if start_seq and start_year == year:
-        return max(start_seq, following)
-    return following
-
-
 def invoice_state(
     status: str, sent_at: datetime | None, total_ttc_cents: int, paid_cents: int
 ) -> InvoiceState:

@@ -9,9 +9,9 @@ as office software prints it), « moderne » (the company's colour) and « epure
 """
 
 import io
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from docx.enum.table import WD_ROW_HEIGHT_RULE, WD_TABLE_ALIGNMENT, WD_TABLE_DIRECTION
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT, WD_TAB_ALIGNMENT
@@ -22,7 +22,7 @@ from docx.shared import Cm, Pt, RGBColor, Twips
 from docx.table import Table, _Cell
 from docx.text.paragraph import Paragraph
 
-from app.exports.docx_builder import GREY, DocBuilder, _field, _shade, set_widths, tint
+from app.exports.docx_builder import GREY, DocBuilder, _field, _shade, set_widths, tint, todo
 
 Template = Literal["classique", "moderne", "epure"]
 TEMPLATES: tuple[Template, ...] = ("classique", "moderne", "epure")
@@ -35,6 +35,9 @@ INK = RGBColor(0x1F, 0x29, 0x37)
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 LINE = "CBD5E1"  # the grey of the grids
 SOFT = "F1F5F9"  # the grey of the classic header
+BON_POUR_ACCORD = (
+    "Date, nom, cachet et signature, précédés de la mention manuscrite « Bon pour accord » :"
+)
 LEFT, RIGHT, CENTER = (
     WD_PARAGRAPH_ALIGNMENT.LEFT,
     WD_PARAGRAPH_ALIGNMENT.RIGHT,
@@ -75,6 +78,51 @@ class Total:
 class Party:
     name: str
     lines: tuple[str, ...] = ()
+
+
+def siret(value: str) -> str:
+    s = value.replace(" ", "")
+    return f"{s[:3]} {s[3:6]} {s[6:9]} {s[9:]}" if len(s) == 14 else s
+
+
+def place(party: Mapping[str, Any]) -> list[str]:
+    """« 1 place Bellecour », « 69002 Lyon »."""
+    town = " ".join(str(x) for x in (party.get("postal_code"), party.get("city")) if x)
+    return [str(x) for x in (party.get("address_line"), town) if x]
+
+
+def where(site: Mapping[str, Any] | None, buyer: Mapping[str, Any]) -> str | None:
+    """« Annexe, 3 rue du Stade, 69100 Villeurbanne », when it is not the client's address."""
+    if not site or (place(site) and place(site) == place(buyer)):
+        return None
+    return ", ".join([str(site["name"])] * bool(site.get("name")) + place(site)) or None
+
+
+def seller_party(s: Mapping[str, Any]) -> Party:
+    """The company at the top left: where it is and how to reach it."""
+    place = " ".join(str(x) for x in (s.get("postal_code"), s.get("city")) if x)
+    if s.get("address_line") and place:
+        lines = [str(s["address_line"]), place]
+    else:
+        lines = [todo("adresse de l'entreprise")]
+    lines += [f"Tél. {s['phone']}"] if s.get("phone") else []
+    lines += [str(s["email"])] if s.get("email") else []
+    return Party(str(s.get("name") or ""), tuple(lines))
+
+
+def legal_line(s: Mapping[str, Any]) -> str:
+    """What the law wants on every document, on one line at the foot of the page; only what the
+    company gave (what an invoice cannot do without is asked before it is issued)."""
+    form = f", {s['legal_form']}" if s.get("legal_form") else ""
+    capital = f" au capital de {s['capital']}" if s.get("capital") else ""
+    parts = [f"{s.get('name') or ''}{form}{capital}"]
+    if s.get("siret"):
+        parts.append(f"SIRET {siret(str(s['siret']))}")
+    if s.get("registry"):
+        parts.append(str(s["registry"]))
+    if s.get("vat_number"):
+        parts.append(f"TVA {s['vat_number']}")
+    return " — ".join(parts)
 
 
 def _borders(cell: _Cell, **sides: tuple[int, str] | None) -> None:
@@ -165,12 +213,12 @@ class CommercialDoc(DocBuilder):
 
     def _first(self, cell: _Cell) -> Paragraph:
         """The empty paragraph a cell is born with, then a new one."""
-        p = cell.paragraphs[0]
+        p: Paragraph = cell.paragraphs[0]
         return p if not p.runs and len(cell.paragraphs) == 1 else cell.add_paragraph()
 
     def _layout(self, rows: int, widths: Sequence[float]) -> Table:
         """A table that only places things: no line, no inner margin."""
-        table = self.doc.add_table(rows=rows, cols=len(widths))
+        table: Table = self.doc.add_table(rows=rows, cols=len(widths))
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
         table.table_direction = WD_TABLE_DIRECTION.LTR
         _margins(table, 0, 0, 0)
@@ -195,14 +243,17 @@ class CommercialDoc(DocBuilder):
     ) -> None:
         """The company and the document, then the facts and the client's window."""
         look = self.look.template
-        head = self._layout(1, (10.0, 8.0))
-        left, right = head.rows[0].cells
+        head = self._layout(2, (9.6, 8.4))
+        left = head.cell(0, 0).merge(head.cell(1, 0))  # the title only as tall as itself
+        right = head.cell(0, 1)
         if self.logo:
             p = self._first(left)
-            size = Image.from_blob(self.logo)
-            ratio = size.px_width / max(size.px_height, 1)
+            image = Image.from_blob(self.logo)
+            ratio = image.px_width / max(image.px_height, 1)
             height = min(2.0, 6.0 / max(ratio, 0.01))
-            p.add_run().add_picture(io.BytesIO(self.logo), height=Cm(height))
+            picture = p.add_run().add_picture(io.BytesIO(self.logo), height=Cm(height))
+            for side in ("distT", "distB", "distL", "distR"):  # flush with the text below
+                picture._inline.set(side, "0")
             p.paragraph_format.space_after = Pt(4)
         self._write(self._first(left), seller.name, size=12, bold=True, color=self.accent, after=1)
         for line in seller.lines:
@@ -210,14 +261,27 @@ class CommercialDoc(DocBuilder):
 
         if look == "moderne":
             _shade(right, str(self.brand))
-            self._write(self._first(right), title.upper(), size=20, bold=True, color=WHITE,
-                        align=CENTER, before=8)
-            self._write(self._first(right), f"N° {number}", size=11, color=WHITE, align=CENTER,
-                        after=8)
+            self._write(
+                self._first(right),
+                title.upper(),
+                size=20,
+                bold=True,
+                color=WHITE,
+                align=CENTER,
+                before=8,
+            )
+            self._write(
+                self._first(right), f"N° {number}", size=11, color=WHITE, align=CENTER, after=8
+            )
         else:
-            size = 22 if look == "classique" else 24
-            self._write(self._first(right), title.upper(), size=size, bold=look == "classique",
-                        color=self.accent, align=RIGHT)
+            self._write(
+                self._first(right),
+                title.upper(),
+                size=22 if look == "classique" else 24,
+                bold=look == "classique",
+                color=self.accent,
+                align=RIGHT,
+            )
             self._write(self._first(right), f"N° {number}", size=11.5, bold=True, align=RIGHT)
 
         self.gap(10)
@@ -258,6 +322,13 @@ class CommercialDoc(DocBuilder):
             line(text)
         cell.paragraphs[-1].paragraph_format.space_after = Pt(7)
 
+    def titled(self, text: str) -> None:
+        """A title inside the page, kept with what it announces."""
+        p = self._write(
+            self.doc.add_paragraph(), text, size=10.5, bold=True, color=self.accent, after=3
+        )
+        p.paragraph_format.keep_with_next = True
+
     def subject(self, text: str, details: Sequence[str] = ()) -> None:
         p = self.doc.add_paragraph()
         run = p.add_run("Objet : ")
@@ -289,8 +360,14 @@ class CommercialDoc(DocBuilder):
             else:
                 _borders(cell, bottom=(12, str(self.brand)))
                 color = GREY
-            self._write(cell.paragraphs[0], column.title, size=8.5, bold=True, color=color,
-                        align=column.align)
+            self._write(
+                cell.paragraphs[0],
+                column.title,
+                size=8.5,
+                bold=True,
+                color=color,
+                align=column.align,
+            )
         last = len(rows) - 1
         for i, row in enumerate(rows):
             placed = table.rows[i + 1]
@@ -357,11 +434,21 @@ class CommercialDoc(DocBuilder):
                         _shade(cell, str(self.brand))
                         color = WHITE
                 else:
-                    _borders(cell, top=(12, str(self.brand)) if total.strong else None,
-                             bottom=None if total.strong else (4, LINE))
-                p = self._write(cell.paragraphs[0], text, bold=total.strong, color=color,
-                                size=10.5 if total.strong else 9.5, align=align,
-                                before=3, after=3)
+                    _borders(
+                        cell,
+                        top=(12, str(self.brand)) if total.strong else None,
+                        bottom=None if total.strong else (4, LINE),
+                    )
+                p = self._write(
+                    cell.paragraphs[0],
+                    text,
+                    bold=total.strong,
+                    color=color,
+                    size=10.5 if total.strong else 9.5,
+                    align=align,
+                    before=3,
+                    after=3,
+                )
                 p.paragraph_format.left_indent = p.paragraph_format.right_indent = Cm(0.2)
                 if i < len(totals) - 1:
                     p.paragraph_format.keep_with_next = True
@@ -379,13 +466,13 @@ class CommercialDoc(DocBuilder):
             (
                 row.cells[2],
                 "Le client",
-                "Date, nom, cachet et signature, précédés de la mention manuscrite "
-                "« Bon pour accord » :",
+                BON_POUR_ACCORD,
             ),
         ):
             _box(cell, 6, color)
-            p = self._write(self._first(cell), title, bold=True, color=self.accent, before=5,
-                            after=2)
+            p = self._write(
+                self._first(cell), title, bold=True, color=self.accent, before=5, after=2
+            )
             q = self._write(self._first(cell), text, size=8.5, color=GREY)
             for x in (p, q):
                 x.paragraph_format.left_indent = x.paragraph_format.right_indent = Cm(0.3)
@@ -393,9 +480,7 @@ class CommercialDoc(DocBuilder):
 
     def block(self, title: str, items: Sequence[str]) -> None:
         """A titled list under the table (« Prestations comprises »)."""
-        p = self._write(self.doc.add_paragraph(), title, size=10.5, bold=True, color=self.accent,
-                        after=3)
-        p.paragraph_format.keep_with_next = True
+        self.titled(title)
         for item in items:
             q = self.runs(self.doc.add_paragraph(style="List Bullet"), item)
             q.paragraph_format.space_after = Pt(1.5)

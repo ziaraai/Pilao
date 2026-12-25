@@ -39,6 +39,13 @@ class OrgBillingSettings(IdMixin, TimestampMixin, OrgScoped, Base):
         CheckConstraint("vat_regime in ('normal','franchise')", name="vat_regime"),
         CheckConstraint("products_markup_bp between 0 and 100000", name="markup"),
         CheckConstraint("start_seq is null or start_seq >= 1", name="start_seq"),
+        CheckConstraint("doc_template in ('classique','moderne','epure')", name="doc_template"),
+        CheckConstraint("number_year in ('yyyy','yy','none')", name="number_year"),
+        CheckConstraint("number_digits between 3 and 8", name="number_digits"),
+        CheckConstraint("number_separator in ('-','')", name="number_separator"),
+        CheckConstraint("quote_validity_days between 1 and 365", name="quote_validity"),
+        CheckConstraint("quote_vat_bp between 0 and 10000", name="quote_vat"),
+        CheckConstraint("quote_deposit_bp between 0 and 10000", name="quote_deposit"),
         Index("uq_org_billing_settings_org_id", "org_id", unique=True),
     )
 
@@ -71,6 +78,56 @@ class OrgBillingSettings(IdMixin, TimestampMixin, OrgScoped, Base):
     start_year: Mapped[int | None] = mapped_column(Integer)
     start_seq: Mapped[int | None] = mapped_column(Integer)
     footer: Mapped[str | None] = mapped_column(Text)
+
+    # how the documents look (ADR-090): quotes, invoices, credit notes, orders alike
+    doc_template: Mapped[str] = mapped_column(
+        Text, nullable=False, default="classique", server_default="classique"
+    )
+    doc_line_numbers: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    doc_section_totals: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    # how the numbers are written, for every series (domain/numbering.py)
+    number_year: Mapped[str] = mapped_column(
+        Text, nullable=False, default="yyyy", server_default="yyyy"
+    )
+    number_digits: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=4, server_default="4"
+    )
+    number_separator: Mapped[str] = mapped_column(
+        Text, nullable=False, default="-", server_default="-"
+    )
+    # each series: its prefix, and the number asked for as the first one of a year (the
+    # invoices' are ``invoice_prefix``, ``start_year`` and ``start_seq`` above)
+    quote_prefix: Mapped[str] = mapped_column(Text, nullable=False, default="D", server_default="D")
+    credit_prefix: Mapped[str] = mapped_column(
+        Text, nullable=False, default="AV", server_default="AV"
+    )
+    order_prefix: Mapped[str] = mapped_column(
+        Text, nullable=False, default="BC", server_default="BC"
+    )
+    quote_start_year: Mapped[int | None] = mapped_column(Integer)
+    quote_start_seq: Mapped[int | None] = mapped_column(Integer)
+    credit_start_year: Mapped[int | None] = mapped_column(Integer)
+    credit_start_seq: Mapped[int | None] = mapped_column(Integer)
+    order_start_year: Mapped[int | None] = mapped_column(Integer)
+    order_start_seq: Mapped[int | None] = mapped_column(Integer)
+    # the numbers typed on quotes before this moment no longer lead: the series does
+    quotes_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # what a new quote starts with
+    quote_validity_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=30, server_default="30"
+    )
+    quote_vat_bp: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=2000, server_default="2000"
+    )
+    quote_deposit_bp: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    quote_terms: Mapped[str | None] = mapped_column(Text)  # « Conditions de règlement »
+    payment_methods: Mapped[str | None] = mapped_column(Text)  # on quotes and invoices
 
 
 class CrmInvoice(IdMixin, TimestampMixin, OrgScoped, Base):

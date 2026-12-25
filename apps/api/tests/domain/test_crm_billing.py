@@ -1,4 +1,4 @@
-"""The rules of the CRM's invoices (lot 3): amounts, VAT per rate, periods, numbers, states,
+"""The rules of the CRM's invoices (lot 3): amounts, VAT per rate, periods, states,
 reminders and mandatory mentions."""
 
 from datetime import UTC, date, datetime
@@ -7,13 +7,11 @@ from decimal import Decimal
 from app.domain.crm_billing import (
     billing_period,
     due_periods,
-    format_number,
     invoice_state,
     is_late,
     line_total_cents,
     missing_mentions,
     needs_capital,
-    next_seq,
     period_amount,
     quote_part_amount,
     reminder_due,
@@ -110,15 +108,6 @@ def test_quote_parts() -> None:
         )
         == 250_000
     )
-
-
-def test_numbers() -> None:
-    assert format_number("F", 2027, 1) == "F-2027-0001"
-    assert next_seq(None, None, None, 2027) == 1
-    assert next_seq(41, None, None, 2027) == 42
-    assert next_seq(None, 2027, 118, 2027) == 118
-    assert next_seq(130, 2027, 118, 2027) == 131
-    assert next_seq(None, 2026, 118, 2027) == 1
 
 
 def test_states_late_and_reminders() -> None:

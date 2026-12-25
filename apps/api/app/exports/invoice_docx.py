@@ -1,21 +1,32 @@
-"""An invoice or a credit note of the CRM, as a Word file (ADR-060), in the quote's style.
+"""An invoice or a credit note of the CRM, as a Word file (ADR-060), laid out as French invoices
+are (ADR-090).
 
 Everything in it comes from the invoice's frozen ``mentions`` (the company, the client and the
 terms of the day it was issued) and its lines: nothing is read again in the Profil."""
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
 from app.domain.crm_billing import line_total_cents
-from app.exports.dc_forms import MONTHS
-from app.exports.docx_builder import DocBuilder
-from app.exports.quote_docx import money, vat_label
+from app.exports.commercial_docx import (
+    CENTER,
+    RIGHT,
+    Column,
+    CommercialDoc,
+    Look,
+    Party,
+    Row,
+    Total,
+    legal_line,
+    place,
+    seller_party,
+    where,
+)
+from app.exports.quote_docx import FRANCHISE, money, vat_label
 
-HEADERS = ("Désignation", "Unité", "Quantité", "Prix unitaire HT", "TVA", "Total HT")
-WIDTHS = (6.0, 1.8, 2.2, 2.6, 1.4, 2.6)  # cm, as wide as the quote (16.6)
-FRANCHISE = "TVA non applicable, art. 293 B du CGI"
+__all__ = ["FRANCHISE", "REVERSE_CHARGE", "InvoiceDocData", "build_invoice"]
 REVERSE_CHARGE = "Autoliquidation"
 
 
@@ -40,139 +51,117 @@ class InvoiceDocData:
     engagement_number: str | None
     service_code: str | None
     reverse_charge: bool
-    brand_color: str | None
-    logo: bytes | None
+    look: Look = field(default_factory=Look)
 
 
 def day(d: date) -> str:
-    """« 1er janvier 2027 », « 11 février 2027 »."""
-    first = "1er" if d.day == 1 else str(d.day)
-    return f"{first} {MONTHS[d.month - 1]} {d.year}"
+    return f"{d:%d/%m/%Y}"
 
 
-def _siret(siret: str) -> str:
-    s = siret.replace(" ", "")
-    return f"{s[:3]} {s[3:6]} {s[6:9]} {s[9:]}" if len(s) == 14 else s
+def _facts(d: InvoiceDocData) -> list[tuple[str, str]]:
+    out = [("Date", day(d.issued))]
+    if d.credit and d.credited:
+        on = d.credited.get("issued_on")
+        when = f" du {day(date.fromisoformat(str(on)))}" if on else ""
+        out.append(("Annule", f"la facture {d.credited.get('number')}{when}"))
+    if d.due and not d.credit:
+        out.append(("Échéance", day(d.due)))
+    if d.period:
+        out.append(("Période", f"du {day(d.period[0])} au {day(d.period[1])}"))
+    out.append(("Nature", "Prestation de services"))
+    if d.engagement_number:
+        out.append(("N° d'engagement", d.engagement_number))
+    if d.service_code:
+        out.append(("Code service", d.service_code))
+    if site := where(d.buyer.get("site"), d.buyer):
+        out.append(("Lieu", site))
+    return out
 
 
-def _quantity(value: str) -> str:
-    return str(value).replace(".", ",")
+def _buyer(c: Mapping[str, Any]) -> Party:
+    lines = place(c)
+    lines += [f"SIREN {c['siren']}"] if c.get("siren") else []
+    lines += [f"TVA {c['vat_number']}"] if c.get("vat_number") else []
+    return Party(str(c.get("name") or ""), tuple(lines))
 
 
-def _address(party: Mapping[str, Any]) -> str:
-    place = " ".join(x for x in (party.get("postal_code"), party.get("city")) if x)
-    return ", ".join(x for x in (party.get("address_line"), place) if x)
+def _columns(numbered: bool) -> list[Column]:
+    after = [
+        Column("Qté", 1.6, RIGHT),
+        Column("Unité", 1.8, CENTER),
+        Column("PU HT", 2.4, RIGHT),
+        Column("TVA", 1.3, CENTER),
+        Column("Total HT", 2.5, RIGHT),
+    ]
+    first = [Column("N°", 1.0, CENTER)] if numbered else []
+    width = 18.0 - sum(c.width for c in first + after)
+    return [*first, Column("Désignation", width), *after]
 
 
-def _rows(lines: Sequence[Mapping[str, Any]]) -> list[list[str]]:
-    return [
-        [
+def _rows(d: InvoiceDocData) -> list[Row]:
+    out: list[Row] = []
+    for i, line in enumerate(d.lines, 1):
+        cells = (
             str(line["label"]),
+            str(line["quantity"]).replace(".", ","),
             str(line["unit"]),
-            _quantity(str(line["quantity"])),
             money(int(line["price_cents"])),
             vat_label(int(line["vat_bp"])),
             money(line_total_cents(line["quantity"], line["price_cents"])),
-        ]
-        for line in lines
-    ]
+        )
+        out.append(Row((str(i), *cells) if d.look.line_numbers else cells))
+    return out
 
 
-def _seller(b: DocBuilder, s: Mapping[str, Any]) -> None:
-    b.heading("Entreprise", 2)
-    form = f", {s['legal_form']}" if s.get("legal_form") else ""
-    capital = f" au capital de {s['capital']}" if s.get("capital") else ""
-    b.paragraph(f"**{s.get('name') or ''}**{form}{capital}")
-    if _address(s):
-        b.paragraph(_address(s))
-    ids = [f"SIRET {_siret(str(s['siret']))}"] if s.get("siret") else []
-    if s.get("registry"):
-        ids.append(str(s["registry"]))
-    if s.get("vat_number"):
-        ids.append(f"TVA {s['vat_number']}")
-    if ids:
-        b.paragraph(" · ".join(ids))
-    contact = " · ".join(str(x) for x in (s.get("phone"), s.get("email")) if x)
-    if contact:
-        b.paragraph(contact)
+def _totals(d: InvoiceDocData) -> list[Total]:
+    out = [Total("Total HT", money(d.total_ht_cents))]
+    if d.terms.get("vat_regime") == "franchise" or d.reverse_charge:  # no VAT to pay
+        return [*out, Total("Net à payer", money(d.total_ttc_cents), strong=True)]
+    for rate, base, vat in d.vat:
+        of = f" sur {money(base)}" if len(d.vat) > 1 else ""
+        out.append(Total(f"TVA {vat_label(rate)}{of}", money(vat)))
+    return [*out, Total("Total TTC", money(d.total_ttc_cents), strong=True)]
 
 
-def _buyer(b: DocBuilder, c: Mapping[str, Any]) -> None:
-    b.heading("Client", 2)
-    b.paragraph(f"**{c.get('name') or ''}**")
-    if _address(c):
-        b.paragraph(_address(c))
-    ids = [f"SIREN {c['siren']}"] if c.get("siren") else []
-    if c.get("vat_number"):
-        ids.append(f"TVA {c['vat_number']}")
-    if ids:
-        b.paragraph(" · ".join(ids))
-    site = c.get("site")
-    if site and _address(site) != _address(c):
-        where = " — ".join(x for x in (site.get("name"), _address(site)) if x)
-        b.field("Adresse d'intervention", where, "adresse d'intervention")
-
-
-def build_invoice(d: InvoiceDocData) -> DocBuilder:
+def _conditions(d: InvoiceDocData) -> list[tuple[str, str]]:
     s, terms = d.seller, d.terms
-    kind = "Avoir" if d.credit else "Facture"
-    b = DocBuilder(brand_color=d.brand_color, logo=d.logo, company=str(s.get("name") or ""))
-    b.header_footer(str(s.get("name") or ""), f"{kind} n° {d.number}")
-    b.title(f"{kind} n° {d.number}", f"Du {day(d.issued)}")
-    if d.credit and d.credited:
-        issued_on = d.credited.get("issued_on")
-        when = f" du {day(date.fromisoformat(str(issued_on)))}" if issued_on else ""
-        b.paragraph(f"**Annule la facture {d.credited.get('number')}{when}.**")
-
-    _seller(b, s)
-    _buyer(b, d.buyer)
-
-    b.heading("Objet", 2)
-    b.paragraph(d.title)
-    b.paragraph("Nature : Prestation de services")
-    if d.period:
-        b.paragraph(f"Période : du {day(d.period[0])} au {day(d.period[1])}")
-    if d.engagement_number:
-        b.field("N° d'engagement", d.engagement_number, "n° d'engagement")
-    if d.service_code:
-        b.field("Code service", d.service_code, "code service")
-
-    b.heading("Détail", 1)
-    b.table(HEADERS, _rows(d.lines), WIDTHS)
-    rows = [[f"Base TVA {vat_label(r)}", money(base), money(v)] for r, base, v in d.vat]
-    b.table(("Taux", "Base HT", "TVA"), rows, (8.0, 4.0, 4.0))
-    b.table(
-        ("Montant", ""),
-        [
-            ["Total HT", money(d.total_ht_cents)],
-            ["TVA", money(d.total_vat_cents)],
-            ["**Total TTC**", f"**{money(d.total_ttc_cents)}**"],
-        ],
-        (12.0, 4.6),
-    )
+    out: list[tuple[str, str]] = []
     if terms.get("vat_regime") == "franchise":
-        b.paragraph(FRANCHISE)
+        out.append(("", FRANCHISE))
     elif d.reverse_charge:
-        b.paragraph(f"{REVERSE_CHARGE} : TVA due par le preneur (art. 283-2 nonies du CGI).")
+        text = f"{REVERSE_CHARGE} : TVA due par le preneur (art. 283-2 nonies du CGI)"
+        out.append(("", text))
     elif terms.get("vat_on_debits"):
-        b.paragraph("TVA acquittée sur les débits")
+        out.append(("", "TVA acquittée sur les débits"))
+    if not d.credit:
+        if terms.get("payment_methods"):
+            out.append(("Modes de règlement", str(terms["payment_methods"])))
+        if s.get("iban"):
+            bic = f" · BIC {s['bic']}" if s.get("bic") else ""
+            out.append(("Virement", f"IBAN {s['iban']}{bic}"))
     if d.note:
-        b.paragraph(d.note)
+        out.append(("", d.note))
+    return out
 
-    b.heading("Paiement", 2)
-    if d.due and not d.credit:
-        b.paragraph(f"Échéance : {day(d.due)}")
-    if s.get("iban") and not d.credit:
-        bic = f" · BIC {s['bic']}" if s.get("bic") else ""
-        b.paragraph(f"Paiement par virement : IBAN {s['iban']}{bic}")
-    b.paragraph(f"Pénalités de retard : {terms.get('penalty_text')}")
-    b.paragraph("Pas d'escompte pour paiement anticipé")
+
+def build_invoice(d: InvoiceDocData) -> CommercialDoc:
+    s, terms = d.seller, d.terms
+    kind, name = "Avoir" if d.credit else "Facture", str(s.get("name") or "")
+    b = CommercialDoc(d.look, name)
+    b.every_page(legal_line(s), f"{name} — {kind} n° {d.number}")
+    b.top(kind, d.number, _facts(d), seller_party(s), _buyer(d.buyer))
+    b.subject(d.title)
+    b.detail(_columns(d.look.line_numbers), _rows(d), int(d.look.line_numbers))
+    b.closing(_conditions(d), _totals(d))
+
+    b.small(f"Pénalités de retard : {terms.get('penalty_text')}. "
+            "Pas d'escompte pour paiement anticipé.")  # fmt: skip
     if terms.get("indemnity"):
-        b.paragraph("Indemnité forfaitaire pour frais de recouvrement : 40 €")
+        b.small("Indemnité forfaitaire pour frais de recouvrement : 40 €.")
     if d.buyer.get("kind") == "individual" and terms.get("mediator"):
-        b.paragraph(f"Médiateur de la consommation : {terms['mediator']}")
+        b.small(f"Médiateur de la consommation : {terms['mediator']}")
     if s.get("insurer"):
-        b.paragraph(f"Assurance professionnelle : {s['insurer']}")
+        b.small(f"Assurance professionnelle : {s['insurer']}")
     if terms.get("footer"):
-        b.note(str(terms["footer"]))
+        b.small(str(terms["footer"]))
     return b

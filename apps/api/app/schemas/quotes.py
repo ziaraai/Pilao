@@ -99,6 +99,7 @@ class QuoteIn(BaseModel):
 class QuoteSettingsIn(BaseModel):
     validity_days: int | None = Field(default=None, ge=1, le=365)
     vat_bp: int | None = Field(default=None, ge=0, le=10_000)  # 2000 = 20 %
+    deposit_bp: int | None = Field(default=None, ge=0, le=10_000)  # 3000 = 30 %
     inclusions: list[InclusionItem] | None = Field(default=None, max_length=20)
     number: QuoteNumber | None = None  # "" goes back to Pilao's number
     added_lines: list[AddedLineIn] | None = Field(default=None, max_length=50)
@@ -108,12 +109,14 @@ class QuoteSettingsIn(BaseModel):
 class QuoteOut(BaseModel):
     id: uuid.UUID
     number: str
-    proposed_number: str  # Pilao's D-AAAA-NNNN, shown when the field is emptied
+    # its number in the company's series, back when the field is emptied; none: it never took one
+    proposed_number: str | None
     status: Literal["drafting", "ready", "error"]
     error: str | None
     inclusions: list[InclusionItem]
     validity_days: int
     vat_bp: int
+    deposit_bp: int = 0  # asked with the order, a share of the total with VAT
     total_ht_cents: int | None  # None: unit prices only
     vat_cents: int | None
     total_ttc_cents: int | None

@@ -53,6 +53,12 @@ BUYER = {
 }
 
 
+LEGAL = (
+    "ENG PRO, SAS au capital de 10 000 € — SIRET 123 456 789 00012 — RCS Saint-Étienne "
+    "— TVA FR12123456789"
+)
+
+
 def data(**changes: Any) -> QuoteDocData:
     base: dict[str, Any] = {
         "number": "D-2026-0001",
@@ -135,8 +141,7 @@ def test_the_quote_says_who_what_how_much_and_where_it_comes_from(template: Any)
         "« Bon pour accord »",
         "Pour ENG PRO : M. Exemple, gérant",
         # the legal line at the foot of every page
-        "ENG PRO, SAS au capital de 10 000 € — SIRET 123 456 789 00012 — RCS Saint-Étienne "
-        "— TVA FR12123456789",
+        LEGAL,
     ):
         assert part in text, part
     assert "[À COMPLÉTER" not in text

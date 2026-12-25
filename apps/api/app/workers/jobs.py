@@ -28,6 +28,7 @@ from app.services.dce import run_process_dce
 from app.services.dce_analysis import run_analyze_dce
 from app.services.dce_retrieval import run_fetch, watch_dces
 from app.services.document_reading import get_document_reader
+from app.services.document_settings import restyle_quotes
 from app.services.exports import run_export
 from app.services.knowledge import run_index_document
 from app.services.marker_fill import run_fill_marker
@@ -274,6 +275,12 @@ def draft_quote_job(quote_id: str, summarize: bool) -> None:
     with get_sessionmaker()() as db:
         run_draft_quote(db, uuid.UUID(quote_id), get_storage(), get_pdf_converter(), summarize)
         send_waiting(db, "quote", uuid.UUID(quote_id), get_mailer(), get_storage())
+
+
+def restyle_quotes_job(org_id: str) -> None:
+    """Another template (ADR-090): the files of the quotes still in draft, made again."""
+    with get_sessionmaker()() as db:
+        restyle_quotes(db, uuid.UUID(org_id), get_storage(), get_pdf_converter())
 
 
 def invoice_file_job(invoice_id: str) -> None:

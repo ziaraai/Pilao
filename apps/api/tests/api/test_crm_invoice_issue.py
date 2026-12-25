@@ -5,7 +5,6 @@ from datetime import timedelta
 from sqlalchemy.orm import Session
 
 from tests.api.crm_helpers import (
-    BILLING,
     LINES,
     Factory,
     billing_ready,
@@ -57,22 +56,6 @@ def test_a_zero_invoice_is_not_issued(make_client: Factory, outbox: Outbox, db: 
     zero = [{**LINES[0], "price_cents": 0}]
     res = c.post(f"/crm/invoices/{new_invoice(c, invoice_client(c), lines=zero)}/issue")
     assert res.status_code == 422 and res.json()["error"]["code"] == "empty_invoice"
-
-
-def test_the_number_starts_where_the_company_says(
-    make_client: Factory, outbox: Outbox, db: Session
-) -> None:
-    c = crm_company(make_client, outbox, db)
-    billing_ready(c)
-    year = paris_today().year
-    c.put("/crm/billing-settings", json={**BILLING, "start_seq": 118})
-    assert issued(c, new_invoice(c, invoice_client(c)))["number"] == f"F-{year}-0118"
-    res = c.put("/crm/billing-settings", json={**BILLING, "start_seq": 100})
-    assert res.status_code == 422 and res.json()["error"]["code"] == "number_passed"
-    assert f"F-{year}-0118" in res.json()["error"]["message"]
-    c.put("/crm/billing-settings", json={**BILLING, "invoice_prefix": "FA", "start_seq": 118})
-    other = invoice_client(c, "Autre", siret="40483304800022")
-    assert issued(c, new_invoice(c, other))["number"] == f"FA-{year}-0119"
 
 
 def test_an_issued_invoice_stays_issued_when_the_queue_is_down(

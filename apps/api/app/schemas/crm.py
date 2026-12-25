@@ -209,11 +209,17 @@ class CrmQuoteIn(BaseModel):
     site_id: uuid.UUID | None = None
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
     lines: list[AddedLineIn] = Field(min_length=1, max_length=50)
-    validity_days: int = Field(default=30, ge=1, le=365)
-    vat_bp: int = Field(default=2000, ge=0, le=10_000)  # 2000 = 20 %
-    number: QuoteNumber | None = None  # the company's own number; "" goes back to Pilao's
+    # none: what the company's settings say for a new quote, unchanged for the others
+    validity_days: int | None = Field(default=None, ge=1, le=365)
+    vat_bp: int | None = Field(default=None, ge=0, le=10_000)  # 2000 = 20 %
+    deposit_bp: int | None = Field(default=None, ge=0, le=10_000)  # 3000 = 30 %
+    number: QuoteNumber | None = None  # the company's own number; "" goes back to the series
     global_price: bool = False
     dated_on: date | None = None  # the date of a quote imported (ADR-080); ignored otherwise
+
+    def terms(self) -> dict[str, int]:
+        """What the form says of the validity, the VAT and the deposit."""
+        return self.model_dump(include={"validity_days", "vat_bp", "deposit_bp"}, exclude_none=True)
 
     @model_validator(mode="after")
     def _not_below_zero(self) -> "CrmQuoteIn":

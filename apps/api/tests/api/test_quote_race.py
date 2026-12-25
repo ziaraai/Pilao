@@ -15,8 +15,8 @@ from app.services import crm_quotes
 from app.services.quotes import run_draft_quote
 from tests.api.test_credits_race import NullQueue
 from tests.api.test_exports import FakeConverter
-from tests.api.test_quotes import docx_text
 from tests.conftest import MemoryStorage
+from tests.exports.test_quote_docx import text_of
 
 
 @pytest.fixture
@@ -56,7 +56,7 @@ def test_the_files_are_those_of_the_last_version(engine: Engine, org: uuid.UUID)
 
     class Slow(FakeConverter):
         def convert(self, docx: bytes) -> bytes:
-            seen.append("250,00" if "250,00" in docx_text(docx) else "100,00")
+            seen.append("250,00" if "250,00" in text_of(docx) else "100,00")
             if len(seen) == 1:
                 change()
             return super().convert(docx)

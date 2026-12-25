@@ -19,11 +19,11 @@ from app.exports.pdf import PdfConverter, PdfUnavailable
 from app.schemas.crm_billing import EmailDraftOut, InvoiceMailIn, RecipientOut
 from app.schemas.crm_logistics import OrderOut
 from app.schemas.files import DownloadUrlOut
-from app.services.crm_billing_settings import paris_today
+from app.services.crm_billing_settings import paris_today, settings_row
 from app.services.crm_invoice_mail import company_email, signature
-from app.services.crm_invoices import seller_of
 from app.services.crm_orders import audit, get_order, order_out, queue_file
-from app.services.documents import DOCX_MIME, load_logo
+from app.services.document_look import look_of, quote_seller
+from app.services.documents import DOCX_MIME
 from app.services.files import discard_object, store_generated
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
@@ -55,11 +55,12 @@ def doc_data(
         .order_by(CrmOrderLine.position)
     )
     assert order.number is not None and order.ordered_on is not None
+    row = settings_row(db, org.id)
     return OrderDocData(
         number=order.number,
         ordered_on=order.ordered_on,
         expected_on=order.expected_on,
-        seller=seller_of(org),
+        seller=quote_seller(org, row),
         supplier={
             "name": supplier.name,
             "contact_name": supplier.contact_name,
@@ -79,8 +80,7 @@ def doc_data(
         ],
         total_ht_cents=order.total_ht_cents,
         note=order.note,
-        brand_color=org.brand_color,
-        logo=load_logo(db, org, storage),
+        look=look_of(db, org, row, storage),
     )
 
 

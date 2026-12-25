@@ -9,12 +9,12 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
-from docx import Document
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.ai import llm
 from app.core.config import get_settings
+from app.services.crm_billing_settings import paris_today
 from tests.api.helpers import signed_in_client
 from tests.api.test_analysis import RC, zipped
 from tests.api.test_bids import deposit, new_bid
@@ -24,6 +24,7 @@ from tests.api.test_pricing import LINES, credits_left, read
 from tests.conftest import FakeQueue, MemoryStorage, Outbox
 from tests.documents_helpers import make_pdf
 from tests.domain.test_pricing import rillieux_like
+from tests.exports.test_quote_docx import text_of
 
 Factory = Callable[[], TestClient]
 YEAR = datetime.now(ZoneInfo("Europe/Paris")).year
@@ -116,13 +117,6 @@ def downloaded(c: TestClient, storage: MemoryStorage, bid: str, fmt: str) -> byt
     return storage.objects[key]
 
 
-def docx_text(data: bytes) -> str:
-    doc = Document(io.BytesIO(data))
-    parts = [p.text for p in doc.paragraphs]
-    parts += [" | ".join(c.text for c in row.cells) for t in doc.tables for row in t.rows]
-    return "\n".join(parts)
-
-
 def test_a_quote_is_numbered_sourced_and_charged_once(
     make_client: Factory,
     outbox: Outbox,
@@ -156,9 +150,10 @@ def test_a_quote_is_numbered_sourced_and_charged_once(
     ht = 9000 * 208 + 9000 * 188
     assert (quote["total_ht_cents"], quote["vat_cents"]) == (ht, ht // 5)
     assert quote["total_ttc_cents"] == ht + ht // 5
-    text = docx_text(downloaded(c, storage, bid, "docx"))
-    assert f"Devis n° D-{YEAR}-0001" in text and "Mme Exemple — contact@eg-exemple.fr" in text
-    assert "Gymnase A | jour | 208 | 90,00 € | 18 720,00 €" in text
+    text = text_of(downloaded(c, storage, bid, "docx"))
+    assert "DEVIS" in text and f"N° D-{YEAR}-0001" in text
+    assert "À l'attention de Mme Exemple" in text and "contact@eg-exemple.fr" in text
+    assert "Gymnase A | 208 | jour | 90,00 € | 18 720,00 €" in text
     assert "Nettoyage des sols des gymnases. (CCTP.pdf, p. 1)" in text
     assert "Interventions" not in text and "Nuit" not in text  # the rubriques set aside
     assert downloaded(c, storage, bid, "pdf").startswith(b"%PDF")
@@ -174,8 +169,11 @@ def test_a_quote_is_numbered_sourced_and_charged_once(
     assert quote["status"] == "ready" and quote["validity_days"] == 45
     assert quote["inclusions"] == [{"text": "Mon texte", "file": None, "page": None}]
     assert credits_left(c) == before - 1 and len(model.passages()) == 1
-    text = docx_text(downloaded(c, storage, bid, "docx"))
-    assert "valable 45 jours" in text and "TVA 10 %" in text and "Mon texte" in text
+    text = text_of(downloaded(c, storage, bid, "docx"))
+    until = paris_today() + timedelta(days=45)
+    assert (
+        f"Valable jusqu'au\t{until:%d/%m/%Y}" in text and "TVA 10 %" in text and "Mon texte" in text
+    )
 
     # the bundle: the quote and the client's file filled with the lines priced
     names = zipfile.ZipFile(io.BytesIO(downloaded(c, storage, bid, "zip"))).namelist()
@@ -397,7 +395,7 @@ def test_the_company_can_type_its_own_quote_number(
     assert res.status_code == 202, res.text
     assert res.json()["number"] == "DE-1254"
     queue.drain_quotes(converter)
-    assert "Devis n° DE-1254" in docx_text(downloaded(c, storage, bid, "docx"))
+    assert "N° DE-1254" in text_of(downloaded(c, storage, bid, "docx"))
 
     other = consultation(c, queue)
     read(c, queue, other)
@@ -415,10 +413,10 @@ def test_the_company_can_type_its_own_quote_number(
     assert c.put(f"/bids/{other}/quote", json={"number": "DE-1300"}).json()["number"] == "DE-1300"
     queue.drain_quotes(converter)
     res = c.put(f"/bids/{other}/quote", json={"number": ""})
-    assert res.json()["number"] == f"D-{YEAR}-0002"
+    assert res.json()["number"] == f"D-{YEAR}-0001"  # the series starts only now (ADR-090)
     queue.drain_quotes(converter)
-    taken = c.put(f"/bids/{other}/quote", json={"number": f"D-{YEAR}-0001"})
-    assert taken.status_code == 409  # Pilao's number of another quote is taken too
+    taken = c.put(f"/bids/{bid}/quote", json={"number": f"D-{YEAR}-0001"})
+    assert taken.status_code == 409  # the number of another quote in the series is taken too
     assert c.put(f"/bids/{other}/quote", json={"number": "x" * 41}).status_code == 422
 
 
@@ -450,13 +448,13 @@ def test_the_signature_line_never_repeats_the_company_name(
     read(c, queue, bid)
     c.post(f"/bids/{bid}/quote", json={})
     queue.drain_quotes(converter)
-    text = docx_text(downloaded(c, storage, bid, "docx"))
+    text = text_of(downloaded(c, storage, bid, "docx"))
     assert f"{name.upper()}, {name}" not in text
     assert "nom et qualité du signataire :" in text
     signatory("Abdraouf Exemple", "Gérant")
     c.put(f"/bids/{bid}/quote", json={"validity_days": 30})
     queue.drain_quotes(converter)
-    assert ": Abdraouf Exemple, Gérant" in docx_text(downloaded(c, storage, bid, "docx"))
+    assert ": Abdraouf Exemple, Gérant" in text_of(downloaded(c, storage, bid, "docx"))
 
 
 # ---------- 30/11: lines the company adds, a lump-sum quote -----------------------------------
@@ -500,15 +498,15 @@ def test_a_lump_sum_quote_needs_no_price_file(
     assert quote["status"] == "ready" and credits_left(c) == before  # nothing read: free
     assert quote["total_ht_cents"] == 120000 + 3750 and quote["global_price"] is True
     assert [ln["quantity"] for ln in quote["added_lines"]] == ["1", "12.5"]
-    text = docx_text(downloaded(c, storage, bid, "docx"))
+    text = text_of(downloaded(c, storage, bid, "docx"))
     assert "Nettoyage de fin de chantier" in text and "Vitres" in text
-    assert "Prix global et forfaitaire HT" in text and "Prix unitaire HT" not in text
+    assert "Prix global et forfaitaire HT" in text and "PU HT" not in text
     assert "1 237,50" in text.replace("\u202f", " ").replace("\xa0", " ")
     assert all(not n.endswith(".xlsx") for n in zip_names(downloaded(c, storage, bid, "zip")))
     # the detail comes back when the box is unticked
     c.put(f"/bids/{bid}/quote", json={"global_price": False})
     queue.drain_quotes(converter)
-    assert "Prix unitaire HT" in docx_text(downloaded(c, storage, bid, "docx"))
+    assert "PU HT" in text_of(downloaded(c, storage, bid, "docx"))
 
 
 def test_added_lines_join_a_priced_quote_and_can_be_kept_in_the_price_list(
@@ -532,7 +530,7 @@ def test_added_lines_join_a_priced_quote_and_can_be_kept_in_the_price_list(
     queue.drain_quotes(converter)
     quote = quote_state(c, bid)["quote"]
     assert quote["total_ht_cents"] == base + 25000 and not quote["stale"]
-    assert "Prestations complémentaires" in docx_text(downloaded(c, storage, bid, "docx"))
+    assert "Prestations complémentaires" in text_of(downloaded(c, storage, bid, "docx"))
     kept = [s for s in c.get("/profile/services").json() if s["name"] == EXTRA["label"]]
     assert [(s["unit"], s["price_cents"]) for s in kept] == [("forfait", 25000)]
     # kept again at a new price: the same service, its price updated

@@ -443,11 +443,11 @@ def save_import(
         stage=data.stage,
         lost_reason=data.lost_reason,
         year=year,
-        seq=quotes._next_seq(db, user.org_id, year),
         inclusions=[],
         added_lines=[],
         validity_days=data.validity_days,
         vat_bp=data.vat_bp,
+        deposit_bp=0,
         global_price=data.global_price,
         dated_on=data.issued_on,
         issued_on=data.issued_on,
@@ -462,8 +462,7 @@ def save_import(
         quote.sent_at = day
     if data.stage in ("accepted", "lost"):
         quote.decided_at = day
-    db.add(quote)
-    quotes._set_number(db, quote, data.number)
+    quotes.number_new(db, quote, data.number or "")  # left empty: the series, not a guess
     quotes._apply(db, quote, data.lines, data.global_price)
     db.flush()
     item.status, item.quote_id = "saved", quote.id

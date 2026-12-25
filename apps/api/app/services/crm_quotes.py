@@ -49,6 +49,7 @@ from app.schemas.crm import (
 from app.services import credits, quotes
 from app.services import pricing as pricing_svc
 from app.services.assistant import follow
+from app.services.crm_billing_settings import settings_row
 from app.services.documents import PARIS
 from app.services.files import delete_file
 from app.services.jobs import set_job_status
@@ -285,28 +286,21 @@ def create_quote(
     credits.lock_org(db, user.org_id)  # a second click waits here; numbers never collide
     client = client_for(db, data.client_id)
     site_id = site_for(db, client, data.site_id)
-    year = _today().year
     quote = Quote(
         org_id=user.org_id,
         client_id=client.id,
         site_id=site_id,
         title=data.title,
         stage="draft",
-        year=year,
-        seq=quotes._next_seq(db, user.org_id, year),
+        year=_today().year,
         inclusions=[],
         added_lines=[],
-        validity_days=data.validity_days,
-        vat_bp=data.vat_bp,
         global_price=data.global_price,
         created_by=user.id,
         by_assistant=by_assistant,
+        **{**quotes.starting_terms(settings_row(db, user.org_id)), **data.terms()},
     )
-    number = data.number
-    if number is None:  # the number after the company's own last one (30/11)
-        number = quotes._following_number(db, user.org_id, year)
-    db.add(quote)
-    quotes._set_number(db, quote, number)
+    quotes.number_new(db, quote, data.number)
     quotes._apply(db, quote, data.lines, data.global_price)
     _make_files(db, user, quote, "create", queue)
     return one_quote(db, quote.id)
@@ -334,7 +328,8 @@ def update_quote(
     client = client_for(db, data.client_id, keep=quote.client_id)
     quote.site_id = site_for(db, client, data.site_id)
     quote.client_id, quote.title = client.id, data.title
-    quote.validity_days, quote.vat_bp = data.validity_days, data.vat_bp
+    for name, value in data.terms().items():
+        setattr(quote, name, value)
     if quote.dated_on is not None and data.dated_on is not None:  # a quote imported (ADR-080)
         quote.dated_on = data.dated_on
     quotes._set_number(db, quote, data.number)
@@ -356,24 +351,22 @@ def copy_quote(
     if client_id is None:
         raise ApiError(409, "no_client", "Choisissez le client du nouveau devis.")
     client = client_for(db, client_id)
-    year = _today().year
     quote = Quote(
         org_id=user.org_id,
         client_id=client.id,
         site_id=source.site_id if client.id == source.client_id else None,
         title=source.title,
         stage="draft",
-        year=year,
-        seq=quotes._next_seq(db, user.org_id, year),
+        year=_today().year,
         inclusions=list(source.inclusions),
         added_lines=[dict(line) for line in source.added_lines],
         validity_days=source.validity_days,
         vat_bp=source.vat_bp,
+        deposit_bp=source.deposit_bp,
         global_price=source.global_price,
         created_by=user.id,
     )
-    db.add(quote)
-    quotes._set_number(db, quote, quotes._following_number(db, user.org_id, year))
+    quotes.number_new(db, quote, None)
     db.flush()
     _audit(db, user, "copy", source, {"to": str(quote.id)})
     _make_files(db, user, quote, "create", queue)

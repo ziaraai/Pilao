@@ -26,16 +26,15 @@ from app.db.models import (
 from app.domain.crm import matches, within
 from app.domain.crm_billing import (
     InvoiceState,
-    format_number,
     invoice_state,
     is_late,
     line_total_cents,
     missing_mentions,
-    next_seq,
     reminder_due,
     totals,
     vat_breakdown,
 )
+from app.domain.numbering import Series
 from app.schemas.crm_billing import (
     InvoiceFilter,
     InvoiceIn,
@@ -50,8 +49,8 @@ from app.schemas.crm_billing import (
     ReminderOut,
     VatRowOut,
 )
-from app.services import credits
-from app.services.crm_billing_settings import last_seq, paris_today, settings_row
+from app.services import credits, numbers
+from app.services.crm_billing_settings import paris_today, settings_row
 from app.workers.queue import JobQueue
 
 ISSUED = "Une facture émise ne se modifie plus : annulez-la par un avoir."
@@ -559,25 +558,6 @@ def delete_invoice(db: Session, user: User, invoice_id: uuid.UUID) -> None:
 # ---------- issuing ------------------------------------------------------------------------
 
 QUEUE_DOWN = "File d'attente indisponible : refaites le fichier."
-CREDIT_PREFIX = "AV"
-
-
-def take_number(
-    db: Session,
-    org_id: uuid.UUID,
-    series: str,
-    prefix: str,
-    settings: OrgBillingSettings,
-    year: int,
-) -> tuple[int, str]:
-    """The next number of the series and the year. The caller holds the company's lock until
-    it commits, so two issues never read the same last number."""
-    last = last_seq(db, org_id, series, year)
-    if series == "invoice":
-        seq = next_seq(last, settings.start_year, settings.start_seq, year)
-    else:
-        seq = next_seq(last, None, None, year)
-    return seq, format_number(prefix, year, seq)
 
 
 def snapshot(
@@ -616,6 +596,7 @@ def snapshot(
         "vat_on_debits": settings.vat_on_debits,
         "mediator": settings.mediator,
         "footer": settings.footer,
+        "payment_methods": settings.payment_methods,
         "indemnity": client.kind in ("company", "public"),  # the 40 € of the professionals
     }
     return {"seller": seller, "buyer": buyer, "terms": terms, "credited": None}
@@ -648,10 +629,8 @@ def issue(db: Session, user: User, invoice_id: uuid.UUID, queue: JobQueue) -> In
         raise ApiError(409, "mentions_missing", f"À compléter avant d'émettre : {labels}.")
     org = db.get_one(Organization, invoice.org_id)
     today = paris_today()
-    prefix = CREDIT_PREFIX if invoice.series == "credit" else settings.invoice_prefix
-    invoice.seq, invoice.number = take_number(
-        db, invoice.org_id, invoice.series, prefix, settings, today.year
-    )
+    series: Series = "credit" if invoice.series == "credit" else "invoice"
+    invoice.seq, invoice.number = numbers.upcoming(db, settings, series, today.year)
     invoice.year = today.year
     invoice.issued_on = today
     invoice.due_on = (
@@ -781,9 +760,7 @@ def cancel(db: Session, user: User, invoice_id: uuid.UUID, queue: JobQueue) -> I
     )
     ht, vat, ttc = totals(credit.lines)
     credit.total_ht_cents, credit.total_vat_cents, credit.total_ttc_cents = ht, vat, ttc
-    credit.seq, credit.number = take_number(
-        db, invoice.org_id, "credit", CREDIT_PREFIX, settings, today.year
-    )
+    credit.seq, credit.number = numbers.upcoming(db, settings, "credit", today.year)
     credit.year = today.year
     credit.issued_on = today
     credit.due_on = None

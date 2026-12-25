@@ -21,8 +21,9 @@ from tests.api.crm_helpers import (
 )
 from tests.api.test_bids import new_bid
 from tests.api.test_exports import FakeConverter
-from tests.api.test_quotes import FORFAIT, docx_text
+from tests.api.test_quotes import FORFAIT
 from tests.conftest import FakeQueue, MemoryStorage, Outbox
+from tests.exports.test_quote_docx import text_of
 
 TITLE = "Nettoyage des parties communes"
 HOURS = {"label": "Entretien hebdomadaire", "unit": "heure", "quantity": "10", "price_cents": 3000}
@@ -92,9 +93,9 @@ def test_a_lump_sum_quote_from_the_crm(
         None,
         False,
     )
-    text = docx_text(downloaded_crm(c, storage, q["id"], "docx"))
+    text = text_of(downloaded_crm(c, storage, q["id"], "docx"))
     assert "Résidence Les Tilleuls" in text and TITLE in text
-    assert "Mme Exemple — syndic@tilleuls.example" in text
+    assert "À l'attention de Mme Exemple" in text and "syndic@tilleuls.example" in text
     assert "Entretien hebdomadaire" in text
 
 
@@ -504,16 +505,16 @@ def test_a_quote_to_a_person_names_the_mediator(
     person = new_client(c, "Mme Hélène Martin", kind="individual")
     first = new_quote(c, person)["id"]
     queue.drain_quotes(converter)
-    text = docx_text(downloaded_crm(c, storage, first, "docx"))
+    text = text_of(downloaded_crm(c, storage, first, "docx"))
     assert "Médiateur de la consommation : [À COMPLÉTER : médiateur de la consommation]" in text
     res = c.put("/crm/billing-settings", json={**BILLING, "mediator": "CM2C, 75017 Paris"})
     assert res.status_code == 200, res.text
     second = new_quote(c, person)["id"]
     company = new_quote(c, new_client(c, "Résidence Les Tilleuls"))["id"]
     queue.drain_quotes(converter)
-    text = docx_text(downloaded_crm(c, storage, second, "docx"))
+    text = text_of(downloaded_crm(c, storage, second, "docx"))
     assert "Médiateur de la consommation : CM2C, 75017 Paris" in text
-    assert "Médiateur" not in docx_text(downloaded_crm(c, storage, company, "docx"))
+    assert "Médiateur" not in text_of(downloaded_crm(c, storage, company, "docx"))
 
 
 def test_a_draft_quote_is_deleted_with_its_files(

@@ -23,8 +23,8 @@ from tests.api.crm_helpers import Factory, crm_company, new_client
 from tests.api.test_crm_quotes import new_quote
 from tests.api.test_exports import FakeConverter
 from tests.api.test_pricing import credits_left
-from tests.api.test_quotes import docx_text
 from tests.conftest import FakeQueue, MemoryStorage, Outbox
+from tests.exports.test_quote_docx import text_of
 
 READ: dict[str, Any] = {
     "is_quote": True,
@@ -167,8 +167,8 @@ def test_an_excel_becomes_a_quote_and_its_client(
     after = crm.get(f"/crm/quotes/{quote['id']}").json()
     assert (after["status"], after["issued_on"]) == ("ready", "2025-03-12")
     word = db.get_one(File, db.scalars(select(Quote)).one().docx_file_id)
-    text = docx_text(storage.objects[word.storage_key])
-    assert "EG-2025-041" in text and "Du 12 mars 2025" in text
+    text = text_of(storage.objects[word.storage_key])
+    assert "EG-2025-041" in text and "Date\t12/03/2025" in text
     assert crm.get("/crm/quote-imports").json() == []
     assert save(crm, item).status_code == 409  # a second click
     # the original stays readable beside the quote, and does not go without it

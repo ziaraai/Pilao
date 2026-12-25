@@ -1,21 +1,32 @@
-"""The company's own quote for a consultation, as a Word file (ADR-052).
+"""The company's own quote, as a Word file (ADR-052), laid out as French quotes are (ADR-090).
 
-In the memoir's style (logo, brand colour, page numbers). Everything in it comes from the
-profile, the dossier, the « Prix » tab or a cited CCTP page; a missing fact of the company is
-written ``[À COMPLÉTER : …]``, never guessed.
+Everything in it comes from the profile, the company's settings, the dossier, the « Prix » tab or
+a cited CCTP page; a missing fact is written ``[À COMPLÉTER : …]``, never guessed.
 """
 
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
+from itertools import groupby
 from typing import Any
 
-from app.domain.quote import QuoteRow, QuoteTable, signature_line, vat_of
-from app.exports.dc_forms import french_date
-from app.exports.docx_builder import DocBuilder, todo
+from app.domain.quote import ADDED_SECTION, QuoteRow, QuoteTable, signature_line, vat_of
+from app.exports.commercial_docx import (
+    CENTER,
+    RIGHT,
+    Column,
+    CommercialDoc,
+    Look,
+    Party,
+    Row,
+    Total,
+    legal_line,
+    seller_party,
+)
+from app.exports.docx_builder import todo
 
-HEADERS = ("Désignation", "Unité", "Quantité", "Prix unitaire HT", "Total HT")
-WIDTHS = (7.4, 1.8, 2.2, 2.6, 2.6)
+FRANCHISE = "TVA non applicable, art. 293 B du CGI"
 
 
 def money(cents: int) -> str:
@@ -37,158 +48,163 @@ def vat_label(vat_bp: int) -> str:
     return f"{whole} %" if rest == 0 else f"{whole},{rest:02d}".rstrip("0") + " %"
 
 
-def _siret(siret: str) -> str:
-    s = siret.replace(" ", "")
-    return f"{s[:3]} {s[3:6]} {s[6:9]} {s[9:]}" if len(s) == 14 else s
-
-
-@dataclass(frozen=True)
-class Company:
-    name: str
-    legal_form: str | None
-    siret: str
-    address_line: str | None
-    postal_code: str | None
-    city: str | None
-    phone: str | None
-    email: str | None
-    signatory_name: str | None  # « M. Exemple »
-    signatory_role: str | None  # « gérant »
-
-
 @dataclass(frozen=True)
 class QuoteDocData:
     number: str
     issued: date
     validity_days: int
     vat_bp: int
-    company: Company
-    client: str | None
-    contact: str | None  # « Mme Exemple — contact@… »
+    # the company: name, legal_form, capital, address_line, postal_code, city, siret, registry,
+    # vat_number, phone, email, iban, bic, insurer, signatory_name, signatory_role
+    seller: Mapping[str, Any]
+    # the client: name, contact, address (lines), phone, email, site (one line)
+    buyer: Mapping[str, Any]
     subject: str
     reference: str | None
-    inclusions: list[dict[str, Any]]
+    inclusions: Sequence[Mapping[str, Any]]
     table: QuoteTable
-    brand_color: str | None
-    logo: bytes | None
+    look: Look = field(default_factory=Look)
     # 30/11: the services listed without unit prices, one « Prix global et forfaitaire HT »
     global_price: bool = False
     # the prices follow the client's file and its quantities (a lump-sum quote has none)
     client_file: bool = True
     # a quote to a person: the consumer mediator (the settings' text, or « [À COMPLÉTER : …] »)
     mediator: str | None = None
+    franchise: bool = False  # a company that charges no VAT (art. 293 B)
+    deposit_bp: int = 0  # asked with the order, a share of the total with VAT
+    terms: str | None = None  # the company's own payment terms
+    payment_methods: str | None = None
 
 
-def _rows(rows: list[QuoteRow]) -> list[list[str]]:
-    out: list[list[str]] = []
-    section: str | None = None
-    for r in rows:
-        if r.section and r.section != section:
-            out.append([f"**{r.section}**", "", "", "", ""])
-        section = r.section
-        out.append(
-            [
-                r.label or r.section,
-                r.unit or "—",
-                quantity(r.quantity),
-                money(r.price_cents) if r.price_cents is not None else "—",
-                money(r.total_cents) if r.total_cents is not None else "—",
-            ]
-        )
+def _columns(d: QuoteDocData, prices: bool) -> list[Column]:
+    after = [Column("Qté", 1.7, RIGHT), Column("Unité", 1.8, CENTER)]
+    if prices:
+        after += [Column("PU HT", 2.5, RIGHT), Column("Total HT", 2.6, RIGHT)]
+    first = [Column("N°", 1.2, CENTER)] if d.look.line_numbers else []
+    width = 18.0 - sum(c.width for c in first + after)
+    return [*first, Column("Désignation", width), *after]
+
+
+def _rows(d: QuoteDocData, rows: Sequence[QuoteRow], prices: bool) -> list[Row]:
+    """« 1 » a rubrique, « 1.1 » its lines, then its subtotal; « 1 », « 2 » without rubrique
+    (typed lines alone make no rubrique of their own)."""
+    groups = [(name, list(found)) for name, found in groupby(rows, key=lambda r: r.section)]
+    if [name for name, _ in groups] == [ADDED_SECTION]:
+        groups = [("", groups[0][1])]
+    numbered = d.look.line_numbers
+    out: list[Row] = []
+
+    def add(number: str, cells: tuple[str, ...], kind: Any = "line") -> None:
+        shown = cells if prices else cells[:3]
+        out.append(Row((number, *shown) if numbered else shown, kind))
+
+    count = 0
+    for name, found in groups:
+        if name:
+            count += 1
+            add(str(count), (name, "", "", "", ""), "section")
+        for i, r in enumerate(found, 1):
+            if not name:
+                count += 1
+            add(
+                f"{count}.{i}" if name else str(count),
+                (
+                    r.label or r.section,
+                    quantity(r.quantity),
+                    r.unit or "—",
+                    money(r.price_cents) if r.price_cents is not None else "—",
+                    money(r.total_cents) if r.total_cents is not None else "—",
+                ),
+            )
+        totals = [r.total_cents for r in found if r.total_cents is not None]
+        if name and prices and totals and len(groups) > 1 and d.look.section_totals:
+            add("", ("Sous-total", "", "", "", money(sum(totals))), "subtotal")
     return out
 
 
-GLOBAL_HEADERS = ("Désignation", "Unité", "Quantité")
-GLOBAL_WIDTHS = (11.6, 2.4, 2.6)
+def _address(buyer: Mapping[str, Any]) -> list[str]:
+    lines = [f"À l'attention de {buyer['contact']}"] if buyer.get("contact") else []
+    lines += [str(x) for x in buyer.get("address") or ()]
+    return lines + [str(buyer[k]) for k in ("phone", "email") if buyer.get(k)]
 
 
-def _global_rows(rows: list[QuoteRow]) -> list[list[str]]:
-    """The services without their prices: a lump-sum quote shows one global price."""
-    return [r[:3] for r in _rows(rows)]
+def _totals(d: QuoteDocData) -> list[Total]:
+    ht = d.table.total_ht_cents
+    label = "Prix global et forfaitaire HT" if d.global_price else "Total HT"
+    if d.franchise and d.vat_bp == 0:
+        due = ht
+        out = [Total(label, money(ht)), Total("Net à payer", money(ht), strong=True)]
+    else:
+        vat = vat_of(ht, d.vat_bp)
+        due = ht + vat
+        out = [
+            Total(label, money(ht)),
+            Total(f"TVA {vat_label(d.vat_bp)}", money(vat)),
+            Total("Total TTC", money(due), strong=True),
+        ]
+    if d.deposit_bp:
+        out.append(Total(f"Acompte {vat_label(d.deposit_bp)}", money(vat_of(due, d.deposit_bp))))
+    return out
 
 
-def build_quote(d: QuoteDocData) -> DocBuilder:
-    c = d.company
-    b = DocBuilder(brand_color=d.brand_color, logo=d.logo, company=c.name)
-    b.header_footer(c.name, f"Devis n° {d.number}")
+def _conditions(d: QuoteDocData) -> list[tuple[str, str]]:
+    s = d.seller
+    out: list[tuple[str, str]] = []
+    if d.deposit_bp:
+        out.append(("Acompte", f"{vat_label(d.deposit_bp)} à la commande"))
+    if d.terms:
+        out.append(("Conditions de règlement", d.terms))
+    if d.payment_methods:
+        out.append(("Modes de règlement", d.payment_methods))
+    if d.deposit_bp and s.get("iban"):  # where to pay it
+        bic = f" · BIC {s['bic']}" if s.get("bic") else ""
+        out.append(("", f"IBAN {s['iban']}{bic}"))
+    if d.franchise and d.vat_bp == 0:
+        out.append(("", FRANCHISE))
+    return out
+
+
+def build_quote(d: QuoteDocData) -> CommercialDoc:
+    s, t = d.seller, d.table
+    name = str(s.get("name") or "")
+    b = CommercialDoc(d.look, name)
+    b.every_page(legal_line(s), f"{name} — Devis n° {d.number}")
     until = d.issued + timedelta(days=d.validity_days)
-    b.title(
-        f"Devis n° {d.number}",
-        f"Du {french_date(d.issued)}, valable {d.validity_days} jours, "
-        f"jusqu'au {french_date(until)}",
-    )
-
-    b.heading("Entreprise", 2)
-    b.paragraph(f"**{c.name}**" + (f", {c.legal_form}" if c.legal_form else ""))
-    place = " ".join(x for x in (c.postal_code, c.city) if x)
-    address = ", ".join(x for x in (c.address_line, place) if x)
-    b.paragraph(address if c.address_line and place else todo("adresse de l'entreprise"))
-    b.paragraph(f"SIRET {_siret(c.siret)}")
-    contact = " · ".join(x for x in (c.phone, c.email) if x)
-    if contact:
-        b.paragraph(contact)
-
-    b.heading("Client", 2)
-    b.field("Client", d.client, "nom du client")
-    if d.contact:
-        b.field("À l'attention de", d.contact, "contact")
-    b.field("Objet", d.subject, "objet")
+    facts = [("Date", f"{d.issued:%d/%m/%Y}"), ("Valable jusqu'au", f"{until:%d/%m/%Y}")]
     if d.reference:
-        b.field("Référence", d.reference, "référence")
+        facts.append(("Référence", d.reference))
+    if d.buyer.get("site"):
+        facts.append(("Lieu", str(d.buyer["site"])))
+    client = Party(str(d.buyer.get("name") or todo("nom du client")), tuple(_address(d.buyer)))
+    b.top("Devis", d.number, facts, seller_party(s), client)
+    b.subject(d.subject or todo("objet"))
 
-    b.heading("Prestations comprises", 1)
-    if d.inclusions:
-        b.bullets([f"{i['text']} ({i['file']}, p. {i['page']})" for i in d.inclusions])
-        b.note("Chaque prestation renvoie au document du client et à sa page.")
-    else:
-        b.paragraph(
-            "Les prestations des rubriques chiffrées ci-dessous, telles que décrites dans le "
-            "dossier du client."
-        )
-
-    t = d.table
-    if d.global_price:
-        b.heading("Prestations", 1)
-        b.table(GLOBAL_HEADERS, _global_rows(t.rows), GLOBAL_WIDTHS)
-    else:
-        b.heading("Détail du prix", 1)
-        b.table(HEADERS, _rows(t.rows), WIDTHS)
+    prices = not d.global_price
+    b.detail(_columns(d, prices), _rows(d, t.rows, prices), int(d.look.line_numbers))
     if t.has_totals:
-        vat = vat_of(t.total_ht_cents, d.vat_bp)
-        b.table(
-            ("Montant", ""),
-            [
-                [
-                    "Prix global et forfaitaire HT" if d.global_price else "Total HT",
-                    money(t.total_ht_cents),
-                ],
-                [f"TVA {vat_label(d.vat_bp)}", money(vat)],
-                ["**Total TTC**", f"**{money(t.total_ht_cents + vat)}**"],
-            ],
-            (12.0, 4.6),
-        )
+        b.closing(_conditions(d), _totals(d))
     else:
-        b.note("Prix unitaires HT : le montant sera établi selon les quantités commandées.")
+        b.small("Prix unitaires HT : le montant sera établi selon les quantités commandées.")
+        b.gap(6)
     if t.options:
-        b.heading("Options (non comprises dans le total)", 2)
-        b.table(HEADERS, _rows(t.options), WIDTHS)
+        b.titled("Options (non comprises dans le total)")
+        b.detail(_columns(d, True), _rows(d, t.options, True), int(d.look.line_numbers))
         if any(r.total_cents is not None for r in t.options):
             b.paragraph(f"Total des options HT : {money(t.options_cents)}")
-    b.note(
-        "Prix en euros hors taxes, établis d'après le dossier de consultation du client et ses "
-        "quantités."
+            b.gap(6)
+    if d.inclusions:
+        b.block(
+            "Prestations comprises",
+            [f"{i['text']} ({i['file']}, p. {i['page']})" for i in d.inclusions],
+        )
+    b.signature(signature_line(name, s.get("signatory_name"), s.get("signatory_role")))
+    b.small(
+        "Prix en euros, établis d'après le dossier de consultation du client et ses quantités."
         if d.client_file
-        else "Prix en euros hors taxes."
+        else "Prix en euros."
     )
-
-    before = len(b.doc.paragraphs)
-    b.heading("Bon pour accord", 1)
-    b.paragraph(signature_line(c.name, c.signatory_name, c.signatory_role))
-    b.paragraph("Pour le client — date, nom et qualité du signataire, signature et cachet :")
-    for _ in range(4):
-        b.paragraph()
+    if s.get("insurer"):
+        b.small(f"Assurance professionnelle : {s['insurer']}")
     if d.mediator:
-        b.paragraph(f"Médiateur de la consommation : {d.mediator}")
-    for p in b.doc.paragraphs[before:-1]:  # signed on one page, never followed by an empty one
-        p.paragraph_format.keep_with_next = True
+        b.small(f"Médiateur de la consommation : {d.mediator}")
     return b

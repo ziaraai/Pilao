@@ -19,9 +19,10 @@ from app.exports.invoice_docx import InvoiceDocData, build_invoice
 from app.exports.pdf import ArchiveConverter, PdfUnavailable
 from app.schemas.crm_billing import InvoiceOut
 from app.schemas.files import DownloadUrlOut
-from app.services.crm_billing_settings import paris_today
+from app.services.crm_billing_settings import paris_today, settings_row
 from app.services.crm_invoices import audit, get_invoice, invoice_out, queue_file, stale
-from app.services.documents import DOCX_MIME, load_logo
+from app.services.document_look import look_of
+from app.services.documents import DOCX_MIME
 from app.services.files import discard_object, store_generated
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
@@ -69,8 +70,7 @@ def doc_data(
         engagement_number=invoice.engagement_number,
         service_code=invoice.service_code,
         reverse_charge=invoice.reverse_charge,
-        brand_color=org.brand_color,
-        logo=load_logo(db, org, storage),
+        look=look_of(db, org, settings_row(db, org.id), storage),
     )
 
 
