@@ -88,6 +88,7 @@ function totp(secret, offsetSteps = 0) {
 let current; // the page, for a screenshot when a step fails
 const consoleErrors = [];
 const LABS = "http://127.0.0.1:5588"; // tests/fake_elevenlabs.py
+const MAIL_PASSWORD = "Boite-2026!"; // tests/smtp_server.py
 const LABS_KEY = "sk_fake_elevenlabs";
 
 /** In the page: a microphone that speaks when told, `say(seconds)`, over the hiss of a room. */
@@ -3284,6 +3285,113 @@ function fakeMicrophone() {
   await page.setViewportSize({ width: 1280, height: 900 });
   step(
     "the assistant acts: a comment on the element, seen at once and validated, its answer told by itself; a line of DC1 and a passage of the memoir changed by saying it; the CCTP opened at its page; a public client without a SIRET; a quote sent by e-mail only after « oui »",
+  );
+
+  // 16 octies bis. ADR-090 and ADR-091: the company's own template, prefix and first number, a
+  // quote that starts with them; then its own mailbox, a wrong password told, and that quote
+  // leaves from its address. In the administration, Pilao's own mail server, tried then undone.
+  await page.goto(`${WEB}/crm/reglages`);
+  await page.getByRole("radio", { name: /^Moderne/ }).check();
+  await page.getByRole("button", { name: "Voir une facture" }).click();
+  await page
+    .getByRole("img", { name: "Exemple de facture à votre nom" })
+    .waitFor({ timeout: 40000 });
+  await page.fill("#number-quote-prefix", "ne-dev");
+  await page.fill("#number-quote-next", "118");
+  await page.fill("#start-deposit", "30");
+  const firstNumber = `NE-DEV-${new Date().getFullYear()}-0118`;
+  await page.getByText(firstNumber).waitFor();
+  await page.screenshot({ path: `${S}/reglages-crm.png`, fullPage: true });
+  await page.getByRole("button", { name: "Enregistrer les réglages" }).click();
+  await page.getByText("Réglages enregistrés").waitFor();
+  const mailbox = page.locator("#envoi");
+  await mailbox.getByText(/via Pilao/).waitFor();
+  await mailbox.getByRole("button", { name: "Relier ma boîte e-mail" }).click();
+  await mailbox.getByLabel("Votre adresse e-mail").fill("contact@netpro.fr");
+  await mailbox.getByRole("button", { name: "Continuer" }).click();
+  await mailbox.getByLabel("Serveur d'envoi (SMTP)").fill("127.0.0.1");
+  await mailbox.getByLabel("Port", { exact: true }).fill("5465");
+  await mailbox.getByLabel("Nom que vos clients verront").fill("Net Pro");
+  await mailbox.getByLabel("Mot de passe").fill("pas le bon");
+  const tryMailbox = mailbox.getByRole("button", {
+    name: "Envoyer un e-mail d'essai et enregistrer",
+  });
+  await tryMailbox.click();
+  await mailbox.getByText(/refuse l'identifiant ou le mot de passe/).waitFor();
+  await mailbox.getByLabel("Mot de passe").fill(MAIL_PASSWORD);
+  await tryMailbox.click();
+  await mailbox.getByText(/Un e-mail d'essai est parti à/).waitFor();
+  await mailbox.getByText("Net Pro <contact@netpro.fr>").waitFor();
+  await mailbox.screenshot({ path: `${S}/boite-entreprise.png` });
+  if ((await page.content()).includes(MAIL_PASSWORD))
+    throw new Error("the password of the mailbox is shown again");
+
+  await page.goto(`${WEB}/crm/devis/nouveau`);
+  await page.selectOption("#quote-client", { index: 1 });
+  await page.fill("#quote-title", "Entretien des bureaux");
+  await page.getByLabel("Désignation de la ligne 1").fill("Bureaux");
+  await page.getByLabel("Prix unitaire HT de la ligne 1").fill("250");
+  if ((await page.inputValue("#quote-deposit")) !== "30")
+    throw new Error("the quote does not start with the company's deposit");
+  await page.screenshot({ path: `${S}/devis-reglages.png`, fullPage: true });
+  await page
+    .getByRole("button", { name: "Enregistrer et préparer le document" })
+    .click();
+  await page
+    .getByRole("heading", { name: `Devis n° ${firstNumber}` })
+    .waitFor({ timeout: 30000 });
+  await page
+    .getByRole("button", { name: "Envoyer par e-mail" })
+    .and(page.locator(":enabled"))
+    .click({ timeout: 60000 });
+  const letter = page.getByRole("dialog", { name: "Envoyer par e-mail" });
+  await letter.getByText("Net Pro <contact@netpro.fr>").waitFor();
+  await letter.getByLabel("À", { exact: true }).fill("client@example.fr");
+  await letter.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await page.getByText(/^Envoyé le .* à client@example\.fr$/).waitFor();
+  const posted = fs
+    .readFileSync(`${S}/smtp.log`, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .at(-1);
+  if (
+    posted.From !== "Net Pro <contact@netpro.fr>" ||
+    posted.To !== "client@example.fr" ||
+    !posted.files.some((f) => f.includes(firstNumber) && f.endsWith(".pdf"))
+  )
+    throw new Error(`the quote did not leave: ${JSON.stringify(posted)}`);
+
+  await admin.goto(`${WEB}/admin/reglages`);
+  const smtp = admin.locator("#smtp");
+  if (await smtp.getByRole("button", { name: "Changer de serveur" }).count())
+    await smtp.getByRole("button", { name: "Changer de serveur" }).click();
+  await smtp.getByLabel("Adresse d'envoi").fill("contact@netpro.fr");
+  await smtp.getByLabel("Serveur d'envoi (SMTP)").fill("127.0.0.1");
+  await smtp.getByLabel("Port", { exact: true }).fill("5465");
+  await smtp.getByLabel("Mot de passe").fill(MAIL_PASSWORD);
+  await smtp.getByLabel("Code à 6 chiffres").fill(recovery[4]);
+  await smtp.screenshot({ path: `${S}/admin-smtp-saisie.png` });
+  await smtp
+    .getByRole("button", { name: "Envoyer un e-mail d'essai et enregistrer" })
+    .click();
+  await smtp.getByText(/Un e-mail d'essai est parti à/).waitFor();
+  await smtp.getByText("Pilao <contact@netpro.fr>").waitFor();
+  await smtp
+    .getByRole("button", { name: "Envoyer un e-mail d'essai", exact: true })
+    .click();
+  await smtp.getByText(/^E-mail d'essai parti à/).waitFor();
+  await smtp.screenshot({ path: `${S}/admin-smtp.png` });
+  if ((await admin.content()).includes(MAIL_PASSWORD))
+    throw new Error("the password of the mail server is shown again");
+  await smtp
+    .getByRole("button", { name: "Revenir au serveur d'origine" })
+    .click();
+  await smtp
+    .getByText("Pilao <contact@netpro.fr>")
+    .waitFor({ state: "detached" });
+  step(
+    "the CRM's settings: a template seen with the company's data, its prefix and first number, a quote that starts with them; its own mailbox (a wrong password told), the quote leaves from its address; Pilao's mail server set in the administration, tried, undone",
   );
 
   // 16 octies. ADR-081: a quote given to the assistant. The Excel of above again: its number is

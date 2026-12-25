@@ -462,7 +462,9 @@ function SeriesRow({
         </Field>
         <p className="pb-2 text-sm text-slate-700" aria-live="polite">
           {nextLabel} : <strong>{preview}</strong>
-          {server.last_number && <> · dernier : {server.last_number}</>}
+          {(server.follows ?? server.last_number) && (
+            <> · dernier : {server.follows ?? server.last_number}</>
+          )}
         </p>
       </div>
       {server.follows && (
