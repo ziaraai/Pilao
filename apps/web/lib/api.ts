@@ -130,9 +130,21 @@ function reloadForModules(): void {
   window.location.reload();
 }
 
+type Answer = { status: number; ok: boolean; text: string };
+
+/** The readings under way, by address: several parts of a page that open together and ask for
+ * the same thing wait for the same answer. Forgotten as soon as something is written, then once
+ * more when it is done: what was read before is out of date. */
+const underWay = new Map<string, Promise<Answer>>();
+
+const methodOf = ({ method, json, form, body }: Options) =>
+  method ?? (json || form || body ? "POST" : "GET");
+
 async function call(path: string, options: Options): Promise<Response> {
   const { json, form, body, signal, keepalive } = options;
-  const { method = json || form || body ? "POST" : "GET" } = options;
+  const method = methodOf(options);
+  const writes = method !== "GET";
+  if (writes) underWay.clear();
   try {
     return await fetch(`${API_URL}${path}`, {
       method,
@@ -146,13 +158,35 @@ async function call(path: string, options: Options): Promise<Response> {
   } catch (err) {
     if ((err as Error).name === "AbortError") throw err;
     throw unreachable();
+  } finally {
+    if (writes) underWay.clear();
   }
 }
 
-export async function api<T>(path: string, options: Options = {}): Promise<T> {
+async function answered(path: string, options: Options): Promise<Answer> {
   const res = await call(path, options);
+  const { status, ok } = res;
+  return { status, ok, text: status === 204 ? "" : await read(res) };
+}
+
+function readOnce(path: string): Promise<Answer> {
+  const same = underWay.get(path);
+  if (same) return same;
+  const mine = answered(path, {}).finally(() => {
+    if (underWay.get(path) === mine) underWay.delete(path);
+  });
+  underWay.set(path, mine);
+  return mine;
+}
+
+export async function api<T>(path: string, options: Options = {}): Promise<T> {
+  const alone =
+    typeof window === "undefined" || // a server answers several people
+    methodOf(options) !== "GET" ||
+    options.signal !== undefined;
+  const res = await (alone ? answered(path, options) : readOnce(path));
   if (res.status === 204) return undefined as T;
-  const text = await read(res);
+  const { text } = res;
   let data: unknown = null;
   try {
     if (text) data = JSON.parse(text);

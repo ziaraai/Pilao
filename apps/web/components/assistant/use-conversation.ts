@@ -14,12 +14,14 @@ import {
   type AssistantAnswer,
   type AssistantCard,
   type AssistantHistory,
+  type Doing,
   type Turn,
 } from "@/lib/assistant";
 
 const LOST = "La réponse n'est pas arrivée.";
 const LATE_TRIES = 6;
 const LATE_EVERY = 2500; // ms
+const DOING_EVERY = 1000; // ms: « Je cherche sur Internet… » while the answer is made
 const FOLLOW_EVERY = 4000; // ms: the end of a work started here (an analysis, an e-mail)
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -67,12 +69,36 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
   const [loading, setLoading] = useState(first.conversation !== null);
   const [failed, setFailed] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false); // for the end of something started here
+  const [doing, setDoing] = useState<Doing | null>(null); // what the answer waits for
   const latest = useRef({ turns, onTold, busy });
   const day = useRef(today()); // of the last words: a new day begins with « Le point du jour »
   const round = useRef(0); // an answer came: what was read before it is out of date
   useEffect(() => {
     latest.current = { turns, onTold, busy };
   });
+
+  useEffect(() => {
+    if (!busy) return;
+    let left = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const look = async () => {
+      const talk = id.current; // null: the conversation is being created
+      const now =
+        talk &&
+        (await api<{ doing: Doing | null }>(
+          `/assistant/conversations/${talk}/doing`,
+        ).catch(() => null));
+      if (left) return;
+      if (now) setDoing(now.doing);
+      timer = setTimeout(() => void look(), DOING_EVERY);
+    };
+    timer = setTimeout(() => void look(), DOING_EVERY);
+    return () => {
+      left = true;
+      clearTimeout(timer);
+      setDoing(null);
+    };
+  }, [busy]);
 
   useEffect(() => {
     if (!waiting) return;
@@ -311,6 +337,7 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
     setOpen,
     turns,
     busy,
+    doing,
     loading,
     failed,
     ask,

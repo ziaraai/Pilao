@@ -34,6 +34,97 @@ describe("apiDone", () => {
   });
 });
 
+describe("the same reading asked by several parts of a page", () => {
+  const server = () => {
+    let state = 0;
+    const waiting: (() => void)[] = [];
+    const fetched = vi.fn(async (_: string, init: RequestInit) => {
+      const seen = init.method === "GET" ? { state, list: [1] } : null;
+      if (init.method !== "GET") state += 1;
+      await new Promise<void>((done) => waiting.push(done));
+      return new Response(seen && JSON.stringify(seen), {
+        status: seen ? 200 : 204,
+      });
+    });
+    vi.stubGlobal("fetch", fetched);
+    vi.stubGlobal("window", {});
+    const answer = () => waiting.splice(0).forEach((done) => done());
+    return { fetched, answer };
+  };
+
+  it("is asked once, each part has its own copy", async () => {
+    const { fetched, answer } = server();
+    const both = [api("/bids/1/analysis"), api("/bids/1/analysis")];
+    const other = api("/bids/2/analysis");
+    answer();
+    const [one, two] = await Promise.all(both);
+    await other;
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(one).toEqual(two);
+    expect(one).not.toBe(two);
+    const again = api("/bids/1/analysis"); // the first is over: asked again
+    answer();
+    await again;
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
+
+  it("is asked again once something was written", async () => {
+    const { answer } = server();
+    const before = api<{ state: number }>("/bids/1");
+    const write = apiDone("/bids/1", { method: "PATCH", json: {} });
+    const during = api<{ state: number }>("/bids/1");
+    answer();
+    await write;
+    const after = api<{ state: number }>("/bids/1");
+    answer();
+    expect((await before).state).toBe(0);
+    expect((await during).state).toBe(1);
+    expect((await after).state).toBe(1);
+  });
+
+  it("a write that ends while a reading is under way", async () => {
+    const { fetched, answer } = server();
+    const write = apiDone("/bids/1", { method: "DELETE" });
+    const during = api("/bids/1"); // may have been read before the write was done
+    const done = write.then(() => api("/bids/1"));
+    answer();
+    await during;
+    await write;
+    await Promise.resolve();
+    answer();
+    await done;
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
+
+  it("a failure is told to each part", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 500 })),
+    );
+    const both = [api("/dce-mail"), api("/dce-mail")];
+    for (const one of await Promise.allSettled(both))
+      expect(one).toMatchObject({ status: "rejected" });
+  });
+
+  it("is never shared outside of a browser", async () => {
+    const { fetched, answer } = server();
+    vi.stubGlobal("window", undefined);
+    const both = [api("/auth/me"), api("/auth/me")];
+    answer();
+    await Promise.all(both);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it("one that can be stopped is its own", async () => {
+    const { fetched, answer } = server();
+    const { signal } = new AbortController();
+    const both = [api("/tenders", { signal }), api("/tenders")];
+    answer();
+    await Promise.all(both);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("an answer cut while it is read", () => {
   const cut = (error: Error, status = 200) =>
     vi.stubGlobal(

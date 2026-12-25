@@ -9,11 +9,13 @@ import type { Phase } from "@/components/assistant/use-voice";
 import { Spinner } from "@/components/ui";
 import { ApiError, apiDone, errorMessage } from "@/lib/api";
 import {
+  doingWords,
   inApp,
   kindIcon,
   outside,
   removal,
   type AssistantCard,
+  type Doing,
   type Idea,
   type Turn,
 } from "@/lib/assistant";
@@ -348,7 +350,7 @@ function Draft({
   );
 }
 
-export function Thinking() {
+export function Thinking({ doing }: { doing: Doing | null }) {
   return (
     <p
       role="status"
@@ -358,7 +360,7 @@ export function Thinking() {
         aria-hidden="true"
         className="h-3 w-3 rounded-full bg-brand-navy motion-safe:animate-pulse"
       />
-      Je cherche…
+      {doingWords(doing)}
     </p>
   );
 }
@@ -390,11 +392,10 @@ const ROW = "flex items-end gap-1 py-1.5 pr-1.5";
 const GO =
   "grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-navy text-white hover:bg-[#0a2a63] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:bg-slate-200 disabled:text-slate-500";
 
-const WORDS: Record<Exclude<Phase, "off">, string> = {
+const WORDS: Record<Exclude<Phase, "off" | "thinking">, string> = {
   asking: "J'ouvre le micro…",
   on: "Je vous écoute",
   writing: "J'écris votre question…",
-  thinking: "Je cherche…",
   reading: "Je vous réponds…",
 };
 
@@ -407,6 +408,7 @@ export function Talking({
   onSend,
   onInterrupt,
   joined,
+  doing = null,
 }: {
   phase: Exclude<Phase, "off">;
   seconds: number;
@@ -415,8 +417,9 @@ export function Talking({
   onSend: (() => void) | null; // null: in real time there is nothing to send
   onInterrupt: () => void;
   joined?: React.ReactNode; // the files that go with what is said
+  doing?: Doing | null;
 }) {
-  const words = WORDS[phase];
+  const words = phase === "thinking" ? doingWords(doing) : WORDS[phase];
   const reading = phase === "reading";
   return (
     <div className={BAR}>

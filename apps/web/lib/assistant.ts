@@ -33,6 +33,16 @@ export type AssistantAnswer = {
   changed: boolean; // something was written: the pages open are out of date
 };
 
+/** What the answer being made waits for: a search on the Internet, or what was found is read. */
+export type Doing = "web" | "reading";
+
+const DOING: Record<Doing, string> = {
+  web: "Je cherche sur Internet…",
+  reading: "Je lis ce que j'ai trouvé…",
+};
+export const doingWords = (doing: Doing | null) =>
+  doing ? (DOING[doing] ?? "Je cherche…") : "Je cherche…";
+
 export type AssistantHistory = {
   id: string;
   entries: Turn[];

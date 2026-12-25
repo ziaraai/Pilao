@@ -35,8 +35,8 @@ uv run python ../web/e2e/fake_openai.py 5577 &
 uv run uvicorn tests.fake_elevenlabs:app --port 5588 &      # faux ElevenLabs (conversation en temps réel)
 uv run python -m tests.fixtures.fake_atexo --port 8765 &   # fausse plateforme Atexo (robot des DCE)
 uv run alembic upgrade head && uv run python ../web/e2e/run_api.py > $W/api.log 2>&1 &
-uv run rq worker --with-scheduler -u $REDIS_URL default &
-uv run rq worker --with-scheduler -u $REDIS_URL dce dce-library &   # les gros DCE à part, comme en production (ADR-065)
+uv run python -m app.workers.run default default background &
+uv run python -m app.workers.run dce,dce-library &   # les gros DCE à part, comme en production (ADR-065, ADR-089)
 cd ../web && pnpm build && pnpm start -p 3000 &
 node e2e/journey.cjs $W                            # captures dans $W/*.png
 ```

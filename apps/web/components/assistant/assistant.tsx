@@ -58,7 +58,7 @@ export function Assistant({
   const router = useRouter();
   const pathname = usePathname();
   const talk = useConversation(userId, told);
-  const { open, setOpen, turns, busy, loading, failed } = talk;
+  const { open, setOpen, turns, busy, doing, loading, failed } = talk;
   const [draft, setDraft] = useState("");
   const { me, refresh } = useMe();
   const files = useFiles(); // joined to the question (ADR-085)
@@ -294,6 +294,7 @@ export function Assistant({
                 <div className="p-1 pt-1.5">
                   <Talking
                     phase={voice.phase}
+                    doing={doing}
                     seconds={voice.seconds}
                     wave={voice.wave}
                     onEnd={voice.cancel}
@@ -508,7 +509,7 @@ export function Assistant({
                   />
                 ))}
                 {(busy || (voice.live && voice.phase === "thinking")) && (
-                  <Thinking />
+                  <Thinking doing={doing} />
                 )}
                 {failed && !busy && (
                   <Failed
@@ -550,6 +551,7 @@ export function Assistant({
               ) : (
                 <Talking
                   phase={voice.phase}
+                  doing={doing}
                   seconds={voice.seconds}
                   wave={voice.wave}
                   onEnd={voice.cancel}

@@ -18,6 +18,8 @@ import {
   removal,
   type AssistantCard,
   type Turn,
+  doingWords,
+  type Doing,
 } from "./assistant";
 
 const card = (kind: string, draft = false): AssistantCard => ({
@@ -102,6 +104,15 @@ describe("ideas", () => {
 
   it("still proposes something with one module only", () => {
     expect(ideas(["veille", "assistant"], true).length).toBeGreaterThan(0);
+  });
+});
+
+describe("doingWords", () => {
+  it("says what the person waits for", () => {
+    expect(doingWords(null)).toBe("Je cherche…");
+    expect(doingWords("web")).toBe("Je cherche sur Internet…");
+    expect(doingWords("reading")).toBe("Je lis ce que j'ai trouvé…");
+    expect(doingWords("later" as Doing)).toBe("Je cherche…"); // a newer server
   });
 });
 
