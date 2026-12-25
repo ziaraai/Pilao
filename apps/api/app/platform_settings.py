@@ -27,7 +27,7 @@ TASK_MODELS = {
     "quote_import": "llm_model_vision",  # a quote made before, read to be kept (ADR-080)
     "quote_draft": "llm_model_generation",  # a quote's « Prestations comprises » (ADR-052)
     "assistant": "llm_model_generation",  # the written questions to the assistant (ADR-069)
-    "web_search": "llm_model_generation",  # what is looked for on the Internet (ADR-088)
+    "web_search": "search_model",  # what is looked for on the Internet (ADR-088)
 }
 # The screen's labels of the tasks (not the AI costs' labels, admin_watch.TASK_LABELS)
 MODEL_LABELS = {

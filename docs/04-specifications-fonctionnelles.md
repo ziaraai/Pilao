@@ -760,6 +760,7 @@ En tant qu'utilisateur, je demande à l'assistant de me rappeler une chose, ou d
 **US-8.16 Chercher sur Internet** (ADR-088)
 En tant qu'utilisateur, je demande à l'assistant ce que Pilao n'a pas : l'adresse d'un consulat, les horaires d'une mairie, une règle.
 - CA1 L'assistant regarde d'abord dans Pilao, puis cherche sur Internet sans qu'on lui dise où. Il ne répond pas « je ne peux pas » à une information publique.
+- CA1 bis Une question sans rapport avec Pilao (un trajet, un résultat, un mot à expliquer) est cherchée aussi.
 - CA2 Sous la réponse, les sites où il l'a trouvée ; ils s'ouvrent dans un autre onglet. Deux sites qui se contredisent : il le dit.
 - CA3 « Ajoute-le comme client » : la fiche est créée avec l'adresse et le téléphone trouvés, à relire.
 - CA4 Rien de trouvé : il le dit, sans rien inventer. Il ne cherche pas l'adresse ni la vie d'un particulier.

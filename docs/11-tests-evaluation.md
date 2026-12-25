@@ -98,3 +98,9 @@ Seuil de validation V1 : moyenne ≥ 7/10, et aucune note < 5 en « Exactitude �
 - `tests/api/` : endpoints + **tenancy** (org A ne voit jamais org B).
 - `tests/ai/` : pour chaque prompt, des cas fixes avec sortie attendue partielle (validation de schéma + champs clés). Exécutés à la demande (coût), pas à chaque commit.
 - Tests de non-régression des prompts : à chaque changement de version de prompt, relancer le golden set et comparer les métriques.
+
+## Comparer les modèles qui cherchent sur Internet (ADR-088)
+
+`uv run python -m app.cli compare-search --models a,b,c` pose à chaque modèle les sept questions de `app/search_comparison.py` avec la vraie recherche de l'assistant : cinq du métier (adresse, téléphone, SMIC, seuil, grille de la propreté), une sans rapport avec Pilao, une entreprise qui n'existe pas (aucun téléphone ne doit sortir). Pilao compte les réponses justes, le prix et le temps ; le détail est dessous. **Payant** : environ un centime par question et par modèle.
+
+Les bonnes réponses ont été lues sur plusieurs sites le 2026-12-25. Le SMIC, le seuil et la grille changent : les relire avant une nouvelle comparaison.

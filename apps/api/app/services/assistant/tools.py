@@ -771,7 +771,8 @@ TOOLS: dict[str, Tool] = {
     ),
     web.TOOL: Tool(
         "Chercher sur Internet ce que Pilao n'a pas : l'adresse, le téléphone ou les horaires "
-        "d'un organisme, d'un client, d'un fournisseur ; une règle, un produit, une actualité.",
+        "d'un organisme, d'un client, d'un fournisseur ; une règle, un produit, une actualité, "
+        "ou une question sans rapport avec Pilao.",
         arg.WebSearch,
         web.search_web,
         web.available,

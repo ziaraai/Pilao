@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     llm_model_generation: str = ""
     llm_model_scoring: str = ""
     llm_model_vision: str = ""
+    llm_model_search: str = ""  # the search on the Internet (ADR-088); empty: the writing model
     # The provider's key (OPENROUTER_API_KEY, server's secrets.env): the fallback when none is
     # set in the administration (lot 5). LiteLLM reads it from the environment as well.
     openrouter_api_key: str = ""
@@ -162,6 +163,10 @@ class Settings(BaseSettings):
     dce_mail_server_name: str = ""  # our server's name in Authentication-Results (if known)
     dce_mail_max_bytes: int = 60 * 1024 * 1024  # a bigger e-mail is not read (link instead)
     dce_mail_retention_days: int = 30  # « À classer » kept that long, then removed
+
+    @property
+    def search_model(self) -> str:
+        return self.llm_model_search or self.llm_model_generation
 
     @property
     def cookie_secure(self) -> bool:

@@ -119,6 +119,7 @@ cd apps/api && uv run rq cron app/workers/cron.py -u $REDIS_URL  # tâches plani
 cd apps/api && uv run python -m app.cli load-tenders annonces.json  # charger des annonces au format normalisé
 cd apps/api && uv run python -m app.cli import-tenders --source ted [--since 2026-10-01] [--essai]  # importer TED / BOAMP maintenant
 cd apps/api && uv run python -m app.cli eval-models --models a,b,c  # phase 0 : comparer des modèles (docs/11, base *_eval)
+cd apps/api && uv run python -m app.cli compare-search --models a,b,c  # recherche sur Internet : le meilleur modèle pour son prix (payant, docs/11)
 cd apps/api && uv run python -m app.cli feedback-report --days 30 --csv retours.csv  # avis des testeurs et temps gagné
 cd apps/api && uv run python -m app.cli admin-access vous@exemple.fr --name "Nom"  # accès super admin (lien d'activation ; --disable ferme), ADR-040
 cd apps/api && uv run python -m app.cli receive-dce-mail message.eml  # lire un e-mail comme la boîte des DCE (« - » : entrée standard), ADR-055

@@ -18,6 +18,8 @@
 * ``eval-models --models a,b,c`` runs the phase 0 comparison (docs/11) on ``samples/``:
   every DCE through the real pipeline with each model, then the anonymized memoirs, the
   rating grid and the cost report. Never on the production database.
+* ``compare-search --models a,b,c``: the assistant's search on the Internet (ADR-088) with
+  each model, on the same questions; the right answers, the price, the time. Billed.
 """
 
 import argparse
@@ -55,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="accepter une base dont le nom ne finit pas par _eval",
     )
+    cs = commands.add_parser("compare-search", help="comparer des modèles qui cherchent sur le web")
+    cs.add_argument("--models", required=True, help="noms LiteLLM séparés par des virgules")
     fb = commands.add_parser("feedback-report", help="retours des utilisateurs, temps gagné")
     fb.add_argument("--days", type=int, default=30)
     fb.add_argument("--csv", type=Path, default=None, help="écrire aussi les avis en CSV")
@@ -85,6 +89,8 @@ def main(argv: list[str] | None = None) -> int:
         return send_test_email(args.to)
     if args.command == "eval-models":
         return eval_models(args)
+    if args.command == "compare-search":
+        return compare_search(args)
     if args.command == "feedback-report":
         return feedback_report(args)
     if args.command == "import-tenders":
@@ -278,6 +284,15 @@ def feedback_report(args: argparse.Namespace) -> int:
                 )
         print(f"\nCSV : {args.csv}")
     return 0
+
+
+def compare_search(args: argparse.Namespace) -> int:
+    from app.search_comparison import QUESTIONS, compare, table
+
+    models = [m.strip() for m in args.models.split(",") if m.strip()]
+    rows = compare(get_sessionmaker(), models, QUESTIONS)
+    print(table(rows))
+    return 0 if any(r.right for r in rows) else 1
 
 
 def eval_models(args: argparse.Namespace) -> int:
