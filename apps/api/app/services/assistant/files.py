@@ -42,7 +42,7 @@ _MADE = {
     "planning": ("le planning", "planning"),
 }
 _MEMOIR = ["memoir_pdf", "memoir_frame_docx", "memoir_docx"]
-_PRICED: tuple[SearchKind, ...] = ("quote", "invoice", "order")
+PRICED: tuple[SearchKind, ...] = ("quote", "invoice", "order")
 SHOWN = 20
 
 
@@ -62,29 +62,31 @@ def _ask_which(question: str, names: list[str], cards: list[Any] | None = None) 
 # ---------- a quote, an invoice, an order --------------------------------------------------
 
 
-def _made_of_prices(ask: Asker, item: SearchItemOut) -> ToolOut:
+def opened(ask: Asker, item: SearchItemOut) -> ToolOut:
+    """Its PDF. Without one, its page and why: something always opens."""
+    draft = False
     file_id: uuid.UUID | None
     if item.kind == "quote":
         quote = ask.db.get_one(Quote, item.id)
-        file_id, making = quote.file_id, quote.status == "drafting"
+        file_id, state = quote.file_id, quote.status
     elif item.kind == "invoice":
         invoice = ask.db.get_one(CrmInvoice, item.id)
-        if invoice.status == "draft":
-            return _none(
-                "Cette facture est un brouillon : son PDF se fait quand elle est émise.",
-                [card(item)],
-                page_ouverte="la page de la facture",
-            ).model_copy(update={"open": item.href})
-        file_id, making = invoice.pdf_file_id, invoice.file_status == "making"
+        file_id, state = invoice.pdf_file_id, invoice.file_status
+        draft = invoice.status == "draft"
     else:
         order = ask.db.get_one(CrmOrder, item.id)
-        file_id, making = order.pdf_file_id, order.file_status == "making"
-    if making:
-        return _none("Son PDF se prépare : redemandez dans une minute.", [card(item)])
-    if file_id is None:
-        return _none("Il n'a pas encore de PDF : il se fait depuis sa page.", [card(item)])
-    facts = said(fichier_ouvert=item.title, detail=item.detail)
-    return ToolOut(ok=True, facts=facts, open=page_of(file_id), cards=[card(item)])
+        file_id, state = order.pdf_file_id, order.file_status
+    if file_id is not None and state == "ready":  # else the PDF kept is the one of before
+        facts = said(fichier_ouvert=item.title, detail=item.detail)
+        return ToolOut(ok=True, facts=facts, open=page_of(file_id), cards=[card(item)])
+    if draft:
+        why = "C'est un brouillon : son PDF se fait quand elle est émise. Voici sa page."
+    elif state in ("drafting", "making"):
+        why = "Son PDF se prépare : voici sa page."
+    else:
+        why = "Son PDF n'est pas fait : voici sa page."
+    facts = said(page_ouverte=item.title, detail=item.detail, a_savoir=why)
+    return ToolOut(ok=True, facts=facts, open=item.href, cards=[card(item)])
 
 
 # ---------- a dossier: the pieces of the DCE, what Pilao made ------------------------------
@@ -205,10 +207,10 @@ def open_file(ask: Asker, args: arg.FileToOpen) -> ToolOut:
     if args.kind == "paper":
         paper = _paper(ask, args.piece or args.what)
         return paper or _none("Ce papier n'est pas dans le coffre-fort : il est à y déposer.")
-    kinds: list[SearchKind] = [args.kind] if args.kind else [*_PRICED, "bid"]
+    kinds: list[SearchKind] = [args.kind] if args.kind else [*PRICED, "bid"]
     if args.piece is not None and args.kind is None:  # a piece: only a dossier has some
         kinds = ["bid"]
-    if not ask.prices and (args.kind in _PRICED or kind_said(args.what) in _PRICED):
+    if not ask.prices and (args.kind in PRICED or kind_said(args.what) in PRICED):
         return _none("Ce compte n'ouvre pas les documents avec des prix.")
     kinds = [k for k in kinds if k in ask.kinds]
     picked = pick(ask, args.what, kinds)
@@ -217,4 +219,4 @@ def open_file(ask: Asker, args: arg.FileToOpen) -> ToolOut:
         return paper or doubt(args.what, picked)
     if picked.one.kind == "bid":
         return _of_dossier(ask, ask.db.get_one(Bid, picked.one.id), args)
-    return _made_of_prices(ask, picked.one)
+    return opened(ask, picked.one)

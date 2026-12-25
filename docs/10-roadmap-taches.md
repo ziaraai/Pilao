@@ -148,7 +148,14 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [x] VOC-3m Le point du jour, les rappels, ce qu'il faut retenir, les anciennes conversations (US-8.14, US-8.15, ADR-086, ADR-087)
 - [x] VOC-3n L'assistant cherche sur Internet ce que Pilao n'a pas, avec ses sites ; « Essayer la recherche » dans l'administration (US-8.16, US-6.25, ADR-088). Essayé avec le vrai service, modèle choisi en comparant (`docs/11`)
 - [x] VIT-1 Tout le système plus rapide : pages lues en une fois, plusieurs travaux à la fois, réponses compressées, API sans arrêt, l'assistant dit ce qu'il fait (ADR-089)
+- [x] VOC-3o « Ouvre le devis », « ouvre la facture » : le PDF ; « modifie-le » ou « la page » : sa page (US-8.1, ADR-092)
 - [ ] VOC-4 Trente questions types, limite de minutes
+
+### Suite choisie par l'exploitant (25 décembre 2026), à concevoir avant de construire
+
+- [ ] SUI-1 Le client accepte le devis depuis son téléphone (lien dans l'e-mail, « J'accepte », signature), le devis passe à « Accepté »
+- [ ] SUI-2 Sur une annonce, qui a gagné avant et à quel montant (données publiques DECP)
+- [ ] SUI-3 Pilao installé comme une application sur le téléphone, avec des notifications
 
 ## V2 (après validation)
 

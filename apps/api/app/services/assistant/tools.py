@@ -99,19 +99,31 @@ def _picked(ask: Asker, what: str, kind: SearchKind | None) -> Picked | ToolOut:
     return pick(ask, what, [kind] if kind else ask.kinds)
 
 
-def find(ask: Asker, args: arg.Record) -> ToolOut:
-    out = read(ask, args)
-    return out.model_copy(update={"open": out.cards[0].href}) if out.ok else out
+def _named(ask: Asker, args: arg.Record) -> SearchItemOut | ToolOut:
+    picked = _picked(ask, args.what, args.kind)
+    return picked if isinstance(picked, ToolOut) else picked.one or doubt(args.what, picked)
+
+
+def _told(ask: Asker, item: SearchItemOut) -> ToolOut:
+    kind = {"fiche": NAMES[item.kind]}
+    return ToolOut(ok=True, facts=kind | facts_of(ask, item), cards=[card(item)])
+
+
+def find(ask: Asker, args: arg.RecordToOpen) -> ToolOut:
+    """« ouvre le devis » is its PDF; its page, to change it (ADR-092)."""
+    item = _named(ask, args)
+    if isinstance(item, ToolOut):
+        return item
+    out = _told(ask, item)
+    if args.page or item.kind not in files.PRICED:
+        return out.model_copy(update={"open": item.href})
+    shown = files.opened(ask, item)
+    return out.model_copy(update={"open": shown.open, "facts": out.facts | shown.facts})
 
 
 def read(ask: Asker, args: arg.Record) -> ToolOut:
-    picked = _picked(ask, args.what, args.kind)
-    if isinstance(picked, ToolOut):
-        return picked
-    if picked.one is None:
-        return doubt(args.what, picked)
-    kind = {"fiche": NAMES[picked.one.kind]}
-    return ToolOut(ok=True, facts=kind | facts_of(ask, picked.one), cards=[card(picked.one)])
+    item = _named(ask, args)
+    return item if isinstance(item, ToolOut) else _told(ask, item)
 
 
 # ---------- a list -------------------------------------------------------------------------
@@ -644,9 +656,10 @@ def _money(ask: Asker) -> bool:
 
 TOOLS: dict[str, Tool] = {
     "find": Tool(
-        "Retrouver une fiche par un nom ou un numéro et l'ouvrir à l'écran : devis, facture, "
-        "contrat, chantier, client, commande, dossier d'appel d'offres, agent, article.",
-        arg.Record,
+        "Retrouver une fiche par un nom ou un numéro et l'ouvrir à l'écran : un devis, une "
+        "facture ou une commande en PDF ; un contrat, un chantier, un client, un dossier "
+        "d'appel d'offres, un agent ou un article par sa page.",
+        arg.RecordToOpen,
         find,
         _records,
     ),

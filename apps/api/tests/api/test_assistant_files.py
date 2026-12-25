@@ -90,20 +90,68 @@ def test_the_memoir_made_by_pilao_opens(c: TestClient, bid: str, db: Session) ->
 def test_a_quote_and_an_invoice_open_by_their_pdf(
     c: TestClient, queue: FakeQueue, db: Session
 ) -> None:
-    new_quote(c, new_client(c, "Dupont SA"), lump(10_000))
-    making = use(c, "open_file", what="Dupont", kind="quote")
-    assert not making["ok"] and "se prépare" in making["facts"]["probleme"]
+    """« ouvre le devis » is its PDF, whichever of the two tools the model takes; its page is for
+    changing it."""
+    quote = new_quote(c, new_client(c, "Dupont SA"), lump(10_000))
     queue.drain_quotes(FakeConverter())
-    out = use(c, "open_file", what="le devis Dupont")
-    assert out["open"] == f"/fichier/{db.scalars(select(Quote.file_id)).one()}"
+    pdf, page = f"/fichier/{db.scalars(select(Quote.file_id)).one()}", f"/crm/devis/{quote['id']}"
+    for tool in ("find", "open_file"):
+        out = use(c, tool, what="le devis Dupont")
+        assert out["ok"] and out["open"] == pdf, tool
+        assert out["cards"][0]["href"] == page  # one touch away
+    assert use(c, "find", what="le devis Dupont", page=True)["open"] == page
     billing_ready(c)
     invoice = new_invoice(c, invoice_client(c))
-    draft = use(c, "open_file", what="Tilleuls", kind="invoice")
-    assert not draft["ok"] and "brouillon" in draft["facts"]["probleme"]
     issued(c, invoice)
     queue.drain_invoice_files(ArchiveFake())
-    out = use(c, "open_file", what="la facture des Tilleuls")
-    assert out["open"] == f"/fichier/{db.scalars(select(CrmInvoice.pdf_file_id)).one()}"
+    pdf = f"/fichier/{db.scalars(select(CrmInvoice.pdf_file_id)).one()}"
+    for tool in ("find", "open_file"):
+        assert use(c, tool, what="la facture des Tilleuls")["open"] == pdf, tool
+    changed = use(c, "find", what="la facture des Tilleuls", page=True)
+    assert changed["open"] == f"/crm/factures/{invoice}"
+
+
+def test_without_a_pdf_its_page_opens_and_pilao_says_why(c: TestClient) -> None:
+    quote = new_quote(c, new_client(c, "Dupont SA"), lump(10_000))
+    billing_ready(c)
+    invoice = new_invoice(c, invoice_client(c))
+    for tool in ("find", "open_file"):
+        making = use(c, tool, what="le devis Dupont")
+        assert making["ok"] and making["open"] == f"/crm/devis/{quote['id']}", tool
+        assert "se prépare" in making["facts"]["a_savoir"]
+        draft = use(c, tool, what="la facture des Tilleuls")
+        assert draft["ok"] and draft["open"] == f"/crm/factures/{invoice}", tool
+        assert "brouillon" in draft["facts"]["a_savoir"]
+    asked = use(c, "find", what="le devis Dupont", page=True)
+    assert "a_savoir" not in asked["facts"]  # the page is what was asked for
+
+
+def test_the_pdf_of_before_is_not_shown_as_the_quote_of_now(
+    c: TestClient, queue: FakeQueue, db: Session
+) -> None:
+    client = new_client(c, "Dupont SA")
+    quote = new_quote(c, client, lump(10_000))
+    queue.drain_quotes(FakeConverter())
+    body = {"client_id": client, "title": "Vitres", "lines": [lump(20_000)]}
+    res = c.put(f"/crm/quotes/{quote['id']}", json=body)
+    assert res.status_code == 200, res.text
+    assert db.scalars(select(Quote.file_id)).one() is not None  # the old one, until it is remade
+    out = use(c, "find", what="le devis Dupont")
+    assert out["open"] == f"/crm/devis/{quote['id']}" and "se prépare" in out["facts"]["a_savoir"]
+
+
+def test_the_reader_leads_to_the_page_of_the_quote(
+    c: TestClient, bid: str, queue: FakeQueue, db: Session
+) -> None:
+    quote = new_quote(c, new_client(c, "Dupont SA"), lump(10_000))
+    queue.drain_quotes(FakeConverter())
+    file_id = db.scalars(select(Quote.file_id)).one()
+    seen = c.get(f"/files/{file_id}/view").json()["record"]
+    assert seen == {"kind": "quote", "href": f"/crm/devis/{quote['id']}"}
+    piece = c.get(f"/files/{pieces(c, bid)['CCTP.pdf']}/view").json()
+    assert piece["record"] == {"kind": "bid", "href": f"/dossiers/{bid}"}
+    alone = c.post("/files", files={"file": ("a.pdf", RC, "application/pdf")}).json()["id"]
+    assert c.get(f"/files/{alone}/view").json()["record"] is None
 
 
 def test_a_paper_of_the_vault_opens(c: TestClient) -> None:

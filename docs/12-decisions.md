@@ -1161,3 +1161,15 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **À savoir** : Microsoft ferme l'envoi par mot de passe de Microsoft 365 (fin décembre 2026 pour les comptes existants) ; l'écran le dit. Google demande un mot de passe d'application. Une connexion « Se connecter avec Microsoft / Google » (OAuth) viendra si des clients en ont besoin.
 - **Alternatives écartées** : envoyer au nom de l'entreprise depuis le serveur de Pilao (les messageries le rejettent ou le classent en indésirable, SPF et DMARC) ; un service d'envoi pour tous (chaque client devrait changer ses réglages DNS).
 - **Statut** : fait.
+
+## ADR-092 — « Ouvre le devis » ouvre son PDF
+
+- **Date** : 2026-12-25
+- **Contexte** : « ouvre le devis » avait deux sens pour l'assistant, la page du devis ou son PDF ; il choisissait tantôt l'un, tantôt l'autre. Or presque tout le monde veut voir le document, pas l'écran où on le modifie.
+- **Décision** :
+  - **Ouvrir, montrer, voir** un devis, une facture ou une commande : son PDF. **Modifier, mettre à jour, changer**, ou « la page » : sa page.
+  - **La règle est dans Pilao, pas seulement dans le prompt** : les deux outils qui ouvrent (`find`, `open_file`) donnent le PDF ; seul `page: true` donne la page. Un modèle qui prend l'un ou l'autre arrive au même endroit.
+  - **Quelque chose s'ouvre toujours** : sans PDF (facture en brouillon, PDF en préparation), la page, avec la raison. Avant, rien ne s'ouvrait.
+  - **Devant le PDF, on reste sur le devis** : `record_of` (`app/services/files.py`) dit de quoi un fichier est le document ; « ce devis » marche depuis le lecteur, qui a un bouton « Page du devis ».
+- **Alternatives écartées** : demander à chaque fois « le PDF ou la page ? » (une question de trop pour l'ordre le plus courant).
+- **Statut** : fait.

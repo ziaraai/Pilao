@@ -255,6 +255,8 @@ export type FileView = {
   /** Opens in the browser itself; null: it can only be downloaded. */
   url: string | null;
   note: string | null;
+  /** What it is the document of, and the page where it is changed. */
+  record: { kind: "quote" | "invoice" | "order" | "bid"; href: string } | null;
 };
 
 export type DceFile = {

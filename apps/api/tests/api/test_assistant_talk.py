@@ -2,6 +2,7 @@
 work, and no figure of the model's own reaches the screen."""
 
 import json
+import uuid
 from typing import Any
 
 import pytest
@@ -20,8 +21,9 @@ from tests.api.test_assistant_tools import ALL
 from tests.api.test_crm_contracts import new_contract
 from tests.api.test_crm_projects import new_project
 from tests.api.test_crm_quotes import lump, new_quote
+from tests.api.test_exports import FakeConverter
 from tests.api.test_price_right import colleague_of
-from tests.conftest import Outbox
+from tests.conftest import FakeQueue, Outbox
 
 
 class Model:
@@ -365,9 +367,13 @@ def test_a_plain_order_is_told_by_pilao_without_a_second_question_to_the_model(
     c: TestClient, model: Model
 ) -> None:
     quote = new_quote(c, new_client(c, "Dupont SA"), lump(93_600), title="Vitres")
-    model.steps = [{"tool": "find", "args": {"what": "Dupont", "kind": "quote"}, "last": True}]
-    out = say(c, "ouvre le devis Dupont")
+    find = {"what": "Dupont", "kind": "quote"}
+    model.steps = [{"tool": "find", "args": find | {"page": True}, "last": True}]
+    out = say(c, "je veux modifier le devis Dupont")
     assert (out["text"], out["open"]) == ("C'est ouvert : Vitres.", f"/crm/devis/{quote['id']}")
+    model.steps = [{"tool": "find", "args": find, "last": True}]
+    early = say(c, "ouvre le devis Dupont")
+    assert early["text"] == "C'est ouvert : Vitres. Son PDF se prépare : voici sa page."
     note = {"what": "Dupont", "note": "Rappeler lundi"}
     model.steps = [{"tool": "edit_client", "args": note, "last": True}]
     done = say(c, "note de rappeler Dupont lundi")
@@ -379,7 +385,22 @@ def test_a_plain_order_is_told_by_pilao_without_a_second_question_to_the_model(
     assert (
         "brouillon du devis est prêt" in draft["text"] and "950,00 € HT, à relire" in draft["text"]
     )
-    assert len(model.given) == 3  # one question to the model for each order
+    assert len(model.given) == 4  # one question to the model for each order
+
+
+def test_the_quote_whose_pdf_is_on_the_screen_is_this_one(
+    c: TestClient, model: Model, queue: FakeQueue, db: Session
+) -> None:
+    """The PDF is what people look at: « ce devis » and its amounts are known from there too."""
+    dupont = new_client(c, "Dupont SA")
+    quote = new_quote(c, dupont, lump(93_600), title="Vitres")
+    new_quote(c, dupont, lump(50_000), title="Remise en état")
+    queue.drain_quotes(FakeConverter())
+    page = f"/fichier/{db.get_one(Quote, uuid.UUID(quote['id'])).file_id}"
+    model.steps = [{"tool": "find", "args": {"what": "ce devis", "page": True}, "last": True}]
+    assert say(c, "je veux le modifier", page=page)["open"] == f"/crm/devis/{quote['id']}"
+    assert "Vitres" in model.last and "936,00 € HT" in model.last  # no tool to say its amount
+    assert "fichier ouvert : Devis" in model.last
 
 
 def test_the_quote_on_the_screen_is_changed_in_one_turn(c: TestClient, model: Model) -> None:

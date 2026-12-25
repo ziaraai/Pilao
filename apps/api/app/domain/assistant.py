@@ -303,6 +303,21 @@ _SCREENS = {
     "dossiers": "bid",
 }
 _SCREEN = re.compile(rf"/({'|'.join(_SCREENS)})/([0-9a-f-]{{36}})(?:[?#].*)?")
+_FILE = re.compile(r"/fichier/([0-9a-f-]{36})(?:[?#].*)?")
+
+
+def screen_for(kind: str, row_id: uuid.UUID) -> str:
+    """The page of a record: ``screen_of`` the other way."""
+    return f"/{next(path for path, k in _SCREENS.items() if k == kind)}/{row_id}"
+
+
+def file_of(page: str | None) -> uuid.UUID | None:
+    """The file someone is looking at (ADR-082)."""
+    found = _FILE.fullmatch(page or "")
+    try:
+        return uuid.UUID(found.group(1)) if found else None
+    except ValueError:
+        return None
 
 
 def screen_of(page: str | None) -> tuple[str, str] | None:

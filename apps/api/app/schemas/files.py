@@ -26,6 +26,13 @@ class TextPageOut(BaseModel):
     text: str
 
 
+class FileRecordOut(BaseModel):
+    """What the file is the document of, and its page: where it is changed."""
+
+    kind: Literal["quote", "invoice", "order", "bid"]
+    href: str
+
+
 class FileViewOut(BaseModel):
     """How a file opens on the screen (ADR-082): ``pages`` (a PDF) and ``word`` by
     ``/files/{id}/content``, ``sheets`` by ``/files/{id}/workbook``, ``none``: only downloaded.
@@ -39,6 +46,7 @@ class FileViewOut(BaseModel):
     texts: list[TextPageOut] = []
     url: str | None = None
     note: str | None = None
+    record: FileRecordOut | None = None
 
 
 class SharedDceOut(BaseModel):

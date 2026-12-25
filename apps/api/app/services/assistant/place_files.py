@@ -14,7 +14,7 @@ from app.core.errors import ApiError
 from app.db.models import AssistantFile, Bid, ComplianceDocument, DceVersion, File
 from app.documents.pages import quick_pages
 from app.documents.render import Busy
-from app.domain.assistant import ref_of, screen_of, written_day
+from app.domain.assistant import ref_of, written_day
 from app.domain.page_search import search
 from app.domain.vault import DATE_REQUIRED
 from app.exports.dc_forms import PROOF_LABELS
@@ -26,6 +26,7 @@ from app.services.assistant import consent, joined, quote_files
 from app.services.assistant.asker import Asker
 from app.services.assistant.dossier import cards_of, dossier_of
 from app.services.assistant.facts import said
+from app.services.assistant.records import on_screen
 
 TOOL = "place_files"
 TAKEN = "fichiers"  # in the facts: which files were talked about
@@ -268,7 +269,7 @@ def _to_dossier(ask: Asker, files: list[_Given], args: arg.FilesToPlace) -> Tool
 def _which_dossier(ask: Asker, files: list[_Given]) -> ToolOut:
     """Nobody said where: the dossier on the screen is only proposed."""
     names = _names(files)
-    screen = screen_of(ask.page)
+    screen = on_screen(ask)
     bid = ask.db.get(Bid, uuid.UUID(screen[1])) if screen and screen[0] == "bid" else None
     if bid is None:
         text = f"Dans quel dossier ranger {names} ? Je peux aussi en créer un."

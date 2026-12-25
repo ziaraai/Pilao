@@ -6,7 +6,7 @@ import unicodedata
 import uuid
 from typing import BinaryIO
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -16,7 +16,10 @@ from app.db.models import (
     AuditLog,
     CrmInvoice,
     CrmOrder,
+    DceFile,
+    DceVersion,
     File,
+    GeneratedDocument,
     Organization,
     PriceSheet,
     Quote,
@@ -24,6 +27,7 @@ from app.db.models import (
     User,
 )
 from app.domain.filetypes import ALLOWED, detect, label
+from app.schemas.crm_search import SearchKind
 from app.storage.antivirus import ScannerUnavailable, ScanTooLarge, VirusScanner
 from app.storage.objects import ObjectStorage
 
@@ -57,6 +61,37 @@ def price_file_ids(db: Session) -> set[uuid.UUID]:
     )
     ids.update(db.scalars(unplaced))
     return ids
+
+
+def record_of(db: Session, file_id: uuid.UUID) -> tuple[SearchKind, uuid.UUID] | None:
+    """What a file is the document of: a quote, an invoice, an order, or a dossier (a piece of
+    its DCE, a document Pilao made for it)."""
+    piece = select(DceVersion.bid_id).join(DceFile, DceFile.dce_version_id == DceVersion.id)
+    owners: dict[SearchKind, list[Select[uuid.UUID]]] = {
+        "quote": [
+            select(Quote.id).where(or_(Quote.file_id == file_id, Quote.docx_file_id == file_id))
+        ],
+        "invoice": [
+            select(CrmInvoice.id).where(
+                or_(CrmInvoice.pdf_file_id == file_id, CrmInvoice.docx_file_id == file_id)
+            )
+        ],
+        "order": [
+            select(CrmOrder.id).where(
+                or_(CrmOrder.pdf_file_id == file_id, CrmOrder.docx_file_id == file_id)
+            )
+        ],
+        "bid": [
+            piece.where(DceFile.file_id == file_id),
+            select(GeneratedDocument.bid_id).where(GeneratedDocument.file_id == file_id),
+        ],
+    }
+    for kind, queries in owners.items():
+        for query in queries:
+            found = db.scalars(query.limit(1)).first()
+            if found is not None:
+                return kind, found
+    return None
 
 
 def clean_filename(name: str | None, extension: str) -> str:

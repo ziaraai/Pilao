@@ -97,6 +97,14 @@ class Record(Arguments):
     kind: SearchKind | None = Field(default=None, description="Le type de fiche, s'il est dit.")
 
 
+class RecordToOpen(Record):
+    page: bool = Field(
+        default=False,
+        description="Devis, facture, commande : true seulement pour le modifier, le mettre à "
+        "jour, ou si la personne dit « la page » ; sinon il s'ouvre en PDF.",
+    )
+
+
 class Tender(Arguments):
     what: Words = Field(description=WHAT)
     part: TenderPart | None = Field(

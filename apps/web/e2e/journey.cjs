@@ -3259,6 +3259,19 @@ function fakeMicrophone() {
     .getByRole("button", { name: "Envoyer par e-mail" })
     .and(page.locator(":enabled"))
     .waitFor({ timeout: 60000 }); // its PDF is ready
+  // « ouvre » is its PDF; « modifier » its page, known from the PDF on the screen (ADR-092)
+  await order(`ouvre le devis ${quoteNumber}`);
+  await page.waitForURL("**/fichier/*");
+  await onScreen(".page[data-page-number='1'] .textLayer span").waitFor({
+    timeout: 30000,
+  });
+  await page.screenshot({ path: `${S}/assistant-devis-pdf.png` });
+  await page.getByRole("link", { name: "Page du devis" }).click();
+  await page.waitForURL("**/crm/devis/*");
+  await order(`ouvre le devis ${quoteNumber}`);
+  await page.waitForURL("**/fichier/*");
+  await order("je veux modifier ce devis");
+  await page.waitForURL("**/crm/devis/*");
   await order(`envoie le devis ${quoteNumber} à consulat@example.fr`);
   await talk.getByText(/J'envoie .*consulat@example\.fr.*\?/).waitFor();
   await page.getByText("Étape :").waitFor();

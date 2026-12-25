@@ -24,9 +24,11 @@ from app.db.models import (
     User,
 )
 from app.db.session import get_db
+from app.domain.assistant import screen_for
 from app.domain.filetypes import PDF
 from app.exports.dce_library import package
-from app.schemas.files import DownloadUrlOut, FileOut, FileViewOut
+from app.modules import has_module
+from app.schemas.files import DownloadUrlOut, FileOut, FileRecordOut, FileViewOut
 from app.services import dce_share, file_view
 from app.services import files as svc
 from app.services.admin import dce_pieces
@@ -156,7 +158,11 @@ def download_url(
 @router.get("/{file_id}/view")
 def view_file(file_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, storage: Storage) -> FileViewOut:
     """How it opens on the screen: its pages, its sheets, the picture, or the text read in it."""
-    return file_view.view(db, _get(db, ctx.user, file_id), storage)
+    out = file_view.view(db, _get(db, ctx.user, file_id), storage)
+    owner = svc.record_of(db, file_id)
+    if owner is not None and has_module(ctx.org, "reponse" if owner[0] == "bid" else "crm"):
+        out.record = FileRecordOut.model_validate({"kind": owner[0], "href": screen_for(*owner)})
+    return out
 
 
 @router.get("/{file_id}/content", responses={200: {"content": {"application/pdf": {}}}})

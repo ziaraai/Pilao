@@ -117,6 +117,10 @@ def assistant(talk):
         return {"tool": "rerun_analysis", "args": {"what": "ce dossier"}}
     if opened := re.search(r"ouvre le (CCTP) à la page (\d+)", said):
         return {"tool": "open_file", "args": {"what": "ce dossier", "kind": "bid", "piece": opened[1], "page": int(opened[2])}, "last": True}
+    if pdf := re.search(r"^ouvre le devis (\S+)", said):
+        return {"tool": "find", "args": {"what": pdf[1], "kind": "quote"}, "last": True}
+    if said == "je veux modifier ce devis":
+        return {"tool": "find", "args": {"what": "ce devis", "page": True}, "last": True}
     if new := re.search(r"ajoute le client public (.+)", said):
         return {"tool": "create_client", "args": {"name": new[1], "kind": "public"}, "last": True}
     if sent := re.search(r"envoie le devis (\S+) à (\S+@\S+)", said):

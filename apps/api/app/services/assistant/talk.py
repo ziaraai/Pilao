@@ -23,12 +23,12 @@ from app.ai.prompts import load_prompt
 from app.core import runtime
 from app.core.errors import ApiError
 from app.core.tenancy import scope_session
-from app.db.models import AssistantConversation, AssistantEntry, Organization, User
+from app.db.models import AssistantConversation, AssistantEntry, File, Organization, User
 from app.domain.assistant import (
     days_named,
+    file_of,
     long_day,
     ref_of,
-    screen_of,
     storable,
     unknown_figures,
     unknown_phones,
@@ -49,6 +49,7 @@ from app.services.assistant import (
     web,
 )
 from app.services.assistant.asker import Asker, Means
+from app.services.assistant.records import on_screen
 from app.services.company_word import tagless
 from app.services.crm_search import by_kind
 from app.services.documents import today_paris
@@ -200,7 +201,7 @@ def _history(ask: Asker, before: list[AssistantEntry]) -> str:
 
 def _page(ask: Asker, page: str | None) -> str:
     """The record of the open screen, with its reference: « ce chantier »."""
-    found = screen_of(page)
+    found = on_screen(replace(ask, page=page))
     kind = next((k for k in ask.kinds if found is not None and k == found[0]), None)
     if found is None or kind is None:
         return "(aucune)"
@@ -211,7 +212,10 @@ def _page(ask: Asker, page: str | None) -> str:
     name = "read_tender" if kind == "bid" else "read"
     known = tools.run(ask, name, {"what": reference} | ({} if kind == "bid" else {"kind": kind}))
     facts = _data(known.facts)[:SCREEN_KEPT] if known.ok else ""
-    return f"{tagless(f'{item.title} ({item.detail})')}, référence {reference}\n{facts}".strip()
+    shown = file_of(page)
+    file = ask.db.get(File, shown) if shown else None
+    name = f"{item.title} ({item.detail})" + (f", fichier ouvert : {file.filename}" if file else "")
+    return f"{tagless(name)}, référence {reference}\n{facts}".strip()
 
 
 def _messages(
@@ -310,6 +314,7 @@ def _own_words(ask: Asker, used: list[tuple[str, ToolOut]], before: int) -> str 
         elif name in _OPENS and out.open:
             shown = facts.get("fichier_ouvert") or (out.cards[0].title if out.cards else "")
             said.append(f"C'est ouvert : {shown}." if shown else "C'est ouvert.")
+            said += [str(facts["a_savoir"])] if facts.get("a_savoir") else []
         else:
             return None
     return " ".join(said) or None

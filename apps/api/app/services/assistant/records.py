@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.db.models import AssistantEntry
 from app.domain.assistant import (
     close_enough,
+    file_of,
     holds_words,
     kind_said,
     ref_in,
@@ -24,6 +25,7 @@ from app.schemas.assistant import CardOut, ToolOut
 from app.schemas.crm_search import SearchItemOut, SearchKind
 from app.services.assistant.asker import Asker
 from app.services.crm_search import by_kind
+from app.services.files import record_of
 
 SHOWN = 8  # records proposed at once: more would not be read, nor said
 NEAR = 5
@@ -64,10 +66,19 @@ def _texts(item: SearchItemOut) -> list[str]:
     return [item.title, item.detail]
 
 
+def on_screen(ask: Asker) -> tuple[str, str] | None:
+    """The record of the screen: its page, or its PDF in the reader."""
+    file_id = file_of(ask.page)
+    if file_id is None:
+        return screen_of(ask.page)
+    owner = record_of(ask.db, file_id)
+    return (owner[0], str(owner[1])) if owner else None
+
+
 def _looked_at(ask: Asker, kinds: Sequence[SearchKind]) -> SearchItemOut | None:
     """« ce dossier »: the record of the screen, else the only one of these kinds under the last
     answer that showed any (the CCTP just opened has left the screen of its dossier)."""
-    seen = screen_of(ask.page)
+    seen = on_screen(ask)
     same = [k for k in kinds if seen is not None and k == seen[0]]
     if seen is not None and same:
         return next((i for i in _all(ask, same, "") if str(i.id) == seen[1]), None)

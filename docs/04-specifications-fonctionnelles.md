@@ -660,6 +660,8 @@ En tant qu'utilisateur, je demande « je veux voir le devis Dupont » et la bonn
 - CA3 « ce chantier », « ce devis » : la fiche de l'écran ouvert.
 - CA4 Un compte sans « Voit les prix » n'obtient aucun prix, ni devis, ni facture, ni commande, quelle que soit la question.
 - CA5 L'IA est indisponible ou le budget du mois est atteint : c'est dit ; ce que Pilao a déjà trouvé reste affiché.
+- CA6 (ADR-092) « Ouvre le devis », « montre la facture », « ouvre la commande » : le **PDF** s'ouvre. « Je veux le modifier », « on va le mettre à jour », « la page du devis » : sa page s'ouvre. Sans PDF (facture en brouillon, PDF en préparation), la page s'ouvre et l'assistant dit pourquoi.
+- CA7 Devant le PDF, « ce devis » est le devis affiché, et « Page du devis » mène à sa page en un clic.
 
 **US-8.1 bis Interroger un dossier d'appel d'offres** (ADR-075)
 En tant qu'utilisateur, je demande dans mon dossier « qu'est-ce qu'il y a dans l'analyse ? », « quelle est la date limite ? », « que dit le CCTP sur les vitres ? », et j'ai la réponse.

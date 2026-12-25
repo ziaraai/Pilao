@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
@@ -9,6 +10,13 @@ import { Alert, Button, buttonClass, Loading } from "@/components/ui";
 import { downloadFile, pageAsked } from "@/lib/files";
 import { useAction, useApi } from "@/lib/hooks";
 import type { FileView } from "@/lib/types";
+
+// « ouvre le devis » shows its PDF: its page, where it is changed, is one touch away (ADR-092)
+const PAGES: Partial<Record<string, string>> = {
+  quote: "Page du devis",
+  invoice: "Page de la facture",
+  order: "Page de la commande",
+};
 
 /** A file opened on the screen (ADR-082): from the list of the pieces, or by the assistant. */
 function OpenedFile() {
@@ -23,6 +31,7 @@ function OpenedFile() {
   if (!f) return <Loading />;
   const name = f.filename.split("/").pop() ?? f.filename;
   const drawn = f.shown !== "none";
+  const pageName = f.record && PAGES[f.record.kind];
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-x-3">
@@ -42,6 +51,11 @@ function OpenedFile() {
           {name}
         </h1>
         <div className="flex shrink-0 gap-2">
+          {f.record && pageName && (
+            <Link href={f.record.href} className={buttonClass("secondary")}>
+              {pageName}
+            </Link>
+          )}
           {f.url && (
             <a
               href={f.url}
