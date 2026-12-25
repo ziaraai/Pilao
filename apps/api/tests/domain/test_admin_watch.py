@@ -112,6 +112,8 @@ def test_labels() -> None:
         "assistant_speak",
         "assistant_live",
         "voice_check",
+        "web_search",
+        "web_search_check",
         "marker_fill",
         "passage_change",
         "price_read",
