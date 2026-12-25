@@ -61,7 +61,10 @@ answers() {  # up to 3 minutes: the first start of the API loads LibreOffice and
 ./pilao.sh run --rm migrate  # additive migrations: the running version keeps working
 ./pilao.sh up -d --remove-orphans api worker worker-dce scheduler web
 if answers; then
+  cp docker-compose.yml docker-compose.deployed.yml  # what a later failure goes back to
   echo "deployed: $API_IMAGE"
+  free -m | sed -n 1,2p || true  # how many workers the server can hold: app/workers/run.py
+  ./pilao.sh logs --tail 200 worker 2>/dev/null | grep "pilao.workers" | tail -1 || true
   docker image prune -f >/dev/null || true
   exit 0
 fi
@@ -70,6 +73,8 @@ echo "::error::the new version does not answer: putting the previous one back"
 ./pilao.sh logs --tail 80 api web || true
 if [ -f release.previous.env ]; then
   cp release.previous.env release.env
+  # the previous images with the commands they know
+  if [ -f docker-compose.deployed.yml ]; then cp docker-compose.deployed.yml docker-compose.yml; fi
   ./pilao.sh up -d api worker worker-dce scheduler web
   if answers; then echo "previous version running again"; fi
 fi

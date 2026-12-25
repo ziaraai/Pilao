@@ -2,6 +2,7 @@
 app.env would make the API refuse to start in production, and a port that differs between
 compose, nginx and deploy.sh would leave the site unreachable."""
 
+import json
 import re
 from pathlib import Path
 
@@ -73,8 +74,6 @@ DOCKERFILE = Path(__file__).resolve().parents[1] / "Dockerfile"
 
 def trusted_proxies() -> str:
     """The ``--forwarded-allow-ips`` the API image starts uvicorn with."""
-    import json
-
     found = re.search(r"^CMD (\[.*\])$", DOCKERFILE.read_text(encoding="utf-8"), re.MULTILINE)
     assert found, "no CMD in the API Dockerfile"
     command: list[str] = json.loads(found.group(1))
@@ -104,34 +103,29 @@ def test_a_client_cannot_choose_the_address_the_api_sees() -> None:
         assert gateway in trusted, gateway
 
 
-def test_the_worker_runs_the_scheduler() -> None:
-    """RQ only re-queues delayed jobs (a busy site, a retry's wait) when a worker runs its
-    scheduler: without it the DCE robot's retries never run (final review I1)."""
-    root = SERVER.parent
-    for compose in (SERVER / "docker-compose.yml", root / "docker-compose.prod.yml"):
-        text = compose.read_text(encoding="utf-8")
-        workers = re.findall(r"exec rq worker[^\"]*", text)
-        assert workers, compose
-        assert all("--with-scheduler" in w for w in workers), (compose, workers)
+def workers(compose: str) -> dict[str, list[str]]:
+    """Each service that starts workers, with what each of them listens to."""
+    found = re.findall(
+        r"^  ([\w-]+):[^\n]*\n(?:    [^\n]*\n)*?    command: (\[.*app\.workers\.run.*\])",
+        compose,
+        re.MULTILINE,
+    )
+    return {name: json.loads(command)[3:] for name, command in found}
 
 
 def test_every_queue_has_its_worker_on_the_server() -> None:
-    """A queue nobody listens to would leave its work waiting for ever."""
-    from app.workers.queue import DCE_QUEUE, LIBRARY_QUEUE
+    """A queue nobody listens to would leave its work waiting for ever. Each worker started by
+    app/workers/run.py also re-queues what is delayed (a busy site, a retry's wait)."""
+    from app.workers.queue import BACKGROUND_QUEUE, DCE_QUEUE, LIBRARY_QUEUE
 
     deploy = (SERVER / "deploy.sh").read_text(encoding="utf-8")
     for path in (SERVER / "docker-compose.yml", SERVER.parent / "docker-compose.prod.yml"):
-        compose = path.read_text(encoding="utf-8")
-        listened = {
-            name: queues.split()
-            for name, queues in re.findall(
-                r'^  ([\w-]+):[^\n]*\n(?:    [^\n]*\n)*?    command: .*rq worker[^\n]*\$\$REDIS_URL\\" ([^"]+)"',
-                compose,
-                re.MULTILINE,
-            )
+        # several at once for what people ask; what Pilao does by itself apart (ADR-089); a
+        # company's DCE before the administration's
+        assert workers(path.read_text(encoding="utf-8")) == {
+            "worker": ["default", "default", "default", BACKGROUND_QUEUE],
+            "worker-dce": [f"{DCE_QUEUE},{LIBRARY_QUEUE}"],
         }
-        # a company's DCE before the administration's; the other work apart from both
-        assert listened == {"worker": ["default"], "worker-dce": [DCE_QUEUE, LIBRARY_QUEUE]}
     started = re.findall(
         r"^ *\./pilao\.sh up -d (?:--remove-orphans )?(api .*)$", deploy, re.MULTILINE
     )

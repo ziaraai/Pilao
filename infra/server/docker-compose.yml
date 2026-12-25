@@ -48,13 +48,17 @@ services:
   api:
     <<: *app
     ports: ["127.0.0.1:8100:8000"]  # only nginx (Plesk) reaches it: /api/ of app.pilao.pro
-  worker:  # DCE processing, AI analysis, drafting, exports, watch
+  # What people ask for (DCE, analyses, chapters, files), up to three at once, and apart what
+  # Pilao does by itself (notices, scores, the robot's evening): app/workers/run.py, ADR-089
+  worker:
     <<: *app
-    command: ["sh", "-c", "exec rq worker --with-scheduler -u \"$$REDIS_URL\" default"]
+    command: ["python", "-m", "app.workers.run", "default", "default", "default", "background"]
+    cpu_shares: 512  # half the weight of the others when the processor is full: pages first
     healthcheck: { disable: true }
   worker-dce:  # the big files: a DCE put together and scanned takes minutes (ADR-065)
     <<: *app
-    command: ["sh", "-c", "exec rq worker --with-scheduler -u \"$$REDIS_URL\" dce dce-library"]
+    command: ["python", "-m", "app.workers.run", "dce,dce-library"]
+    cpu_shares: 256
     healthcheck: { disable: true }
   scheduler:  # hourly: alerts, digests, purges (ADR-024); every 2 h: notices (ADR-036)
     <<: *app

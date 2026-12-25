@@ -16,6 +16,9 @@ hour, the dossiers that no event served get the DCE Pilao has (services/dce_shar
 The ones kept in one closed ZIP before ADR-067 are opened, a few every five minutes, by the
 worker of the big files (services/admin/dce_pieces.py).
 Every hour, the DCE whose sending was given up are removed (services/dce_upload.py, ADR-065).
+
+Three of them take seconds and someone waits for them (the mailbox, the reminders, the credits of
+a dead work): they go with what people ask for. The others go apart (ADR-089).
 """
 
 from rq import cron
@@ -38,28 +41,40 @@ from app.workers.jobs import (
     sweep_stale_works_job,
     watch_dces_job,
 )
-from app.workers.queue import LIBRARY_QUEUE
+from app.workers.queue import BACKGROUND_QUEUE, LIBRARY_QUEUE
 
-cron.register(daily_alerts_job, queue_name="default", cron="5 * * * *", job_timeout=1800)
-cron.register(import_tenders_job, queue_name="default", cron="20 */2 * * *", job_timeout=3600)
+cron.register(daily_alerts_job, queue_name=BACKGROUND_QUEUE, cron="5 * * * *", job_timeout=1800)
+cron.register(
+    import_tenders_job, queue_name=BACKGROUND_QUEUE, cron="20 */2 * * *", job_timeout=3600
+)
 cron.register(sweep_stale_works_job, queue_name="default", cron="*/15 * * * *", job_timeout=600)
 # 06:40 in Paris in winter (cron runs in UTC): the DCE retrieved by the robot, before the day
-cron.register(watch_dces_job, queue_name="default", cron="40 5 * * *", job_timeout=3600)
+cron.register(watch_dces_job, queue_name=BACKGROUND_QUEUE, cron="40 5 * * *", job_timeout=3600)
 # The DCE mailbox (ADR-055): nothing is done while it is switched off in the administration
 cron.register(poll_dce_mail_job, queue_name="default", cron="*/2 * * * *", job_timeout=900)
-cron.register(purge_dce_mail_job, queue_name="default", cron="17 2 * * *", job_timeout=900)
+cron.register(purge_dce_mail_job, queue_name=BACKGROUND_QUEUE, cron="17 2 * * *", job_timeout=900)
 # 01:35 in Paris in winter: the CRM contracts' visits of the 8 weeks to come (ADR-059)
-cron.register(plan_visits_job, queue_name="default", cron="35 0 * * *", job_timeout=1800)
+cron.register(plan_visits_job, queue_name=BACKGROUND_QUEUE, cron="35 0 * * *", job_timeout=1800)
 # 01:50 in Paris in winter: the drafts of the CRM contracts' periods fallen due (ADR-060)
-cron.register(prepare_invoices_job, queue_name="default", cron="50 0 * * *", job_timeout=1800)
-# 21:10 in Paris in winter, until 5:00 UTC at the latest: « Tous les DCE » (ADR-063)
-cron.register(collect_dces_job, queue_name="default", cron="10 20 * * *", job_timeout=300)
-cron.register(purge_dce_library_job, queue_name="default", cron="27 2 * * *", job_timeout=900)
-cron.register(purge_quote_imports_job, queue_name="default", cron="37 2 * * *", job_timeout=900)
-cron.register(purge_assistant_files_job, queue_name="default", cron="42 2 * * *", job_timeout=900)
-cron.register(send_reminders_job, queue_name="default", cron="*/5 * * * *", job_timeout=280)
-cron.register(purge_dce_uploads_job, queue_name="default", cron="47 * * * *", job_timeout=600)
 cron.register(
-    share_dces_job, queue_name="default", cron="12,42 * * * *", job_timeout=300
+    prepare_invoices_job, queue_name=BACKGROUND_QUEUE, cron="50 0 * * *", job_timeout=1800
+)
+# 21:10 in Paris in winter, until 5:00 UTC at the latest: « Tous les DCE » (ADR-063)
+cron.register(collect_dces_job, queue_name=BACKGROUND_QUEUE, cron="10 20 * * *", job_timeout=300)
+cron.register(
+    purge_dce_library_job, queue_name=BACKGROUND_QUEUE, cron="27 2 * * *", job_timeout=900
+)
+cron.register(
+    purge_quote_imports_job, queue_name=BACKGROUND_QUEUE, cron="37 2 * * *", job_timeout=900
+)
+cron.register(
+    purge_assistant_files_job, queue_name=BACKGROUND_QUEUE, cron="42 2 * * *", job_timeout=900
+)
+cron.register(send_reminders_job, queue_name="default", cron="*/5 * * * *", job_timeout=280)
+cron.register(
+    purge_dce_uploads_job, queue_name=BACKGROUND_QUEUE, cron="47 * * * *", job_timeout=600
+)
+cron.register(
+    share_dces_job, queue_name=BACKGROUND_QUEUE, cron="12,42 * * * *", job_timeout=300
 )  # ADR-064
 cron.register(open_dces_job, queue_name=LIBRARY_QUEUE, cron="*/5 * * * *", job_timeout=1700)

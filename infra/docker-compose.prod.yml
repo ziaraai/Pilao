@@ -19,15 +19,17 @@ services:
       migrate: { condition: service_completed_successfully }
       clamav: { condition: service_started }
     ports: ["8000:8000"]
-  worker:  # DCE processing, AI analysis, drafting, exports, watch: scale with --scale worker=N
+  # What people ask for (DCE, analyses, chapters, files), up to three at once, and apart what
+  # Pilao does by itself (notices, scores, the robot's evening): app/workers/run.py, ADR-089
+  worker:
     <<: *api
-    command: ["sh", "-c", "exec rq worker --with-scheduler -u \"$$REDIS_URL\" default"]
+    command: ["python", "-m", "app.workers.run", "default", "default", "default", "background"]
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck: { disable: true }
   worker-dce:  # the big files: a DCE put together and scanned takes minutes (ADR-065)
     <<: *api
-    command: ["sh", "-c", "exec rq worker --with-scheduler -u \"$$REDIS_URL\" dce dce-library"]
+    command: ["python", "-m", "app.workers.run", "dce,dce-library"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       clamav: { condition: service_started }

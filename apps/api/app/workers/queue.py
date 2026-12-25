@@ -21,6 +21,9 @@ PREFILL_JOB_TIMEOUT_SECONDS = 900
 # in this order, so that the analyses and the drafts never wait behind them.
 DCE_QUEUE = "dce"  # a company's
 LIBRARY_QUEUE = "dce-library"  # the administration's, « Tous les DCE »
+# What Pilao does by itself, for minutes or an hour (the notices, their scores, the robot's
+# evening): its own worker, so that what people ask for never waits behind it (ADR-089).
+BACKGROUND_QUEUE = "background"
 
 UPLOAD_JOB_TIMEOUT_SECONDS = 3600  # a DCE of up to 1 Go put together and scanned (ADR-065)
 SHARE_JOB_TIMEOUT_SECONDS = 1800  # a DCE of up to 1 Go copied into a dossier (ADR-064)
@@ -66,6 +69,10 @@ class RqJobQueue:
 
     def _apart(self, name: str) -> Queue:
         return Queue(name, connection=self._q.connection)
+
+    @property
+    def _background(self) -> Queue:
+        return self._apart(BACKGROUND_QUEUE)
 
     def enqueue_index_document(self, doc_id: uuid.UUID) -> None:
         self._q.enqueue(
@@ -139,7 +146,7 @@ class RqJobQueue:
         )
 
     def enqueue_match_tenders(self, tender_ids: list[uuid.UUID]) -> None:
-        self._q.enqueue(
+        self._background.enqueue(
             "app.workers.jobs.match_tenders_job",
             [str(i) for i in tender_ids],
             job_timeout=TENDER_JOB_TIMEOUT_SECONDS,
@@ -149,7 +156,7 @@ class RqJobQueue:
         )
 
     def enqueue_rematch_org(self, org_id: uuid.UUID) -> None:
-        self._q.enqueue(
+        self._background.enqueue(
             "app.workers.jobs.rematch_org_job",
             str(org_id),
             job_timeout=TENDER_JOB_TIMEOUT_SECONDS,
@@ -160,7 +167,7 @@ class RqJobQueue:
 
     def enqueue_score_tenders(self, org_id: uuid.UUID) -> None:
         # Jobs of one company may overlap: each match is claimed before it is scored.
-        self._q.enqueue(
+        self._background.enqueue(
             "app.workers.jobs.score_tenders_job",
             str(org_id),
             job_timeout=TENDER_JOB_TIMEOUT_SECONDS,
@@ -294,7 +301,7 @@ class RqJobQueue:
 
     def enqueue_import_source(self, source: str) -> None:
         # « Importer maintenant » from the administration (lot 5): one source, now
-        self._q.enqueue(
+        self._background.enqueue(
             "app.workers.jobs.import_source_job",
             source,
             job_timeout=TENDER_JOB_TIMEOUT_SECONDS,
@@ -311,11 +318,11 @@ class RqJobQueue:
         }
         job = "app.workers.jobs.collect_dce_job"
         if delay_seconds:
-            self._q.enqueue_in(
+            self._background.enqueue_in(
                 timedelta(seconds=delay_seconds), job, str(chain_id), until, **options
             )
         else:
-            self._q.enqueue(job, str(chain_id), until, **options)
+            self._background.enqueue(job, str(chain_id), until, **options)
 
     def enqueue_check_upload(self, upload_id: uuid.UUID, library: bool) -> None:
         # a DCE sent in small parts: put together, scanned, kept (ADR-065)

@@ -11,6 +11,7 @@ later rollback. Call it when the session holds no uncommitted work you want to k
 """
 
 import json
+import os
 import re
 import time
 import uuid
@@ -67,6 +68,13 @@ class LlmResult[T: BaseModel]:
     input_tokens: int
     output_tokens: int
     cost_eur: float
+
+
+def warm_up() -> None:
+    """Load the AI library now: about two seconds, otherwise paid by the first call. With the
+    prices it ships: nothing is downloaded, and no thread is left behind."""
+    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    import litellm  # noqa: F401
 
 
 def model_for(task: str) -> str:

@@ -1,4 +1,4 @@
-"""RQ entry points. Run a worker with:  ``uv run rq worker --with-scheduler -u $REDIS_URL``."""
+"""RQ entry points, run by the workers of app/workers/run.py."""
 
 import logging
 import uuid

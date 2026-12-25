@@ -2,7 +2,8 @@
 # API, worker and scheduler share this image (build context: the repository root):
 #   docker build -f apps/api/Dockerfile -t pilao-api .
 #   api:       (default command) uvicorn on port 8000
-#   worker:    rq worker -u "$REDIS_URL" default
+#   workers:   python -m app.workers.run default default default background
+#              python -m app.workers.run dce,dce-library
 #   scheduler: rq cron app/workers/cron.py -u "$REDIS_URL"
 #   release:   alembic upgrade head   (once per deployment, before the new api starts)
 #

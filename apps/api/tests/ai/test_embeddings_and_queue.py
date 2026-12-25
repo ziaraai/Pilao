@@ -8,7 +8,7 @@ from rq import Queue
 
 from app.ai.embeddings import EmbeddingError, HashEmbedder, LiteLLMEmbedder, get_embedder
 from app.core.config import get_settings
-from app.workers.queue import DCE_QUEUE, LIBRARY_QUEUE, RqJobQueue
+from app.workers.queue import BACKGROUND_QUEUE, DCE_QUEUE, LIBRARY_QUEUE, RqJobQueue
 
 
 def cosine(a: list[float], b: list[float]) -> float:
@@ -109,3 +109,26 @@ def test_big_files_never_hold_up_the_other_work() -> None:
     waiting = {name: Queue(name, connection=redis).jobs for name in (DCE_QUEUE, LIBRARY_QUEUE)}
     assert [job.args for job in waiting[DCE_QUEUE]] == [(str(ids[0]),), (str(ids[1]),)]
     assert [job.args for job in waiting[LIBRARY_QUEUE]] == [(str(ids[2]),)]
+
+
+def test_nobody_waits_behind_the_work_pilao_does_by_itself() -> None:
+    """The import of the notices takes up to an hour (ADR-089): what a person asked for (an
+    analysis, a chapter, a file) has its own queue and never waits behind it."""
+    import uuid
+
+    redis = fakeredis.FakeRedis()
+    asked, one = Queue("default", connection=redis), uuid.uuid4()
+    jobs = RqJobQueue(asked)
+    jobs.enqueue_import_source("ted")
+    jobs.enqueue_match_tenders([one])
+    jobs.enqueue_rematch_org(one)
+    jobs.enqueue_score_tenders(one)
+    jobs.enqueue_collect_dce(one, "2026-12-25T05:00:00+00:00")
+    jobs.enqueue_collect_dce(one, "2026-12-25T05:00:00+00:00", delay_seconds=60)
+    assert asked.jobs == [] and asked.scheduled_job_registry.get_job_ids() == []
+    apart = Queue(BACKGROUND_QUEUE, connection=redis)
+    assert len(apart.jobs) == 5 and len(apart.scheduled_job_registry.get_job_ids()) == 1
+    jobs.enqueue_analyze_dce(one)
+    jobs.enqueue_draft_section(one)
+    jobs.enqueue_fetch_dce(one)  # « Récupérer le DCE »: someone is waiting for it
+    assert len(asked.jobs) == 3

@@ -150,7 +150,12 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
     # the ZIPs are opened by the worker of the big files, a few at a time
     assert jobs["open_dces_job"]["cron"] == "*/5 * * * *"
     assert jobs.pop("open_dces_job")["queue_name"] == "dce-library"
-    assert {job["queue_name"] for job in jobs.values()} == {"default"}
+    # seconds each, and someone waits for them: with what people ask for. The others may last
+    # an hour (the notices, the robot's evening): apart, nobody waits behind them (ADR-089)
+    asked = {name for name, job in jobs.items() if job["queue_name"] == "default"}
+    assert asked == {"poll_dce_mail_job", "send_reminders_job", "sweep_stale_works_job"}
+    apart = {job["queue_name"] for name, job in jobs.items() if name not in asked}
+    assert apart == {"background"}
     start = datetime(2026, 11, 5, 7, 0)
     alerts = croniter(jobs["daily_alerts_job"]["cron"], start)
     assert alerts.get_next(datetime) == datetime(2026, 11, 5, 7, 5)  # every hour, at :05
