@@ -84,7 +84,9 @@ def upgrade() -> None:
         "update quotes set base_number = 'D-' || year || '-' || "
         "lpad(seq::text, greatest(4, length(seq::text)), '0')"
     )
-    op.create_index("uq_quotes_org_id_base_number", "quotes", ["org_id", "base_number"], unique=True)
+    op.create_index(
+        "uq_quotes_org_id_base_number", "quotes", ["org_id", "base_number"], unique=True
+    )
     # a quote under the company's own number takes none of the series
     op.alter_column("quotes", "seq", existing_type=sa.Integer(), nullable=True)
 
