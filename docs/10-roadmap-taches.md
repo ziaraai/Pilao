@@ -156,6 +156,7 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [ ] SUI-1 Le client accepte le devis depuis son téléphone (lien dans l'e-mail, « J'accepte », signature), le devis passe à « Accepté »
 - [ ] SUI-2 Sur une annonce, qui a gagné avant et à quel montant (données publiques DECP)
 - [ ] SUI-3 Pilao installé comme une application sur le téléphone, avec des notifications
+- [ ] SUI-4 Voix en temps réel, en trois temps : ElevenLabs aujourd'hui ; puis LiveKit Cloud, seulement pour essayer ; puis LiveKit sur notre serveur (même code, autre adresse et autres clés). Les voix restent celles d'ElevenLabs, achetées à l'usage. Calcul du 25 décembre 2026 (Pilao parle 40 % du temps, hors IA) : 0,08 $ la minute aujourd'hui, environ 0,018 $ sur notre serveur ; LiveKit Cloud devient moins cher vers 800 minutes par mois. Prix de LiveKit Cloud à vérifier sur leur site
 
 ## V2 (après validation)
 
