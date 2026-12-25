@@ -18,6 +18,7 @@ from app.core.email import (
     admin_server,
     get_mailer,
     mailer_from,
+    written,
 )
 from app.core.errors import ApiError
 from app.db.models import PlatformAdmin, PlatformSetting
@@ -43,7 +44,7 @@ def smtp_out(tried_to: str | None = None) -> SmtpOut:
         updated = runtime.snapshot().updated.get(SMTP_SERVER)
         return SmtpOut(
             source="admin",
-            sender=mailer_from(kept, "").sender,
+            sender=written(kept["sender_name"], kept["sender_address"]),
             updated_at=updated[0] if updated else None,
             tried_to=tried_to,
             **kept,

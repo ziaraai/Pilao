@@ -47,6 +47,7 @@ from app.routers import (
     feedback,
     files,
     knowledge,
+    mailbox,
     members,
     memoir,
     missing,
@@ -111,6 +112,7 @@ app.include_router(pricing.router)
 app.include_router(surfaces.router)
 app.include_router(quotes.router)
 app.include_router(document_settings.router)
+app.include_router(mailbox.router)
 app.include_router(crm_clients.router)
 app.include_router(crm_search.router)
 app.include_router(assistant.router)

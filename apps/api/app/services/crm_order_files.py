@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.email import Attachment, Email, Mailer
+from app.core.email import Attachment, Mailer
 from app.core.errors import ApiError
 from app.core.tenancy import scope_session
 from app.db.models import CrmOrder, CrmOrderLine, CrmSupplier, File, Organization, User
@@ -19,6 +19,7 @@ from app.exports.pdf import PdfConverter, PdfUnavailable
 from app.schemas.crm_billing import EmailDraftOut, InvoiceMailIn, RecipientOut
 from app.schemas.crm_logistics import OrderOut
 from app.schemas.files import DownloadUrlOut
+from app.services import mailbox
 from app.services.crm_billing_settings import paris_today, settings_row
 from app.services.crm_invoice_mail import company_email, signature
 from app.services.crm_orders import audit, get_order, order_out, queue_file
@@ -167,6 +168,7 @@ def draft_email(db: Session, order_id: uuid.UUID) -> EmailDraftOut:
         recipients=found,
         subject=f"Commande {order.number} — {org.name}",
         message=f"Bonjour,\n\n{body}\n\nCordialement,\n{signature(org)}",
+        sender=mailbox.sender_of(db, org),
         level=None,
     )
 
@@ -186,19 +188,17 @@ def send(
     if record is None or order.file_status != "ready":
         raise ApiError(409, "not_ready", NOT_READY)
     org = db.get_one(Organization, order.org_id)
-    company = company_email(org, user)
-    mailer.send(
-        Email(
-            to=str(data.to),
-            subject=data.subject,
-            body=data.message,
-            attachments=(
-                Attachment(record.filename, storage.get(record.storage_key).read(), PDF_MIME),
-            ),
-            reply_to=company,
-            bcc=company,
-            sender_name=f"{org.name} via Pilao",
-        )
+    mailbox.post(
+        db,
+        org,
+        mailer,
+        company_email(org, user),
+        to=str(data.to),
+        subject=data.subject,
+        body=data.message,
+        attachments=(
+            Attachment(record.filename, storage.get(record.storage_key).read(), PDF_MIME),
+        ),
     )
     order.sent_at = datetime.now(UTC)
     order.sent_to = str(data.to)

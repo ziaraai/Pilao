@@ -65,11 +65,17 @@ class ConsoleMailer:
 
 
 class MailRefused(ApiError):
-    """The message did not leave: ``reason`` says why, in French, for who can act on it."""
+    """The message did not leave: ``reason`` says why, in French, for who can act on it.
+    ``recipient``: the address written to is refused, the mail server itself works."""
 
-    def __init__(self, reason: str) -> None:
+    def __init__(self, reason: str, recipient: bool = False) -> None:
         super().__init__(503, "email_unavailable", "L'e-mail n'a pas pu être envoyé : réessayez.")
-        self.reason = reason
+        self.reason, self.recipient = reason, recipient
+
+
+def written(name: str, address: str) -> str:
+    """« Net Pro <contact@netpro.fr> », as a mailbox shows it (a header encodes the accents)."""
+    return f"{name} <{address}>" if name else address
 
 
 def _said(code: int, words: bytes | str) -> str:
@@ -203,10 +209,13 @@ class SmtpMailer:
                     smtp.starttls(context=self._context)
                 if self._user:
                     smtp.login(self._user, self._password)
-                smtp.send_message(msg, to_addrs=recipients)
+                refused = smtp.send_message(msg, to_addrs=recipients) or {}
+                if message.to in refused:  # the hidden copy alone was taken
+                    raise smtplib.SMTPRecipientsRefused({message.to: refused[message.to]})
         except (OSError, smtplib.SMTPException) as exc:
             logger.exception("e-mail to %s not sent", message.to)
-            raise MailRefused(why(exc, self._host, self._port)) from exc
+            nobody = isinstance(exc, smtplib.SMTPRecipientsRefused)
+            raise MailRefused(why(exc, self._host, self._port), recipient=nobody) from exc
 
 
 def send_quietly(mailer: Mailer, message: Email) -> bool:
@@ -242,6 +251,12 @@ def mailer_from(server: dict[str, Any], password: str) -> SmtpMailer:
         starttls=server["security"] == "starttls",
         tls=server["security"] == "ssl",
     )
+
+
+def platform_address() -> str:
+    """The address Pilao's own e-mails leave from."""
+    kept = admin_server()
+    return str(kept["sender_address"]) if kept else parseaddr(get_settings().smtp_from)[1]
 
 
 def get_mailer() -> Mailer:

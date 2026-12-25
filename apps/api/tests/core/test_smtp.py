@@ -63,6 +63,19 @@ def test_the_reason_of_a_refusal_is_told(cert: Path) -> None:
     assert "ne répond pas" in gone and str(server.port) in gone
 
 
+def test_a_client_refused_is_never_called_sent(cert: Path) -> None:
+    """The server takes the company's hidden copy and refuses the client: it did not leave."""
+    copied = Email(to="client@example.fr", subject="s", body="b", bcc=USER)
+    with MailServer(cert) as server:
+        server.unknown.add("client@example.fr")
+        with pytest.raises(MailRefused) as err:
+            mailer(server).send(copied)
+        assert err.value.recipient and "l'adresse du destinataire" in err.value.reason
+        server.unknown = {USER}  # the copy alone refused: the client has it
+        mailer(server).send(copied)
+        assert server.recipients[-1] == "client@example.fr"
+
+
 def test_a_certificate_that_is_not_theirs_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

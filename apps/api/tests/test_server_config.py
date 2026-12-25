@@ -51,6 +51,8 @@ def test_private_hosts_refused_in_production() -> None:
     )
     risky = Settings(_env_file=None, **{**base, "dce_robot_allow_private_hosts": True})  # type: ignore[arg-type]
     assert message in risky.production_problems()
+    risky = Settings(_env_file=None, **{**base, "company_mail_allow_private_hosts": True})  # type: ignore[arg-type]
+    assert [p[:32] for p in risky.production_problems()] == ["COMPANY_MAIL_ALLOW_PRIVATE_HOSTS"]
     local = Settings(_env_file=None, **{**base, "environment": "local", "dce_robot_allow_private_hosts": True})  # type: ignore[arg-type]
     assert local.production_problems() == []
     assert Settings(_env_file=None).dce_robot_enabled is True  # type: ignore[call-arg]

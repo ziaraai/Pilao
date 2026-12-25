@@ -89,7 +89,7 @@ def test_the_password_kept_never_goes_to_another_server(
     client.put(URL, json=given(server, codes[0]))
     renamed = client.put(URL, json=given(server, codes[1], password="", sender_name="Équipe Pilao"))
     assert renamed.status_code == 200, renamed.text  # the same server: the password kept
-    assert "Pilao" in renamed.json()["sender"]
+    assert renamed.json()["sender"] == f"Équipe Pilao <{USER}>"
     moved = client.put(URL, json=given(server, codes[2], password="", host="127.0.0.1"))
     assert moved.status_code == 422
     assert moved.json()["error"]["message"] == "Saisissez le mot de passe de ce serveur."

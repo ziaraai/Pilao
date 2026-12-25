@@ -9,14 +9,14 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
-from app.core.email import Attachment, Email, Mailer
+from app.core.email import Attachment, Mailer
 from app.core.errors import ApiError
 from app.db.models import AuditLog, Bid, CrmClient, File, Organization, Quote, User
 from app.domain.crm import valid_until
 from app.exports.quote_docx import money
 from app.schemas.crm import CrmQuoteOut
 from app.schemas.crm_billing import EmailDraftOut, InvoiceMailIn, RecipientOut
-from app.services import crm_quotes, quotes
+from app.services import crm_quotes, mailbox, quotes
 from app.services.crm_invoice_mail import PDF_MIME, company_email, recipients, signature
 from app.services.documents import today_paris
 from app.storage.objects import ObjectStorage
@@ -57,6 +57,7 @@ def one_draft(db: Session, quote_id: uuid.UUID) -> EmailDraftOut:
         recipients=found,
         subject=f"Devis {quote.number} — {org.name}",
         message=f"Bonjour,\n\n{body}\n\nCordialement,\n{signature(org)}",
+        sender=mailbox.sender_of(db, org),
         level=None,
     )
 
@@ -92,17 +93,15 @@ def send(
     becomes « envoyé »."""
     quote = crm_quotes.get_quote(db, quote_id)
     org = db.get_one(Organization, quote.org_id)
-    company = company_email(org, user)
-    mailer.send(
-        Email(
-            to=str(data.to),
-            subject=data.subject,
-            body=data.message,
-            attachments=_attached(db, quote, storage),
-            reply_to=company,
-            bcc=company,
-            sender_name=f"{org.name} via Pilao",
-        )
+    mailbox.post(
+        db,
+        org,
+        mailer,
+        company_email(org, user),
+        to=str(data.to),
+        subject=data.subject,
+        body=data.message,
+        attachments=_attached(db, quote, storage),
     )
     quote.sent_at, quote.sent_to = datetime.now(UTC), str(data.to)
     if quote.stage == "draft":

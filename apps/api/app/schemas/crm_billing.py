@@ -417,6 +417,7 @@ class EmailDraftOut(BaseModel):
     recipients: list[RecipientOut]
     subject: str
     message: str
+    sender: str  # who it comes from, as the client reads it (ADR-091)
     level: int | None  # the reminder's level (1: « Rappel », 2 and more: « Deuxième relance »)
 
 

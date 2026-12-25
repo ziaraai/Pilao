@@ -54,6 +54,7 @@ EXCLUDED_COLUMNS = {
     "embedding",
     "embedding_text_hash",
     "content_hash",
+    "secret",  # a mailbox password (ADR-091): never leaves, even encrypted
 }
 ZIP_MIME = "application/zip"
 

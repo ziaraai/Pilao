@@ -150,6 +150,8 @@ class Settings(BaseSettings):
     # DCE retrieval (spec « Récupération des DCE »): the robot on PLACE and Atexo platforms
     dce_robot_enabled: bool = True  # the administration's switch wins (dce_robot.enabled)
     dce_robot_allow_private_hosts: bool = False  # tests and the local journey only
+    # A company's own mail server (ADR-091) is a public one, on a mail port
+    company_mail_allow_private_hosts: bool = False  # tests and the local journey only
     dce_robot_browser_path: str = ""  # empty: the Chromium installed by Playwright
     # DCE e-mail address (ADR-055): a mailbox read over IMAP every 2 minutes; each company
     # has its address dce+CODE@domain. Switched on and its password set in the administration.
@@ -196,6 +198,11 @@ class Settings(BaseSettings):
             problems.append(
                 "DCE_ROBOT_ALLOW_PRIVATE_HOSTS doit rester faux en production "
                 "(le robot ne doit jamais joindre le réseau interne)."
+            )
+        if self.company_mail_allow_private_hosts:
+            problems.append(
+                "COMPANY_MAIL_ALLOW_PRIVATE_HOSTS doit rester faux en production "
+                "(la boîte d'une entreprise ne doit jamais joindre le réseau interne)."
             )
         return problems
 

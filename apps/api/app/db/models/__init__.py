@@ -47,6 +47,7 @@ from app.db.models.file import File
 from app.db.models.inbound_mail import InboundMail
 from app.db.models.job import Job
 from app.db.models.knowledge import DocumentChunk, KnowledgeDocument
+from app.db.models.mailbox import OrgMailbox
 from app.db.models.memoir import (
     ConformityItem,
     MarkerFill,
@@ -155,6 +156,7 @@ __all__ = [
     "MemoirSectionRevision",
     "Notification",
     "OrgBillingSettings",
+    "OrgMailbox",
     "Organization",
     "Plan",
     "PlatformAdmin",

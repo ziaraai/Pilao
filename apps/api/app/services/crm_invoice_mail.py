@@ -1,7 +1,7 @@
 """Sending a CRM invoice by e-mail and reminding a late one (lot 3, ADR-060). The texts are
 proposed, the user reads and changes them; nothing leaves without their click. The e-mail goes
-from Pilao's address « {company} via Pilao », answers go to the company, which gets a hidden
-copy."""
+by the company's own mailbox, else from Pilao's address (``app.services.mailbox``), a hidden
+copy to the company."""
 
 import uuid
 from datetime import UTC, date, datetime
@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.email import Attachment, Email, Mailer
+from app.core.email import Attachment, Mailer
 from app.core.errors import ApiError
 from app.db.models import (
     AuditLog,
@@ -31,6 +31,7 @@ from app.schemas.crm_billing import (
     MarkSentIn,
     RecipientOut,
 )
+from app.services import mailbox
 from app.services.crm_billing_settings import paris_today
 from app.services.crm_invoices import get_invoice, invoice_out
 from app.storage.objects import ObjectStorage
@@ -156,6 +157,7 @@ def draft_email(
         recipients=found,
         subject=subject,
         message=f"Bonjour,\n\n{body}\n\nCordialement,\n{signature(org)}",
+        sender=mailbox.sender_of(db, org),
         level=level,
     )
 
@@ -193,16 +195,15 @@ def _mail(
     org = db.get_one(Organization, invoice.org_id)
     attachment = _pdf(db, invoice, storage)
     company = company_email(org, user)
-    mailer.send(
-        Email(
-            to=str(data.to),
-            subject=data.subject,
-            body=data.message,
-            attachments=(attachment,),
-            reply_to=company,
-            bcc=company,
-            sender_name=f"{org.name} via Pilao",
-        )
+    mailbox.post(
+        db,
+        org,
+        mailer,
+        company,
+        to=str(data.to),
+        subject=data.subject,
+        body=data.message,
+        attachments=(attachment,),
     )
 
 
