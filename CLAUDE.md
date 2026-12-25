@@ -106,6 +106,7 @@ Lecteur de fichiers fait (ADR-082) : `/fichier/{id}?page=` ouvre un PDF (PDF.js 
 Ce qu'il reste chez OpenRouter et ElevenLabs fait : carte « Ce qu'il vous reste » dans l'administration (Coûts de l'IA et Réglages ; US-6.24, `app/services/admin/balances.py`), la clé ElevenLabs a besoin du droit de lire « User ».
 Assistant, suite faite (ADR-083 à ADR-087) : il change les lignes, la remise et le total d'un brouillon (`change_lines`, Pilao compte, « annule »), remplit l'étape Prix (`price_tender`, jamais un prix proposé), reçoit tous les fichiers et les range (`place_files`, `read_file`, table `assistant_files`) ; « Le point du jour » à l'ouverture (`app/domain/brief.py`, sans IA ni crédit, une conversation par jour) ; rappels à la personne seule (`remind`, carte et e-mail, tâche toutes les 5 minutes), « Retiens que… » (`remember`, jamais de lui-même, jamais un « oui »), anciennes conversations, le tout dans « Rappels et historique » (`components/assistant/kept.tsx`).
 Recherche sur Internet faite (ADR-088) : l'assistant cherche ce que Pilao n'a pas (`search_web`, `app/ai/web_search.py`, `prompts/recherche_internet.md`), la question seule envoyée, les sites sous la réponse, une réponse sans site jetée ; jamais une donnée de l'entreprise ; 50 par jour et par entreprise ; modèle, interrupteur et « Essayer la recherche » dans l'administration. Modèle choisi en comparant (`LLM_MODEL_SEARCH`, `docs/11`).
+Tout plus rapide fait (ADR-089) : une page lit tout en une fois (`app/db/lookup.py`, `tests/api/test_page_questions.py` compte les questions à la base) ; plusieurs travaux à la fois (`app/workers/run.py`, files `default`, `background`, `dce`) ; questions d'un même travail posées ensemble (`llm.together`) ; ce qui est chargé au démarrage mis à part (`app/core/warm.py`) ; JSON compressé (`app/core/compress.py`) ; lecture partagée entre les parties d'une page (`lib/api.ts`) ; « Je cherche sur Internet… » (`talk.doing`).
 En attente : **Phase 0 — test des modèles d'IA** (clé OpenRouter, 3 vrais DCE + mémoires techniques + plan type envoyés par Abdraouf, à placer dans `samples/` — dossier **non versionné**, ajouté au `.gitignore`).
 
 ## 7. Commandes (à compléter quand le repo sera initialisé)
@@ -114,7 +115,7 @@ En attente : **Phase 0 — test des modèles d'IA** (clé OpenRouter, 3 vrais DC
 docker compose -f infra/docker-compose.yml up -d   # postgres+pgvector, redis, minio
 cp .env.example apps/api/.env                       # contient ENVIRONMENT=local (sinon règles de production)
 cd apps/api && uv sync && uv run alembic upgrade head && uv run fastapi dev app/main.py
-cd apps/api && uv run rq worker --with-scheduler -u $REDIS_URL default dce dce-library  # worker (retries, délais) (indexation, lecture IA, DCE, rédaction, exports, veille)
+cd apps/api && uv run python -m app.workers.run default,dce,dce-library,background  # un ouvrier pour tout (un mot par ouvrier, ADR-089) : indexation, lecture IA, DCE, rédaction, exports, veille
 cd apps/api && uv run rq cron app/workers/cron.py -u $REDIS_URL  # tâches planifiées (alertes, veille, travaux bloqués remboursés)
 cd apps/api && uv run python -m app.cli load-tenders annonces.json  # charger des annonces au format normalisé
 cd apps/api && uv run python -m app.cli import-tenders --source ted [--since 2026-10-01] [--essai]  # importer TED / BOAMP maintenant

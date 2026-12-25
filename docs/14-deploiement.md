@@ -26,8 +26,8 @@ Les services gérés restent hors des images : PostgreSQL 16 avec `pgvector`, Re
 |---|---|---|
 | migrations | `alembic upgrade head` | une fois par déploiement, avant le reste |
 | api | (commande par défaut) uvicorn, port 8000 | 2 ou plus derrière le répartiteur |
-| worker | `rq worker --with-scheduler -u "$REDIS_URL" default` (le planificateur remet en file les tâches différées et les nouvelles tentatives) | selon la charge (DCE, IA, exports) |
-| worker des gros fichiers | `rq worker --with-scheduler -u "$REDIS_URL" dce dce-library` (vérification des DCE envoyés, ouverture des ZIP, copie dans les dossiers, ADR-065 et ADR-067 ; les DCE des entreprises avant ceux de l'administration) | 1 |
+| worker | `python -m app.workers.run default default default background` : un mot par ouvrier. Trois pour ce qu'une personne attend, un pour ce que Pilao fait seul (annonces, notes, robot du soir). Il en part moins quand la mémoire manque (1 Go libre par ouvrier en plus), jamais zéro par file ; un ouvrier tué est remplacé (ADR-089) | 1, avec plus de mots si la charge monte |
+| worker des gros fichiers | `python -m app.workers.run dce,dce-library` (vérification des DCE envoyés, ouverture des ZIP, copie dans les dossiers, ADR-065 et ADR-067 ; les DCE des entreprises avant ceux de l'administration) | 1 |
 | planificateur | `rq cron app/workers/cron.py -u "$REDIS_URL"` | 1 (un second ne gêne pas, ADR-024) |
 | web | (commande par défaut) `node server.js`, port 3000 | 2 ou plus |
 | antivirus | ClamAV (`StreamMaxLength 260M`, `MaxScanTime 240000` : un DCE de 177 Mo demande plus de 30 s) | 1 |
@@ -41,6 +41,7 @@ Le TLS se termine au répartiteur de charge de l'hébergeur ou à un proxy inver
 - Les journaux de l'application sortent sur la sortie standard (`LOG_LEVEL`, `INFO` par défaut).
 - LiteLLM utilise sa grille de prix embarquée (`LITELLM_LOCAL_MODEL_COST_MAP=True`) : aucun téléchargement au démarrage.
 - Les appels via OpenRouter écartent les fournisseurs d'IA qui conservent les requêtes (`LLM_DENY_DATA_COLLECTION`) ; `LLM_ZERO_DATA_RETENTION=true` n'accepte que ceux qui ne gardent rien du tout.
+- **La vitesse** (ADR-089) : l'API compresse elle-même ses réponses JSON, nginx n'a rien à régler ; le journal du worker dit au démarrage combien d'ouvriers sont partis et la mémoire libre (`4 workers: … (6200 MB free)`), et `deploy.sh` recopie cette ligne dans le journal du déploiement.
 - Chaque heure, la tâche planifiée efface les tentatives de connexion de plus de 30 jours, les sessions terminées et les liens utilisés ou expirés.
 - En production, les e-mails restent bloqués tant qu'aucun fournisseur n'est branché (question Q11) : l'inscription est refusée et les alertes ne partent pas.
 
@@ -57,7 +58,7 @@ Tout est dans `/opt/pilao`, en dehors des dossiers web de Plesk. Le workflow le 
 | `docker-compose.yml` | PostgreSQL 16 + pgvector, Redis, ClamAV, l'API, le worker, le planificateur, l'interface. Seules l'API (port 8100) et l'interface (port 3100) sont publiées, et seulement sur `127.0.0.1` : c'est nginx (Plesk) qui les sert au monde. |
 | `app.env` | Les réglages **sans secret** (versionnés) : adresses, modèles d'IA, envoi d'e-mails. Changer une valeur et pousser suffit. |
 | `secrets.env` | **Sur le serveur uniquement.** Il est créé au premier déploiement avec un mot de passe de base de données et une clé de signature tirés au hasard. La clé OpenRouter et le mot de passe SMTP y sont recopiés à chaque déploiement depuis les secrets GitHub. |
-| `deploy.sh` | Lancé par le workflow. Il télécharge les nouvelles images, migre la base, démarre la nouvelle version, et vérifie que l'API et l'interface répondent. Sinon, il **remet la version précédente**. |
+| `deploy.sh` | Lancé par le workflow. Il télécharge les nouvelles images, migre la base, démarre la nouvelle version, et vérifie que l'API et l'interface répondent. Sinon, il **remet la version précédente**, avec le `docker-compose.yml` qui allait avec (`docker-compose.deployed.yml`). |
 | `pilao.sh` | `docker compose` avec les images en service : `./pilao.sh ps`, `./pilao.sh logs -f api worker`. |
 | `backup.sh` | Sauvegarde de la base, des fichiers et de `secrets.env`, gardée 14 jours. |
 | `nginx-plesk.conf` | Le bloc à coller dans Plesk. |

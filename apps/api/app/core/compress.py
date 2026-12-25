@@ -1,4 +1,4 @@
-"""The JSON answers leave compressed (ADR-089): a company's quotes weigh 700 KB, 40 once
+"""The JSON answers leave compressed (ADR-089): a company's quotes weigh 700 KB, 55 once
 compressed, and nginx in front does not do it. JSON only: a file is asked for in pieces, whose
 sizes would no longer be right, and a spoken answer leaves word by word."""
 

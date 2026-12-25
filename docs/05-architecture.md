@@ -48,7 +48,7 @@ pilao/
 │       │   ├── documents/   extract.py (pdf/docx/xlsx), ocr.py, classify.py, chunk.py, workbook.py (Excel pour l'écran)
 │       │   ├── ai/          llm.py, embeddings.py, prompts.py (charge /prompts), costs.py
 │       │   ├── exports/     docx_builder.py, pdf.py, dc_forms.py
-│       │   └── workers/     jobs.py, schedules.py
+│       │   └── workers/     run.py (les ouvriers), jobs.py, queue.py, cron.py
 │       ├── alembic/
 │       └── tests/           unit/, api/, ai/ (cas de test des prompts), fixtures/
 ├── infra/
@@ -73,6 +73,8 @@ pilao/
 | `watch_dces` | Planifié, 05:40 UTC (06:40 Paris en hiver) | Relit la page des consultations récupérées par le robot : nouvelle version, date limite, 3 échecs → surveillance interrompue |
 | `send_daily_digest` | Planifié, 7 h (Paris) | E-mail des nouvelles annonces |
 | `check_expirations` | Planifié, 1×/jour | Alertes J-30 / J-7 |
+
+Trois files (ADR-089) : `default` (ce qu'une personne attend, trois ouvriers), `background` (ce que Pilao fait seul : import des annonces, notes, robot du soir, tâches planifiées), `dce` puis `dce-library` (gros fichiers). `app/workers/run.py` charge le code une fois et se copie en autant d'ouvriers que la mémoire le permet. Une tâche nouvelle que personne n'attend va dans `background` (`app/workers/queue.py`, `app/workers/cron.py`).
 
 Chaque job est **idempotent** et met à jour un statut visible (`pending`, `running`, `done`, `error` + message).
 

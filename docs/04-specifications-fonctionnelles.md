@@ -765,6 +765,7 @@ En tant qu'utilisateur, je demande à l'assistant ce que Pilao n'a pas : l'adres
 - CA3 « Ajoute-le comme client » : la fiche est créée avec l'adresse et le téléphone trouvés, à relire.
 - CA4 Rien de trouvé : il le dit, sans rien inventer. Il ne cherche pas l'adresse ni la vie d'un particulier.
 - CA5 Ce qui vient d'Internet n'entre jamais dans un mémoire, un document ou un prix.
+- CA6 Pendant l'attente, la fenêtre dit « Je cherche sur Internet… ». Une question qui ne demande que cette information est répondue aussitôt, avec le site : « … D'après annuaire.fr, à vérifier. » (ADR-089).
 - CA6 À la voix aussi. Au plus 50 recherches par jour et par entreprise ; aucun crédit.
 
 ## Module 9 — Lecteur de fichiers (ADR-082)

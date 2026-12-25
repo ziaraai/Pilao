@@ -14,6 +14,7 @@ from app.services.assistant.records import refused
 TOOL = "search_web"
 SITE = "web"  # the kind of its cards: a page outside Pilao
 NOTHING = "Rien de sûr n'a été trouvé sur Internet."
+NOT_THERE = "Je n'ai pas trouvé"  # how the search says so (prompts/recherche_internet.md)
 TO_CHECK = "Trouvé sur Internet, pas dans Pilao : à vérifier."
 
 
@@ -43,6 +44,8 @@ def search_web(ask: Asker, args: arg.WebSearch) -> ToolOut:
 
 def told(out: ToolOut) -> str | None:
     """What was found, with the site it comes from; None: nothing sure, the model says it."""
-    if not out.ok:
+    text = str(out.facts.get("trouve", ""))
+    if not out.ok or text.startswith(NOT_THERE):
         return None
-    return f"{out.facts['trouve']} D'après {out.facts['sites'][0]}, à vérifier."
+    end = "" if text[-1] in ".!?…" else "."
+    return f"{text}{end} D'après {out.facts['sites'][0]}, à vérifier."

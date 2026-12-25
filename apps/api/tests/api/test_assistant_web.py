@@ -85,9 +85,18 @@ def test_a_search_with_something_else_is_told_by_the_model(
     both = {"tools": [{k: LOOK[k] for k in ("tool", "args")}, {"tool": "to_do", "args": {}}]}
     model.steps = [{**both, "last": True}, {"answer": "Voilà les deux."}]
     assert say(c, QUESTION)["text"] == "Voilà les deux."
-    web.notes = []  # nothing sure was found: what to do next is for the model to say
-    model.steps = [{**LOOK, "last": True}, {"answer": "Je n'ai rien trouvé."}]
-    assert say(c, QUESTION)["text"] == "Je n'ai rien trouvé."
+    # nothing sure was found: what to do next is for the model to say
+    for text, notes in (("Je n'ai pas trouvé. Voir annuaire.test.", web.notes), (TEXT, [])):
+        web.answer, web.notes = text, notes
+        model.steps = [{**LOOK, "last": True}, {"answer": "Je n'ai rien trouvé."}]
+        assert say(c, QUESTION)["text"] == "Je n'ai rien trouvé."
+
+
+def test_what_was_found_ends_as_a_sentence(c: TestClient, model: Model, web: Web) -> None:
+    web.answer = "6 rue Richard, 42000 Saint-Étienne"
+    model.steps = [{**LOOK, "last": True}]
+    told = "6 rue Richard, 42000 Saint-Étienne. D'après annuaire.test, à vérifier."
+    assert say(c, QUESTION)["text"] == told
 
 
 def test_the_person_sees_what_takes_time(

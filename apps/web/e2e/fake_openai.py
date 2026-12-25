@@ -1,7 +1,7 @@
 """Minimal OpenAI-compatible server: DCE analysis, chapters, conformity, notice scores."""
-import json, re, sys
+import json, re, sys, time
 from datetime import UTC, datetime, timedelta
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DEADLINE = (datetime.now(UTC) + timedelta(days=30)).replace(microsecond=0).isoformat()
 RC, CCTP = "DCE/RC.pdf", "DCE/CCTP.pdf"
@@ -122,7 +122,9 @@ def assistant(talk):
     if sent := re.search(r"envoie le devis (\S+) à (\S+@\S+)", said):
         return {"tool": "send_document", "args": {"what": sent[1], "kind": "quote", "to": sent[2]}}
     if place := re.search(r"adresse du (.+?) \?|^ajoute (.+?) avec son adresse", said):
-        return {"tool": "search_web", "args": {"question": f"adresse et téléphone : {place[1] or place[2]}"}}
+        # only the address: Pilao says it by itself, without a second turn (ADR-089)
+        question = {"question": f"adresse et téléphone : {place[1] or place[2]}"}
+        return {"tool": "search_web", "args": question, "last": bool(place[1])}
     if "planning de demain" in said:
         tomorrow = re.search(r'"demain": \[?"([\d-]+)"', talk[1]["content"])[1]
         return {"tool": "planning", "args": {"start": tomorrow, "end": tomorrow}}
@@ -138,6 +140,7 @@ def found(request):
     """The answer of a call whose model may search; None for any other call."""
     if not any(t.get("type") == "openrouter:web_search" for t in request.get("tools", [])):
         return None
+    time.sleep(3)  # a real search takes as long: the window says what it is doing
     return {"role": "assistant", "content": f"{FOUND} ([annuaire.example]({PAGE['url']}))",
             "annotations": [{"type": "url_citation", "url_citation": PAGE}]}
 
@@ -391,4 +394,4 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(data)
     def log_message(self, *a): pass
 
-HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()

@@ -3657,7 +3657,10 @@ function fakeMicrophone() {
   await page.goto(`${WEB}/crm`);
   await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
   await order("quelle est l'adresse du consulat d'essai ?");
-  await talk.getByText("6 rue de l'Essai", { exact: false }).last().waitFor();
+  await page.getByText("Je cherche sur Internet…").waitFor(); // what takes time (ADR-089)
+  await talk
+    .getByText(/6 rue de l'Essai.*D'après annuaire\.example, à vérifier\./)
+    .waitFor();
   const site = talk.getByRole("link", { name: /Consulat d'essai — Annuaire/ });
   await site.last().waitFor();
   if (

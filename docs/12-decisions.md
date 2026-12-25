@@ -1113,3 +1113,20 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : passer tout l'assistant à un autre modèle (inutile, et la recherche Google de Gemini ne se limite pas) ; donner la recherche au modèle qui agit (une page pourrait lui donner des ordres) ; un moteur de recherche à part (une clé et un sous-traitant de plus à gérer).
 - **Reste ouvert** : l'information des clients (Q32). Essayé avec le vrai service le 2026-12-25 (`docs/11`).
 - **Statut** : fait, à essayer.
+
+## ADR-089 — Tout le système répond plus vite
+
+- **Date** : 2026-12-25
+- **Contexte** : l'exploitant demande que tout Pilao soit plus rapide, l'assistant compris. Mesuré sur une copie de la base grossie à la taille d'une grande entreprise (700 devis, 600 clients, 1 800 passages, 20 000 annonces) : des pages à 2 et 7 secondes, « Le point du jour » à presque 10 ; chaque travail en arrière-plan attendait 2 secondes avant de commencer et un seul passait à la fois.
+- **Décision** :
+  - **Une page lit tout en une fois.** Les listes ne posent plus une question à la base par ligne (`app/db/lookup.py`), et le filtre par entreprise (`org_id`) n'est construit qu'une fois par session, avec trois règles au lieu d'une par table (`app/core/tenancy.py`). `tests/api/test_page_questions.py` compte les questions : dix lignes de plus n'en ajoutent aucune.
+  - **Plusieurs travaux à la fois** (`app/workers/run.py`). Un processus charge le code une fois et se copie : trois ouvriers pour ce qu'une personne attend, un pour ce que Pilao fait seul (file `background` : annonces, notes, robot du soir), un pour les gros fichiers. Selon la mémoire libre du serveur, il en part moins, jamais zéro par file. Les pages passent avant les travaux (`cpu_shares`).
+  - **Les questions d'un même travail partent ensemble** (`llm.together`, trois au plus) : l'analyse d'un long DCE, un fichier de prix à plusieurs feuilles.
+  - **L'API n'a plus de demi-seconde d'arrêt.** Python reparcourait tout ce qu'il garde, bibliothèque d'IA comprise, chaque fois qu'il libérait sa mémoire, et personne n'était servi pendant ce temps : ce qui est chargé au démarrage est mis à part (`app/core/warm.py`). La bibliothèque d'IA est chargée au démarrage, pas par la première question.
+  - **Les réponses partent compressées** (`app/core/compress.py`), le JSON seulement : un fichier est demandé par morceaux.
+  - **L'assistant** : une question qui ne demande qu'une recherche sur Internet est répondue par Pilao, avec le site, sans second tour du modèle. Quand la réponse prend du temps, la fenêtre dit ce qu'il fait (« Je cherche sur Internet… », « Je lis ce que j'ai trouvé… »).
+  - **Une page ne demande qu'une fois la même chose** (`lib/api.ts`) : les parties d'une page qui s'ouvrent ensemble partagent la même lecture, oubliée dès qu'on écrit.
+- **Mesuré** (même machine, avant → après) : devis 6,1 s → 0,13 s ; tableau de bord du CRM 7 s → 0,4 s ; point du jour 9,6 s → 0,6 s ; tableau de bord 2,4 s → 0,11 s ; un travail court 1,9 s → 0,25 s ; trois travaux de 2 s, 6 s → 2 s ; liste des devis 726 Ko → 55 Ko ; six personnes à la fois, l'attente la plus longue 1,2 s → 0,8 s.
+- **Alternatives écartées** : garder les pages en mémoire (un chiffre périmé vaut moins qu'un chiffre lu en 0,1 s) ; plusieurs processus d'API (les limites par minute et « Je cherche sur Internet… » vivent dans un seul ; à revoir quand il y aura du monde) ; un modèle plus petit pour choisir les outils (déjà écarté, ADR-079) ; couper une analyse moyenne en deux questions (à comparer d'abord avec un vrai modèle : la qualité passe avant).
+- **Reste** : le temps du modèle lui-même (1 à 1,5 s par tour) ne dépend pas de Pilao.
+- **Statut** : fait.
