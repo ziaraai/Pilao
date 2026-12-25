@@ -356,6 +356,7 @@ class QuoteBillingOut(BaseModel):
     invoiced_cents: int  # issued invoices, cancelled ones and credit notes left out
     drafts_cents: int
     remaining_cents: int | None  # what can still be invoiced (drafts counted)
+    deposit_bp: int = 0  # the deposit the quote asked for (ADR-090)
     invoices: list[InvoiceItemOut]
 
 

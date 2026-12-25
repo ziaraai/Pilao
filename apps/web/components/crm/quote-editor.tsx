@@ -18,7 +18,14 @@ import {
 } from "@/lib/consultation";
 import { parisToday } from "@/lib/crm-execution";
 import { useAction, useApi } from "@/lib/hooks";
-import type { CrmClient, CrmClientItem, CrmQuote, Rates } from "@/lib/types";
+import { parsePercent, percentInput } from "@/lib/invoices";
+import type {
+  CrmClient,
+  CrmClientItem,
+  CrmQuote,
+  DocumentSettings,
+  Rates,
+} from "@/lib/types";
 
 /**
  * A quote made in the CRM (ADR-058): a client and its address, an object, the lines with
@@ -43,8 +50,25 @@ export function QuoteEditor({
       : [emptyRow()],
   );
   const [global, setGlobal] = useState(quote?.global_price ?? false);
-  const [validity, setValidity] = useState(String(quote?.validity_days ?? 30));
-  const [vat, setVat] = useState(quote?.vat_bp ?? 2000);
+  // a new quote starts with the company's own values (ADR-090), until one is typed
+  const settings = useApi<DocumentSettings>(
+    quote ? null : "/document-settings",
+  );
+  const starts = settings.data;
+  const [validityTyped, setValidity] = useState<string | null>(null);
+  const [vatChosen, setVat] = useState<number | null>(null);
+  const [depositTyped, setDeposit] = useState<string | null>(null);
+  const validity =
+    validityTyped ??
+    String(quote?.validity_days ?? starts?.quote_validity_days ?? 30);
+  const vat =
+    vatChosen ??
+    quote?.vat_bp ??
+    (starts?.vat_regime === "franchise" ? 0 : starts?.quote_vat_bp) ??
+    2000;
+  const deposit =
+    depositTyped ??
+    percentInput(quote?.deposit_bp ?? starts?.quote_deposit_bp ?? 0);
   const [number, setNumber] = useState(quote?.number ?? "");
   const imported = Boolean(quote?.source_file_id); // made before Pilao: its own date
   const [dated, setDated] = useState(quote?.issued_on ?? "");
@@ -70,6 +94,9 @@ export function QuoteEditor({
     const days = Number(validity);
     if (!Number.isInteger(days) || days < 1 || days > 365)
       return setBad("Validité : un nombre de jours entre 1 et 365.");
+    const depositBp = parsePercent(deposit);
+    if (depositBp === null || depositBp > 10_000)
+      return setBad("Acompte : un pourcentage de 0 à 100.");
     if (imported && !dated) return setBad("Indiquez la date du devis.");
     const numberError = quoteNumberError(number);
     if (numberError) return setBad(numberError);
@@ -83,9 +110,10 @@ export function QuoteEditor({
       lines: addedFromRows(rows),
       validity_days: days,
       vat_bp: vat,
+      deposit_bp: depositBp,
       global_price: global,
       ...(imported ? { dated_on: dated } : {}),
-      // new: empty lets Pilao propose the number; changed: empty goes back to Pilao's
+      // new: empty takes the number proposed; changed: empty goes back to the series
       number: quote ? number.trim() : number.trim() || null,
     };
     const saved = await save.run(() =>
@@ -168,7 +196,11 @@ export function QuoteEditor({
             id="quote-number"
             value={number}
             maxLength={QUOTE_NUMBER_MAX + 10}
-            placeholder={quote?.proposed_number ?? "Proposé par Pilao"}
+            placeholder={
+              quote
+                ? (quote.proposed_number ?? "Le suivant de la série")
+                : (starts?.quote.next_number ?? "Le suivant de la série")
+            }
             onChange={(e) => setNumber(e.target.value)}
           />
         </Field>
@@ -203,6 +235,15 @@ export function QuoteEditor({
               </option>
             ))}
           </Select>
+        </Field>
+        <Field label="Acompte à la commande (%)" htmlFor="quote-deposit">
+          <Input
+            id="quote-deposit"
+            inputMode="decimal"
+            value={deposit}
+            placeholder="aucun"
+            onChange={(e) => setDeposit(e.target.value)}
+          />
         </Field>
       </div>
       {bad && <p className="text-sm text-red-700">{bad}</p>}

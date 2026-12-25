@@ -12,6 +12,7 @@ import { QuoteStagePanel } from "@/components/crm/quote-stage";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { apiDone } from "@/lib/api";
 import { vatLabel } from "@/lib/consultation";
+import { roundHalfUp } from "@/lib/invoices";
 import { marginText, validUntilText } from "@/lib/crm";
 import { parisToday } from "@/lib/crm-execution";
 import { formatCents, formatDate } from "@/lib/format";
@@ -47,6 +48,21 @@ function Totals({ quote }: { quote: CrmQuote }) {
           <dd className="font-semibold">
             {formatCents(quote.total_ttc_cents)}
           </dd>
+          {!!quote.deposit_bp && quote.total_ttc_cents != null && (
+            <>
+              <dt className="text-slate-600">
+                Acompte {vatLabel(quote.deposit_bp)}
+              </dt>
+              <dd>
+                {formatCents(
+                  roundHalfUp(
+                    (quote.total_ttc_cents * quote.deposit_bp) / 10000,
+                  ),
+                )}{" "}
+                TTC à la commande
+              </dd>
+            </>
+          )}
         </>
       )}
       {quote.options_total_cents > 0 && (

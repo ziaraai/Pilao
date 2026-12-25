@@ -1412,14 +1412,17 @@ export type Inclusion = {
 };
 export type Quote = {
   id: string;
-  /** The company's own number, or Pilao's D-AAAA-NNNN (``proposed_number``). */
+  /** The company's own number, or the one of its series (``proposed_number``). */
   number: string;
-  proposed_number?: string;
+  /** Null: this quote never took a number of the series (its own was typed at once). */
+  proposed_number?: string | null;
   status: "drafting" | "ready" | "error";
   error: string | null;
   inclusions: Inclusion[];
   validity_days: number;
   vat_bp: number;
+  /** Asked with the order, a share of the total with VAT (3000 = 30 %). */
+  deposit_bp?: number;
   total_ht_cents: number | null;
   vat_cents: number | null;
   total_ttc_cents: number | null;
@@ -2057,12 +2060,42 @@ export type BillingSettings = {
   products_markup_bp: number;
   mediator: string | null;
   insurer: string | null;
-  invoice_prefix: string;
-  start_seq: number | null;
   footer: string | null;
   /** The last invoice issued this year, and the number the next one will take. */
   last_number: string | null;
   next_number: string;
+};
+
+/** « Devis et factures » (ADR-090): how the documents look, are numbered and start. */
+export type SeriesKey = "quote" | "invoice" | "credit" | "order";
+export type SeriesNumbers = {
+  prefix: string;
+  /** The counter the series would give now, and what the next document takes. */
+  next: number;
+  next_number: string;
+  last_number: string | null;
+  /** Quotes: the number the company typed itself, which leads for now. */
+  follows: string | null;
+};
+export type DocumentSettings = {
+  template: "classique" | "moderne" | "epure";
+  line_numbers: boolean;
+  section_totals: boolean;
+  number_year: "yyyy" | "yy" | "none";
+  number_digits: number;
+  number_separator: "-" | "";
+  quote: SeriesNumbers;
+  invoice: SeriesNumbers;
+  credit: SeriesNumbers;
+  order: SeriesNumbers;
+  quote_validity_days: number;
+  quote_vat_bp: number;
+  quote_deposit_bp: number;
+  quote_terms: string | null;
+  payment_methods: string | null;
+  vat_regime: VatRegime;
+  has_logo: boolean;
+  brand_color: string | null;
 };
 
 export type InvoiceKind = "contract" | "quote" | "project" | "free" | "credit";
@@ -2182,6 +2215,8 @@ export type QuoteBilling = {
   invoiced_cents: number;
   drafts_cents: number;
   remaining_cents: number | null;
+  /** The deposit the quote asked for (3000 = 30 %). */
+  deposit_bp?: number;
   invoices: InvoiceItem[];
 };
 export type ProjectTime = {

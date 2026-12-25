@@ -311,6 +311,7 @@ def quote_billing(db: Session, quote: Quote) -> QuoteBillingOut:
         invoiced_cents=invoiced,
         drafts_cents=drafts,
         remaining_cents=None if agreed is None else agreed - invoiced - drafts,
+        deposit_bp=quote.deposit_bp,
         invoices=list_invoices(db, "all", quote_id=quote.id).items,
     )
 

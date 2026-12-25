@@ -14,7 +14,6 @@ import {
   LATE_LABEL,
   lineTotal,
   linesFromRows,
-  nextNumberPreview,
   parsePercent,
   quotePartPreview,
   percentInput,
@@ -107,13 +106,6 @@ describe("invoices", () => {
 });
 
 describe("billing settings", () => {
-  it("shows the next number as typed", () => {
-    expect(nextNumberPreview("F", "", "F-2027-0012")).toBe("F-2027-0012");
-    expect(nextNumberPreview("fa", "", "F-2027-0012")).toBe("FA-2027-0012");
-    expect(nextNumberPreview("F", "150", "F-2027-0012")).toBe("F-2027-0150");
-    expect(nextNumberPreview("", "x", "F-2027-0012")).toBe("F-2027-0012");
-  });
-
   it("reads a markup in percent", () => {
     expect(parsePercent("20")).toBe(2000);
     expect(parsePercent("12,5 %")).toBe(1250);

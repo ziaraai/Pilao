@@ -17,6 +17,7 @@ import {
   rowsFromAdded,
   vatLabel,
 } from "@/lib/consultation";
+import { parsePercent, percentInput } from "@/lib/invoices";
 import type { TabId } from "@/lib/dossier";
 import { formatCents, formatDateTime } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -202,6 +203,7 @@ function ReadyQuote({
   );
   const [global, setGlobal] = useState(quote.global_price ?? false);
   const [vat, setVat] = useState(quote.vat_bp);
+  const [deposit, setDeposit] = useState(percentInput(quote.deposit_bp ?? 0));
   const [items, setItems] = useState<Inclusion[]>(quote.inclusions);
   const [added, setAdded] = useState("");
   const [bad, setBad] = useState<string | null>(null);
@@ -213,6 +215,9 @@ function ReadyQuote({
     const days = Number(validity);
     if (!Number.isInteger(days) || days < 1 || days > 365)
       return setBad("Validité : un nombre de jours entre 1 et 365.");
+    const depositBp = parsePercent(deposit);
+    if (depositBp === null || depositBp > 10_000)
+      return setBad("Acompte : un pourcentage de 0 à 100.");
     const numberError = quoteNumberError(number);
     if (numberError) return setBad(numberError);
     if (Object.keys(addedErrors(lines)).length)
@@ -225,11 +230,12 @@ function ReadyQuote({
       api<Quote>(`/bids/${bidId}/quote`, {
         method: "PUT",
         json: {
-          number: number.trim(), // "" goes back to Pilao's number
+          number: number.trim(), // "" goes back to the series
           added_lines: addedFromRows(lines),
           global_price: global,
           validity_days: days,
           vat_bp: vat,
+          deposit_bp: depositBp,
           inclusions: [...items, ...extra],
         },
       }),
@@ -367,13 +373,13 @@ function ReadyQuote({
           </section>
           <AddedLines rows={lines} onChange={setLines} lumpSum={lumpSum} />
           <GlobalPriceBox checked={global} onChange={setGlobal} />
-          <div className="grid gap-3 sm:grid-cols-[14rem_10rem_10rem]">
+          <div className="grid gap-3 sm:grid-cols-[14rem_9rem_9rem_9rem]">
             <Field label="N° du devis" htmlFor="quote-number">
               <Input
                 id="quote-number"
                 value={number}
                 maxLength={QUOTE_NUMBER_MAX + 10}
-                placeholder={quote.proposed_number}
+                placeholder={quote.proposed_number ?? "Le suivant de la série"}
                 onChange={(e) => setNumber(e.target.value)}
               />
             </Field>
@@ -398,11 +404,20 @@ function ReadyQuote({
                 ))}
               </Select>
             </Field>
+            <Field label="Acompte (%)" htmlFor="quote-deposit">
+              <Input
+                id="quote-deposit"
+                inputMode="decimal"
+                value={deposit}
+                placeholder="aucun"
+                onChange={(e) => setDeposit(e.target.value)}
+              />
+            </Field>
           </div>
           {quote.proposed_number && number.trim() !== quote.proposed_number && (
             <p className="text-xs text-slate-500">
-              Numéro de Pilao : {quote.proposed_number} (videz la case pour le
-              reprendre).
+              Numéro de votre série : {quote.proposed_number} (videz la case
+              pour le reprendre).
             </p>
           )}
           {bad && <p className="text-xs text-red-700">{bad}</p>}

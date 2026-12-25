@@ -42,6 +42,19 @@ from app.workers.queue import get_job_queue
 PARIS = ZoneInfo("Europe/Paris")
 
 
+def template_pictures(folder: Path) -> int:
+    """The three pictures shown in « Devis et factures » (apps/web/public/modeles), made by the
+    real generator: to run again when a template changes."""
+    from app.exports.pdf import get_pdf_converter
+    from app.services.document_settings import example_pictures
+
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, picture in example_pictures(get_pdf_converter()).items():
+        (folder / f"{name}.webp").write_bytes(picture)
+        print(f"{name}.webp : {len(picture) // 1024} Ko")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -64,6 +77,8 @@ def main(argv: list[str] | None = None) -> int:
     fb.add_argument("--csv", type=Path, default=None, help="écrire aussi les avis en CSV")
     mail = commands.add_parser("send-test-email", help="vérifier l'envoi des e-mails (SMTP)")
     mail.add_argument("to")
+    pic = commands.add_parser("template-pictures", help="images des modèles de devis (site)")
+    pic.add_argument("folder", type=Path)
     imp = commands.add_parser("import-tenders", help="importer les annonces BOAMP / TED")
     imp.add_argument("--source", choices=["ted", "boamp"], default=None)
     imp.add_argument("--since", type=date.fromisoformat, default=None, help="AAAA-MM-JJ")
@@ -87,6 +102,8 @@ def main(argv: list[str] | None = None) -> int:
         return admin_access(args)
     if args.command == "send-test-email":
         return send_test_email(args.to)
+    if args.command == "template-pictures":
+        return template_pictures(args.folder)
     if args.command == "eval-models":
         return eval_models(args)
     if args.command == "compare-search":

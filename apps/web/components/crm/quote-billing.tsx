@@ -12,6 +12,7 @@ import { useApi } from "@/lib/hooks";
 import {
   QUOTE_PART_LABELS,
   parsePercent,
+  percentInput,
   quotePartPreview,
 } from "@/lib/invoices";
 import type { Invoice, QuoteBilling, QuotePart } from "@/lib/types";
@@ -40,7 +41,9 @@ export function QuoteBillingWindow({
     billing.invoiced_cents + billing.drafts_cents > 0 ? "progress" : "advance",
   );
   const [byAmount, setByAmount] = useState(false);
-  const [percent, setPercent] = useState("30");
+  const [percent, setPercent] = useState(
+    percentInput(billing.deposit_bp ?? 0) || "30",
+  );
   const [amount, setAmount] = useState("");
   const agreed = billing.agreed_cents ?? 0;
   const invoiced = billing.invoiced_cents + billing.drafts_cents;

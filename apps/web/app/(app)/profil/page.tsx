@@ -3,10 +3,10 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
 
-import { BillingSettingsCard } from "@/components/profile/billing-settings";
 import { CompanyIdentity } from "@/components/profile/company-identity";
 import { CadencesCard } from "@/components/profile/cadences";
 import { DceMailCard } from "@/components/dce-mail";
+import { DocumentSettingsCards } from "@/components/profile/document-settings";
 import { DceRetrievalSettings } from "@/components/profile/dce-retrieval";
 import { DataRights } from "@/components/profile/data-rights";
 import { PlanCredits } from "@/components/profile/plan-credits";
@@ -40,7 +40,7 @@ const TABS = [
   { id: "moyens", label: "Moyens", keys: ["human_resources", "equipment"] },
   { id: "certifications", label: "Certifications", keys: ["certifications"] },
   { id: "references", label: "Références", keys: ["references"] },
-  { id: "facturation", label: "Facturation", keys: [] },
+  { id: "facturation", label: "Devis et factures", keys: [] },
   { id: "utilisateurs", label: "Utilisateurs", keys: [] },
   { id: "formule", label: "Formule et crédits", keys: [] },
   { id: "donnees", label: "Vos données", keys: [] },
@@ -267,7 +267,7 @@ function ProfileTabs() {
         {current === "references" && (
           <References onChange={completeness.reload} />
         )}
-        {current === "facturation" && crm && <BillingSettingsCard />}
+        {current === "facturation" && <DocumentSettingsCards crm={crm} />}
         {current === "utilisateurs" && <Members />}
         {current === "formule" && <PlanCredits />}
         {current === "donnees" && <DataRights />}

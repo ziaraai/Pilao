@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { Alert, Button, Card, Field, Input, Textarea } from "@/components/ui";
 import { api, ApiError, errorMessage } from "@/lib/api";
-import { nextNumberPreview, parsePercent, percentInput } from "@/lib/invoices";
+import { parsePercent, percentInput } from "@/lib/invoices";
 import { useApi } from "@/lib/hooks";
 import type { BillingSettings, VatRegime } from "@/lib/types";
 
@@ -17,7 +17,6 @@ type Text =
   | "bic"
   | "penalty_text"
   | "mediator"
-  | "invoice_prefix"
   | "footer";
 
 const FRANCHISE = "TVA non applicable, art. 293 B du CGI";
@@ -32,9 +31,9 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * The « Facturation » tab of the Profile (CRM, lot 3, ADR-060): the mentions the law asks on
- * an invoice, the payment terms, the VAT, the mediator for a person, the markup of the
- * products, the numbering and the free text at the bottom. A mention left empty is never
+ * The billing of the company (CRM, lot 3, ADR-060): the mentions the law asks on an invoice,
+ * the payment terms, the VAT, the mediator for a person, the markup of the products and the
+ * free text at the bottom. How the documents look and are numbered: ``document-settings.tsx``. A mention left empty is never
  * invented: the invoice that needs it waits for it.
  */
 export function BillingSettingsCard() {
@@ -42,7 +41,7 @@ export function BillingSettingsCard() {
   if (settings.error) return <Alert tone="danger">{settings.error}</Alert>;
   if (!settings.data) return null;
   return (
-    <Card title="Facturation" color="brand" icon="invoice">
+    <Card title="Mentions et paiement" color="brand" icon="invoice">
       <BillingSettingsForm
         settings={settings.data}
         onSaved={(s) => settings.setData(s)}
@@ -67,7 +66,6 @@ export function BillingSettingsForm({
     bic: settings.bic ?? "",
     penalty_text: settings.penalty_text,
     mediator: settings.mediator ?? "",
-    invoice_prefix: settings.invoice_prefix,
     footer: settings.footer ?? "",
   });
   const [days, setDays] = useState(String(settings.payment_days));
@@ -75,9 +73,6 @@ export function BillingSettingsForm({
   const [debits, setDebits] = useState(settings.vat_on_debits);
   const [markup, setMarkup] = useState(
     percentInput(settings.products_markup_bp),
-  );
-  const [startSeq, setStartSeq] = useState(
-    settings.start_seq?.toString() ?? "",
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -117,9 +112,6 @@ export function BillingSettingsForm({
     const dayCount = Number(days);
     if (!/^\d{1,2}$/.test(days.trim()) || dayCount > 60)
       local.payment_days = "Un nombre de jours de 0 à 60.";
-    const seq = startSeq.trim();
-    if (seq && !/^\d{1,6}$/.test(seq))
-      local.start_seq = "Un nombre entier, par exemple 118.";
     setErrors(local);
     if (Object.keys(local).length) return;
     setBusy(true);
@@ -132,17 +124,13 @@ export function BillingSettingsForm({
           vat_regime: regime,
           vat_on_debits: debits,
           products_markup_bp: markupBp,
-          start_seq: seq ? Number(seq) : null,
         },
       });
       setSaved(true);
-      setStartSeq(next.start_seq?.toString() ?? "");
       onSaved(next);
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length)
         setErrors(err.fields);
-      else if (err instanceof ApiError && err.code === "number_passed")
-        setErrors({ start_seq: err.message });
       else setError(errorMessage(err));
     } finally {
       setBusy(false);
@@ -152,7 +140,7 @@ export function BillingSettingsForm({
   return (
     <form className="space-y-6" onSubmit={submit} noValidate>
       <p className="text-sm text-slate-600">
-        Ces informations figurent sur chacune de vos factures. Une mention
+        Ces informations figurent sur vos devis et vos factures. Une mention
         obligatoire laissée vide bloque l&apos;émission de la facture qui en a
         besoin : Pilao ne l&apos;invente jamais.
       </p>
@@ -292,44 +280,6 @@ export function BillingSettingsForm({
             onChange={(e) => setMarkup(e.target.value)}
           />
         </Field>
-      </Group>
-
-      <Group title="Numérotation">
-        <div className="grid gap-4 sm:grid-cols-2">
-          {input(
-            "invoice_prefix",
-            "Préfixe des factures",
-            "1 à 10 lettres ou chiffres ; « AV » est réservé aux avoirs.",
-          )}
-          <Field
-            label="Prochain numéro (facultatif)"
-            htmlFor="billing-start_seq"
-            hint="Pour suivre la numérotation de votre ancien logiciel."
-            error={errors.start_seq}
-          >
-            <Input
-              id="billing-start_seq"
-              inputMode="numeric"
-              placeholder="Ex. : 118"
-              value={startSeq}
-              aria-invalid={Boolean(errors.start_seq)}
-              onChange={(e) => setStartSeq(e.target.value)}
-            />
-          </Field>
-        </div>
-        <p className="text-sm text-slate-700" aria-live="polite">
-          Prochaine facture :{" "}
-          <strong>
-            {nextNumberPreview(
-              text.invoice_prefix,
-              startSeq,
-              settings.next_number,
-            )}
-          </strong>
-          {settings.last_number && (
-            <> · Dernière émise : {settings.last_number}</>
-          )}
-        </p>
       </Group>
 
       <Group title="Bas de facture">

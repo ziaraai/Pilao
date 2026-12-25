@@ -66,6 +66,7 @@ describe("modules", () => {
       "Factures",
       "Statistiques",
       "Équipe",
+      "Réglages",
       "Profil",
     ]);
     expect(visibleNav(["crm"])[0].href).toBe("/crm");
@@ -109,6 +110,7 @@ describe("modules", () => {
       "Factures",
       "Statistiques",
       "Équipe",
+      "Réglages",
     ]);
     expect(menuGroups(ALL)[1].items.map((n) => n.href)).toContain(
       "/crm/planning",
@@ -190,10 +192,11 @@ describe("modules", () => {
     expect(visibleProfileTabs(["veille"], ids)).toEqual(ids);
   });
 
-  it("shows « Facturation » with the CRM only", () => {
+  it("shows « Devis et factures » where quotes are made", () => {
     const ids = ["identite", "facturation", "utilisateurs"];
     expect(visibleProfileTabs(["crm"], ids)).toEqual(ids);
-    expect(visibleProfileTabs(["veille", "reponse"], ids)).toEqual([
+    expect(visibleProfileTabs(["veille", "reponse"], ids)).toEqual(ids);
+    expect(visibleProfileTabs(["veille"], ids)).toEqual([
       "identite",
       "utilisateurs",
     ]);

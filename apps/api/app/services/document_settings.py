@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from PIL import Image
 from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
@@ -19,7 +20,7 @@ from app.documents import render
 from app.domain.crm_billing import totals, vat_breakdown
 from app.domain.numbering import SERIES, Series
 from app.domain.quote import QuoteRow, QuoteTable, fingerprint
-from app.exports.commercial_docx import Look
+from app.exports.commercial_docx import TEMPLATES, Look
 from app.exports.invoice_docx import InvoiceDocData, build_invoice
 from app.exports.pdf import PdfConverter, PdfUnavailable
 from app.exports.quote_docx import QuoteDocData, build_quote
@@ -27,6 +28,7 @@ from app.schemas.document_settings import (
     DocumentPreviewIn,
     DocumentSettingsIn,
     DocumentSettingsOut,
+    SeriesIn,
     SeriesOut,
 )
 from app.services import credits, numbers, quotes
@@ -261,6 +263,44 @@ def preview(
         raise ApiError(503, "no_preview", NO_PREVIEW) from exc
     finally:
         _one_preview.release()
+
+
+def example_pictures(converter: PdfConverter) -> dict[str, bytes]:
+    """The quote of an example company under each template, small: the pictures of the choice."""
+    org = Organization(
+        name="Exemple Propreté",
+        legal_form="SAS",
+        siret="12345678900012",
+        address_line="12 rue des Lilas",
+        postal_code="69003",
+        city="Lyon",
+        contact_email="contact@exemple.fr",
+        phone="04 00 00 00 00",
+    )
+    row = OrgBillingSettings(vat_regime="normal", capital="10 000 €", vat_on_debits=False)
+    out: dict[str, bytes] = {}
+    for template in TEMPLATES:
+        data = DocumentPreviewIn(
+            template=template,
+            quote=SeriesIn(prefix="D"),
+            invoice=SeriesIn(prefix="F"),
+            credit=SeriesIn(prefix="AV"),
+            order=SeriesIn(prefix="BC"),
+            quote_deposit_bp=3000,
+        )
+        look = Look(template=template, color="#1f4e79")
+        number = data.number_format().write("D", paris_today().year, 1)
+        docx = build_quote(_sample_quote(org, row, data, look, number)).to_bytes()
+        out[template] = _small(render.draw(io.BytesIO(converter.convert(docx)), 1))
+    return out
+
+
+def _small(picture: bytes, width: int = 620) -> bytes:
+    with Image.open(io.BytesIO(picture)) as image:
+        size = (width, round(image.height * width / image.width))
+        kept = io.BytesIO()
+        image.convert("RGB").resize(size, Image.Resampling.LANCZOS).save(kept, "WEBP", quality=82)
+    return kept.getvalue()
 
 
 # ---------- the drafts, under another template ----------------------------------------------

@@ -134,21 +134,6 @@ export function budgetBarWidth(bp: number): number {
   return Math.min(100, Math.max(0, Math.round(bp / 100)));
 }
 
-/** « Prochaine facture : … » as typed: the prefix and the next number replace those the server
- * gives (« F-2027-0012 »); what is not valid yet keeps the server's. */
-export function nextNumberPreview(
-  prefix: string,
-  startSeq: string,
-  serverNext: string,
-): string {
-  const [given, year, seq] = serverNext.split("-");
-  const p = prefix.trim().toUpperCase();
-  const typed = startSeq.trim();
-  const n = /^\d{1,6}$/.test(typed) && Number(typed) > 0 ? Number(typed) : null;
-  const number = n == null ? seq : String(n).padStart(4, "0");
-  return `${/^[A-Z0-9]{1,10}$/.test(p) ? p : given}-${year}-${number}`;
-}
-
 /** « 12,5 % » → 1250 basis points; empty → 0; anything else → null. */
 export function parsePercent(text: string): number | null {
   const t = text.replace("%", "").replace(/\s/g, "").replace(",", ".");
