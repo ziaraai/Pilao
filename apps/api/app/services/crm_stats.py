@@ -14,6 +14,7 @@ from openpyxl import Workbook
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.db.lookup import by_id
 from app.db.models import (
     CrmAgent,
     CrmClient,
@@ -45,7 +46,7 @@ from app.schemas.crm_stats import (
     StatsOut,
 )
 from app.services import crm_quotes
-from app.services.crm_follow_up import Costs, with_purchases
+from app.services.crm_follow_up import Costs, Spent, with_purchases
 from app.services.crm_orders import project_purchases
 from app.services.documents import PARIS
 
@@ -146,7 +147,8 @@ def build(db: Session, org_id: uuid.UUID, year: int, today: date) -> StatsOut:
     visits = db.scalars(
         select(CrmVisit).where(CrmVisit.org_id == org_id, CrmVisit.day.between(first, last))
     ).all()
-    costs = Costs(db, visits, labour)
+    spent = Spent(db, visits)
+    costs = Costs(spent, visits, labour)
     collected = db.scalar(
         select(func.coalesce(func.sum(CrmInvoicePayment.amount_cents), 0)).where(
             CrmInvoicePayment.org_id == org_id, CrmInvoicePayment.paid_on.between(first, last)
@@ -181,7 +183,7 @@ def build(db: Session, org_id: uuid.UUID, year: int, today: date) -> StatsOut:
         ),
         top_clients=top,
         profitability=_profitability(
-            db, org_id, visits, labour, clients, by_contract, by_project, first, until, today
+            db, org_id, visits, spent, labour, clients, by_contract, by_project, first, until, today
         ),
         agents=_agents(db, org_id, year, labour),
         quotes=_quotes(db, org_id, year, labour, today),
@@ -193,6 +195,7 @@ def _profitability(
     db: Session,
     org_id: uuid.UUID,
     visits: Sequence[CrmVisit],
+    spent: Spent,
     labour: int | None,
     clients: dict[uuid.UUID, CrmClient],
     by_contract: dict[uuid.UUID, int],
@@ -221,7 +224,7 @@ def _profitability(
             continue
         sold = period_revenue_cents(k.annual_price_cents, _contract_days(k, first, until))
         invoiced = by_contract.get(k.id, 0)
-        costs = Costs(db, of_contract.get(k.id, []), labour)
+        costs = Costs(spent, of_contract.get(k.id, []), labour)
         client = clients.get(k.client_id)
         rows.append(
             ProfitRowOut(
@@ -239,11 +242,13 @@ def _profitability(
 
     project_ids = set(by_project) | set(of_project)
     purchases = project_purchases(db, list(project_ids))
-    for p in db.scalars(select(CrmProject).where(CrmProject.id.in_(project_ids))):
-        quote = db.get(Quote, p.quote_id) if p.quote_id else None
-        sold_p = crm_quotes.quote_total(db, quote) if quote is not None else None
+    projects = by_id(db, CrmProject, project_ids).values()
+    quotes = by_id(db, Quote, [p.quote_id for p in projects])
+    totals = crm_quotes.totals_of(db, list(quotes.values()))
+    for p in projects:
+        sold_p = totals.get(p.quote_id) if p.quote_id else None
         invoiced = by_project.get(p.id, 0)
-        costs = Costs(db, of_project.get(p.id, []), labour)
+        costs = Costs(spent, of_project.get(p.id, []), labour)
         cost = with_purchases(costs, purchases.get(p.id, 0))
         client = clients.get(p.client_id)
         rows.append(
@@ -330,15 +335,16 @@ def _quotes(
         if waits
         else None
     )
-    won_pairs = []
-    for q in won:
-        total = crm_quotes.quote_total(db, q)
-        won_pairs.append((crm_quotes.quote_out(db, q, labour, today).margin_bp, total))
+    totals = crm_quotes.totals_of(db, decided)
+    known = crm_quotes.around(db, won)
+    won_pairs = [
+        (crm_quotes.quote_out(db, q, labour, today, known).margin_bp, totals[q.id]) for q in won
+    ]
     return QuoteYearOut(
         success_rate_bp=success_rate_bp(len(won), len(lost)),
         average_decision_days=average_days,
         won_ht_cents=sum(total or 0 for _, total in won_pairs),
-        lost_ht_cents=sum(crm_quotes.quote_total(db, q) or 0 for q in lost),
+        lost_ht_cents=sum(totals[q.id] or 0 for q in lost),
         average_margin_bp=weighted_margin_bp(won_pairs),
     )
 

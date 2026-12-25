@@ -16,21 +16,18 @@ from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
 from sqlalchemy import event
-from sqlalchemy.orm import ORMExecuteState, Session, with_loader_criteria
+from sqlalchemy.orm import LoaderCriteriaOption, ORMExecuteState, Session, with_loader_criteria
 from sqlalchemy.sql.elements import BindParameter, ClauseElement
 
-from app.db.base import Base, TenantOwned
+from app.db.base import OptionalOrgScoped, OrgScoped, TenantOwned
 from app.db.models.organization import Organization
 
 _KEY = "org_id"
+_RULES = "org_rules"
 
 
 class TenancyViolation(Exception):
     """A write targeted an organization other than the session's organization."""
-
-
-def _tenant_models() -> list[type[TenantOwned]]:
-    return [m.class_ for m in Base.registry.mappers if issubclass(m.class_, TenantOwned)]
 
 
 def _foreign(obj: object, org_id: uuid.UUID) -> bool:
@@ -74,6 +71,23 @@ def _org_assignments(state: ORMExecuteState) -> Iterator[object]:
                 yield value.value if isinstance(value, BindParameter) else value
 
 
+def _rules(session: Session, org_id: uuid.UUID) -> tuple[LoaderCriteriaOption, ...]:
+    """The filter, made once for a session and its company (ADR-089): one rule for each of the
+    two kinds of tables, instead of one per table at every question asked."""
+    kept: tuple[uuid.UUID, tuple[LoaderCriteriaOption, ...]] | None = session.info.get(_RULES)
+    if kept is not None and kept[0] == org_id:
+        return kept[1]
+    rules = (
+        with_loader_criteria(OrgScoped, lambda cls: cls.org_id == org_id, include_aliases=True),
+        with_loader_criteria(
+            OptionalOrgScoped, lambda cls: cls.org_id == org_id, include_aliases=True
+        ),
+        with_loader_criteria(Organization, Organization.id == org_id, include_aliases=True),
+    )
+    session.info[_RULES] = (org_id, rules)
+    return rules
+
+
 @event.listens_for(Session, "do_orm_execute")
 def _filter_by_org(state: ORMExecuteState) -> None:
     org_id = state.session.info.get(_KEY)
@@ -84,13 +98,7 @@ def _filter_by_org(state: ORMExecuteState) -> None:
             if isinstance(value, ClauseElement) or value != org_id:
                 raise TenancyViolation("statement assigns org_id of another org")
     if state.is_select or state.is_update or state.is_delete:
-        state.statement = state.statement.options(
-            *(
-                with_loader_criteria(model, model.org_id == org_id, include_aliases=True)
-                for model in _tenant_models()
-            ),
-            with_loader_criteria(Organization, Organization.id == org_id, include_aliases=True),
-        )
+        state.statement = state.statement.options(*_rules(state.session, org_id))
 
 
 @event.listens_for(Session, "before_flush")

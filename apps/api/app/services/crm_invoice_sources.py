@@ -272,12 +272,13 @@ def _percent(bp: int) -> str:
     return text.replace(".", ",")
 
 
-def _quote_invoices(db: Session, quote: Quote) -> Sequence[CrmInvoice]:
-    """The quote's invoices that count: drafts and issued ones, cancelled ones left out."""
+def _quote_invoices(db: Session, *quotes_asked: Quote) -> Sequence[CrmInvoice]:
+    """The invoices of a quote (or of some) that count: drafts and issued ones, cancelled ones
+    left out."""
     return db.scalars(
         select(CrmInvoice)
         .where(
-            CrmInvoice.quote_id == quote.id,
+            CrmInvoice.quote_id.in_([q.id for q in quotes_asked]),
             CrmInvoice.kind == "quote",
             CrmInvoice.status != "cancelled",
         )
@@ -286,11 +287,18 @@ def _quote_invoices(db: Session, quote: Quote) -> Sequence[CrmInvoice]:
 
 
 def quote_remaining(db: Session, quote: Quote) -> int | None:
-    """What is left to invoice on a quote (HT): agreed − issued − drafts; None without total."""
-    agreed = crm_quotes.quote_total(db, quote)
-    if agreed is None:
-        return None
-    return agreed - sum(i.total_ht_cents for i in _quote_invoices(db, quote))
+    return remaining_of(db, [quote])[quote.id]
+
+
+def remaining_of(db: Session, rows: Sequence[Quote]) -> dict[uuid.UUID, int | None]:
+    """What is left to invoice on each quote (HT): agreed − issued − drafts; None without
+    total."""
+    left = crm_quotes.totals_of(db, rows)
+    for invoice in _quote_invoices(db, *rows):
+        agreed = left[invoice.quote_id] if invoice.quote_id else None
+        if invoice.quote_id and agreed is not None:
+            left[invoice.quote_id] = agreed - invoice.total_ht_cents
+    return left
 
 
 def quote_billing(db: Session, quote: Quote) -> QuoteBillingOut:

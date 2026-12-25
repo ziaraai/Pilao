@@ -1,11 +1,14 @@
 import uuid
+from typing import Any
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import Select, event, select, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
-from app.core.tenancy import TenancyViolation, scope_session
+from app.core import tenancy
+from app.core.tenancy import TenancyViolation, scope_session, unscope_session
+from app.db.base import Base, TenantOwned
 from app.db.models import AuditLog, File, Job, Organization, User
 
 
@@ -158,3 +161,73 @@ def test_deleting_org_cascades(db: Session) -> None:
     db.execute(text("DELETE FROM organizations WHERE id = :i"), {"i": a.id})
     for table in ("users", "files", "audit_logs", "jobs"):
         assert db.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
+
+
+def _filters(db: Session, statement: Select[Any]) -> str:
+    seen: list[str] = []
+    bind = db.get_bind()
+
+    def note(_c: Any, _cu: Any, sql: str, *_: Any) -> None:
+        seen.append(sql)
+
+    event.listen(bind, "before_cursor_execute", note)
+    try:
+        db.execute(statement).all()
+    finally:
+        event.remove(bind, "before_cursor_execute", note)
+    return " ".join(seen[-1].split())
+
+
+def test_every_table_of_a_company_is_filtered(db: Session) -> None:
+    """One rule covers them all (ADR-089): none may be left out, an alias or a join included."""
+    a = make_org(db, 1)
+    scope_session(db, a.id)
+    models = [m.class_ for m in Base.registry.mappers if issubclass(m.class_, TenantOwned)]
+    assert len(models) > 70
+    for model in models:
+        table = model.__tablename__
+        assert f"WHERE {table}.org_id = " in _filters(db, select(model.id)), table
+        other = aliased(model, name="autre")
+        assert "WHERE autre.org_id = " in _filters(db, select(other.id)), table
+        joined = select(User.id).outerjoin(other, other.org_id == User.org_id)
+        assert "AND autre.org_id = " in _filters(db, joined), table
+    assert "WHERE organizations.id = " in _filters(db, select(Organization.id))
+
+
+def test_the_filter_is_the_one_of_the_session_at_hand(db: Session) -> None:
+    """The same question asked for one company then another, the rule being kept ready."""
+    a, b = make_org(db, 1), make_org(db, 2)
+    make_file(db, a, "a/1")
+    make_file(db, b, "b/1")
+    question = select(File.storage_key)
+    for _ in range(3):
+        scope_session(db, a.id)
+        assert db.scalars(question).all() == ["a/1"]
+        scope_session(db, b.id)
+        assert db.scalars(question).all() == ["b/1"]
+    unscope_session(db)
+    assert sorted(db.scalars(question)) == ["a/1", "b/1"]
+
+
+def test_the_filter_costs_next_to_nothing(db: Session) -> None:
+    """It used to build one rule per table for every question asked: 1.7 ms each time, ten
+    times the question itself."""
+    a, b = make_org(db, 1), make_org(db, 2)
+    question = select(File.id).where(File.id == a.id)
+    scope_session(db, a.id)
+    db.scalars(question).all()  # prepared once
+    made: list[object] = []
+    kept = tenancy.with_loader_criteria
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        made.append(args[0])
+        return kept(*args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(tenancy, "with_loader_criteria", counted)
+        for _ in range(5):
+            db.scalars(question).all()
+        assert made == []
+        scope_session(db, b.id)
+        db.scalars(question).all()
+        assert 0 < len(made) <= 3

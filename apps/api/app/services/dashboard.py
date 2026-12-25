@@ -5,6 +5,7 @@ Runs on the company's scoped session: every query below sees this company's rows
 
 import uuid
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -21,6 +22,7 @@ from app.db.models import (
     Memoir,
     MemoirSection,
     Organization,
+    Quote,
 )
 from app.domain import dashboard as rules
 from app.exports.dc_forms import PROOF_LABELS
@@ -37,17 +39,25 @@ class Board:
     all_bids: list[Bid]
 
 
-def _consultation(db: Session, bid: Bid) -> dict[str, Any]:
-    """A consultation's steps (ADR-052): its prices complete, its quote's status."""
+def _consultations(db: Session, bids: Sequence[Bid]) -> dict[uuid.UUID, dict[str, Any]]:
+    """The steps of the consultations (ADR-052): their prices complete, their quote's status."""
     from app.services import quotes  # avoid an import cycle
 
-    quote = quotes.get_quote(db, bid)
-    blocked = quotes.blocking(db, bid)
-    return {
-        "priced": blocked is None,
-        "prices_read": blocked is None or blocked[0] != "no_prices",
-        "quote": quote.status if quote is not None else None,
-    }
+    asked = [b for b in bids if b.kind == "consultation"]
+    if not asked:
+        return {}
+    sheets = quotes.sheets_of(db, asked)
+    made = {q.bid_id: q for q in db.scalars(select(Quote).where(Quote.bid_id.is_not(None)))}
+    out: dict[uuid.UUID, dict[str, Any]] = {}
+    for bid in asked:
+        quote = made.get(bid.id)
+        blocked = quotes.blocked_by(sheets.get(bid.id), quote.added_lines if quote else [])
+        out[bid.id] = {
+            "priced": blocked is None,
+            "prices_read": blocked is None or blocked[0] != "no_prices",
+            "quote": quote.status if quote is not None else None,
+        }
+    return out
 
 
 def _latest(db: Session, model: type[DceVersion] | type[DceAnalysis]) -> dict[uuid.UUID, str]:
@@ -94,6 +104,7 @@ def build(db: Session, org: Organization) -> Board:
         select(Bid).order_by(Bid.deadline_at.asc().nulls_last(), Bid.created_at)
     ).all()
     dce, analysis, chapters = _latest(db, DceVersion), _latest(db, DceAnalysis), _chapters(db)
+    consultations = _consultations(db, bids)
     facts = [
         rules.BidFacts(
             id=b.id,
@@ -105,7 +116,7 @@ def build(db: Session, org: Organization) -> Board:
             analysis=analysis.get(b.id),
             chapters=chapters.get(b.id),
             kind=b.kind,
-            **(_consultation(db, b) if b.kind == "consultation" else {}),
+            **consultations.get(b.id, {}),
         )
         for b in bids
     ]

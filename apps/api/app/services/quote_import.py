@@ -11,6 +11,7 @@ import base64
 import io
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, BinaryIO
@@ -24,6 +25,7 @@ from app.ai import llm
 from app.ai.prompts import load_prompt
 from app.core.errors import ApiError
 from app.core.tenancy import scope_session, unscope_session
+from app.db.lookup import by_id
 from app.db.models import (
     AuditLog,
     CrmClient,
@@ -294,29 +296,51 @@ def get_import(db: Session, import_id: uuid.UUID) -> QuoteImport:
     return item
 
 
-def _clients(db: Session, found: FoundOut) -> list[SameClientOut]:
-    rows = {
-        c.id: c
-        for c in db.scalars(
-            select(CrmClient).where(CrmClient.archived_at.is_(None)).order_by(CrmClient.created_at)
-        )
-    }
-    known = [Known(c.id, c.name, c.siret, c.email) for c in rows.values()]
-    return [SameClientOut(id=i, name=rows[i].name) for i in same_client(found.client, known)]
+def known_clients(db: Session) -> list[Known]:
+    """The clients a quote may be for, the oldest first."""
+    rows = db.execute(
+        select(CrmClient.id, CrmClient.name, CrmClient.siret, CrmClient.email)
+        .where(CrmClient.archived_at.is_(None))
+        .order_by(CrmClient.created_at)
+    )
+    return [Known(*row) for row in rows]
+
+
+def _clients(found: FoundOut, known: list[Known]) -> list[SameClientOut]:
+    names = {k.id: k.name for k in known}
+    return [SameClientOut(id=i, name=names[i]) for i in same_client(found.client, known)]
+
+
+def numbers(db: Session) -> dict[str, str]:
+    """The numbers already given, and what each quote is about (the session is scoped)."""
+    out: dict[str, str] = {}
+    for quote in db.scalars(select(Quote)):
+        out.setdefault(quote.number.casefold(), quote.title or quote.number)
+    return out
 
 
 def taken(db: Session, number: str | None) -> str | None:
     """What the quote that has this number is about."""
-    if number is None:
-        return None
-    for quote in db.scalars(select(Quote)):  # the session is scoped
-        if quote.number.casefold() == number.casefold():
-            return quote.title or quote.number
-    return None
+    return None if number is None else numbers(db).get(number.casefold())
 
 
 def import_out(db: Session, item: QuoteImport) -> QuoteImportOut:
-    record = db.get_one(File, item.file_id)
+    return imports_out(db, [item])[0]
+
+
+def imports_out(db: Session, items: Sequence[QuoteImport]) -> list[QuoteImportOut]:
+    """The imports as the screens show them; the clients and the numbers they are compared with
+    are read once for all."""
+    files = by_id(db, File, [i.file_id for i in items])
+    compared = any(i.found and i.status == "ready" for i in items)
+    known = known_clients(db) if compared else []
+    given = numbers(db) if compared else {}
+    return [_import_out(i, files[i.file_id], known, given) for i in items]
+
+
+def _import_out(
+    item: QuoteImport, record: File, known: list[Known], given: dict[str, str]
+) -> QuoteImportOut:
     found = FoundOut.model_validate(item.found) if item.found else None
     asked = found is not None and item.status == "ready"
     return QuoteImportOut(
@@ -329,8 +353,8 @@ def import_out(db: Session, item: QuoteImport) -> QuoteImportOut:
         photo=item.photo,
         created_at=item.created_at,
         found=found,
-        clients=_clients(db, found) if found is not None and asked else [],
-        number_taken=taken(db, found.number) if found is not None and asked else None,
+        clients=_clients(found, known) if found is not None and asked else [],
+        number_taken=given.get((found.number or "").casefold()) if found and asked else None,
         quote_id=item.quote_id,
     )
 
@@ -341,8 +365,8 @@ def waiting(db: Session) -> list[QuoteImportOut]:
         select(QuoteImport)
         .where(QuoteImport.status != "saved")
         .order_by(QuoteImport.created_at.desc())
-    )
-    return [import_out(db, item) for item in items]
+    ).all()
+    return imports_out(db, items)
 
 
 # ---------- saving -------------------------------------------------------------------------

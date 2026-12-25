@@ -3,6 +3,7 @@ each agent's hourly cost (else the company's loaded labour cost) plus the produc
 against what it brings. A missing cost gives « coûts à compléter », never a guessed figure."""
 
 import uuid
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -11,7 +12,17 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Bid, CrmAgent, CrmProduct, CrmUsage, CrmVisit, CrmVisitAgent, Quote
+from app.db.lookup import by_id
+from app.db.models import (
+    Bid,
+    CrmAgent,
+    CrmProduct,
+    CrmProject,
+    CrmUsage,
+    CrmVisit,
+    CrmVisitAgent,
+    Quote,
+)
 from app.domain.crm import budget_bp, planned_cost_cents
 from app.domain.crm_schedule import (
     margin_bp,
@@ -34,36 +45,53 @@ def _cents(value: Decimal) -> int:
     return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-class Costs:
-    """Minutes and cost of a set of visits."""
+class Spent:
+    """What some visits took, read in one go (ADR-089): the hours clocked, with each agent's own
+    cost, and the products used."""
 
-    def __init__(self, db: Session, visits: Sequence[CrmVisit], labour: int | None) -> None:
+    def __init__(self, db: Session, visits: Sequence[CrmVisit]) -> None:
+        self.hours: dict[uuid.UUID, list[tuple[int, int | None]]] = defaultdict(list)
+        self.used: dict[uuid.UUID, list[Decimal]] = defaultdict(list)
         ids = [v.id for v in visits]
+        if not ids:
+            return
+        for visit_id, arrived, left, own in db.execute(
+            select(
+                CrmVisitAgent.visit_id,
+                CrmVisitAgent.arrived_at,
+                CrmVisitAgent.left_at,
+                CrmAgent.hourly_cost_cents,
+            )
+            .join(CrmAgent, CrmAgent.id == CrmVisitAgent.agent_id)
+            .where(CrmVisitAgent.visit_id.in_(ids))
+        ):
+            minutes = worked_minutes(arrived, left)
+            if minutes:
+                self.hours[visit_id].append((minutes, own))
+        for visit_id, quantity, unit_cost in db.execute(
+            select(CrmUsage.visit_id, CrmUsage.quantity, CrmProduct.cost_cents)
+            .join(CrmProduct, CrmProduct.id == CrmUsage.product_id)
+            .where(CrmUsage.visit_id.in_(ids))
+        ):
+            self.used[visit_id].append(quantity * unit_cost)
+
+
+class Costs:
+    """Minutes and cost of a set of visits, among those read."""
+
+    def __init__(self, spent: Spent, visits: Sequence[CrmVisit], labour: int | None) -> None:
         self.minutes = 0
         self.missing = False
         cost = Decimal(0)
-        if ids:
-            clocks = db.execute(
-                select(CrmVisitAgent, CrmAgent.hourly_cost_cents)
-                .join(CrmAgent, CrmAgent.id == CrmVisitAgent.agent_id)
-                .where(CrmVisitAgent.visit_id.in_(ids))
-            ).all()
-            for clock, own in clocks:
-                minutes = worked_minutes(clock.arrived_at, clock.left_at)
-                if not minutes:
-                    continue
+        for visit in visits:
+            for minutes, own in spent.hours.get(visit.id, ()):
                 self.minutes += minutes
                 rate = own if own is not None else labour
                 if rate is None:
                     self.missing = True
                 else:
                     cost += Decimal(minutes) * rate / 60
-            for quantity, unit_cost in db.execute(
-                select(CrmUsage.quantity, CrmProduct.cost_cents)
-                .join(CrmProduct, CrmProduct.id == CrmUsage.product_id)
-                .where(CrmUsage.visit_id.in_(ids))
-            ):
-                cost += quantity * unit_cost
+            cost += sum(spent.used.get(visit.id, ()), Decimal(0))
         self.cost = None if self.missing else _cents(cost)
 
 
@@ -96,8 +124,10 @@ def contract_follow_up(db: Session, contract_id: uuid.UUID) -> ContractFollowUpO
             )
         ).all()
 
-    period = Costs(db, visits(start, yesterday), labour)
-    month = Costs(db, visits(today.replace(day=1), today), labour)
+    of_period, of_month = visits(start, yesterday), visits(today.replace(day=1), today)
+    spent = Spent(db, [*of_period, *of_month])
+    period = Costs(spent, of_period, labour)
+    month = Costs(spent, of_month, labour)
     revenue = period_revenue_cents(contract.annual_price_cents, days)
     planned = crm_visits.schedule_out(db, contract).planned_minutes_per_month
 
@@ -143,19 +173,52 @@ def _sold_minutes(lines: Sequence[Mapping[str, Any]]) -> int:
 
 
 def project_figures(db: Session, project_id: uuid.UUID) -> ProjectFiguresOut:
-    project = crm_projects.get_project(db, project_id)
-    visits = db.scalars(select(CrmVisit).where(CrmVisit.project_id == project.id)).all()
-    labour = _labour(db, project.org_id)
-    costs = Costs(db, visits, labour)
-    quote = db.get(Quote, project.quote_id) if project.quote_id else None
+    return figures_of(db, [crm_projects.get_project(db, project_id)])[project_id]
+
+
+def figures_of(db: Session, projects: Sequence[CrmProject]) -> dict[uuid.UUID, ProjectFiguresOut]:
+    """The figures of some works, what they lean on being read in one go."""
+    if not projects:
+        return {}
+    ids = [p.id for p in projects]
+    visits: dict[uuid.UUID, list[CrmVisit]] = defaultdict(list)
+    for visit in db.scalars(select(CrmVisit).where(CrmVisit.project_id.in_(ids))):
+        assert visit.project_id is not None
+        visits[visit.project_id].append(visit)
+    spent = Spent(db, [v for of_one in visits.values() for v in of_one])
+    sold = by_id(db, Quote, [p.quote_id for p in projects])
+    bids = by_id(db, Bid, [q.bid_id for q in sold.values()])
+    sheets = quotes.sheets_of(db, list(bids.values()))
+    totals = crm_quotes.totals_of(db, list(sold.values()))
+    purchases = project_purchases(db, ids)
+    labour = _labour(db, projects[0].org_id)
+    return {
+        p.id: _figures(
+            Costs(spent, visits.get(p.id, []), labour),
+            sold.get(p.quote_id) if p.quote_id else None,
+            totals,
+            sheets,
+            purchases.get(p.id, 0),
+            labour,
+        )
+        for p in projects
+    }
+
+
+def _figures(
+    costs: Costs,
+    quote: Quote | None,
+    totals: Mapping[uuid.UUID, int | None],
+    sheets: Mapping[uuid.UUID, quotes.PricedSheet],
+    purchases: int,
+    labour: int | None,
+) -> ProjectFiguresOut:
     sold = _sold_minutes(quote.added_lines) if quote is not None else None
-    amount = crm_quotes.quote_total(db, quote) if quote is not None else None
+    amount = totals[quote.id] if quote is not None else None
     planned = None
-    if quote is not None:  # a quote with a price file has no typed costs, like its margin
-        bid = db.get(Bid, quote.bid_id) if quote.bid_id else None
-        if bid is None or quotes._sheet(db, bid) is None:
-            planned = planned_cost_cents(quote.added_lines, labour)
-    purchases = project_purchases(db, [project.id]).get(project.id, 0)
+    # a quote with a price file has no typed costs, like its margin
+    if quote is not None and (quote.bid_id is None or quote.bid_id not in sheets):
+        planned = planned_cost_cents(quote.added_lines, labour)
     cost = with_purchases(costs, purchases)
     margin = budget = None
     if cost is not None and costs.minutes > 0:

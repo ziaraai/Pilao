@@ -6,6 +6,7 @@ import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from functools import lru_cache
 from typing import Any
 
 FOLLOW_UP_DAYS = 7  # a quote sent this many days ago without an answer: « À relancer »
@@ -14,6 +15,7 @@ RENEWAL_WINDOW_DAYS = 90  # a contract whose term is this near: « à renouveler
 NOTICE_ALERT_DAYS = 30  # the last day to give notice is this near: the dashboard says so
 
 
+@lru_cache(maxsize=20_000)  # each search and each import compares every client
 def normalize_name(name: str) -> str:
     """A name to compare: no case, no accents, no punctuation, single spaces."""
     plain = unicodedata.normalize("NFKD", name)

@@ -7,6 +7,7 @@ from typing import Literal
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
+from app.db.lookup import by_id
 from app.db.models import (
     Bid,
     CrmClient,
@@ -171,22 +172,23 @@ def _projects_to_invoice(db: Session) -> list[TodoOut]:
     """Lot 3: a finished work with something left to invoice — its quote not fully invoiced
     (nor invoiced at the time spent), or, without a quote, no invoice at all."""
     rows: list[TodoOut] = []
-    for project in db.scalars(
-        select(CrmProject).where(CrmProject.status == "done").order_by(CrmProject.updated_at)
-    ):
-        invoiced = db.scalar(
-            select(
-                exists().where(
-                    CrmInvoice.project_id == project.id, CrmInvoice.status != "cancelled"
-                )
-            )
+    projects = db.scalars(
+        select(CrmProject)
+        .where(
+            CrmProject.status == "done",
+            ~exists().where(
+                CrmInvoice.project_id == CrmProject.id, CrmInvoice.status != "cancelled"
+            ),
         )
-        if invoiced:
+        .order_by(CrmProject.updated_at)
+    ).all()
+    quotes = by_id(db, Quote, [p.quote_id for p in projects])
+    left = crm_invoice_sources.remaining_of(db, list(quotes.values()))
+    clients = by_id(db, CrmClient, [p.client_id for p in projects])
+    for project in projects:
+        if project.quote_id in quotes and not (left[project.quote_id] or 0) > 0:
             continue
-        quote = db.get(Quote, project.quote_id) if project.quote_id else None
-        if quote is not None and not (crm_invoice_sources.quote_remaining(db, quote) or 0) > 0:
-            continue
-        client = db.get(CrmClient, project.client_id)
+        client = clients.get(project.client_id)
         rows.append(
             TodoOut(
                 kind="project_to_invoice",
@@ -245,15 +247,22 @@ def _logistics_to_handle(db: Session, org: Organization, today: date) -> list[To
                 href=f"/crm/commandes/{order.id}",
             )
         )
-    for extra in crm_picks.missing_without_visit(db, today):
-        product = db.get(CrmProduct, extra.product_id)
+    missing = crm_picks.missing_without_visit(db, today)
+    products = by_id(db, CrmProduct, [e.product_id for e in missing])
+    contracts = by_id(db, CrmContract, [e.contract_id for e in missing])
+    projects = by_id(db, CrmProject, [e.project_id for e in missing])
+    owners: list[CrmContract | CrmProject] = [*contracts.values(), *projects.values()]
+    clients = by_id(db, CrmClient, [o.client_id for o in owners])
+    for extra in missing:
+        product = products.get(extra.product_id)
+        owner: CrmContract | CrmProject | None
         if extra.contract_id is not None:
-            owner: CrmContract | CrmProject | None = db.get(CrmContract, extra.contract_id)
+            owner = contracts.get(extra.contract_id)
             href = f"/crm/contrats/{extra.contract_id}"
         else:
-            owner = db.get(CrmProject, extra.project_id)
+            owner = projects.get(extra.project_id) if extra.project_id else None
             href = f"/crm/chantiers/{extra.project_id}"
-        client = db.get(CrmClient, owner.client_id) if owner is not None else None
+        client = clients.get(owner.client_id) if owner is not None else None
         rows.append(
             TodoOut(
                 kind="missing_without_visit",
@@ -269,11 +278,14 @@ def _logistics_to_handle(db: Session, org: Organization, today: date) -> list[To
 
 def _projects_under_way(db: Session) -> list[ProjectProgressOut]:
     out = []
-    for project in db.scalars(
+    projects = db.scalars(
         select(CrmProject).where(CrmProject.status == "in_progress").order_by(CrmProject.title)
-    ):
-        figures = crm_follow_up.project_figures(db, project.id)
-        client = db.get(CrmClient, project.client_id)
+    ).all()
+    of_each = crm_follow_up.figures_of(db, projects)
+    clients = by_id(db, CrmClient, [p.client_id for p in projects])
+    for project in projects:
+        figures = of_each[project.id]
+        client = clients.get(project.client_id)
         out.append(
             ProjectProgressOut(
                 id=project.id,

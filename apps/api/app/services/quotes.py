@@ -10,6 +10,7 @@ import io
 import logging
 import uuid
 import zipfile
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -98,42 +99,52 @@ INTERRUPTED = "La préparation du devis a été interrompue : réessayez."
 # ---------- what the quote is made of -------------------------------------------------------
 
 
-def _sheet(db: Session, bid: Bid) -> tuple[PriceSheet, list[PriceLine], Priced] | None:
-    """The price file the quote is made from: the ready one with the largest total (a BPU
-    without quantities totals nothing; a DQE of the same lines does)."""
-    files = [f.id for f in pricing_svc.price_files(db, bid)]
+PricedSheet = tuple[PriceSheet, list[PriceLine], Priced]
+
+
+def sheets_of(db: Session, bids: Sequence[Bid]) -> dict[uuid.UUID, PricedSheet]:
+    """The price file each dossier's quote is made from: the ready one with the largest total
+    (a BPU without quantities totals nothing; a DQE of the same lines does). A dossier without
+    any is not there."""
+    best: dict[uuid.UUID, PricedSheet] = {}
+    files = pricing_svc.price_files_of(db, [b.id for b in bids])
+    of_file = {f.id: bid_id for bid_id, found in files.items() for f in found}
+    if not of_file:
+        return best
     sheets = db.scalars(
         select(PriceSheet)
-        .where(PriceSheet.dce_file_id.in_(files), PriceSheet.status == "ready")
+        .where(PriceSheet.dce_file_id.in_(of_file), PriceSheet.status == "ready")
         .order_by(PriceSheet.created_at)
     ).all()
-    best: tuple[PriceSheet, list[PriceLine], Priced] | None = None
+    rates = {o: pricing_svc.rates_of(db, o) for o in {s.org_id for s in sheets}}
     for sheet in sheets:
-        lines, priced = pricing_svc.priced_sheet(db, sheet)
-        if best is None or priced.total_cents > best[2].total_cents:
-            best = (sheet, lines, priced)
+        bid_id = of_file[sheet.dce_file_id]
+        lines, priced = pricing_svc.priced_sheet(db, sheet, rates[sheet.org_id])
+        if bid_id not in best or priced.total_cents > best[bid_id][2].total_cents:
+            best[bid_id] = (sheet, lines, priced)
     return best
+
+
+def _sheet(db: Session, bid: Bid) -> PricedSheet | None:
+    return sheets_of(db, [bid]).get(bid.id)
 
 
 def get_quote(db: Session, bid: Bid) -> Quote | None:
     return db.scalar(select(Quote).where(Quote.bid_id == bid.id))
 
 
-def _table(db: Session, bid: Bid, added: list[dict[str, Any]]) -> QuoteTable | None:
-    """The quote's table: the price file's lines, then the lines the company typed (30/11);
-    the typed lines alone make a lump-sum quote. None when there is neither."""
-    found = _sheet(db, bid)
+def table_from(found: PricedSheet | None, added: list[dict[str, Any]]) -> QuoteTable | None:
+    """A quote's table: the price file's lines, then the lines the company typed (30/11); the
+    typed lines alone make a lump-sum quote, or one of the CRM (ADR-058). None when there is
+    neither."""
     if found is None and not added:
         return None
     return with_added(quote_table(found[1], found[2]) if found else None, added)
 
 
 def table_of(db: Session, quote: Quote, bid: Bid | None) -> QuoteTable | None:
-    """The table of any quote: its dossier's (price file and typed lines), else, for a quote
-    of the CRM, its typed lines alone (ADR-058)."""
-    if bid is not None:
-        return _table(db, bid, quote.added_lines)
-    return with_added(None, quote.added_lines) if quote.added_lines else None
+    """The table of any quote: its dossier's, else its typed lines alone."""
+    return table_from(_sheet(db, bid) if bid is not None else None, quote.added_lines)
 
 
 def _added_of(db: Session, bid: Bid) -> list[dict[str, Any]]:
@@ -148,9 +159,11 @@ def blocking(
     be saved (else the quote's own)."""
     if bid.kind != "consultation":
         return "not_consultation", NOT_CONSULTATION
-    if added is None:
-        added = _added_of(db, bid)
-    found = _sheet(db, bid)
+    return blocked_by(_sheet(db, bid), _added_of(db, bid) if added is None else added)
+
+
+def blocked_by(found: PricedSheet | None, added: list[dict[str, Any]]) -> tuple[str, str] | None:
+    """(code, message) when a consultation's prices make no quote yet."""
     if found is None:
         return None if added else ("no_prices", NO_PRICES)
     _, lines, priced = found
@@ -188,7 +201,12 @@ def _pages_to_send(db: Session, bid: Bid, table: QuoteTable) -> list[Page]:
 
 
 def quote_out(db: Session, bid: Bid | None, quote: Quote) -> QuoteOut:
-    table = table_of(db, quote, bid)
+    return quote_from(quote, _sheet(db, bid) if bid is not None else None)
+
+
+def quote_from(quote: Quote, found: PricedSheet | None) -> QuoteOut:
+    """A quote as the screens show it, the price file of its dossier already read."""
+    table = table_from(found, quote.added_lines)
     ht = table.total_ht_cents if table and table.has_totals else None
     vat = vat_of(ht, quote.vat_bp) if ht is not None else None
     stale = (
@@ -354,7 +372,7 @@ def start_quote(
     org = db.get_one(Organization, bid.org_id)
     if has_module(org, "crm"):  # the buyer becomes a client of the CRM (ADR-058)
         quote.client_id = ensure_bid_client(db, bid).id
-    table = _table(db, bid, quote.added_lines)
+    table = table_of(db, quote, bid)
     assert table is not None  # not blocked
     paid = summarize and bool(_pages_to_send(db, bid, table))
     quote.status, quote.error = "drafting", None

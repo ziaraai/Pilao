@@ -6,12 +6,15 @@ with the consultations' quotes, which the list shows too. Making its files is fr
 """
 
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
+from app.db.lookup import by_id
 from app.db.models import (
     AuditLog,
     Bid,
@@ -95,29 +98,68 @@ def site_for(db: Session, client: CrmClient, site_id: uuid.UUID | None) -> uuid.
 # ---------- reading ------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class Around:
+    """What some quotes lean on, read in one go (ADR-089): their dossiers and the price file of
+    each, their clients, the contracts made from them."""
+
+    bids: dict[uuid.UUID, Bid]
+    sheets: dict[uuid.UUID, quotes.PricedSheet]
+    clients: dict[uuid.UUID, CrmClient]
+    contracts: dict[uuid.UUID, uuid.UUID]  # by quote
+
+
+def around(db: Session, rows: Sequence[Quote]) -> Around:
+    bids = by_id(db, Bid, [q.bid_id for q in rows])
+    made = db.execute(
+        select(CrmContract.quote_id, CrmContract.id)
+        .where(CrmContract.quote_id.in_([q.id for q in rows]))
+        .order_by(CrmContract.created_at.desc())  # the first one made is kept
+    )
+    return Around(
+        bids=bids,
+        sheets=quotes.sheets_of(db, list(bids.values())),
+        clients=by_id(db, CrmClient, [q.client_id for q in rows]),
+        contracts={quote_id: contract for quote_id, contract in made if quote_id is not None},
+    )
+
+
+def totals_of(db: Session, rows: Sequence[Quote]) -> dict[uuid.UUID, int | None]:
+    """The amount HT of each: the one saved with its files, else counted now (a consultation's
+    quote made before the CRM has none saved). Nothing is written."""
+    unsaved = [q for q in rows if q.total_ht_cents is None]
+    bids = by_id(db, Bid, [q.bid_id for q in unsaved])
+    sheets = quotes.sheets_of(db, list(bids.values()))
+    totals = {q.id: q.total_ht_cents for q in rows}
+    for quote in unsaved:
+        found = sheets.get(quote.bid_id) if quote.bid_id else None
+        table = quotes.table_from(found, quote.added_lines)
+        if table is not None and table.has_totals:
+            totals[quote.id] = table.total_ht_cents
+    return totals
+
+
 def quote_total(db: Session, quote: Quote) -> int | None:
-    """Its amount HT: the one saved with its files, else counted now (a consultation's quote
-    made before the CRM has none saved). Nothing is written."""
-    if quote.total_ht_cents is not None:
-        return quote.total_ht_cents
-    bid = db.get(Bid, quote.bid_id) if quote.bid_id else None
-    table = quotes.table_of(db, quote, bid)
-    return table.total_ht_cents if table is not None and table.has_totals else None
+    return totals_of(db, [quote])[quote.id]
 
 
-def quote_out(db: Session, quote: Quote, labour: int | None, today: date) -> CrmQuoteOut:
-    bid = db.get(Bid, quote.bid_id) if quote.bid_id else None
-    base = quotes.quote_out(db, bid, quote)
-    client = db.get(CrmClient, quote.client_id) if quote.client_id else None
+def quote_out(
+    db: Session, quote: Quote, labour: int | None, today: date, known: Around | None = None
+) -> CrmQuoteOut:
+    """``known``: what the quotes of the list lean on, already read."""
+    known = known or around(db, [quote])
+    bid = known.bids.get(quote.bid_id) if quote.bid_id else None
+    found = known.sheets.get(bid.id) if bid else None
+    base = quotes.quote_from(quote, found)
+    client = known.clients.get(quote.client_id) if quote.client_id else None
     lines = quote.added_lines
-    has_file = bid is not None and quotes._sheet(db, bid) is not None
+    has_file = found is not None
     margin = None if has_file else quote_margin_bp(lines, labour)
     missing = not has_file and any(
         line_cost_cents(line, labour) is None for line in lines if not line.get("option")
     )
     until = valid_until(quote.issued_on, quote.validity_days)
     sent = quote.sent_at.astimezone(PARIS) if quote.sent_at else None
-    contract = db.scalar(select(CrmContract.id).where(CrmContract.quote_id == quote.id).limit(1))
     return CrmQuoteOut(
         **base.model_dump(),
         client_id=quote.client_id,
@@ -135,7 +177,7 @@ def quote_out(db: Session, quote: Quote, labour: int | None, today: date) -> Crm
         margin_bp=margin,
         costs_missing=missing,
         bid_id=quote.bid_id,
-        contract_id=contract,
+        contract_id=known.contracts.get(quote.id),
         by_assistant=quote.by_assistant,
         source_file_id=quote.source_file_id,
     )
@@ -192,7 +234,8 @@ def list_quotes(
     labour = pricing_svc.labour_cost(db, org_id)
     today = _today()
     rows = list(db.scalars(query))
-    items = [quote_out(db, row, labour, today) for row in rows]
+    known = around(db, rows)
+    items = [quote_out(db, row, labour, today, known) for row in rows]
     return CrmQuotesOut(
         stats=_stats(items, today),
         items=[

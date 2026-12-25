@@ -2,12 +2,14 @@
 notice; made by hand, from a won dossier or from an accepted quote."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
+from app.db.lookup import by_id
 from app.db.models import AuditLog, Bid, CrmClient, CrmContract, CrmSite, CrmVisit, Quote, User
 from app.domain.crm import contract_flags, matches, normalize_name, notice_deadline, term_end
 from app.schemas.crm import ContractIn, ContractOut, ContractsOut, ContractStatsOut
@@ -63,14 +65,32 @@ def _year(today: date) -> tuple[date, date]:
     return today.replace(month=1, day=1), today.replace(month=12, day=31)
 
 
-def contract_out(
-    db: Session, contract: CrmContract, today: date, year_visits: VisitCounts | None = None
+def contracts_out(db: Session, contracts: Sequence[CrmContract], today: date) -> list[ContractOut]:
+    """The contracts as the screens show them: their visits of the year, their clients and
+    their sites read in one go."""
+    year_visits = visit_counts(db, *_year(today), [k.id for k in contracts])
+    clients = by_id(db, CrmClient, [k.client_id for k in contracts])
+    sites = by_id(db, CrmSite, [k.site_id for k in contracts])
+    return [
+        _contract_out(
+            k,
+            today,
+            clients[k.client_id],
+            sites.get(k.site_id) if k.site_id else None,
+            year_visits.get(k.id, (0, 0)),
+        )
+        for k in contracts
+    ]
+
+
+def _contract_out(
+    contract: CrmContract,
+    today: date,
+    client: CrmClient,
+    site: CrmSite | None,
+    year_visits: tuple[int, int],
 ) -> ContractOut:
-    if year_visits is None:
-        year_visits = visit_counts(db, *_year(today), [contract.id])
-    done, planned = year_visits.get(contract.id, (0, 0))
-    client = db.get_one(CrmClient, contract.client_id)
-    site = db.get(CrmSite, contract.site_id) if contract.site_id else None
+    done, planned = year_visits
     end = term_end(contract.ends_on, contract.tacit_renewal, today)
     deadline = notice_deadline(end, contract.notice_days)
     return ContractOut(
@@ -110,7 +130,7 @@ def contract_out(
 
 
 def one_contract(db: Session, contract_id: uuid.UUID) -> ContractOut:
-    return contract_out(db, get_contract(db, contract_id), _today())
+    return contracts_out(db, [get_contract(db, contract_id)], _today())[0]
 
 
 def list_contracts(
@@ -132,8 +152,7 @@ def list_contracts(
     today = _today()
     contracts = list(db.scalars(query))
     ids = [k.id for k in contracts]
-    year_visits = visit_counts(db, *_year(today), ids)
-    items = [contract_out(db, k, today, year_visits) for k in contracts]
+    items = contracts_out(db, contracts, today)
     active = [i for i in items if i.status == "active"]
     month_end = (today.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
     month = visit_counts(db, today.replace(day=1), month_end, ids).values()

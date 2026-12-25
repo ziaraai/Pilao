@@ -9,10 +9,12 @@ import logging
 import re
 import unicodedata
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.ai import llm
@@ -193,31 +195,44 @@ def save_rates(db: Session, user: User, org_id: uuid.UUID, data: RatesIn) -> Rat
 # ---------- the price files of a dossier ----------------------------------------------------
 
 
+def price_files_of(db: Session, bid_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, list[DceFile]]:
+    """The BPU / DPGF / DQE of the latest processed DCE of each dossier."""
+    found: dict[uuid.UUID, list[DceFile]] = {i: [] for i in bid_ids}
+    if not found:
+        return found
+    latest = (
+        select(DceVersion.id, DceVersion.bid_id)
+        .ext(distinct_on(DceVersion.bid_id))
+        .where(DceVersion.bid_id.in_(found), DceVersion.status == "ready")
+        .order_by(DceVersion.bid_id, DceVersion.version.desc())
+        .subquery()
+    )
+    rows = db.execute(
+        select(latest.c.bid_id, DceFile)
+        .join(DceFile, DceFile.dce_version_id == latest.c.id)
+        .where(DceFile.detected_kind.in_(PRICE_KINDS))
+        .order_by(DceFile.path)
+    )
+    for bid_id, dce_file in rows:
+        found[bid_id].append(dce_file)
+    return found
+
+
 def price_files(db: Session, bid: Bid) -> list[DceFile]:
     """The BPU / DPGF / DQE of the latest processed DCE."""
-    version = db.scalars(
-        select(DceVersion)
-        .where(DceVersion.bid_id == bid.id, DceVersion.status == "ready")
-        .order_by(DceVersion.version.desc())
-    ).first()
-    if version is None:
-        return []
-    return list(
-        db.scalars(
-            select(DceFile)
-            .where(DceFile.dce_version_id == version.id, DceFile.detected_kind.in_(PRICE_KINDS))
-            .order_by(DceFile.path)
-        )
-    )
+    return price_files_of(db, [bid.id])[bid.id]
 
 
 def _lines(sheet: PriceSheet) -> list[PriceLine]:
     return [PriceLine.from_dict(d) for d in sheet.lines]
 
 
-def priced_sheet(db: Session, sheet: PriceSheet) -> tuple[list[PriceLine], Priced]:
+def priced_sheet(
+    db: Session, sheet: PriceSheet, rates: Rates | None = None
+) -> tuple[list[PriceLine], Priced]:
+    """``rates``: the company's, when they are already read (a list)."""
     lines = _lines(sheet)
-    rates = rates_of(db, sheet.org_id)
+    rates = rates or rates_of(db, sheet.org_id)
     excluded = set(sheet.excluded_sections or [])
     return lines, compute(lines, sheet.entries, rates, sheet.rate_cents, excluded)
 
