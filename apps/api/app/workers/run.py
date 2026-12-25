@@ -9,7 +9,6 @@ it again; the copies also share its memory. A worker that dies is replaced. The 
 third worker of a queue start only when the machine has the memory for them.
 """
 
-import gc
 import importlib
 import logging
 import signal
@@ -20,8 +19,8 @@ from collections import Counter
 from redis import Redis
 from rq.worker_pool import WorkerPool
 
-from app.ai import llm
 from app.core.config import get_settings
+from app.core.warm import settle
 
 logger = logging.getLogger("pilao.workers")
 
@@ -51,9 +50,7 @@ def fit(posts: list[str], free_mb: int) -> list[str]:
 def load() -> None:
     """Everything the works need, once. No connection is opened: the copies would share it."""
     importlib.import_module("app.workers.jobs")
-    llm.warm_up()
-    gc.collect()
-    gc.freeze()  # the copies never write in this memory: it stays shared
+    settle()  # the copies never write in this memory: it stays shared
 
 
 class Crew:

@@ -10,13 +10,13 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.ai import llm
 from app.core.compress import CompressMiddleware
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.limits import BodySizeLimitMiddleware
 from app.core.logging import configure_logging
 from app.core.price_mask import PriceMaskMiddleware
+from app.core.warm import settle
 from app.db.session import get_sessionmaker
 from app.routers import (
     admin,
@@ -69,7 +69,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         raise RuntimeError("Configuration de production incomplète : " + " ".join(problems))
     get_scanner()  # production without CLAMAV_HOST: refuse to start (ADR-011), fail closed
     # aside, the API answers meanwhile: the first question to the assistant does not wait for it
-    Thread(target=llm.warm_up, daemon=True).start()
+    Thread(target=settle, daemon=True).start()
     yield
 
 

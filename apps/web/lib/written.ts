@@ -1,3 +1,5 @@
+import { forgetReadings } from "./api";
+
 /**
  * What the assistant wrote shows at once (ADR-077): the page open beside it reads its data
  * again, without a reload. One signal for the whole tab; `useApi` listens to it.
@@ -5,6 +7,7 @@
 const WRITTEN = "pilao:written";
 
 export function announceWritten(): void {
+  forgetReadings(); // one under way may have been read before
   window.dispatchEvent(new Event(WRITTEN));
 }
 

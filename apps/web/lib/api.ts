@@ -132,10 +132,20 @@ function reloadForModules(): void {
 
 type Answer = { status: number; ok: boolean; text: string };
 
+type Reading = {
+  answer: Promise<Answer>;
+  began: number;
+  readers: number;
+  stop: AbortController;
+};
+
 /** The readings under way, by address: several parts of a page that open together and ask for
  * the same thing wait for the same answer. Forgotten as soon as something is written, then once
  * more when it is done: what was read before is out of date. */
-const underWay = new Map<string, Promise<Answer>>();
+const underWay = new Map<string, Reading>();
+const TOGETHER = 250; // ms: a page opening, not a page that asks again
+
+export const forgetReadings = () => underWay.clear();
 
 const methodOf = ({ method, json, form, body }: Options) =>
   method ?? (json || form || body ? "POST" : "GET");
@@ -144,7 +154,7 @@ async function call(path: string, options: Options): Promise<Response> {
   const { json, form, body, signal, keepalive } = options;
   const method = methodOf(options);
   const writes = method !== "GET";
-  if (writes) underWay.clear();
+  if (writes) forgetReadings();
   try {
     return await fetch(`${API_URL}${path}`, {
       method,
@@ -159,7 +169,7 @@ async function call(path: string, options: Options): Promise<Response> {
     if ((err as Error).name === "AbortError") throw err;
     throw unreachable();
   } finally {
-    if (writes) underWay.clear();
+    if (writes) forgetReadings();
   }
 }
 
@@ -169,22 +179,49 @@ async function answered(path: string, options: Options): Promise<Answer> {
   return { status, ok, text: status === 204 ? "" : await read(res) };
 }
 
-function readOnce(path: string): Promise<Answer> {
-  const same = underWay.get(path);
-  if (same) return same;
-  const mine = answered(path, {}).finally(() => {
-    if (underWay.get(path) === mine) underWay.delete(path);
-  });
-  underWay.set(path, mine);
-  return mine;
+function begin(path: string): Reading {
+  const stop = new AbortController();
+  const answer = answered(path, { signal: stop.signal });
+  const reading = { answer, began: Date.now(), readers: 0, stop };
+  const over = () => {
+    if (underWay.get(path) === reading) underWay.delete(path);
+  };
+  answer.then(over, over);
+  underWay.set(path, reading);
+  return reading;
 }
 
+/** The answer of a reading shared with the other parts of the page. One that leaves (``signal``)
+ * stops waiting; the last one to leave stops the reading. */
+function readTogether(path: string, signal?: AbortSignal): Promise<Answer> {
+  if (signal?.aborted) return Promise.reject(left());
+  const last = underWay.get(path);
+  const reading =
+    last && Date.now() - last.began < TOGETHER ? last : begin(path);
+  reading.readers += 1;
+  if (!signal) return reading.answer;
+  return new Promise((resolve, reject) => {
+    const leave = () => {
+      reject(left());
+      reading.readers -= 1;
+      if (reading.readers > 0) return;
+      if (underWay.get(path) === reading) underWay.delete(path);
+      reading.stop.abort();
+    };
+    signal.addEventListener("abort", leave, { once: true });
+    const done = () => signal.removeEventListener("abort", leave);
+    reading.answer.finally(done).then(resolve, reject);
+  });
+}
+
+const left = () => new DOMException("La page a été quittée.", "AbortError");
+
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
-  const alone =
-    typeof window === "undefined" || // a server answers several people
-    methodOf(options) !== "GET" ||
-    options.signal !== undefined;
-  const res = await (alone ? answered(path, options) : readOnce(path));
+  // on a server, which answers several people, nothing is ever shared
+  const together = typeof window !== "undefined" && methodOf(options) === "GET";
+  const res = await (together
+    ? readTogether(path, options.signal)
+    : answered(path, options));
   if (res.status === 204) return undefined as T;
   const { text } = res;
   let data: unknown = null;

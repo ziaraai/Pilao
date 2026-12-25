@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from datetime import date, timedelta
 from decimal import Decimal
 from difflib import SequenceMatcher
+from functools import lru_cache
 from typing import Any
 
 from app.domain.crm import normalize_name
@@ -268,13 +269,18 @@ def unit_of(said: str | None) -> str | None:
     return _UNITS.get(normalize_name(text))
 
 
+@lru_cache(maxsize=20_000)  # the same words come back from a record to the next
+def _near(word: str, other: str) -> bool:
+    """The two quick ratios are never under the real one: most words stop there."""
+    m = SequenceMatcher(None, word, other)
+    return m.real_quick_ratio() >= 0.75 and m.quick_ratio() >= 0.75 and m.ratio() >= 0.75
+
+
 def close_enough(said: str, texts: Iterable[str | None]) -> bool:
     """Every word said is nearly a word of the texts: a name heard or typed a little wrong."""
     words = said_words(said).split()
     known = normalize_name(" ".join(t for t in texts if t)).split()
-    return bool(words) and all(
-        any(SequenceMatcher(None, word, other).ratio() >= 0.75 for other in known) for word in words
-    )
+    return bool(words) and all(any(_near(word, other) for other in known) for word in words)
 
 
 def ref_of(row_id: uuid.UUID) -> str:

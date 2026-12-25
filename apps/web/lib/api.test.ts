@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { api, ApiError, apiDone, validationFields } from "./api";
+import {
+  api,
+  ApiError,
+  apiDone,
+  forgetReadings,
+  validationFields,
+} from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -115,13 +121,47 @@ describe("the same reading asked by several parts of a page", () => {
     expect(fetched).toHaveBeenCalledTimes(2);
   });
 
-  it("one that can be stopped is its own", async () => {
+  it("a part that leaves stops waiting, the others get their answer", async () => {
     const { fetched, answer } = server();
-    const { signal } = new AbortController();
-    const both = [api("/tenders", { signal }), api("/tenders")];
+    const [one, two] = [new AbortController(), new AbortController()];
+    const gone = api("/bids/1", { signal: one.signal });
+    const stays = api("/bids/1", { signal: two.signal });
+    one.abort();
+    await expect(gone).rejects.toMatchObject({ name: "AbortError" });
+    const sent = fetched.mock.calls[0][1].signal as AbortSignal;
+    expect(sent.aborted).toBe(false);
     answer();
-    await Promise.all(both);
+    await expect(stays).resolves.toMatchObject({ list: [1] });
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  it("is stopped when nobody waits for it any more, then asked again", async () => {
+    const { fetched, answer } = server();
+    const one = new AbortController();
+    const gone = api("/bids/1", { signal: one.signal });
+    one.abort();
+    await expect(gone).rejects.toMatchObject({ name: "AbortError" });
+    expect((fetched.mock.calls[0][1].signal as AbortSignal).aborted).toBe(true);
+    const again = api("/bids/1"); // the page came back
+    answer();
+    await again;
     expect(fetched).toHaveBeenCalledTimes(2);
+    const late = api("/bids/1", { signal: one.signal }); // left before it was asked
+    await expect(late).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("one asked a while ago is not shared, nor one from before the assistant wrote", async () => {
+    vi.useFakeTimers();
+    const { fetched, answer } = server();
+    const all = [api("/bids/1")];
+    vi.advanceTimersByTime(300);
+    all.push(api("/bids/1"));
+    forgetReadings();
+    all.push(api("/bids/1"));
+    vi.useRealTimers();
+    answer();
+    await Promise.all(all);
+    expect(fetched).toHaveBeenCalledTimes(3);
   });
 });
 

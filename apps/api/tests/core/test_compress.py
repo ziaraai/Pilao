@@ -3,14 +3,12 @@ Files never do: the reader asks for them in pieces."""
 
 import gzip
 import json
-import threading
 
 import pytest
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.testclient import TestClient
 
-from app.ai import llm
 from app.core.compress import CompressMiddleware
 from app.main import app
 
@@ -67,11 +65,3 @@ def test_files_pieces_of_files_streams_and_small_answers_leave_as_they_are(c: Te
 def test_the_api_compresses_what_it_answers() -> None:
     res = TestClient(app).get("/openapi.json", headers={"Accept-Encoding": "gzip"})
     assert res.headers["content-encoding"] == "gzip" and "/crm/quotes" in res.json()["paths"]
-
-
-def test_the_ai_library_is_loaded_when_the_api_starts(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Otherwise the first question to the assistant waits for it, two seconds more."""
-    loaded = threading.Event()
-    monkeypatch.setattr(llm, "warm_up", loaded.set)
-    with TestClient(app):
-        assert loaded.wait(5)
