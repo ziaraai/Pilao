@@ -3172,7 +3172,12 @@ function fakeMicrophone() {
   await page.goto(`${bidUrl}?onglet=analyse`);
   await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
   await page.getByRole("button", { name: "Nouvelle conversation" }).click();
+  const asked = []; // never faster than a person: 20 questions a minute at most (HTTP 429)
   const order = async (words) => {
+    const now = Date.now();
+    while (asked.length && asked[0] < now - 61000) asked.shift();
+    if (asked.length >= 14) await page.waitForTimeout(asked[0] + 61000 - now);
+    asked.push(Date.now());
     await page.getByLabel("Votre demande").fill(words);
     await page.keyboard.press("Enter");
   };
