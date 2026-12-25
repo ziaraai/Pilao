@@ -47,7 +47,7 @@ node e2e/journey.cjs $W                            # captures dans $W/*.png
 L'annuaire des entreprises pointe vers un port fermé et la fausse IA ne sait pas lire une
 attestation : le parcours vérifie donc la saisie manuelle dans ces deux cas.
 
-Erreurs de console attendues à la fin du parcours : 2 × 422 (deux formulaires refusés exprès, dont l'IBAN faux de « Facturation »), une soixantaine de 404 (45 à 70 selon la vitesse de la machine : la carte du DCE demande aussi l'analyse avant qu'elle soit lancée, et le dossier gagné ouvert par le CRM en ajoute)
+Erreurs de console attendues à la fin du parcours : 3 × 422 (trois formulaires refusés exprès, dont l'IBAN faux de « Facturation » et le mauvais mot de passe de la boîte e-mail), une soixantaine de 404 (45 à 70 selon la vitesse de la machine : la carte du DCE demande aussi l'analyse avant qu'elle soit lancée, et le dossier gagné ouvert par le CRM en ajoute)
 (ressources effacées ou absentes exprès, et l'analyse et le mémoire des dossiers qui n'en ont pas encore : les trois dossiers de la récupération des DCE en ajoutent), 1 × `net::ERR_FAILED` (le morceau de DCE coupé exprès) et 2 × 403 (la page « Dossiers » et sa boîte « À classer » refusées pendant que le
 module « Réponse » est désactivé). Avant de relancer, videz les entreprises et les annonces des
 parcours précédents (`delete from organizations; delete from tenders where source_id like 'E2E-%';`

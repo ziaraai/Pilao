@@ -132,6 +132,7 @@ SMTP_URL=...
 # Robot de récupération des DCE (ADR-045) ; l'admin peut le couper (dce_robot.enabled)
 DCE_ROBOT_ENABLED=true
 DCE_ROBOT_ALLOW_PRIVATE_HOSTS=false   # vrai seulement pour les tests et le parcours local
+COMPANY_MAIL_ALLOW_PRIVATE_HOSTS=false  # serveur d'envoi d'une entreprise sur notre réseau : tests et parcours seulement (ADR-091)
 DCE_ROBOT_BROWSER_PATH=               # vide : le Chromium installé par Playwright (/opt/pw-browsers dans l'image)
 DCE_MAIL_ENABLED=false                # adresse e-mail des DCE (ADR-055) ; l'admin passe avant
 DCE_MAIL_ADDRESS=dce@pilao.pro        # chaque entreprise : dce+CODE@pilao.pro
