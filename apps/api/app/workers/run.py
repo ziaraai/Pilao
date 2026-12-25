@@ -17,6 +17,7 @@ import time
 from collections import Counter
 
 from redis import Redis
+from rq import Worker
 from rq.worker_pool import WorkerPool
 
 from app.core.config import get_settings
@@ -53,9 +54,26 @@ def load() -> None:
     settle()  # the copies never write in this memory: it stays shared
 
 
+class Hand(Worker):
+    """A worker that always hears the order to stop. A signal is for the whole process, and the
+    kernel may give it to the thread that listens for orders while the worker sleeps, waiting for
+    work: it slept on, and the next work was handed to it and lost with it. That thread is now
+    born deaf to these signals: only the worker can take them."""
+
+    def subscribe(self) -> None:
+        heard = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGINT})
+        try:
+            super().subscribe()  # type: ignore[no-untyped-call]
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, heard)
+
+
 class Crew:
     def __init__(self, posts: list[str], redis: Redis) -> None:
-        self._pools = [WorkerPool(post.split(","), redis, n) for post, n in Counter(posts).items()]
+        self._pools = [
+            WorkerPool(post.split(","), redis, n, worker_class=Hand)
+            for post, n in Counter(posts).items()
+        ]
 
     def start(self) -> None:
         for pool in self._pools:

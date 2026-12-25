@@ -1,8 +1,10 @@
 """The workers started together (ADR-089): enough of them for the machine, never fewer than one
 per queue, each replaced when it dies, and the code loaded once before any work."""
 
+import signal
 import subprocess
 import sys
+import threading
 from typing import Any
 
 import fakeredis
@@ -96,3 +98,20 @@ def test_the_code_is_loaded_once_and_nothing_is_open_when_the_workers_start() ->
         [sys.executable, "-c", check], check=False, capture_output=True, text=True, timeout=90
     )
     assert out.stdout.split() == ["True", "True", "0", "0", "1"], out.stderr[-2000:]
+
+
+def test_the_order_to_stop_reaches_the_worker_never_its_listening_thread() -> None:
+    """The kernel may give the signal to any thread of the process. Taken by the one that listens
+    for orders, it left the worker asleep: the next work was handed to it, and lost with it."""
+    mine = signal.pthread_sigmask(signal.SIG_BLOCK, [])
+    before = set(threading.enumerate())
+    worker = run.Hand(["default"], connection=fakeredis.FakeRedis())
+    worker.subscribe()
+    [listening] = [t for t in threading.enumerate() if t not in before]
+    with open(f"/proc/self/task/{listening.native_id}/status", encoding="ascii") as status:
+        [blocked] = [int(line.split()[1], 16) for line in status if line.startswith("SigBlk")]
+    worker.unsubscribe()
+    for order in (signal.SIGTERM, signal.SIGINT):
+        assert blocked & (1 << (order - 1)), order
+    assert signal.pthread_sigmask(signal.SIG_BLOCK, []) == mine  # the worker itself hears them
+    assert run.Crew(["default"], fakeredis.FakeRedis())._pools[0].worker_class is run.Hand
