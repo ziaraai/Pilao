@@ -74,7 +74,7 @@ def test_unreadable_key_falls_back_to_server(db: Session, monkeypatch: pytest.Mo
 
 def test_registry() -> None:
     names = [s.name for s in SETTINGS]
-    assert len(names) == 35 and len(set(names)) == 35
+    assert len(names) == 37 and len(set(names)) == 37
     assert [s.kind for s in SETTINGS].count("model") == 15  # + the Internet (ADR-088)
     assert {f"model.{task}" for task in TASK_MODELS} <= set(names)
     budget = BY_NAME["ai_monthly_budget_eur_per_org"]
@@ -84,7 +84,13 @@ def test_registry() -> None:
     robot = BY_NAME["dce_robot.enabled"]
     assert (robot.kind, robot.label) == ("bool", "Robot de récupération des DCE")
     secret = {n for n in names if BY_NAME[n].kind == "secret"}
-    assert secret == {"openrouter_api_key", "dce_mail.password", "live.key", "live.answers_key"}
+    assert secret == {
+        "openrouter_api_key",
+        "dce_mail.password",
+        "live.key",
+        "live.answers_key",
+        "smtp.password",
+    }
     assert {n for n in names if n.startswith("dce_library.")} == {
         "dce_library.cleaning",
         "dce_library.works",

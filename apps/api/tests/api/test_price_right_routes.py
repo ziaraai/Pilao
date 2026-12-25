@@ -68,6 +68,8 @@ CLOSED = {
     "/crm/quote-imports/{import_id}/read",
     "/crm/quote-imports/{import_id}/save",
     "/crm/billing-settings",
+    "/document-settings",  # ADR-090
+    "/document-settings/preview",
     "/crm/invoices",
     "/crm/invoices/export.xlsx",
     "/crm/invoices/accounting",
