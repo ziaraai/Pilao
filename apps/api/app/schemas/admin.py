@@ -759,7 +759,12 @@ class SmtpIn(BaseModel):
     security: Literal["ssl", "starttls"]
     user: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=320)]
     password: str = Field(default="", max_length=500)  # empty: the one kept, for the same server
-    sender_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = "Pilao"
+    sender_name: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, max_length=100, pattern=r"^[^\x00-\x1f\x7f<>\"]*$"
+        ),
+    ] = "Pilao"
     sender_address: EmailStr
     code: str = Field(min_length=1, max_length=40)
 

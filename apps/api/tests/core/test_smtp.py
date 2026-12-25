@@ -110,3 +110,13 @@ def test_a_company_s_server_is_a_public_one(
     with pytest.raises(MailRefused) as err:
         public_address("ssl0.ovh.net")
     assert "introuvable" in err.value.reason if answers is None else "publique" in err.value.reason
+
+
+@pytest.mark.parametrize("tls", ["ssl", "starttls"])
+def test_a_password_with_an_accent(cert: Path, tls: str) -> None:
+    with MailServer(cert, tls) as server:  # type: ignore[arg-type]
+        server.password = "Été-2026-€"
+        mailer(server, password="Été-2026-€").send(HELLO)
+        assert len(server.received) == 1
+        server.received.clear()
+        assert "identifiant ou le mot de passe" in refusal(server, password="Eté-2026-€")

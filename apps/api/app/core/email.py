@@ -10,6 +10,7 @@
 A company's own mailbox (``app.services.mailbox``) uses the same ``SmtpMailer``.
 """
 
+import base64
 import logging
 import smtplib
 import socket
@@ -102,7 +103,10 @@ def why(exc: Exception, host: str, port: int) -> str:
     if isinstance(exc, smtplib.SMTPResponseException):
         return f"Le serveur a refusé le message.{_said(exc.smtp_code, exc.smtp_error)}"
     if isinstance(exc, ssl.SSLCertVerificationError):
-        return f"Le certificat de ce serveur n'est pas valable pour « {host} »."
+        return (
+            f"Le certificat de ce serveur n'est pas valable pour « {host} » : demandez à votre "
+            "hébergeur le nom exact du serveur d'envoi."
+        )
     if isinstance(exc, ssl.SSLError):
         return "La sécurité choisie ne va pas avec ce port : 465 avec SSL, 587 avec STARTTLS."
     if isinstance(exc, socket.gaierror):
@@ -145,6 +149,18 @@ class _ToAddressTls(smtplib.SMTP_SSL):
     def _get_socket(self, host: str, port: int, timeout: float) -> socket.socket:
         raw = socket.create_connection((self._address, port), timeout)
         return self.context.wrap_socket(raw, server_hostname=self._name)
+
+
+def _login(smtp: smtplib.SMTP, user: str, password: str) -> None:
+    if (user + password).isascii():
+        smtp.login(user, password)
+        return
+    # smtplib writes ASCII only; a mail server reads UTF-8 (RFC 4616): « é » or « € »
+    smtp.ehlo_or_helo_if_needed()
+    said = base64.b64encode(f"\0{user}\0{password}".encode()).decode()
+    code, words = smtp.docmd("AUTH", f"PLAIN {said}")
+    if code != 235:
+        raise smtplib.SMTPAuthenticationError(code, words)
 
 
 class SmtpMailer:
@@ -208,7 +224,7 @@ class SmtpMailer:
                 if self._starttls:
                     smtp.starttls(context=self._context)
                 if self._user:
-                    smtp.login(self._user, self._password)
+                    _login(smtp, self._user, self._password)
                 refused = smtp.send_message(msg, to_addrs=recipients) or {}
                 if message.to in refused:  # the hidden copy alone was taken
                     raise smtplib.SMTPRecipientsRefused({message.to: refused[message.to]})
