@@ -122,7 +122,6 @@ function ClientQuote() {
       ) : (
         <>
           <Document quote={quote} token={token} />
-          <Contact quote={quote} />
           {quote.state !== "open" && quote.state !== "accepted" && (
             <Button
               variant="secondary"
@@ -132,6 +131,7 @@ function ClientQuote() {
               Écrire à l&apos;entreprise
             </Button>
           )}
+          <Contact quote={quote} />
         </>
       )}
       {open && !form && (
@@ -167,7 +167,6 @@ function ClientQuote() {
 }
 
 function Heading({ quote, token }: { quote: QuotePage; token: string }) {
-  const deposit = depositCents(quote);
   return (
     <header className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
       <div className="flex items-center gap-3">
@@ -194,6 +193,16 @@ function Heading({ quote, token }: { quote: QuotePage; token: string }) {
           .filter(Boolean)
           .join(" ")}
       </p>
+      {quote.state !== "changed" && <Amounts quote={quote} />}
+    </header>
+  );
+}
+
+/** Not shown once the quote has changed: an old price is no longer offered. */
+function Amounts({ quote }: { quote: QuotePage }) {
+  const deposit = depositCents(quote);
+  return (
+    <>
       {quote.total_ttc_cents == null ? (
         <p className="mt-4 text-slate-700">
           Prix unitaires, selon les quantités commandées.
@@ -226,7 +235,7 @@ function Heading({ quote, token }: { quote: QuotePage; token: string }) {
           <li>Valable jusqu&apos;au {formatDate(quote.valid_until)}</li>
         )}
       </ul>
-    </header>
+    </>
   );
 }
 

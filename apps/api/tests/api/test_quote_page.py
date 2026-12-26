@@ -454,6 +454,29 @@ def test_no_link_leaves_when_its_mark_is_taken_off(
     assert db.scalars(select(QuoteLink)).all() == []
 
 
+def test_strange_characters_break_nothing(
+    c: TestClient, phone: TestClient, sent: Sent, queue: FakeQueue, outbox: Outbox
+) -> None:
+    ask = {"text": "Bonjour\x00,\r\nquand ?", "reply_to": "a@exemple.fr\nBcc: b@exemple.fr"}
+    assert phone.post(f"{sent.page}/questions", json=ask).status_code == 201
+    name = {**YES, "name": "Amélie\n Lefèvre\x00"}
+    assert phone.post(f"{sent.page}/accept", json=name).json()["signer_name"] == "Amélie Lefèvre"
+    assert phone.post(f"{sent.page}/accept", json={**YES, "name": "\x00 \n"}).status_code == 422
+    kept = c.get(f"/crm/quotes/{sent.id}").json()["client"]["questions"][0]
+    assert kept["text"] == "Bonjour,\nquand ?"
+    assert kept["reply_to"] == "a@exemple.fr Bcc: b@exemple.fr"
+
+
+def test_an_old_quote_is_not_offered_to_be_signed(c: TestClient, sent: Sent, db: Session) -> None:
+    said = c.get(f"/crm/quotes/{sent.id}/email").json()["message"]
+    assert "l'accepter et le signer en ligne" in said and "[lien du devis]" in said
+    quote = db.get_one(Quote, uuid.UUID(sent.id))
+    quote.issued_on = date.today() - timedelta(days=400)
+    db.commit()
+    said = c.get(f"/crm/quotes/{sent.id}/email").json()["message"]
+    assert "en ligne" not in said and "[lien du devis]" not in said
+
+
 def test_an_e_mail_that_does_not_leave_makes_no_link(
     c: TestClient,
     queue: FakeQueue,

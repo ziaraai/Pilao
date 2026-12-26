@@ -1,18 +1,33 @@
 """The quote opened by its client from a link, without account (ADR-093), and what the company
 sees of the answer."""
 
+import re
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, StringConstraints, field_validator
 
 from app.domain.quote_acceptance import MAX_POINTS, MAX_STROKES, LinkState, signature_problem
 
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff]")
+
+
+def _plain(value: object) -> object:
+    """What anyone may send without account: no character a database or an e-mail refuses."""
+    return _CONTROL.sub("", value.replace("\r\n", "\n")) if isinstance(value, str) else value
+
+
+def _one_line(value: object) -> object:
+    return " ".join(str(_plain(value)).split()) if isinstance(value, str) else value
+
+
 Coordinate = Annotated[float, Field(ge=0, le=1)]
-Person = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
-Role = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
-Words = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+Person = Annotated[str, StringConstraints(min_length=2, max_length=120), BeforeValidator(_one_line)]
+Role = Annotated[str, StringConstraints(max_length=120), BeforeValidator(_one_line)]
+Words = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=2000), BeforeValidator(_plain)
+]
 
 
 class PageCompanyOut(BaseModel):
@@ -75,7 +90,7 @@ class RefuseIn(BaseModel):
 
 
 class AskIn(BaseModel):
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=2000)]
+    text: Annotated[Words, StringConstraints(min_length=2)]
     reply_to: Role = ""  # an e-mail or a phone
 
 

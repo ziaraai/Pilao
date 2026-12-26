@@ -50,10 +50,11 @@ def one_draft(db: Session, quote_id: uuid.UUID) -> EmailDraftOut:
     body += f", d'un montant de {money(total)} HT." if total is not None else "."
     if until is not None and until >= today_paris():  # an old one says nothing of it
         body += f" Il est valable jusqu'au {until.strftime('%d/%m/%Y')}."
-    body += (
-        "\n\nVous pouvez le lire, l'accepter et le signer en ligne, sans créer de compte :\n"
-        f"{MARK}"
-    )
+    if until is None or until >= today_paris():  # nor can it be accepted any more
+        body += (
+            "\n\nVous pouvez le lire, l'accepter et le signer en ligne, sans créer de compte :\n"
+            f"{MARK}"
+        )
     return EmailDraftOut(
         to=found[0].email if found else None,
         recipients=found,
