@@ -147,6 +147,10 @@ class Settings(BaseSettings):
     live_speak_model: str = ""  # empty: ElevenLabs' own choice
     live_voice_id: str = ""  # empty: a French voice of the account, else of their library
     live_usd_per_minute: float = 0.08
+    # LiveKit, its second choice (ADR-094), set in the administration. The price adds hearing
+    # (0.39 $ an hour), speaking (0.05 $ for 1 000 characters) and two people in a room.
+    livekit_usd_per_minute: float = 0.03
+    voice_api_url: str = "http://localhost:8000"  # where the voice service asks Pilao
     # DCE retrieval (spec « Récupération des DCE »): the robot on PLACE and Atexo platforms
     dce_robot_enabled: bool = True  # the administration's switch wins (dce_robot.enabled)
     dce_robot_allow_private_hosts: bool = False  # tests and the local journey only

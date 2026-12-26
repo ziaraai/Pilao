@@ -16,7 +16,7 @@ from typing import Literal
 from sqlalchemy import ColumnElement, select, text, update
 from sqlalchemy.orm import Session
 
-from app.ai import llm, realtime
+from app.ai import llm, realtime, rooms
 from app.core import runtime
 from app.core.config import get_settings
 from app.core.errors import ApiError
@@ -74,6 +74,8 @@ def start(
     page: str | None,
     transport: realtime.Transport | None = None,
 ) -> LiveOut:
+    """By LiveKit when it is chosen and there (ADR-094). ``transport``: the page asks for one of
+    ElevenLabs' two ways in, after a failure."""
     if not realtime.available():
         raise ApiError(503, "live_unavailable", UNAVAILABLE)
     try:
@@ -83,10 +85,11 @@ def start(
     for other in db.scalars(select(AssistantCall).where(_open(), AssistantCall.user_id == user.id)):
         close(db, other)  # one at a time for each person
     try:
-        ticket = realtime.ticket(transport)
+        by_livekit = transport is None and rooms.ready()
+        ticket = rooms.ticket() if by_livekit else realtime.ticket(transport)
     except realtime.RealtimeError as exc:
         logger.warning("live conversation refused: %s", exc)
-        _paid(db, user.org_id, 0, str(exc))  # read by the operator (admin/live.py)
+        _paid(db, user.org_id, "", 0, str(exc))  # read by the operator (admin/live.py)
         raise ApiError(503, "live_unavailable", UNAVAILABLE) from exc
     call = AssistantCall(
         org_id=user.org_id,
@@ -103,6 +106,7 @@ def start(
         conversation_id=call.conversation_id,
         transport=ticket.transport,
         ticket=ticket.value,
+        address=ticket.address,
     )
 
 
@@ -153,18 +157,20 @@ def _open() -> ColumnElement[bool]:
     return AssistantCall.ended_at.is_(None)
 
 
-def _paid(db: Session, org_id: uuid.UUID, seconds: float, problem: str | None) -> None:
-    s = get_settings()
-    cost = minutes_cost(seconds, s.live_usd_per_minute) * s.usd_eur_rate
+def _paid(
+    db: Session, org_id: uuid.UUID, number: str, seconds: float, problem: str | None
+) -> None:
+    model, usd = rooms.carrier(number)
+    cost = minutes_cost(seconds, usd) * get_settings().usd_eur_rate
     began = time.monotonic() - max(0.0, seconds)
-    llm.journal(db, org_id, None, realtime.TASK, realtime.MODEL, None, 0, 0, cost, began, problem)
+    llm.journal(db, org_id, None, realtime.TASK, model, None, 0, 0, cost, began, problem)
 
 
 def close(
     db: Session, call: AssistantCall, at: datetime | None = None, problem: str | None = None
 ) -> None:
     """Once: the minutes go to the company's AI costs, the words kept to compare are erased.
-    ``problem``: the sound never opened, nothing is owed."""
+    ``problem``: the sound never opened, nothing is owed; or it was cut on the way."""
     at = at or datetime.now(UTC)
     ended = db.scalar(
         update(AssistantCall)
@@ -178,10 +184,11 @@ def close(
         return
     seconds = min((at - call.created_at).total_seconds(), realtime.LONGEST_SECONDS)
     why = " ".join((problem or "").split()) or None
-    if why is not None and call.turn == 0:
-        logger.warning("live conversation never opened: %s", why)
-        seconds = 0
-    _paid(db, call.org_id, seconds, why if call.turn == 0 else None)
+    if why is not None:
+        logger.warning("live conversation that failed: %s", why)
+        if call.turn == 0:
+            seconds = 0
+    _paid(db, call.org_id, call.number, seconds, why)
     db.refresh(call)
 
 

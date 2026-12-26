@@ -160,8 +160,9 @@ class LiveIn(BaseModel):
 class LiveOut(BaseModel):
     id: uuid.UUID
     conversation_id: uuid.UUID
-    transport: Literal["webrtc", "websocket"]
-    ticket: str  # opens this conversation at ElevenLabs, once
+    transport: Literal["room", "webrtc", "websocket"]  # a room: LiveKit (ADR-094)
+    ticket: str  # opens this conversation at ElevenLabs, or this room, once
+    address: str = ""  # of LiveKit
 
 
 class LiveEndIn(BaseModel):

@@ -117,6 +117,11 @@ SETTINGS: tuple[SettingDef, ...] = (
     SettingDef("live.key", "Clé ElevenLabs", "secret", _attr("elevenlabs_api_key")),
     SettingDef("live.answers_key", "Clé des questions d'ElevenLabs", "secret", lambda s: ""),
     SettingDef("live.setup", "Conversation en temps réel : agent", "voice", lambda s: None),
+    # LiveKit, the second choice (ADR-094): the switch, the project ({"url", "key", "tried"}) and
+    # its secret
+    SettingDef("livekit.enabled", "Conversation par LiveKit", "bool", lambda s: False),
+    SettingDef("livekit.server", "LiveKit : projet", "voice", lambda s: None),
+    SettingDef("livekit.secret", "LiveKit : secret", "secret", lambda s: ""),
 )
 BY_NAME: dict[str, SettingDef] = {s.name: s for s in SETTINGS}
 ASSISTANT_FAST = "assistant.fast"  # it reasons less before it answers (ADR-079)
@@ -138,3 +143,6 @@ LIVE = "live.enabled"
 LIVE_KEY = "live.key"
 LIVE_ANSWERS_KEY = "live.answers_key"
 LIVE_SETUP = "live.setup"
+LIVEKIT = "livekit.enabled"
+LIVEKIT_SERVER = "livekit.server"
+LIVEKIT_SECRET = "livekit.secret"

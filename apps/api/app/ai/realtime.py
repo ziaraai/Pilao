@@ -66,9 +66,10 @@ class Gone(RealtimeError):
 class Ticket:
     """What the page needs to open one conversation, once."""
 
-    transport: Transport
+    transport: Transport | Literal["room"]  # a room: LiveKit (``rooms.py``)
     value: str
-    number: str  # of the conversation at ElevenLabs
+    number: str  # of the conversation at ElevenLabs, or of the room
+    address: str = ""  # of LiveKit
 
 
 @dataclass(frozen=True)

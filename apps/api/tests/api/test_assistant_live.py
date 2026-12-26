@@ -8,11 +8,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from fakeredis import FakeRedis
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, select, update
 from sqlalchemy.orm import Session
 
-from app.ai import llm, realtime
+from app.ai import llm, realtime, rooms
 from app.core.config import get_settings
 from app.db.models import (
     AiCall,
@@ -29,6 +30,7 @@ from app.routers.voice import get_sessions
 from app.services.assistant import live
 from app.services.stale_works import sweep_stale_works
 from tests.ai.test_realtime import ANSWERS, labs, prepared, switched_on  # noqa: F401 - the fixture
+from tests.ai.test_rooms import PLACE, installed, redis  # noqa: F401 - the fixture
 from tests.api.crm_helpers import Factory, crm_company, new_client
 from tests.api.test_assistant_drafts import quotes
 from tests.api.test_assistant_talk import Model, c, model  # noqa: F401 - the fixtures
@@ -184,6 +186,70 @@ def test_the_page_asks_for_the_other_way_in_and_says_why(
     assert c.post(f"/assistant/live/{second['id']}/end").status_code == 204
     db.expire_all()
     assert sum(a.success for a in db.scalars(select(AiCall))) == 1
+
+
+# ---------- by LiveKit, the second choice (ADR-094) ------------------------------------------------
+
+
+def test_by_livekit_the_page_gets_a_room_and_pilao_answers_there(
+    c: TestClient, on: ElevenLabs, ears: Ears, model: Model, db: Session, redis: FakeRedis
+) -> None:
+    installed(db)
+    rooms.beat(PLACE)
+    call = opened(c, page="/crm")
+    assert (call["transport"], call["address"]) == ("room", PLACE.url)
+    number = call_of(db, call).number
+    assert rooms.ours(number) and on.numbers == []  # ElevenLabs' agent was not asked
+    model.steps = [{"answer": "Vous avez 3 clients."}]
+    said, _, _ = ears.ask(number, "Combien de clients avons-nous ?")
+    assert said == "Vous avez 3 clients." and state(c, call)["turn"] == 1
+    assert c.post(f"/assistant/live/{call['id']}/end").status_code == 204
+    [paid] = db.scalars(select(AiCall).where(AiCall.task == realtime.TASK)).all()
+    assert (paid.model, paid.success) == ("livekit/room", True)
+
+
+def test_without_its_service_or_after_a_failure_it_is_elevenlabs(
+    c: TestClient, on: ElevenLabs, db: Session, redis: FakeRedis
+) -> None:
+    installed(db)
+    call = opened(c)  # nobody would come into the room
+    assert (call["transport"], call["address"]) == ("webrtc", "")
+    rooms.beat(PLACE)
+    first = opened(c)
+    assert first["transport"] == "room"
+    why = {"problem": "room : rien après 8 secondes"}
+    assert c.post(f"/assistant/live/{first['id']}/end", json=why).status_code == 204
+    second = opened(c, conversation_id=first["conversation_id"], transport="webrtc")
+    assert (second["transport"], second["conversation_id"]) == ("webrtc", first["conversation_id"])
+    failed = db.scalar(select(AiCall).where(AiCall.success.is_(False)))
+    assert failed is not None
+    assert (failed.model, failed.error, float(failed.cost_eur)) == (rooms.MODEL, why["problem"], 0)
+
+
+def test_livekit_cut_in_the_middle_is_paid_and_told(
+    c: TestClient, on: ElevenLabs, ears: Ears, model: Model, db: Session, redis: FakeRedis
+) -> None:
+    installed(db)
+    rooms.beat(PLACE)
+    call = opened(c)
+    model.steps = [{"answer": "Oui."}]
+    ears.ask(call_of(db, call).number, "On en est où ?")
+    long_ago = datetime.now(UTC) - timedelta(minutes=4)
+    db.execute(update(AssistantCall).values(created_at=long_ago))
+    db.commit()
+    c.post(f"/assistant/live/{call['id']}/end", json={"problem": "room : coupé"})
+    [cut] = db.scalars(select(AiCall).where(AiCall.model == rooms.MODEL)).all()
+    assert (cut.success, cut.error) == (False, "room : coupé")
+    assert 0.10 < float(cut.cost_eur) < 0.11  # 4 minutes at 0.03 $
+
+
+def test_livekit_alone_is_not_enough(
+    c: TestClient, labs: ElevenLabs, db: Session, redis: FakeRedis
+) -> None:
+    """ElevenLabs, set up and switched on, is what it falls back on."""
+    installed(db)
+    rooms.beat(PLACE)
+    assert c.post("/assistant/live", json={}).status_code == 503
 
 
 # ---------- the questions ------------------------------------------------------------------------
