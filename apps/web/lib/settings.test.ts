@@ -11,6 +11,7 @@ import {
   robotSummary,
   lastLive,
   liveSummary,
+  livekitSummary,
   voiceDetail,
   voiceSummary,
 } from "./settings";
@@ -135,6 +136,15 @@ describe("settings", () => {
       outdated: false,
       eur_per_minute: 0.07,
       last: null,
+      livekit: {
+        enabled: false,
+        url: null,
+        key: null,
+        tried_at: null,
+        service: false,
+        eur_per_minute: 0.03,
+        last: null,
+      },
     };
     expect(liveSummary(none)).toMatch(/clé ElevenLabs à enregistrer$/);
     const keyed = { ...none, key_source: "admin" as const, key_last4: "abcd" };
@@ -142,6 +152,29 @@ describe("settings", () => {
     const tried = { ...keyed, tried_at: "2026-12-23T09:00:00Z" };
     expect(liveSummary(tried)).toMatch(/^Essayée, coupée/);
     expect(liveSummary({ ...tried, enabled: true })).toMatch(/^Activée/);
+  });
+
+  it("says who answers the next conversation: LiveKit, or ElevenLabs", () => {
+    const livekit = {
+      enabled: false,
+      url: null as string | null,
+      key: null,
+      tried_at: null as string | null,
+      service: false,
+      eur_per_minute: 0.0258,
+      last: null,
+    };
+    const says = (change: Partial<typeof livekit>, enabled = true) =>
+      livekitSummary({ enabled, livekit: { ...livekit, ...change } } as never);
+    expect(says({})).toMatch(/ElevenLabs s'occupe de tout$/);
+    const url = "wss://pilao.livekit.cloud";
+    expect(says({ url })).toBe("À essayer avant de le choisir");
+    const tried = { url, tried_at: "2026-12-26T09:00:00Z" };
+    expect(says(tried)).toMatch(/ElevenLabs répond$/);
+    const chosen = { ...tried, enabled: true };
+    expect(says({ ...chosen, service: true })).toMatch(/passent par LiveKit$/);
+    expect(says(chosen)).toMatch(/service de voix est arrêté/);
+    expect(says({ ...chosen, service: true }, false)).toMatch(/coupée/);
   });
 
   it("tells two voices apart, and says why the last conversation did not open", () => {

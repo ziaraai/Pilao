@@ -8,6 +8,7 @@ import type {
   AdminDceMail,
   AdminDceRobot,
   AdminLive,
+  AdminLiveLast,
   AdminLiveVoice,
   AdminVoice,
 } from "./types";
@@ -89,6 +90,18 @@ export function liveSummary(live: AdminLive): string {
     : "Essayée, coupée : le micro répond tour après tour";
 }
 
+/** LiveKit, the second choice, in one line (ADR-094): who answers the next conversation. */
+export function livekitSummary({ enabled, livekit }: AdminLive): string {
+  if (!livekit.url) return "Pas encore réglé : ElevenLabs s'occupe de tout";
+  if (!livekit.tried_at) return "À essayer avant de le choisir";
+  if (!livekit.enabled) return "Essayé, pas choisi : ElevenLabs répond";
+  if (!enabled)
+    return "Choisi, mais la conversation en temps réel est coupée ci-dessus";
+  return livekit.service
+    ? "Choisi : les conversations passent par LiveKit"
+    : "Choisi, mais le service de voix est arrêté : ElevenLabs répond";
+}
+
 const SAID: Record<string, string> = {
   male: "homme",
   female: "femme",
@@ -112,8 +125,8 @@ export function voiceDetail(
     .join(", ");
 }
 
-/** The last conversation somebody opened: whether ElevenLabs' voice did speak. */
-export function lastLive(last: NonNullable<AdminLive["last"]>): string {
+/** The last conversation somebody opened: whether the voice did speak. */
+export function lastLive(last: AdminLiveLast): string {
   const at = formatDateTimeShort(last.at);
   return last.ok
     ? `Dernière conversation en temps réel ouverte le ${at}.`

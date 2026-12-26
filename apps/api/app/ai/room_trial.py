@@ -132,7 +132,7 @@ async def _hold(ticket: realtime.Ticket, words: str, expected: str) -> RoomTrial
                 lambda: same_words(expected, _joined(talk.heard)), TO_HEAR_SECONDS, deaf
             )
         except rooms.RoomsError:
-            if talk.left or not talk.heard:
+            if not talk.heard or rooms.noted(talk.number):
                 raise
         finally:
             speaking.cancel()

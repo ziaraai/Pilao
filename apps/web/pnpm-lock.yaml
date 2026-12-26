@@ -11,6 +11,9 @@ importers:
       '@elevenlabs/client':
         specifier: 1.44.1
         version: 1.44.1(@types/dom-mediacapture-record@1.0.22)
+      livekit-client:
+        specifier: 2.26.3
+        version: 2.26.3(@types/dom-mediacapture-record@1.0.22)
       next:
         specifier: 16.4.5
         version: 16.4.5(@babel/core@7.29.7)(@types/node@20.19.43)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

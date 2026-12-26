@@ -219,7 +219,7 @@ def test_without_its_service_or_after_a_failure_it_is_elevenlabs(
     assert first["transport"] == "room"
     why = {"problem": "room : rien après 8 secondes"}
     assert c.post(f"/assistant/live/{first['id']}/end", json=why).status_code == 204
-    second = opened(c, conversation_id=first["conversation_id"], transport="webrtc")
+    second = opened(c, conversation_id=first["conversation_id"], transport="elevenlabs")
     assert (second["transport"], second["conversation_id"]) == ("webrtc", first["conversation_id"])
     failed = db.scalar(select(AiCall).where(AiCall.success.is_(False)))
     assert failed is not None

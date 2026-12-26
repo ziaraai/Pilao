@@ -72,10 +72,10 @@ def start(
     session: UserSession,
     conversation_id: uuid.UUID | None,
     page: str | None,
-    transport: realtime.Transport | None = None,
+    transport: Literal["elevenlabs"] | realtime.Transport | None = None,
 ) -> LiveOut:
-    """By LiveKit when it is chosen and there (ADR-094). ``transport``: the page asks for one of
-    ElevenLabs' two ways in, after a failure."""
+    """By LiveKit when it is chosen and there (ADR-094). ``transport``: the page asks for
+    ElevenLabs, or for one of its two ways in, after a failure."""
     if not realtime.available():
         raise ApiError(503, "live_unavailable", UNAVAILABLE)
     try:
@@ -86,7 +86,8 @@ def start(
         close(db, other)  # one at a time for each person
     try:
         by_livekit = transport is None and rooms.ready()
-        ticket = rooms.ticket() if by_livekit else realtime.ticket(transport)
+        way = None if transport == "elevenlabs" else transport
+        ticket = rooms.ticket() if by_livekit else realtime.ticket(way)
     except realtime.RealtimeError as exc:
         logger.warning("live conversation refused: %s", exc)
         _paid(db, user.org_id, "", 0, str(exc))  # read by the operator (admin/live.py)

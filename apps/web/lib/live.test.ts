@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   liveTalk,
   neverWorked,
+  wayAfter,
   type LiveState,
   type Line,
   type Told,
@@ -291,5 +292,27 @@ describe("une conversation en temps réel", () => {
     t.about.told.speaks(false);
     await t.pass(600);
     expect(t.volumes.at(-1)).toBe(1); // the next answer is heard
+  });
+});
+
+describe("un autre chemin quand la voix ne passe pas", () => {
+  it("va de LiveKit à ElevenLabs, puis à une ligne simple, puis à la voix de secours", () => {
+    expect(wayAfter("room", "unavailable", false)).toBe("elevenlabs");
+    expect(wayAfter("webrtc", "unavailable", false)).toBe("websocket");
+    expect(wayAfter("webrtc", "lost", false)).toBe("websocket");
+    expect(wayAfter("websocket", "unavailable", false)).toBe("none");
+  });
+
+  it("reprend avec ElevenLabs une conversation que LiveKit a coupée", () => {
+    expect(wayAfter("room", "lost", true)).toBe("elevenlabs");
+    expect(wayAfter("room", "hung up", false)).toBe("elevenlabs");
+    // ElevenLabs' own, cut in the middle, is told to the person: as before
+    expect(wayAfter("webrtc", "lost", true)).toBeNull();
+  });
+
+  it("ne cherche rien d'autre quand la conversation est finie", () => {
+    for (const why of ["left", "goodbye", "nobody", "long"] as const)
+      expect(wayAfter("room", why, false)).toBeNull();
+    expect(wayAfter("room", "hung up", true)).toBeNull();
   });
 });

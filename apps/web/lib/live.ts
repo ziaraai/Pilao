@@ -10,9 +10,13 @@ import { goodbye } from "@/lib/voice";
 export type LiveTicket = {
   id: string;
   conversation_id: string;
-  transport: "webrtc" | "websocket";
+  transport: "room" | "webrtc" | "websocket"; // a room: LiveKit (ADR-094)
   ticket: string;
+  address: string; // of LiveKit
 };
+
+/** What the page asks the server for, once a first way has failed. */
+export type Way = "elevenlabs" | "websocket";
 
 /** Opened, then over before a word was understood: the page never does that by itself, so the
  * sound did not work (a network, the account of the operator). */
@@ -20,6 +24,23 @@ export function neverWorked(why: LiveEnd, heard: boolean): boolean {
   return (
     why === "unavailable" || (!heard && (why === "lost" || why === "hung up"))
   );
+}
+
+/** What to try after a conversation in real time: ElevenLabs when LiveKit fails, even in the
+ * middle of a sentence; the plain line when a network lets nothing else through; then « none »,
+ * the voice that takes turns. Null: it is over, and nothing is wrong. */
+export function wayAfter(
+  way: LiveTicket["transport"],
+  why: LiveEnd,
+  heard: boolean,
+): Way | "none" | null {
+  if (way === "room" && why === "lost") return "elevenlabs";
+  if (!neverWorked(why, heard)) return null;
+  return way === "room"
+    ? "elevenlabs"
+    : way === "webrtc"
+      ? "websocket"
+      : "none";
 }
 
 /** The conversation as Pilao wrote it down: this is what the window shows. */

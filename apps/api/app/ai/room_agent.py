@@ -263,6 +263,9 @@ async def enter(job: JobContext) -> None:
         turn_handling=turns(about.eagerness),
         conn_options=SessionConnectOptions(quickly, quickly, quickly, max_unrecoverable_errors=0),
         user_away_timeout=None,  # the page ends a conversation where nobody speaks
+        # by itself it hears nothing for the first three seconds of his voice, for fear of an
+        # echo: words said then would be lost. The browser takes the echo away.
+        aec_warmup_duration=None,
     )
     call = Call(job, session, key)
     session.on("close", call.closed)

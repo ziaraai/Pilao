@@ -263,7 +263,7 @@ def test_somebody_speaks_cuts_pilao_off_and_says_goodbye(
     async def talk(person: Person) -> None:
         person.speak()
         await person.until(lambda: person.state() == "speaking", 10, "il ne répond pas")
-        await asyncio.sleep(3.5)  # the first seconds are kept from an echo
+        await asyncio.sleep(0.8)  # from his first words on
         person.speak()
         await person.until(lambda: len(script.asked) == 2, 5, "il ne s'est pas tu")
         await person.until(lambda: person.state() == "speaking", 10, "il ne répond plus")

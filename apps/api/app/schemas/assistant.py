@@ -154,7 +154,8 @@ Page = Annotated[str, StringConstraints(max_length=500)]
 class LiveIn(BaseModel):
     conversation_id: uuid.UUID | None = None  # None, or erased since: a new conversation
     page: Page | None = None
-    transport: Literal["webrtc", "websocket"] | None = None  # the other way in, after a failure
+    # after a failure: ElevenLabs rather than LiveKit, or one of its two ways in
+    transport: Literal["elevenlabs", "webrtc", "websocket"] | None = None
 
 
 class LiveOut(BaseModel):

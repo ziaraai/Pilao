@@ -1199,8 +1199,22 @@ export type AdminLive = {
   tried_at: string | null;
   outdated: boolean; // tried with the settings of a former release
   eur_per_minute: number;
-  // the last conversation somebody opened, whoever it was
-  last: { at: string; ok: boolean; problem: string | null } | null;
+  last: AdminLiveLast | null;
+  livekit: AdminLiveKit;
+};
+
+/** The last conversation somebody opened, whoever it was. */
+export type AdminLiveLast = { at: string; ok: boolean; problem: string | null };
+
+/** LiveKit, the second choice (ADR-094): never the secret. */
+export type AdminLiveKit = {
+  enabled: boolean;
+  url: string | null;
+  key: string | null;
+  tried_at: string | null;
+  service: boolean; // Pilao is waiting there now
+  eur_per_minute: number;
+  last: AdminLiveLast | null;
 };
 
 export type LiveEagerness = "patient" | "normal" | "eager";
@@ -1227,6 +1241,8 @@ export type AdminLiveTest = {
   error: string | null;
   live: AdminLive;
 };
+
+export type AdminLiveKitTest = AdminLiveTest & { heard: string | null };
 
 /** The assistant's search on the Internet (ADR-088). */
 export type AdminWebSearch = { enabled: boolean };
