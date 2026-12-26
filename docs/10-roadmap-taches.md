@@ -153,7 +153,7 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 
 ### Suite choisie par l'exploitant (25 décembre 2026), à concevoir avant de construire
 
-- [ ] SUI-1 Le client accepte le devis depuis son téléphone (lien dans l'e-mail, « J'accepte », signature), le devis passe à « Accepté »
+- [x] SUI-1 Le client accepte le devis depuis son téléphone (lien dans l'e-mail, par SMS ou WhatsApp ; signature au doigt, refus, question), le devis passe à « Accepté », les deux reçoivent la copie signée (US-7.23, ADR-093)
 - [ ] SUI-2 Sur une annonce, qui a gagné avant et à quel montant (données publiques DECP)
 - [ ] SUI-3 Application de téléphone, avec des notifications : **plus tard** (décidé le 26 décembre 2026), une fois Pilao complet et la société créée, publiée directement sur Google Play et l'App Store
 - [ ] SUI-4 Voix en temps réel, en trois temps : ElevenLabs aujourd'hui ; puis LiveKit Cloud, seulement pour essayer ; puis LiveKit sur notre serveur (même code, autre adresse et autres clés). Les voix restent celles d'ElevenLabs, achetées à l'usage. Décidé le 26 décembre 2026 : LiveKit est un second choix dans l'administration ; s'il échoue, la conversation repasse par ElevenLabs, puis par la voix de secours. Calcul du 25 décembre 2026 (Pilao parle 40 % du temps, hors IA) : 0,08 $ la minute aujourd'hui, environ 0,018 $ sur notre serveur ; LiveKit Cloud devient moins cher vers 800 minutes par mois. Prix de LiveKit Cloud à vérifier sur leur site

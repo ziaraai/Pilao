@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AssistantNote } from "@/components/crm/assistant-note";
 import { ConfirmWindow } from "@/components/crm/invoice-actions";
 import { QuoteBillingCard } from "@/components/crm/quote-billing";
 import { QuoteEditor } from "@/components/crm/quote-editor";
+import { signedByClient } from "@/components/crm/quote-client";
 import { QuoteStagePanel } from "@/components/crm/quote-stage";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { apiDone } from "@/lib/api";
@@ -91,6 +92,15 @@ export default function QuotePage() {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const download = useMadeFile(`/crm/quotes/${id}/download`);
+  const answeredAt = quote.data?.client?.answered_at;
+
+  useEffect(() => {
+    // read here: the client's answer leaves « À traiter » (ADR-093)
+    if (answeredAt)
+      void apiDone(`/crm/quotes/${id}/seen`, { method: "POST" }).catch(
+        () => undefined, // it stays in the list until the next visit
+      );
+  }, [id, answeredAt]);
 
   if (quote.error && !quote.data)
     return <Alert tone="danger">{quote.error}</Alert>;
@@ -226,9 +236,11 @@ export default function QuotePage() {
                     Supprimer le brouillon
                   </Button>
                 )}
-                <Button variant="secondary" onClick={() => setEditing(true)}>
-                  Modifier
-                </Button>
+                {!signedByClient(q) && (
+                  <Button variant="secondary" onClick={() => setEditing(true)}>
+                    Modifier
+                  </Button>
+                )}
               </div>
             )
           }
@@ -243,8 +255,10 @@ export default function QuotePage() {
             />
           ) : (
             <p className="text-sm text-slate-700">
-              {q.added_lines?.length ?? 0} ligne(s). Modifier le devis prépare
-              de nouveau son document.
+              {q.added_lines?.length ?? 0} ligne(s).{" "}
+              {signedByClient(q)
+                ? "Le client a signé ce devis : pour le changer, remettez-le en brouillon ou copiez-le."
+                : "Modifier le devis prépare de nouveau son document."}
             </p>
           )}
         </Card>

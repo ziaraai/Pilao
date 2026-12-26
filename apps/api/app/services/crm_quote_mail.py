@@ -84,12 +84,11 @@ def _attached(db: Session, quote: Quote, storage: ObjectStorage) -> tuple[Attach
 
 
 def _with_link(db: Session, quote: Quote, user: User, message: str) -> str:
-    """The client's link in place of its mark (ADR-093), saved before the e-mail leaves: it works
-    once the quote is « envoyé ». The mark taken off by the person: no link leaves."""
+    """The client's link in place of its mark (ADR-093), saved with the sending: an e-mail that
+    does not leave makes no link. The mark taken off by the person: no link leaves."""
     if with_link(message, "") is None:
         return message
     url = quote_links.ensure(db, quote_links.locked(db, quote.id), user.id)
-    db.commit()
     return with_link(message, url) or message
 
 

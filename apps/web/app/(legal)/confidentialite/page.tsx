@@ -82,6 +82,14 @@ export default function Privacy() {
             effacé. Base légale : le contrat.
           </li>
           <li>
+            <strong>Accepter un devis en ligne</strong> : quand une entreprise
+            vous envoie un devis avec Pilao et que vous l&apos;acceptez, votre
+            nom, votre fonction, votre signature, la date, l&apos;adresse IP et
+            le navigateur sont gardés avec le devis, comme preuve de
+            l&apos;accord, et transmis à cette entreprise. C&apos;est elle qui
+            en est responsable : adressez-vous à elle pour vos droits.
+          </li>
+          <li>
             <strong>Préremplir votre entreprise</strong> : à partir du SIRET,
             Pilao interroge l&apos;annuaire public des entreprises (raison
             sociale, adresse, activité).

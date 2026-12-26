@@ -1173,3 +1173,21 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **Devant le PDF, on reste sur le devis** : `record_of` (`app/services/files.py`) dit de quoi un fichier est le document ; « ce devis » marche depuis le lecteur, qui a un bouton « Page du devis ».
 - **Alternatives écartées** : demander à chaque fois « le PDF ou la page ? » (une question de trop pour l'ordre le plus courant).
 - **Statut** : fait.
+
+## ADR-093 — Le client accepte et signe le devis en ligne
+
+- **Date** : 2026-12-26
+- **Contexte** : un devis envoyé devait être imprimé, signé, scanné et renvoyé. L'exploitant veut que le client l'accepte depuis son téléphone, sans compte. La même page servira à la place de marché (SUI-5).
+- **Décision** :
+  - **Un lien par version du devis** (`/d/{jeton}`, table `quote_links`), dans l'e-mail du devis (à la place de `[lien du devis]`) ou envoyé par SMS ou WhatsApp. Le client lit les pages du PDF, l'accepte (nom, case « Bon pour accord », signature au doigt), le refuse (raison, un mot) ou pose une question.
+  - **Jamais un ancien prix** : le lien est attaché au PDF exact qui a été envoyé (`quotes.file_id`). Devis modifié, remis en brouillon, perdu, prix du dossier changés ou validité passée : la page le dit et ne prend plus d'accord. Tant que rien ne change, renvoyer l'e-mail redonne le même lien.
+  - **Le devis passe seul à « Accepté » ou « Perdu »** ; l'entreprise reçoit un e-mail et une ligne dans « À traiter ». Un devis signé ne se modifie plus : on le remet en brouillon (la copie signée est gardée) ou on le copie.
+  - **La copie signée** (`app/exports/signed_quote.py`) : le PDF lu par le client, sa signature dans le cadre « Le client », et une page « Accord du client » (montant, nom, fonction, date et heure, adresse IP, appareil, empreinte SHA-256 du devis). Faite dans le worker (`app/services/quote_answers.py`), envoyée au client de l'adresse de l'entreprise, puis à l'entreprise.
+  - **L'accord est gardé d'abord, les e-mails ensuite** : un serveur d'envoi en panne ne perd rien ; Pilao réessaie toutes les dix minutes pendant six heures, et la page du devis dit si la copie du client est partie.
+  - **La signature est un tracé**, pas une image : des points entre 0 et 1, vérifiés par le serveur, aussi nets sur le PDF que sur l'écran.
+  - Bibliothèques : `reportlab` et `pypdf` passent dans les dépendances de production.
+- **Sécurité** : jeton de 256 bits, retrouvé par son empreinte, gardé chiffré pour pouvoir être recopié ; même réponse pour un lien inconnu, une entreprise suspendue ou sans CRM ; ni coût, ni marge, ni autre devis ; page jamais indexée ni gardée en cache ; limites par adresse IP.
+- **Valeur** : signature électronique simple (règlement eIDAS), suffisante pour un devis courant ; sa force vient des preuves gardées. Pas une signature avancée ou qualifiée.
+- **Alternatives écartées** : un service de signature (Yousign, DocuSign : payant à chaque signature, trop lourd pour un devis courant ; possible plus tard) ; répondre au client dans la page (l'e-mail et le téléphone suffisent ; à revoir avec la place de marché) ; « vu par le client » (les messageries ouvrent les liens toutes seules : l'information serait fausse).
+- **À vérifier** : Q33 (client particulier).
+- **Statut** : fait.

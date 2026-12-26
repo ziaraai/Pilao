@@ -444,6 +444,24 @@ quote_imports (            -- un devis fait avant Pilao, lu puis relu (ADR-080, 
   text null,               -- le texte d'un Excel ou d'un Word, montré à côté du formulaire
   quote_id null, created_by null
 )
+
+quote_links (              -- le lien par lequel un client lit et accepte un devis (ADR-093, migration 0062)
+  id, org_id, quote_id -> quotes cascade,
+  file_id -> files set null,        -- le PDF montré : autre que celui du devis, le lien est fermé
+  token_hash char(64) unique, secret text,   -- le jeton chiffré, pour recopier le même lien
+  shown jsonb,                      -- montants, objet, client et validité de cette version
+  created_by -> users set null,
+  answer text null check (in ('accepted','refused')), answered_at,
+  signer_name, signer_role, comment, signature jsonb,   -- le tracé : des points entre 0 et 1
+  ip, browser, pdf_sha256,          -- la preuve
+  signed_file_id -> files set null, -- la copie signée, dans son propre fichier
+  told_at, copy_sent_to, seen_at, created_at, updated_at
+)
+
+quote_questions (          -- une question du client depuis cette page
+  id, org_id, link_id -> quote_links cascade, quote_id -> quotes cascade,
+  text, reply_to null, told_at, answered_at, created_at, updated_at
+)
 ```
 
 ## CRM (ADR-058)

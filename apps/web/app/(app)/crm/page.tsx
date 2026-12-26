@@ -16,11 +16,14 @@ import type { CrmDashboard } from "@/lib/types";
 
 const TODO_LABELS: Record<
   CrmDashboard["todo"][number]["kind"],
-  { label: string; tone: "warning" | "danger" | "info" }
+  { label: string; tone: "warning" | "danger" | "info" | "ok" }
 > = {
   contract_notice: { label: "Préavis", tone: "danger" },
   quote_follow_up: { label: "À relancer", tone: "warning" },
   quote_expiring: { label: "Expire bientôt", tone: "warning" },
+  quote_accepted: { label: "Devis signé", tone: "ok" },
+  quote_refused: { label: "Devis refusé", tone: "danger" },
+  quote_question: { label: "Question du client", tone: "warning" },
   won_without_contract: { label: "Marché gagné", tone: "info" },
   visit_not_clocked: { label: "Passage non pointé", tone: "danger" },
   visit_without_agent: { label: "Passage sans agent", tone: "warning" },

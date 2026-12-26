@@ -3389,6 +3389,123 @@ function fakeMicrophone() {
   )
     throw new Error(`the quote did not leave: ${JSON.stringify(posted)}`);
 
+  // ADR-093: the client opens the link of the e-mail on a phone, without account; signs with a
+  // finger; the quote is « Accepté », the signed copy leaves to both, the company sees it
+  const quoteLink = posted.body.match(/http:\/\/localhost:3000\/d\/\S+/)?.[0];
+  if (!quoteLink || posted.body.includes("[lien du devis]"))
+    throw new Error(`no link in the e-mail: ${posted.body}`);
+  const signedQuoteUrl = page.url();
+  const clientPhone = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    locale: "fr-FR",
+    acceptDownloads: true,
+  });
+  const reading = await clientPhone.newPage();
+  await reading.goto(quoteLink);
+  await reading.getByText(`Devis n° ${firstNumber}`).first().waitFor();
+  const paper = reading.getByRole("img", { name: /^Page 1 sur \d+ du devis$/ });
+  await paper.evaluate((img) => img.decode());
+  await reading.screenshot({ path: `${S}/devis-client.png` });
+  await reading.screenshot({
+    path: `${S}/devis-client-entier.png`,
+    fullPage: true,
+  });
+  await reading.getByRole("button", { name: "Poser une question" }).click();
+  await reading
+    .getByLabel(/^Votre question à /)
+    .fill("Pouvez-vous commencer un lundi ?");
+  await reading.getByLabel("Votre téléphone ou e-mail").fill("06 12 34 56 78");
+  await reading.getByRole("button", { name: "Envoyer ma question" }).click();
+  await reading.getByText(/^Votre question est envoyée à /).waitFor();
+  await reading.getByRole("button", { name: "Accepter et signer" }).click();
+  await reading
+    .getByRole("button", { name: "Signer et accepter le devis" })
+    .click();
+  await reading.getByText("Écrivez votre nom.").waitFor(); // nothing leaves half filled
+  await reading.getByLabel("Votre nom et prénom").fill("Amélie Lefèvre");
+  const frame = reading.locator("[data-signature]");
+  await frame.scrollIntoViewIfNeeded();
+  const at = await frame.boundingBox();
+  const scrolled = await reading.evaluate(() => window.scrollY);
+  const touch = await clientPhone.newCDPSession(reading);
+  const finger = (type, x, y) =>
+    touch.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints:
+        type === "touchEnd"
+          ? []
+          : [{ x: at.x + x * at.width, y: at.y + y * at.height }],
+    });
+  await finger("touchStart", 0.12, 0.55);
+  for (let i = 1; i <= 40; i++)
+    await finger("touchMove", 0.12 + i * 0.016, 0.5 - 0.3 * Math.sin(i / 3));
+  await finger("touchEnd");
+  await finger("touchStart", 0.2, 0.75);
+  for (let i = 1; i <= 12; i++)
+    await finger("touchMove", 0.2 + i * 0.05, 0.75 - i * 0.008);
+  await finger("touchEnd");
+  if ((await frame.locator("path").count()) !== 2)
+    throw new Error("the finger's strokes are not drawn");
+  if ((await reading.evaluate(() => window.scrollY)) !== scrolled)
+    throw new Error("the page moves while the client signs");
+  await reading.getByLabel(/^Bon pour accord/).check();
+  await reading.screenshot({
+    path: `${S}/devis-client-signature.png`,
+    fullPage: true,
+  });
+  await reading
+    .getByRole("button", { name: "Signer et accepter le devis" })
+    .click();
+  await reading
+    .getByRole("heading", { name: "Devis accepté et signé" })
+    .waitFor();
+  const [signedCopy] = await Promise.all([
+    reading.waitForEvent("download", { timeout: 60000 }),
+    reading
+      .getByRole("link", { name: "Télécharger ma copie signée" })
+      .click({ timeout: 60000 }),
+  ]);
+  await signedCopy.saveAs(`${S}/devis-signe.pdf`);
+  await reading.screenshot({ path: `${S}/devis-client-accepte.png` });
+  await clientPhone.close();
+  const copies = fs
+    .readFileSync(`${S}/smtp.log`, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .filter((mail) => mail.files.includes(`Devis ${firstNumber} signé.pdf`));
+  if (
+    !copies.some(
+      (m) =>
+        m.To === "client@example.fr" &&
+        m.From === "Net Pro <contact@netpro.fr>",
+    )
+  )
+    throw new Error("the client's signed copy did not leave");
+  await page.goto(`${WEB}/crm`);
+  await page.getByText("Devis signé", { exact: true }).waitFor();
+  await page.getByText("« Pouvez-vous commencer un lundi ? »").waitFor();
+  await page.goto(signedQuoteUrl);
+  await page
+    .getByText(/^Accepté et signé en ligne par Amélie Lefèvre/)
+    .waitFor();
+  await page.getByText("Copie envoyée à client@example.fr.").waitFor();
+  await page.getByRole("button", { name: "J'ai répondu" }).click();
+  await page.getByText("Répondu", { exact: true }).waitFor();
+  if (await page.getByRole("button", { name: "Modifier" }).count())
+    throw new Error("a signed quote can be changed");
+  await page.screenshot({ path: `${S}/devis-accepte.png`, fullPage: true });
+  await page.getByRole("link", { name: "Voir le devis signé" }).click();
+  await page.waitForURL("**/fichier/*");
+  await onScreen(".page[data-page-number='1'] .textLayer span").waitFor({
+    timeout: 30000,
+  });
+  step(
+    "the client reads the quote on a phone without account, asks, signs with a finger; « Accepté », the signed copy to both, « À traiter »",
+  );
+
   await admin.goto(`${WEB}/admin/reglages`);
   const smtp = admin.locator("#smtp");
   if (await smtp.getByRole("button", { name: "Changer de serveur" }).count())

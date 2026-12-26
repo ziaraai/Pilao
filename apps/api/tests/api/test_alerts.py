@@ -123,6 +123,7 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
         "daily_alerts_job",
         "import_tenders_job",
         "sweep_stale_works_job",
+        "tell_quote_answers_job",  # a client signed, the notice did not leave (ADR-093)
         "purge_dce_uploads_job",
         "watch_dces_job",  # the DCE retrieved by the robot, every morning
         "poll_dce_mail_job",  # the DCE mailbox (ADR-055)
@@ -146,6 +147,7 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
     assert jobs["purge_quote_imports_job"]["cron"] == "37 2 * * *"
     assert jobs["purge_assistant_files_job"]["cron"] == "42 2 * * *"
     assert jobs["send_reminders_job"]["cron"] == "*/5 * * * *"
+    assert jobs["tell_quote_answers_job"]["cron"] == "*/10 * * * *"
     assert jobs["share_dces_job"]["cron"] == "12,42 * * * *"
     # the ZIPs are opened by the worker of the big files, a few at a time
     assert jobs["open_dces_job"]["cron"] == "*/5 * * * *"
@@ -153,7 +155,12 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
     # seconds each, and someone waits for them: with what people ask for. The others may last
     # an hour (the notices, the robot's evening): apart, nobody waits behind them (ADR-089)
     asked = {name for name, job in jobs.items() if job["queue_name"] == "default"}
-    assert asked == {"poll_dce_mail_job", "send_reminders_job", "sweep_stale_works_job"}
+    assert asked == {
+        "poll_dce_mail_job",
+        "send_reminders_job",
+        "sweep_stale_works_job",
+        "tell_quote_answers_job",
+    }
     apart = {job["queue_name"] for name, job in jobs.items() if name not in asked}
     assert apart == {"background"}
     start = datetime(2026, 11, 5, 7, 0)

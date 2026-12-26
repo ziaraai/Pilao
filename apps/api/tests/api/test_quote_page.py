@@ -15,8 +15,10 @@ from sqlalchemy import Connection, select
 from sqlalchemy.orm import Session
 
 from app.core.email import Email
+from app.core.errors import ApiError
 from app.db.models import AuditLog, File, Organization, Quote, QuoteLink, QuoteQuestion
-from app.services import quote_answers
+from app.services import crm_quotes, quote_answers
+from app.services.assistant import facts
 from tests.api.crm_helpers import Factory, crm_company, new_client, public_client
 from tests.api.test_crm_quotes import consultation_quote, lump, new_quote, stage
 from tests.api.test_exports import FakeConverter
@@ -450,6 +452,39 @@ def test_no_link_leaves_when_its_mark_is_taken_off(
     assert c.post(f"/crm/quotes/{quote['id']}/send", json=mail).status_code == 200
     assert outbox.sent[-1].body == "Bonjour, voici le devis."
     assert db.scalars(select(QuoteLink)).all() == []
+
+
+def test_an_e_mail_that_does_not_leave_makes_no_link(
+    c: TestClient,
+    queue: FakeQueue,
+    converter: RealPdf,
+    outbox: Outbox,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def down(_: Email) -> None:
+        raise ApiError(503, "email_unavailable", "Réessayez.")
+
+    quote = new_quote(c, new_client(c, "Dupont", email=CLIENT), lump(10_000))
+    queue.drain_quotes(converter)
+    draft = c.get(f"/crm/quotes/{quote['id']}/email").json()
+    monkeypatch.setattr(outbox, "send", down)
+    assert c.post(f"/crm/quotes/{quote['id']}/send", json=draft).status_code == 503
+    assert db.scalars(select(QuoteLink)).all() == []
+    assert c.get(f"/crm/quotes/{quote['id']}").json()["stage"] == "draft"
+
+
+def test_the_assistant_knows_the_answer(
+    c: TestClient, phone: TestClient, sent: Sent, db: Session
+) -> None:
+    phone.post(f"{sent.page}/questions", json={"text": "Quand commencez-vous ?"})
+    known = facts.quote_facts(crm_quotes.one_quote(db, uuid.UUID(sent.id)))
+    assert known["questions_du_client"] == ["Quand commencez-vous ?"]
+    assert "reponse_en_ligne" not in known
+    phone.post(f"{sent.page}/accept", json=YES)
+    db.expire_all()
+    known = facts.quote_facts(crm_quotes.one_quote(db, uuid.UUID(sent.id)))
+    assert known["reponse_en_ligne"].startswith("signé par Amélie Lefèvre le ")
 
 
 def test_only_the_company_and_only_with_the_prices(

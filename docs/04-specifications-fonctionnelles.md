@@ -647,6 +647,18 @@ En tant que chef d'entreprise, je veux que mes clients reçoivent mes devis et f
 - CA4 La boîte refuse un envoi (mot de passe changé…) : rien ne part, la raison est dite sur place et dans les Réglages, jusqu'à ce qu'un envoi réussisse.
 - CA5 « Repasser par l'adresse de Pilao » efface le mot de passe. Administrateurs de l'entreprise seulement ; les autres voient l'adresse.
 
+**US-7.23 Mon client accepte le devis de son téléphone** (ADR-093)
+En tant que chef d'entreprise, je veux que mon client accepte et signe mon devis sans l'imprimer, et le savoir aussitôt.
+- CA1 L'e-mail du devis contient un lien (à la place de `[lien du devis]` ; effacé, aucun lien ne part). « Envoyer par SMS ou WhatsApp » donne le même lien ; un brouillon devient « Envoyé ».
+- CA2 Le client ouvre le devis sans compte ni application : l'entreprise et ses coordonnées, le montant, l'acompte, la validité, chaque page du devis, « Télécharger le PDF ».
+- CA3 « Accepter et signer » : son nom (sa fonction si c'est une société), sa signature au doigt ou à la souris, la case « Bon pour accord » qui dit le numéro et le montant. Sans l'un des trois, rien n'est accepté.
+- CA4 « Refuser » (la raison, un mot) et « Poser une question » (où lui répondre).
+- CA5 Le devis passe à « Accepté » (ou « Perdu », avec la raison), l'entreprise reçoit un e-mail, « À traiter » le montre. Une question y reste jusqu'à « J'ai répondu ».
+- CA6 La copie signée (le devis, la signature dans le cadre du client, la page « Accord du client ») part au client et à l'entreprise ; elle s'ouvre depuis le devis et se télécharge depuis le lien.
+- CA7 Un devis modifié, remis en brouillon, perdu ou qui n'est plus valable ne s'accepte plus avec l'ancien lien : la page le dit au client, la page du devis dit à l'entreprise de le renvoyer.
+- CA8 Un devis signé ne se modifie plus : on le remet en brouillon (le client signera de nouveau, l'ancienne copie est gardée) ou on le copie.
+- CA9 Sans « Voit les prix », ni lien, ni réponse, ni copie signée.
+
 ---
 
 ## Module 8 — Assistant (ADR-069 à ADR-087)

@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { QuoteMailWindow } from "@/components/crm/mail-window";
+import {
+  QuoteClientPanel,
+  signedByClient,
+} from "@/components/crm/quote-client";
 import { Alert, Badge, Button, Field, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { LOST_REASONS, QUOTE_FLAG_LABELS, STAGE_LABELS } from "@/lib/crm";
@@ -188,12 +192,24 @@ export function QuoteStagePanel({
           <Button
             variant="ghost"
             busy={action.busy}
-            onClick={() => move("draft")}
+            onClick={() => {
+              if (
+                !signedByClient(quote) ||
+                window.confirm(
+                  "Le client a signé ce devis. Le remettre en brouillon ? Il devra le signer de nouveau ; la copie signée est gardée.",
+                )
+              )
+                void move("draft");
+            }}
           >
             Remettre en brouillon
           </Button>
         )}
       </div>
+      <QuoteClientPanel
+        quote={quote}
+        onChanged={(next) => onChanged(next ?? quote)}
+      />
       {!quote.bid_id && (
         <div>
           <Button

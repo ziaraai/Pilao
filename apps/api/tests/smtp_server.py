@@ -149,7 +149,12 @@ class _Journey(MailServer):
 
     def receive(self, message: EmailMessage) -> None:
         files = [part.get_filename() for part in message.iter_attachments()]
-        line = {**{h: str(message[h]) for h in ("From", "To", "Subject")}, "files": files}
+        text = message.get_body(("plain",))
+        line = {
+            **{h: str(message[h]) for h in ("From", "To", "Subject")},
+            "files": files,
+            "body": text.get_content() if text else "",
+        }
         with self.log.open("a", encoding="utf-8") as out:
             out.write(json.dumps(line, ensure_ascii=False) + "\n")
 

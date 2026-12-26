@@ -14,6 +14,7 @@ from app.schemas.crm import ContractOut, CrmQuoteOut
 from app.schemas.crm_billing import InvoiceOut
 from app.schemas.crm_execution import VisitOut
 from app.schemas.crm_search import SearchItemOut, SearchKind
+from app.schemas.quote_page import ClientAnswerOut
 from app.services import (
     credits,
     crm_clients,
@@ -107,6 +108,17 @@ def _day_of(at: datetime | None) -> str | None:
 # ---------- one record ---------------------------------------------------------------------
 
 
+def _answered(client: ClientAnswerOut) -> str | None:
+    """What the client did from the link of the quote (ADR-093)."""
+    day = _day_of(client.answered_at)
+    if client.answer == "accepted":
+        old = "" if client.this_version else " (une version précédente du devis)"
+        return f"signé par {client.signer_name} le {day}{old}"
+    if client.answer == "refused":
+        return f"refusé le {day}" + (f" : « {client.comment} »" if client.comment else "")
+    return None
+
+
 def quote_facts(q: CrmQuoteOut) -> Facts:
     return said(
         numero=q.number,
@@ -124,6 +136,10 @@ def quote_facts(q: CrmQuoteOut) -> Facts:
             for x in q.added_lines[:LINES]
         ],
         nombre_de_lignes=len(q.added_lines) or None,
+        reponse_en_ligne=_answered(q.client) if q.client else None,
+        questions_du_client=[
+            x.text for x in (q.client.questions if q.client else []) if x.answered_at is None
+        ],
         prepare_par_l_assistant=True if q.by_assistant and q.stage == "draft" else None,
     )
 

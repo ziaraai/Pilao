@@ -191,7 +191,7 @@ export function QuoteMailWindow({
       id="quote-mail"
       draft={`/crm/quotes/${quote.id}/email`}
       send={`/crm/quotes/${quote.id}/send`}
-      joined="Le devis (PDF) est joint. Vous recevez une copie."
+      joined="Le devis (PDF) est joint. À la place de [lien du devis], le client reçoit le lien où il accepte et signe le devis. Vous recevez une copie."
       {...window}
     />
   );

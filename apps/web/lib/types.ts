@@ -1761,6 +1761,59 @@ export type CrmQuote = Quote & {
   bid_id: string | null;
   contract_id: string | null;
   source_file_id: string | null; // imported (ADR-080): the file it came from
+  /** Its link and the client's answer (ADR-093): on its page only, null without any link. */
+  client?: ClientAnswer | null;
+};
+
+/** What a client's link still allows (ADR-093). */
+export type QuoteLinkState =
+  "open" | "expired" | "changed" | "accepted" | "refused";
+export type ClientAnswer = {
+  link: QuoteLinkState | null;
+  answer: "accepted" | "refused" | null;
+  answered_at: string | null;
+  signer_name: string | null;
+  signer_role: string | null;
+  comment: string | null;
+  signed_file_id: string | null;
+  copy_sent_to: string | null;
+  /** False: the quote was taken back since; what was signed is kept. */
+  this_version: boolean;
+  questions: {
+    id: string;
+    text: string;
+    reply_to: string | null;
+    asked_at: string;
+    answered_at: string | null;
+  }[];
+};
+
+/** The quote as its client opens it, without account (ADR-093). */
+export type QuotePage = {
+  state: QuoteLinkState;
+  company: {
+    name: string;
+    phone: string | null;
+    email: string | null;
+    has_logo: boolean;
+  };
+  number: string;
+  title: string | null;
+  client_name: string | null;
+  individual: boolean;
+  total_ht_cents: number | null;
+  vat_bp: number;
+  vat_cents: number | null;
+  total_ttc_cents: number | null;
+  deposit_bp: number;
+  options_total_cents: number;
+  issued_on: string | null;
+  valid_until: string | null;
+  pages: number;
+  answered_at: string | null;
+  signer_name: string | null;
+  signed_copy: boolean;
+  questions: { text: string; asked_at: string }[];
 };
 
 /** « Importer un devis » (ADR-080): a quote made before, read then checked. */
@@ -1895,6 +1948,9 @@ export type CrmDashboard = {
     kind:
       | "quote_follow_up"
       | "quote_expiring"
+      | "quote_accepted"
+      | "quote_refused"
+      | "quote_question"
       | "contract_notice"
       | "won_without_contract"
       | "visit_not_clocked"
