@@ -40,6 +40,15 @@ OFF = {
     "outdated": False,
     "eur_per_minute": 0.0688,
     "last": None,
+    "livekit": {
+        "enabled": False,
+        "url": None,
+        "key": None,
+        "tried_at": None,
+        "service": False,
+        "eur_per_minute": 0.0258,
+        "last": None,
+    },
 }
 
 

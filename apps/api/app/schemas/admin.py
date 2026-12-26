@@ -665,6 +665,18 @@ class LiveLastOut(BaseModel):
     problem: str | None  # why it did not open
 
 
+class LiveKitOut(BaseModel):
+    """LiveKit, the second choice (ADR-094)."""
+
+    enabled: bool  # chosen for the next conversations
+    url: str | None
+    key: str | None  # its name, not its secret
+    tried_at: datetime | None  # None: to be tried before it is chosen
+    service: bool  # Pilao is waiting there now; otherwise the next one is with ElevenLabs
+    eur_per_minute: float
+    last: LiveLastOut | None
+
+
 class LiveSettingOut(BaseModel):
     """The live conversation (ADR-073): the switch, ElevenLabs' key, what the last good trial
     kept there."""
@@ -682,6 +694,7 @@ class LiveSettingOut(BaseModel):
     outdated: bool  # tried with the settings of a former release: to be tried again
     eur_per_minute: float
     last: LiveLastOut | None  # the last conversation somebody opened, whoever it was
+    livekit: LiveKitOut
 
 
 class LiveVoiceIn(BaseModel):
@@ -729,6 +742,22 @@ class LiveSwitchIn(BaseModel):
 class LiveKeyIn(BaseModel):
     key: str = Field(min_length=10, max_length=200)
     code: str = Field(min_length=1, max_length=40)  # asked again: they hear every company
+
+
+class LiveKitIn(BaseModel):
+    url: str = Field(min_length=3, max_length=200)
+    key: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
+    secret: str = Field(min_length=10, max_length=200, pattern=r"^[!-~]+$")
+    code: str = Field(min_length=1, max_length=40)  # asked again: they hear every company
+
+
+class LiveKitTestOut(BaseModel):
+    ok: bool
+    said: str | None
+    heard: str | None  # what its ear made of its own voice
+    sound: str | None  # WAV in base64
+    error: str | None
+    live: "LiveSettingOut"
 
 
 class LiveTestOut(BaseModel):

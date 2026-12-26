@@ -237,9 +237,13 @@ def test_livekit_cut_in_the_middle_is_paid_and_told(
     long_ago = datetime.now(UTC) - timedelta(minutes=4)
     db.execute(update(AssistantCall).values(created_at=long_ago))
     db.commit()
+    rooms.note(call_of(db, call).number, "ElevenLabs n'a plus de crédits pour la voix.")
     c.post(f"/assistant/live/{call['id']}/end", json={"problem": "room : coupé"})
     [cut] = db.scalars(select(AiCall).where(AiCall.model == rooms.MODEL)).all()
-    assert (cut.success, cut.error) == (False, "room : coupé")
+    assert (cut.success, cut.error) == (
+        False,
+        "room : coupé. ElevenLabs n'a plus de crédits pour la voix.",
+    )
     assert 0.10 < float(cut.cost_eur) < 0.11  # 4 minutes at 0.03 $
 
 

@@ -8,7 +8,6 @@ from datetime import datetime
 from secrets import token_urlsafe
 from typing import Literal
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai import llm, realtime
@@ -16,19 +15,18 @@ from app.core import crypto, runtime
 from app.core.admin_deps import AdminContext
 from app.core.config import get_settings
 from app.core.errors import ApiError
-from app.db.models import AiCall, PlatformAdmin, PlatformSetting
+from app.db.models import PlatformAdmin, PlatformSetting
 from app.domain.live import TONGUES, minutes_cost, trial_words
 from app.domain.speech import same_words
 from app.platform_settings import BY_NAME, LIVE, LIVE_ANSWERS_KEY, LIVE_KEY, LIVE_SETUP
 from app.schemas.admin import (
     LiveChoiceIn,
-    LiveLastOut,
     LiveSettingOut,
     LiveTestOut,
     LiveVoiceOut,
     LiveVoicesOut,
 )
-from app.services.admin import audit
+from app.services.admin import audit, livekit
 from app.services.admin import auth as admin_auth
 from app.services.admin.settings import done, store
 
@@ -39,19 +37,6 @@ logger = logging.getLogger("pilao.live")
 def _eur_per_minute() -> float:
     s = get_settings()
     return s.live_usd_per_minute * s.usd_eur_rate
-
-
-def _last(db: Session) -> LiveLastOut | None:
-    """The last time somebody opened a conversation: whether it did open. Never who."""
-    call = db.scalars(
-        select(AiCall)
-        .where(AiCall.task == realtime.TASK)
-        .order_by(AiCall.created_at.desc())
-        .limit(1)
-    ).first()
-    if call is None:
-        return None
-    return LiveLastOut(at=call.created_at, ok=call.success, problem=call.error)
 
 
 def live_out(db: Session) -> LiveSettingOut:
@@ -78,7 +63,8 @@ def live_out(db: Session) -> LiveSettingOut:
         tried_at=tried,
         outdated=realtime.outdated(),
         eur_per_minute=round(_eur_per_minute(), 4),
-        last=_last(db),
+        last=livekit.last(db, realtime.MODEL),
+        livekit=livekit.livekit_out(db),
     )
 
 
@@ -130,6 +116,7 @@ def _to_be_tried(db: Session, admin: PlatformAdmin) -> None:
         store(db, LIVE_SETUP, admin, value={k: v for k, v in kept.items() if k != "settings"})
     if runtime.effective(LIVE):
         store(db, LIVE, admin, value=False)
+    livekit.to_be_tried(db, admin)  # the same account hears and speaks there
 
 
 def set_key(db: Session, ctx: AdminContext, key: str, code: str, ip: str | None) -> LiveSettingOut:

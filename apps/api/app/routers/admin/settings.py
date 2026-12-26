@@ -25,6 +25,8 @@ from app.schemas.admin import (
     ImportSwitchIn,
     LiveChoiceIn,
     LiveKeyIn,
+    LiveKitIn,
+    LiveKitTestOut,
     LiveSettingOut,
     LiveSwitchIn,
     LiveTestOut,
@@ -44,6 +46,7 @@ from app.schemas.admin import (
 )
 from app.services.admin import balances
 from app.services.admin import live as live_svc
+from app.services.admin import livekit as livekit_svc
 from app.services.admin import settings as svc
 from app.services.admin import smtp as smtp_svc
 from app.services.admin import voice as voice_svc
@@ -250,6 +253,37 @@ def try_live(
     """A real conversation of one sentence at ElevenLabs, answered by Pilao, with the voice and
     the settings of the screen: kept when it works."""
     return live_svc.try_live(db, ctx.admin, choice, client_ip(request))
+
+
+@router.put("/livekit")
+def set_livekit(
+    data: LiveKitIn, request: Request, ctx: CurrentAdmin, db: AdminDb
+) -> LiveSettingOut:
+    """The LiveKit project, second choice of the live conversation (ADR-094)."""
+    livekit_svc.set_project(db, ctx, data, client_ip(request))
+    return live_svc.live_out(db)
+
+
+@router.delete("/livekit", status_code=204)
+def remove_livekit(request: Request, ctx: CurrentAdmin, db: AdminDb) -> Response:
+    livekit_svc.remove_project(db, ctx.admin, client_ip(request))
+    return Response(status_code=204)
+
+
+@router.post("/livekit/test")
+def try_livekit(request: Request, ctx: CurrentAdmin, db: AdminDb) -> LiveKitTestOut:
+    """A real conversation in a room: Pilao answers one question, then hears itself."""
+    out = livekit_svc.try_it(db, ctx.admin, client_ip(request))
+    return LiveKitTestOut(**out, live=live_svc.live_out(db))
+
+
+@router.put("/livekit/choice")
+def choose_livekit(
+    data: LiveSwitchIn, request: Request, ctx: CurrentAdmin, db: AdminDb
+) -> LiveSettingOut:
+    """LiveKit or ElevenLabs for the next conversations."""
+    livekit_svc.choose(db, ctx.admin, data.enabled, client_ip(request))
+    return live_svc.live_out(db)
 
 
 @router.get("/live/voices")

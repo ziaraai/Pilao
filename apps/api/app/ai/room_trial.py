@@ -15,9 +15,10 @@ from app.domain.speech import same_words
 logger = logging.getLogger("pilao.live")
 
 RATE = 24_000
-TO_ENTER_SECONDS = 15
-TO_ANSWER_SECONDS = 25
-TO_HEAR_SECONDS = 20
+# together, less than the minute the web server waits for an answer
+TO_ENTER_SECONDS = 10
+TO_ANSWER_SECONDS = 20
+TO_HEAR_SECONDS = 15
 SAID, WRITTEN, STATE = "lk.transcription", "lk.chat", "lk.agent.state"
 
 

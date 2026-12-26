@@ -157,9 +157,7 @@ def _open() -> ColumnElement[bool]:
     return AssistantCall.ended_at.is_(None)
 
 
-def _paid(
-    db: Session, org_id: uuid.UUID, number: str, seconds: float, problem: str | None
-) -> None:
+def _paid(db: Session, org_id: uuid.UUID, number: str, seconds: float, problem: str | None) -> None:
     model, usd = rooms.carrier(number)
     cost = minutes_cost(seconds, usd) * get_settings().usd_eur_rate
     began = time.monotonic() - max(0.0, seconds)
@@ -185,6 +183,8 @@ def close(
     seconds = min((at - call.created_at).total_seconds(), realtime.LONGEST_SECONDS)
     why = " ".join((problem or "").split()) or None
     if why is not None:
+        by_us = rooms.noted(call.number) if rooms.ours(call.number) else None
+        why = f"{why}. {by_us}" if by_us else why  # the page only saw Pilao leave
         logger.warning("live conversation that failed: %s", why)
         if call.turn == 0:
             seconds = 0
