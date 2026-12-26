@@ -131,4 +131,18 @@ def test_every_queue_has_its_worker_on_the_server() -> None:
     started = re.findall(
         r"^ *\./pilao\.sh up -d (?:--remove-orphans )?(api .*)$", deploy, re.MULTILINE
     )
-    assert started == ["api worker worker-dce scheduler web"] * 2
+    assert started == [
+        "api worker worker-dce voice scheduler web",
+        "api worker worker-dce $VOICE scheduler web",  # going back: only if that version has it
+    ]
+
+
+def test_every_service_of_ours_is_started_by_the_deploy() -> None:
+    """A service left out of deploy.sh would keep the previous version, or never start."""
+    compose = (SERVER / "docker-compose.yml").read_text(encoding="utf-8")
+    deploy = (SERVER / "deploy.sh").read_text(encoding="utf-8")
+    ours = set(re.findall(r"^  ([a-z-]+):[^\n]*\n    <<: \*app$", compose, re.MULTILINE)) | {"web"}
+    assert {"api", "worker", "voice", "scheduler", "migrate"} <= ours
+    started = re.search(r"up -d --remove-orphans ([a-z -]+)$", deploy, re.MULTILINE)
+    assert started and set(started[1].split()) == ours - {"migrate"}  # run by itself, before
+    assert env_file(SERVER / "app.env")["VOICE_API_URL"] == "http://api:8000"

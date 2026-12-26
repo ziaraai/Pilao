@@ -228,7 +228,10 @@ class Call:
     async def close(self) -> None:
         if not self._done:
             self._done = True
-            await self.job.delete_room()
+            try:
+                await self.job.delete_room()
+            except Exception as exc:  # noqa: BLE001 - whatever cut it, the service must leave
+                logger.warning("a room could not be closed: %s", type(exc).__name__)
             self.job.shutdown()
 
     def failed(self, reason: str) -> None:

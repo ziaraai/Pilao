@@ -3181,6 +3181,11 @@ function fakeMicrophone() {
     if (asked.length >= 14) await page.waitForTimeout(asked[0] + 61000 - now);
     asked.push(Date.now());
     await page.getByLabel("Votre demande").fill(words);
+    await page.waitForFunction(() => {
+      // nothing is sent while the talk of the day is still being read
+      const send = document.querySelector('button[aria-label="Envoyer"]');
+      return send && !send.disabled;
+    });
     await page.keyboard.press("Enter");
   };
   const sheet = page.getByRole("list", { name: "L'essentiel du DCE" });
@@ -4057,6 +4062,7 @@ function fakeMicrophone() {
       await page.getByText("Contrats actifs").waitFor();
       if (!(await mic.isVisible()))
         await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+      await page.getByText("le son passe par LiveKit et ElevenLabs").waitFor(); // it is said
       await mic.click();
       await turnOf("Je vous écoute").waitFor({ timeout: 45_000 });
     };

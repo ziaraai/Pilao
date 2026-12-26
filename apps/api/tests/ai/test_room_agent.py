@@ -4,7 +4,8 @@ up. The conversation itself is held in ``test_rooms_live.py``, with a real LiveK
 import asyncio
 import json
 from collections.abc import Callable
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -133,3 +134,28 @@ def test_why_it_stopped_is_told_to_the_operator(raw: str, told: str) -> None:
     assert told in room_agent.why("tts_error", raw)
     assert "voix" in room_agent.why("tts_error", raw)
     assert "oreille" in room_agent.why("stt_error", raw)
+
+
+def test_a_room_that_cannot_be_closed_is_left_all_the_same() -> None:
+    """LiveKit is cut at the last word: the service must not stay there, paid by the minute."""
+
+    class Job:
+        room = SimpleNamespace(name="pilao-1")
+        left = 0
+
+        async def delete_room(self) -> None:
+            raise ConnectionError("cut")
+
+        def shutdown(self, reason: str = "") -> None:
+            self.left += 1
+
+    job = Job()
+
+    async def end() -> None:
+        call = room_agent.Call(cast(Any, job), cast(Any, None), "clé")
+        await call.close()
+        await call.close()
+        await call.leave()
+
+    asyncio.run(end())
+    assert job.left == 1

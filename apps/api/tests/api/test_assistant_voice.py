@@ -38,12 +38,12 @@ def listen(c: TestClient, said: bytes) -> Any:
 def test_the_microphone_shows_only_when_the_voice_is_on(
     c: TestClient, db: Session, provider: Provider
 ) -> None:
-    assert c.get("/assistant/voice").json() == {"available": False, "live": False}
+    assert c.get("/assistant/voice").json() == {"available": False, "live": False, "livekit": False}
     assert listen(c, sound(1)).status_code == 503
     assert provider.asked == []
     put(db, "voice.setup", value=SETUP)
     put(db, "voice.enabled", value=True)
-    assert c.get("/assistant/voice").json() == {"available": True, "live": False}
+    assert c.get("/assistant/voice").json() == {"available": True, "live": False, "livekit": False}
 
 
 def test_a_question_said_then_an_answer_read(

@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, Response, UploadFile
 
-from app.ai import realtime, speech
+from app.ai import realtime, rooms, speech
 from app.core.deps import AuthContext, CurrentAuth, ScopedDb, require_module
 from app.core.ratelimit import SlidingWindowLimiter
 from app.db.models import AssistantConversation
@@ -169,7 +169,8 @@ def give_file(
 @router.get("/voice")
 def voice_state(ctx: CurrentAuth) -> VoiceOut:
     """Whether the screen shows a microphone (switched on in the administration)."""
-    return VoiceOut(available=speech.available(), live=realtime.available())
+    live = realtime.available()
+    return VoiceOut(available=speech.available(), live=live, livekit=live and rooms.ready())
 
 
 @router.post("/listen")

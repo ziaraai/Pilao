@@ -38,6 +38,7 @@ services:
     <<: *api
     command: ["python", "-m", "app.workers.voice"]
     environment: { VOICE_API_URL: "http://api:8000" }
+    stop_grace_period: 20s
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck: { disable: true }

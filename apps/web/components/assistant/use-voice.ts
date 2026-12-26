@@ -68,7 +68,7 @@ const elevenlabs = () => import("@/components/assistant/elevenlabs");
 const livekit = () => import("@/components/assistant/livekit");
 /** `problem`: why the sound never opened, for the administration's screen. */
 const hangUp = ({ id }: LiveTicket, problem?: string) =>
-  void api(`/assistant/live/${id}/end`, {
+  api(`/assistant/live/${id}/end`, {
     method: "POST",
     keepalive: true,
     ...(problem && { json: { problem: problem.slice(0, 300) } }),
@@ -87,6 +87,7 @@ const hangUp = ({ id }: LiveTicket, problem?: string) =>
 export function useVoice(ask: Ask, view: View) {
   const [ready, setReady] = useState(false); // switched on in the administration
   const [realTime, setRealTime] = useState(false); // so is the conversation in real time
+  const [byLiveKit, setByLiveKit] = useState(false); // through LiveKit, for now (ADR-094)
   const [live, setLive] = useState(false); // the one going on is in real time
   const [wave, setWave] = useState<number[]>([]);
   const [muted, setMutedState] = useState(false);
@@ -119,13 +120,16 @@ export function useVoice(ask: Ask, view: View) {
     let left = false;
     const look = () => {
       if (document.visibilityState === "hidden") return;
-      api<{ available: boolean; live: boolean }>("/assistant/voice")
+      api<{ available: boolean; live: boolean; livekit: boolean }>(
+        "/assistant/voice",
+      )
         .then((voice) => {
           if (left) return;
           quiet.current = voiceMuted();
           setMutedState(quiet.current);
           setReady(voice.available);
           setRealTime(voice.live);
+          setByLiveKit(voice.livekit);
         })
         .catch(() => undefined); // no voice: the window is the written one
     };
@@ -140,9 +144,10 @@ export function useVoice(ask: Ask, view: View) {
   useEffect(() => () => talk.current?.abort(), []);
 
   useEffect(() => {
-    if (shown && realTime)
-      void Promise.all([elevenlabs(), livekit()]).catch(() => undefined);
-  }, [shown, realTime]);
+    if (!shown || !realTime) return;
+    void elevenlabs().catch(() => undefined);
+    if (byLiveKit) void livekit().catch(() => undefined);
+  }, [shown, realTime, byLiveKit]);
 
   useEffect(() => {
     if (!line.current) return;
@@ -293,13 +298,14 @@ export function useVoice(ask: Ask, view: View) {
     setLive(false);
     setWave([]);
     const next = wayAfter(ticket.transport, why, heard);
-    hangUp(
+    const told = hangUp(
       ticket,
       next ? `${ticket.transport} : ${now.trouble() || why}` : undefined,
     );
     if (heard) void around.current.settle();
     if (next) {
       if (!signal.aborted) setPhase("asking");
+      await told; // a new conversation closes this one: the reason would be lost
       return next;
     }
     if (why !== "left") end(LAST[why] ?? (answered ? OVER_NOW : UNHEARD));
@@ -395,6 +401,7 @@ export function useVoice(ask: Ask, view: View) {
   return {
     ready,
     speaks: ready || realTime,
+    byLiveKit,
     realTime, // said before one speaks: ElevenLabs asks for it, and people have a right to know
     canListen: (ready && canRecord()) || (realTime && canTalk()),
     canListenApart: ready && canRecord(), // with files joined

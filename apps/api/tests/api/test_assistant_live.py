@@ -110,12 +110,12 @@ def call_of(db: Session, call: Any) -> AssistantCall:
 
 
 def test_it_is_offered_only_when_switched_on(c: TestClient, db: Session, labs: ElevenLabs) -> None:
-    assert c.get("/assistant/voice").json() == {"available": False, "live": False}
+    assert c.get("/assistant/voice").json() == {"available": False, "live": False, "livekit": False}
     res = c.post("/assistant/live", json={})
     assert (res.status_code, res.json()["error"]["code"]) == (503, "live_unavailable")
     assert labs.asked == []
     switched_on(db, prepared())
-    assert c.get("/assistant/voice").json() == {"available": False, "live": True}
+    assert c.get("/assistant/voice").json() == {"available": False, "live": True, "livekit": False}
 
 
 def test_the_page_gets_a_ticket_and_nothing_else(
@@ -196,6 +196,7 @@ def test_by_livekit_the_page_gets_a_room_and_pilao_answers_there(
 ) -> None:
     installed(db)
     rooms.beat(PLACE)
+    assert c.get("/assistant/voice").json()["livekit"] is True  # what the screen says of the sound
     call = opened(c, page="/crm")
     assert (call["transport"], call["address"]) == ("room", PLACE.url)
     number = call_of(db, call).number

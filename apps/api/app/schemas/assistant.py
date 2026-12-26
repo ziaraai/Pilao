@@ -146,6 +146,8 @@ class HistoryOut(BaseModel):
 class VoiceOut(BaseModel):
     available: bool  # a question said, then an answer read, turn after turn (ADR-072)
     live: bool  # a live conversation (ADR-073); neither: no microphone on the screen
+    # it goes by LiveKit (ADR-094): ElevenLabs may keep what is said, and the screen says so
+    livekit: bool
 
 
 Page = Annotated[str, StringConstraints(max_length=500)]

@@ -61,10 +61,11 @@ services:
     cpu_shares: 256
     healthcheck: { disable: true }
   # Pilao's part of a conversation through LiveKit, the second choice of the live voice
-  # (ADR-094): it waits for nothing until the administration chooses it. Only calls out
+  # (ADR-094). It sleeps until the administration holds a LiveKit project; it only calls out
   voice:
     <<: *app
     command: ["python", "-m", "app.workers.voice"]
+    stop_grace_period: 20s  # an update cuts the conversations properly: ElevenLabs goes on
     healthcheck: { disable: true }
   scheduler:  # hourly: alerts, digests, purges (ADR-024); every 2 h: notices (ADR-036)
     <<: *app

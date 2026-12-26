@@ -567,11 +567,11 @@ export function Assistant({
                 {voice.note ??
                   (talking
                     ? voice.live
-                      ? "En temps réel. Parlez quand vous voulez, même pendant sa réponse. Le son n'est pas gardé."
+                      ? `En temps réel. Parlez quand vous voulez, même pendant sa réponse.${voice.byLiveKit ? "" : " Le son n'est pas gardé."}`
                       : `${voice.realTime ? "Voix de secours, chacun son tour. " : ""}Parlez : Pilao répond tout seul. Le son n'est pas gardé.`
                     : "L'assistant fait ce que vous demandez. Rien n'est envoyé ni supprimé sans votre « oui »." +
                       (voice.realTime && voice.canListen
-                        ? " À la voix, c'est une IA : le son passe par ElevenLabs, sans être gardé."
+                        ? ` À la voix, c'est une IA : le son passe par ${voice.byLiveKit ? "LiveKit et ElevenLabs, qui peut garder ce qui est dit" : "ElevenLabs, sans être gardé"}.`
                         : ""))}
               </p>
             </div>
