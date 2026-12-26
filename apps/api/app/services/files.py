@@ -24,6 +24,7 @@ from app.db.models import (
     PriceSheet,
     Quote,
     QuoteImport,
+    QuoteLink,
     User,
 )
 from app.domain.filetypes import ALLOWED, detect, label
@@ -43,6 +44,7 @@ def price_file_ids(db: Session) -> set[uuid.UUID]:
     ids: set[uuid.UUID] = set()
     for columns in (
         (Quote.file_id, Quote.docx_file_id, Quote.zip_file_id, Quote.source_file_id),
+        (QuoteLink.signed_file_id,),
         (QuoteImport.file_id,),
         (CrmInvoice.pdf_file_id, CrmInvoice.docx_file_id),
         (CrmOrder.pdf_file_id, CrmOrder.docx_file_id),
@@ -69,7 +71,8 @@ def record_of(db: Session, file_id: uuid.UUID) -> tuple[SearchKind, uuid.UUID] |
     piece = select(DceVersion.bid_id).join(DceFile, DceFile.dce_version_id == DceVersion.id)
     owners: dict[SearchKind, list[Select[uuid.UUID]]] = {
         "quote": [
-            select(Quote.id).where(or_(Quote.file_id == file_id, Quote.docx_file_id == file_id))
+            select(Quote.id).where(or_(Quote.file_id == file_id, Quote.docx_file_id == file_id)),
+            select(QuoteLink.quote_id).where(QuoteLink.signed_file_id == file_id),
         ],
         "invoice": [
             select(CrmInvoice.id).where(

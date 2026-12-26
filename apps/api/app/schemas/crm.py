@@ -18,6 +18,7 @@ from pydantic import (
 from app.domain.crm_billing import VAT_RATES
 from app.schemas.auth import siret_ok
 from app.schemas.crm_billing import clean_vat_number
+from app.schemas.quote_page import ClientAnswerOut
 from app.schemas.quotes import AddedLineIn, QuoteNumber, QuoteOut
 
 ClientKind = Literal["company", "public", "individual"]
@@ -259,6 +260,8 @@ class CrmQuoteOut(QuoteOut):
     contract_id: uuid.UUID | None
     by_assistant: bool = False  # drafted by the assistant: said while it is a draft (ADR-069)
     source_file_id: uuid.UUID | None = None  # the file of a quote imported (ADR-080)
+    # its link and what the client answered (ADR-093): on its page, not in the lists
+    client: ClientAnswerOut | None = None
 
 
 class CrmQuoteStatsOut(BaseModel):
@@ -405,6 +408,9 @@ class TodoOut(BaseModel):
     kind: Literal[
         "quote_follow_up",
         "quote_expiring",
+        "quote_accepted",  # by the client, from the link (ADR-093); until its page is opened
+        "quote_refused",
+        "quote_question",  # until « J'ai répondu »
         "contract_notice",
         "won_without_contract",
         "visit_not_clocked",  # lot 2: still planned, in the last 7 days

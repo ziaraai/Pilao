@@ -6,13 +6,20 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def _fresh_admin_limiter() -> Iterator[None]:
-    """The sign-in limiters are module-level: isolate each test."""
+def _fresh_limiters() -> Iterator[None]:
+    """The limiters are module-level, and every test comes from the same address: isolate each."""
     from app.routers import auth as client_auth
+    from app.routers import quote_page
     from app.routers.admin import auth as admin_auth
 
-    for limiter in (admin_auth._limiter, client_auth._password_limiter):
+    limiters = (
+        admin_auth._limiter,
+        client_auth._password_limiter,
+        quote_page._reads,
+        quote_page._answers,
+    )
+    for limiter in limiters:
         limiter._hits.clear()
     yield
-    for limiter in (admin_auth._limiter, client_auth._password_limiter):
+    for limiter in limiters:
         limiter._hits.clear()

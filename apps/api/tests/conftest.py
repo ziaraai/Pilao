@@ -232,6 +232,7 @@ class FakeQueue:
         self.pending_changes: list[uuid.UUID] = []
         self.pending_quotes: list[tuple[uuid.UUID, bool]] = []
         self.pending_restyles: list[uuid.UUID] = []
+        self.pending_answers: list[tuple[str, uuid.UUID]] = []
         self.pending_invoice_files: list[uuid.UUID] = []
         self.pending_order_files: list[uuid.UUID] = []
         self.pending_imports: list[str] = []
@@ -503,6 +504,29 @@ class FakeQueue:
             org_id = self.pending_restyles.pop(0)
             with _new_session(self._conn) as session:
                 restyle_quotes(session, org_id, self._storage, converter)
+
+    def enqueue_quote_answer(self, link_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_answers.append(("answer", link_id))
+
+    def enqueue_quote_question(self, question_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_answers.append(("question", question_id))
+
+    def drain_answers(self, mailer: Any = None) -> None:
+        from app.services import quote_answers
+
+        while self.pending_answers:
+            kind, record_id = self.pending_answers.pop(0)
+            with _new_session(self._conn) as session:
+                if kind == "answer":
+                    quote_answers.tell_answer(
+                        session, record_id, mailer or self.outbox, self._storage
+                    )
+                else:
+                    quote_answers.tell_question(session, record_id, mailer or self.outbox)
 
     def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None:
         if self.down:

@@ -1,6 +1,7 @@
 """The CRM's dashboard (ADR-058, ADR-060): the figures, then what needs doing, each line
 leading to the screen where to act, then the works under way and their budget."""
 
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import Literal
 
@@ -22,6 +23,8 @@ from app.db.models import (
     CrmVisitAgent,
     Organization,
     Quote,
+    QuoteLink,
+    QuoteQuestion,
 )
 from app.domain.crm_billing import reminder_due
 from app.modules import has_module
@@ -53,6 +56,52 @@ def _day(value: date) -> str:
 
 def _quote_title(q: CrmQuoteOut) -> str:
     return " — ".join(x for x in (f"Devis {q.number}", q.client_name or q.title) if x)
+
+
+def _clients_answers(db: Session, items: Sequence[CrmQuoteOut]) -> list[TodoOut]:
+    """What the clients did from the link of their quote (ADR-093): signed or refused, until its
+    page is opened; asked, until « J'ai répondu »."""
+    by_quote = {q.id: q for q in items}
+    out: list[TodoOut] = []
+    for asked in db.scalars(
+        select(QuoteQuestion)
+        .where(QuoteQuestion.answered_at.is_(None))
+        .order_by(QuoteQuestion.created_at)
+    ):
+        q = by_quote.get(asked.quote_id)
+        if q is not None and not any(t.id == q.id for t in out):  # one line for each quote
+            out.append(
+                TodoOut(
+                    kind="quote_question",
+                    id=q.id,
+                    title=_quote_title(q),
+                    detail=f"« {asked.text[:120]}{'…' if len(asked.text) > 120 else ''} »",
+                    href=f"/crm/devis/{q.id}",
+                )
+            )
+    answers = select(QuoteLink).where(
+        QuoteLink.answered_at.is_not(None), QuoteLink.seen_at.is_(None)
+    )
+    for link in db.scalars(answers.order_by(QuoteLink.answered_at.desc())):
+        q = by_quote.get(link.quote_id)
+        if q is None or link.answered_at is None:
+            continue
+        day = _day(link.answered_at.astimezone(PARIS).date())
+        signed = link.answer == "accepted"
+        out.append(
+            TodoOut(
+                kind="quote_accepted" if signed else "quote_refused",
+                id=q.id,
+                title=_quote_title(q),
+                detail=(
+                    f"Signé en ligne par {link.signer_name} le {day}"
+                    if signed
+                    else f"Refusé par le client le {day}"
+                ),
+                href=f"/crm/devis/{q.id}",
+            )
+        )
+    return out
 
 
 def _visits_to_handle(db: Session, today: date, now: datetime) -> list[TodoOut]:
@@ -338,7 +387,8 @@ def build(
         (q for q in quotes.items if "expiring" in q.flags and "follow_up" not in q.flags),
         key=lambda q: q.valid_until or today,
     )
-    todo = [
+    todo = _clients_answers(db, quotes.items)
+    todo += [
         TodoOut(
             kind="contract_notice",
             id=k.id,

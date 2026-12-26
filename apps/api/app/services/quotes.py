@@ -74,6 +74,7 @@ from app.services.document_look import look_of, quote_seller
 from app.services.documents import DOCX_MIME, PARIS
 from app.services.files import delete_file, discard_object, store_generated
 from app.services.jobs import set_job_status
+from app.services.quote_signature import refuse_if_signed
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
 
@@ -375,6 +376,9 @@ def start_quote(
 ) -> QuoteOut:
     credits.lock_org(db, bid.org_id)  # a second click waits here; numbers never collide
     quote = get_quote(db, bid)
+    if quote is not None:
+        db.refresh(quote, with_for_update=True)  # the client may be answering it (ADR-093)
+        refuse_if_signed(db, quote)
     added = (
         [line.stored() for line in added_lines]
         if added_lines is not None
@@ -438,6 +442,8 @@ def update_quote(
     quote = get_quote(db, bid)
     if quote is None:
         raise ApiError(404, "not_found", "Aucun devis pour ce dossier.")
+    db.refresh(quote, with_for_update=True)  # the client may be answering it (ADR-093)
+    refuse_if_signed(db, quote)
     if quote.status == "drafting" and quote.updated_at >= datetime.now(UTC) - STALE_AFTER:
         raise ApiError(409, "busy", "Le devis est en cours de préparation : réessayez.")
     added = (

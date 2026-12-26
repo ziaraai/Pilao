@@ -28,6 +28,7 @@ from app.services import pricing as pricing_svc
 from app.services.crm_clients import ensure_bid_client
 from app.services.dce_upload_parts import delete_parts
 from app.services.missing import documents_missing, missing_count
+from app.services.quote_signature import signed_files
 from app.services.tenders import release_matches
 from app.storage.objects import ObjectStorage
 
@@ -85,6 +86,7 @@ def delete_bid(db: Session, user: User, bid: Bid, storage: ObjectStorage) -> Non
     quote = db.scalar(select(Quote).where(Quote.bid_id == bid.id))  # ADR-052
     if quote is not None:
         file_ids |= {f for f in (quote.file_id, quote.docx_file_id, quote.zip_file_id) if f}
+        file_ids |= set(signed_files(db, quote.id))  # ADR-093
     db.add(AuditLog(user_id=user.id, action="delete", entity="bid", entity_id=bid.id))
     release_matches(db, bid.id)  # its notice goes back to the watch list
     sending = db.scalars(select(DceUpload).where(DceUpload.bid_id == bid.id)).all()

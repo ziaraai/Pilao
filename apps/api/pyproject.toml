@@ -35,6 +35,8 @@ dependencies = [
   "python-stdnum>=1.20",
   "pypdfium2>=5.14",
   "websockets>=15",
+  "pypdf>=5.3",
+  "reportlab>=5.1.0",
 ]
 
 [dependency-groups]
@@ -48,7 +50,6 @@ dev = [
     "moto[s3,server]>=5.2.5",
     "boto3-stubs[s3]>=1.43.123",
     "fakeredis>=2.40.0",
-    "reportlab>=5.1.0",
 ]
 
 [tool.ruff]
@@ -63,5 +64,5 @@ plugins = ["pydantic.mypy"]
 testpaths = ["tests"]
 
 [[tool.mypy.overrides]]
-module = ["pytesseract", "pypdfium2", "olefile", "lxml", "lxml.*", "facturx"]  # no type information published
+module = ["pytesseract", "pypdfium2", "olefile", "lxml", "lxml.*", "facturx", "reportlab", "reportlab.*"]  # no type information published
 ignore_missing_imports = true

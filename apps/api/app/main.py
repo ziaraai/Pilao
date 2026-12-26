@@ -55,6 +55,7 @@ from app.routers import (
     pricing,
     profile,
     quote_imports,
+    quote_page,
     quotes,
     surfaces,
     tenders,
@@ -129,6 +130,7 @@ app.include_router(crm_stock.router)
 app.include_router(crm_orders.router)
 app.include_router(crm_picks.router)
 app.include_router(agent_link.router)
+app.include_router(quote_page.router)
 app.include_router(organization.router)
 app.include_router(members.router)
 app.include_router(feedback.router)

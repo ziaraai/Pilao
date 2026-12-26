@@ -19,10 +19,11 @@ from app.schemas.crm import (
 from app.schemas.crm_billing import EmailDraftOut, InvoiceMailIn
 from app.schemas.crm_search import From, Search, To
 from app.schemas.files import DownloadUrlOut
+from app.schemas.quote_page import QuoteLinkOut
 from app.schemas.quotes import QuoteDownloadIn
 from app.services import crm_quote_mail as mail_svc
 from app.services import crm_quotes as svc
-from app.services import quotes
+from app.services import quote_links, quotes
 from app.storage.objects import ObjectStorage, get_storage
 from app.workers.queue import JobQueue, get_job_queue
 
@@ -100,6 +101,26 @@ def send_quote(
     storage: Storage,
 ) -> CrmQuoteOut:
     return mail_svc.send(db, ctx.user, quote_id, data, mailer, storage)
+
+
+@router.post("/quotes/{quote_id}/link")
+def share_quote(quote_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> QuoteLinkOut:
+    """The client's link, to give by SMS or WhatsApp (ADR-093): a draft is « envoyé »."""
+    return quote_links.share(db, ctx.user, quote_id)
+
+
+@router.post("/quotes/{quote_id}/seen", status_code=status.HTTP_204_NO_CONTENT)
+def answer_seen(quote_id: uuid.UUID, _: CurrentAuth, db: ScopedDb) -> Response:
+    quote_links.seen(db, quote_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/quotes/{quote_id}/questions/{question_id}/answered")
+def question_answered(
+    quote_id: uuid.UUID, question_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb
+) -> CrmQuoteOut:
+    quote_links.question_answered(db, ctx.user, quote_id, question_id)
+    return svc.one_quote(db, quote_id)
 
 
 @router.post("/quotes/{quote_id}/download")

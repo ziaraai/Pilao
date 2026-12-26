@@ -16,9 +16,11 @@ hour, the dossiers that no event served get the DCE Pilao has (services/dce_shar
 The ones kept in one closed ZIP before ADR-067 are opened, a few every five minutes, by the
 worker of the big files (services/admin/dce_pieces.py).
 Every hour, the DCE whose sending was given up are removed (services/dce_upload.py, ADR-065).
+Every ten minutes, the answers of the clients to the quotes whose notice did not leave are told
+again (services/quote_answers.py, ADR-093).
 
-Three of them take seconds and someone waits for them (the mailbox, the reminders, the credits of
-a dead work): they go with what people ask for. The others go apart (ADR-089).
+Four of them take seconds and someone waits for them (the mailbox, the reminders, the answers to
+the quotes, the credits of a dead work): they go with what people ask for. The others go apart (ADR-089).
 """
 
 from rq import cron
@@ -39,6 +41,7 @@ from app.workers.jobs import (
     send_reminders_job,
     share_dces_job,
     sweep_stale_works_job,
+    tell_quote_answers_job,
     watch_dces_job,
 )
 from app.workers.queue import BACKGROUND_QUEUE, LIBRARY_QUEUE
@@ -71,6 +74,9 @@ cron.register(
     purge_assistant_files_job, queue_name=BACKGROUND_QUEUE, cron="42 2 * * *", job_timeout=900
 )
 cron.register(send_reminders_job, queue_name="default", cron="*/5 * * * *", job_timeout=280)
+cron.register(  # a client's answer to a quote whose notice did not leave (ADR-093)
+    tell_quote_answers_job, queue_name="default", cron="*/10 * * * *", job_timeout=550
+)
 cron.register(
     purge_dce_uploads_job, queue_name=BACKGROUND_QUEUE, cron="47 * * * *", job_timeout=600
 )

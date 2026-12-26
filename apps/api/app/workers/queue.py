@@ -62,6 +62,8 @@ class JobQueue(Protocol):
     def enqueue_invoice_file(self, invoice_id: uuid.UUID) -> None: ...
     def enqueue_order_file(self, order_id: uuid.UUID) -> None: ...
     def enqueue_restyle_quotes(self, org_id: uuid.UUID) -> None: ...
+    def enqueue_quote_answer(self, link_id: uuid.UUID) -> None: ...
+    def enqueue_quote_question(self, question_id: uuid.UUID) -> None: ...
 
 
 class RqJobQueue:
@@ -284,6 +286,25 @@ class RqJobQueue:
             "app.workers.jobs.restyle_quotes_job",
             str(org_id),
             job_timeout=3600,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_quote_answer(self, link_id: uuid.UUID) -> None:
+        # a client answered a quote from its link (ADR-093): the signed copy, then the e-mails
+        self._q.enqueue(
+            "app.workers.jobs.quote_answer_job",
+            str(link_id),
+            job_timeout=300,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_quote_question(self, question_id: uuid.UUID) -> None:
+        self._q.enqueue(
+            "app.workers.jobs.quote_question_job",
+            str(question_id),
+            job_timeout=300,
             result_ttl=3600,
             failure_ttl=7 * 24 * 3600,
         )

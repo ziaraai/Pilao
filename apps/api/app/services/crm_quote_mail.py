@@ -13,16 +13,15 @@ from app.core.email import Attachment, Mailer
 from app.core.errors import ApiError
 from app.db.models import AuditLog, Bid, CrmClient, File, Organization, Quote, User
 from app.domain.crm import valid_until
+from app.domain.quote_acceptance import MARK, with_link
 from app.exports.quote_docx import money
 from app.schemas.crm import CrmQuoteOut
 from app.schemas.crm_billing import EmailDraftOut, InvoiceMailIn, RecipientOut
-from app.services import crm_quotes, mailbox, quotes
+from app.services import crm_quotes, mailbox, quote_links, quotes
 from app.services.crm_invoice_mail import PDF_MIME, company_email, recipients, signature
 from app.services.documents import today_paris
 from app.storage.objects import ObjectStorage
 
-NOT_READY = "Le PDF du devis n'est pas prêt : attendez-le ou refaites-le."
-STALE = "Les prix ont changé depuis : refaites d'abord le devis."
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -51,7 +50,10 @@ def one_draft(db: Session, quote_id: uuid.UUID) -> EmailDraftOut:
     body += f", d'un montant de {money(total)} HT." if total is not None else "."
     if until is not None and until >= today_paris():  # an old one says nothing of it
         body += f" Il est valable jusqu'au {until.strftime('%d/%m/%Y')}."
-    body += " Pour l'accepter, il suffit de nous le renvoyer signé."
+    body += (
+        "\n\nVous pouvez le lire, l'accepter et le signer en ligne, sans créer de compte :\n"
+        f"{MARK}"
+    )
     return EmailDraftOut(
         to=found[0].email if found else None,
         recipients=found,
@@ -65,10 +67,10 @@ def one_draft(db: Session, quote_id: uuid.UUID) -> EmailDraftOut:
 def _attached(db: Session, quote: Quote, storage: ObjectStorage) -> tuple[Attachment, ...]:
     record = db.get(File, quote.file_id) if quote.file_id else None
     if record is None or quote.status != "ready":
-        raise ApiError(409, "not_ready", NOT_READY)
+        raise ApiError(409, "not_ready", quote_links.NOT_READY)
     bid = db.get(Bid, quote.bid_id) if quote.bid_id else None
     if quotes.quote_out(db, bid, quote).stale:
-        raise ApiError(409, "stale", STALE)
+        raise ApiError(409, "stale", quote_links.STALE)
     files = [Attachment(record.filename, storage.get(record.storage_key).read(), PDF_MIME)]
     bundle = db.get(File, quote.zip_file_id) if bid is not None and quote.zip_file_id else None
     if bundle is not None:
@@ -79,6 +81,16 @@ def _attached(db: Session, quote: Quote, storage: ObjectStorage) -> tuple[Attach
                 if name.endswith(".xlsx")
             ]
     return tuple(files)
+
+
+def _with_link(db: Session, quote: Quote, user: User, message: str) -> str:
+    """The client's link in place of its mark (ADR-093), saved before the e-mail leaves: it works
+    once the quote is « envoyé ». The mark taken off by the person: no link leaves."""
+    if with_link(message, "") is None:
+        return message
+    url = quote_links.ensure(db, quote_links.locked(db, quote.id), user.id)
+    db.commit()
+    return with_link(message, url) or message
 
 
 def send(
@@ -93,6 +105,8 @@ def send(
     becomes « envoyé »."""
     quote = crm_quotes.get_quote(db, quote_id)
     org = db.get_one(Organization, quote.org_id)
+    files = _attached(db, quote, storage)
+    body = _with_link(db, quote, user, data.message)
     mailbox.post(
         db,
         org,
@@ -100,8 +114,8 @@ def send(
         company_email(org, user),
         to=str(data.to),
         subject=data.subject,
-        body=data.message,
-        attachments=_attached(db, quote, storage),
+        body=body,
+        attachments=files,
     )
     quote.sent_at, quote.sent_to = datetime.now(UTC), str(data.to)
     if quote.stage == "draft":

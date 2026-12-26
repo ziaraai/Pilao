@@ -58,6 +58,9 @@ CLOSED = {
     "/crm/quotes/{quote_id}/stage",
     "/crm/quotes/{quote_id}/email",
     "/crm/quotes/{quote_id}/send",
+    "/crm/quotes/{quote_id}/link",
+    "/crm/quotes/{quote_id}/seen",
+    "/crm/quotes/{quote_id}/questions/{question_id}/answered",
     "/crm/quotes/{quote_id}/download",
     "/crm/quotes/{quote_id}/contract",
     "/crm/quotes/{quote_id}/project",
@@ -301,14 +304,14 @@ def company(
 
 
 def routes() -> list[tuple[str, str]]:
-    """Every route of a company's API: the administration has its own accounts, the sign-in and
-    the agent's page have no company account. ``/_test`` is what other tests add to the app when
+    """Every route of a company's API: the administration has its own accounts, the sign-in,
+    the agent's page and the client's page of a quote have no company account. ``/_test`` is what other tests add to the app when
     they run in the same process."""
     return [
         (method.upper(), path)
         for path, item in app.openapi()["paths"].items()
         for method in item
-        if not path.startswith(("/admin", "/auth", "/agent", "/_test"))
+        if not path.startswith(("/admin", "/auth", "/agent", "/quote-page", "/_test"))
     ]
 
 
@@ -563,6 +566,9 @@ def test_the_crm_dashboard_keeps_what_the_person_can_do(company: Company) -> Non
     prices = {
         "quote_follow_up",
         "quote_expiring",
+        "quote_accepted",
+        "quote_refused",
+        "quote_question",
         "won_without_contract",
         "invoice_ready",
         "invoice_late",

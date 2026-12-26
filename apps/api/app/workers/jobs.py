@@ -13,6 +13,7 @@ from app.documents.ocr import get_ocr_engine
 from app.exports.pdf import get_archive_converter, get_pdf_converter
 from app.integrations.atexo import get_robot
 from app.integrations.recherche_entreprises import get_company_directory
+from app.services import quote_answers
 from app.services.alerts import run_daily
 from app.services.analysis_comments import run_review_point
 from app.services.assistant.asker import Means
@@ -275,6 +276,23 @@ def draft_quote_job(quote_id: str, summarize: bool) -> None:
     with get_sessionmaker()() as db:
         run_draft_quote(db, uuid.UUID(quote_id), get_storage(), get_pdf_converter(), summarize)
         send_waiting(db, "quote", uuid.UUID(quote_id), get_mailer(), get_storage())
+
+
+def quote_answer_job(link_id: str) -> None:
+    """A client signed or refused a quote from its link (ADR-093)."""
+    with get_sessionmaker()() as db:
+        quote_answers.tell_answer(db, uuid.UUID(link_id), get_mailer(), get_storage())
+
+
+def quote_question_job(question_id: str) -> None:
+    with get_sessionmaker()() as db:
+        quote_answers.tell_question(db, uuid.UUID(question_id), get_mailer())
+
+
+def tell_quote_answers_job() -> None:
+    """Every ten minutes (ADR-093): the notices that did not leave."""
+    with get_sessionmaker()() as db:  # unscoped: every company
+        quote_answers.sweep(db, get_mailer(), get_storage())
 
 
 def restyle_quotes_job(org_id: str) -> None:

@@ -46,7 +46,10 @@ def test_a_quote_leaves_with_its_pdf(
     assert res.status_code == 200, res.text
     assert (res.json()["stage"], res.json()["sent_to"]) == ("sent", "syndic@tilleuls.example")
     mail = outbox.sent[-1]
-    assert (mail.to, mail.body) == ("syndic@tilleuls.example", draft["message"])
+    assert mail.to == "syndic@tilleuls.example"
+    before_link, after_link = draft["message"].split("[lien du devis]")  # ADR-093
+    assert mail.body.startswith(before_link) and mail.body.endswith(after_link)
+    assert mail.body.removeprefix(before_link).startswith("http://localhost:3000/d/")
     assert [a.filename for a in mail.attachments] == [f"Devis {quote['number']}.pdf"]
     assert mail.reply_to == mail.bcc == "user1@example.fr"
     assert mail.sender_name == "Entreprise 1 via Pilao"

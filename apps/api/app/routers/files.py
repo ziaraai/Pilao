@@ -20,6 +20,7 @@ from app.db.models import (
     KnowledgeDocument,
     Quote,
     QuoteImport,
+    QuoteLink,
     TenderDce,
     User,
 )
@@ -236,6 +237,13 @@ def delete(file_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, storage: Storage)
             409,
             "file_in_use",
             "Ce fichier est l'original d'un devis : supprimez le devis lui-même.",
+        )
+    signed = select(QuoteLink.id).where(QuoteLink.signed_file_id == record.id)
+    if db.scalar(signed.limit(1)) is not None:
+        raise ApiError(
+            409,
+            "file_in_use",
+            "Ce fichier est le devis signé par le client : il reste avec son devis.",
         )
     # Reference photos are plain id lists (no foreign key): refuse rather than leave a dangling id.
     photo_of = select(CompanyReference.id).where(any_(CompanyReference.photo_file_ids) == record.id)

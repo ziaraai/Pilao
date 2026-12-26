@@ -213,6 +213,12 @@ class InlineQueue:
     def enqueue_restyle_quotes(self, org_id: uuid.UUID) -> None:
         pass  # no template either
 
+    def enqueue_quote_answer(self, link_id: uuid.UUID) -> None:
+        pass  # nor clients
+
+    def enqueue_quote_question(self, question_id: uuid.UUID) -> None:
+        pass
+
     def enqueue_profile_prefill(self, org_id: uuid.UUID) -> None:
         pass  # the model comparison does not pre-fill profiles
 

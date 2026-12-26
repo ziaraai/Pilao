@@ -9,6 +9,9 @@ SHOWN = 5
 # Lines of the CRM's « À traiter » said together when there are several, and where to see them
 _SEVERAL = {
     "invoice_late": ("factures à relancer", "/crm/factures?filtre=en-retard"),
+    "quote_question": ("devis avec une question du client", "/crm/devis"),
+    "quote_accepted": ("devis signés par les clients", "/crm/devis"),
+    "quote_refused": ("devis refusés par les clients", "/crm/devis"),
     "quote_follow_up": ("devis sans réponse à relancer", "/crm/devis"),
     "quote_expiring": ("devis bientôt expirés", "/crm/devis"),
     "visit_without_agent": ("passages sans agent cette semaine", "/crm/planning"),
@@ -26,6 +29,7 @@ _ORDER = (
     "urgent",
     "visits",
     "visit_without_agent",
+    "quote_question",
     "invoice_late",
     "soon",
     "notices",
@@ -34,6 +38,7 @@ _ORDER = (
 _ALONE = {
     "invoice_late": "À relancer",
     "invoice_ready": "À envoyer",
+    "quote_question": "Le client demande",
     "quote_follow_up": "À relancer",
     "project_to_invoice": "À facturer",
 }

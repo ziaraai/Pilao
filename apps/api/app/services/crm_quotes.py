@@ -46,13 +46,14 @@ from app.schemas.crm import (
     QuoteCopyIn,
     StageIn,
 )
-from app.services import credits, quotes
+from app.services import credits, quote_links, quotes
 from app.services import pricing as pricing_svc
 from app.services.assistant import follow
 from app.services.crm_billing_settings import settings_row
 from app.services.documents import PARIS
 from app.services.files import delete_file
 from app.services.jobs import set_job_status
+from app.services.quote_signature import refuse_if_signed, signed, signed_files, take_back
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
 
@@ -186,7 +187,8 @@ def quote_out(
 
 def one_quote(db: Session, quote_id: uuid.UUID) -> CrmQuoteOut:
     quote = get_quote(db, quote_id)
-    return quote_out(db, quote, pricing_svc.labour_cost(db, quote.org_id), _today())
+    out = quote_out(db, quote, pricing_svc.labour_cost(db, quote.org_id), _today())
+    return quote_links.with_answer(db, quote, out)
 
 
 def _stats(items: list[CrmQuoteOut], today: date) -> CrmQuoteStatsOut:
@@ -322,6 +324,7 @@ def update_quote(
     db.refresh(quote, with_for_update=True)
     if quote.bid_id is not None:
         raise ApiError(409, "in_dossier", IN_DOSSIER)
+    refuse_if_signed(db, quote)
     under_way = quote.updated_at >= datetime.now(UTC) - quotes.STALE_AFTER
     if quote.status == "drafting" and under_way and not making:
         raise ApiError(409, "busy", "Le devis est en cours de préparation : réessayez.")
@@ -385,7 +388,7 @@ def delete_quote(db: Session, user: User, quote_id: uuid.UUID, storage: ObjectSt
     if any(db.scalar(select(m.id).where(m.quote_id == quote.id).limit(1)) for m in made):
         raise ApiError(409, "quote_used", USED)
     made_files = (quote.file_id, quote.docx_file_id, quote.zip_file_id, quote.source_file_id)
-    files = [f for f in made_files if f]
+    files = [f for f in made_files if f] + signed_files(db, quote.id)
     _audit(db, user, "delete", quote, {"number": quote.number})
     set_job_status(db, quotes.JOB_DRAFT, quote.id, "done")  # nothing left to prepare
     db.delete(quote)
@@ -399,16 +402,18 @@ def delete_quote(db: Session, user: User, quote_id: uuid.UUID, storage: ObjectSt
 def set_stage(db: Session, user: User, quote_id: uuid.UUID, data: StageIn) -> CrmQuoteOut:
     """Where the sale stands: sent (its files made), accepted, lost (with why), or a draft
     again (the dates and the reason cleared)."""
-    quote = get_quote(db, quote_id)
+    quote = quote_links.locked(db, quote_id)
     now = datetime.now(UTC)
     if data.stage == "sent":
+        refuse_if_signed(db, quote)
         if quote.status != "ready":
             raise ApiError(409, "not_ready", quotes.NOT_READY)
         quote.sent_at, quote.decided_at, quote.lost_reason = now, None, None
     elif data.stage == "draft":
         quote.sent_at, quote.decided_at, quote.lost_reason = None, None, None
         quote.sent_to = None
-    else:
+        take_back(db, quote)
+    elif data.stage != "accepted" or signed(db, quote) is None:  # its date is the signature's
         quote.decided_at, quote.lost_reason = now, data.lost_reason
     quote.stage = data.stage
     _audit(db, user, "stage", quote, data.model_dump(exclude_none=True))
