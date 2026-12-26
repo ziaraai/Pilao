@@ -150,6 +150,8 @@ class Settings(BaseSettings):
     # LiveKit, its second choice (ADR-094), set in the administration. The price adds hearing
     # (0.39 $ an hour), speaking (0.05 $ for 1 000 characters) and two people in a room.
     livekit_usd_per_minute: float = 0.03
+    livekit_hear_model: str = "scribe_v2_realtime"
+    livekit_speak_model: str = "eleven_flash_v2_5"
     voice_api_url: str = "http://localhost:8000"  # where the voice service asks Pilao
     # DCE retrieval (spec « Récupération des DCE »): the robot on PLACE and Atexo platforms
     dce_robot_enabled: bool = True  # the administration's switch wins (dce_robot.enabled)

@@ -582,7 +582,7 @@ def ticket(transport: Transport | None = None) -> Ticket:
     return Ticket("webrtc", _text(body, "token"), _text(body, "conversation_id"))
 
 
-def _wav(sound: bytes, rate: int) -> bytes:
+def to_wav(sound: bytes, rate: int) -> bytes:
     out = io.BytesIO()
     with wave.open(out, "wb") as f:
         f.setnchannels(1)
@@ -631,7 +631,7 @@ def try_talking(agent: str, question: Callable[[str], str]) -> Trial:
         raise RealtimeError(f"ElevenLabs a coupé la conversation : {_closed(exc)}") from None
     except (OSError, ValueError, KeyError, TypeError, AttributeError, binascii.Error):
         raise RealtimeError("La conversation avec ElevenLabs n'a pas pu avoir lieu.") from None
-    wav = _wav(sound, rate) if sound and rate else None
+    wav = to_wav(sound, rate) if sound and rate else None
     return Trial(" ".join(said.split()), wav, time.monotonic() - began)
 
 

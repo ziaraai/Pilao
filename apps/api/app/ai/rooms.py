@@ -134,6 +134,22 @@ def alive(here: Place) -> bool:
     return said is not None and bytes(said).decode() == here.mark  # type: ignore[arg-type]
 
 
+def note(number: str, reason: str) -> None:
+    """Why the service left this room: the page only saw it leave."""
+    try:
+        _redis().set(f"{BEAT}:{number}", reason, ex=3600)
+    except RedisError:
+        logger.warning("the reason is lost: %s", reason)
+
+
+def noted(number: str) -> str | None:
+    try:
+        said = _redis().get(f"{BEAT}:{number}")
+    except RedisError:
+        return None
+    return bytes(said).decode() if said else None  # type: ignore[arg-type]
+
+
 # ---------- LiveKit -----------------------------------------------------------------------------
 
 

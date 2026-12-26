@@ -4,6 +4,9 @@ conversations over a WebSocket, as their official libraries describe them (docs/
 Alone: ``uv run uvicorn tests.fake_elevenlabs:app --port 5588``. A conversation listens to the
 page's microphone: a sound then a silence is the next sentence of ``POST /script``. The question
 goes to Pilao for real, with the key and the number, and the answer comes back as a tone.
+
+Its ear and its voice alone, as Pilao's own voice service uses them (LiveKit, ADR-094): the same
+script for the ear; without one, it hears what the voice said last.
 """
 
 import asyncio
@@ -26,11 +29,18 @@ PAUSE = 0.6  # seconds of silence that end a sentence
 KEY = "sk_fake_elevenlabs"
 
 
-def tone(seconds: float) -> bytes:
-    n = int(seconds * RATE)
+def tone(seconds: float, rate: int = RATE) -> bytes:
+    n = int(seconds * rate)
     return struct.pack(
-        f"<{n}h", *(int(6000 * math.sin(2 * math.pi * 330 * i / RATE)) for i in range(n))
+        f"<{n}h", *(int(6000 * math.sin(2 * math.pi * 330 * i / rate)) for i in range(n))
     )
+
+
+def loud(sound: bytes) -> tuple[bool, int]:
+    """Whether somebody speaks in it, and its samples."""
+    samples = struct.unpack(f"<{len(sound) // 2}h", sound)
+    level = math.sqrt(sum(s * s for s in samples) / max(1, len(samples))) / 32768
+    return level > LOUD, len(samples)
 
 
 async def _over_the_network(
@@ -74,6 +84,9 @@ class ElevenLabs:
         self.script: list[str] = []
         self.speed = 15  # characters said in a second
         self.down = False  # the conversations are refused
+        self.without: set[str] = set()  # what the key may not do: « ear », « voice »
+        self.last_said: list[str] = []  # by the voice alone, one answer
+        self.senses: list[tuple[str, dict[str, str]]] = []  # how each was opened
         self.subscription: dict[str, Any] | None = {  # None: a key that may not read it
             "tier": "creator",
             "status": "active",
@@ -258,15 +271,14 @@ class Talk:
 
     async def listen(self, sound: bytes) -> None:
         """A page's microphone: a sound over Pilao's voice makes it stop."""
-        samples = struct.unpack(f"<{len(sound) // 2}h", sound)
-        level = math.sqrt(sum(s * s for s in samples) / max(1, len(samples))) / 32768
-        if level > LOUD:
+        speaks, samples = loud(sound)
+        if speaks:
             if not self.speaking:
                 await self.interrupt()
                 await self.send("vad_score", vad_score=0.9)
             self.speaking, self.quiet = True, 0.0
         elif self.speaking:
-            self.quiet += len(samples) / RATE
+            self.quiet += samples / RATE
             if self.quiet >= PAUSE:
                 self.speaking = False
                 await self.send("vad_score", vad_score=0.0)
@@ -274,8 +286,61 @@ class Talk:
                     await self.heard(self.labs.script.pop(0))
 
 
+async def ear(labs: ElevenLabs, line: WebSocket) -> None:
+    speaking, quiet, text = False, 0.0, ""
+    await line.send_json({"message_type": "session_started", "session_id": "s"})
+    while True:
+        message = json.loads(await line.receive_text())
+        speaks, samples = loud(base64.b64decode(message.get("audio_base_64") or ""))
+        if speaks and not speaking:
+            text = labs.script.pop(0) if labs.script else " ".join(labs.last_said)
+            await line.send_json({"message_type": "partial_transcript", "text": text})
+        if speaks:
+            speaking, quiet = True, 0.0
+        elif speaking:
+            quiet += samples / message["sample_rate"]
+            if quiet >= PAUSE:
+                speaking = False
+                await line.send_json({"message_type": "committed_transcript", "text": text})
+
+
+async def voice(labs: ElevenLabs, line: WebSocket) -> None:
+    rate = int(line.query_params["output_format"].removeprefix("pcm_"))
+    heard: set[str] = set()
+    while True:
+        message = json.loads(await line.receive_text())
+        number, text = message.get("context_id"), (message.get("text") or "").strip()
+        if text:
+            if number not in heard:
+                labs.last_said = []
+            heard.add(number)
+            labs.last_said.append(text)
+            sound = base64.b64encode(tone(len(text) / labs.speed, rate)).decode()
+            await line.send_json({"audio": sound, "contextId": number})
+        if message.get("close_context"):
+            await line.send_json({"isFinal": True, "contextId": number})
+
+
 def create_app(labs: ElevenLabs) -> FastAPI:
     app = FastAPI()
+
+    async def alone(name: str, line: WebSocket) -> None:
+        allowed = line.headers.get("xi-api-key") == labs.key and name not in labs.without
+        if not allowed or labs.down:
+            await line.close(1008)  # before it is opened: refused (403)
+            return
+        await line.accept()
+        labs.senses.append((name, dict(line.query_params)))
+        with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+            await (ear if name == "ear" else voice)(labs, line)
+
+    @app.websocket("/v1/speech-to-text/realtime")
+    async def hearing(line: WebSocket) -> None:
+        await alone("ear", line)
+
+    @app.websocket("/v1/text-to-speech/{voice_id}/multi-stream-input")
+    async def speaking(voice_id: str, line: WebSocket) -> None:
+        await alone("voice", line)
 
     @app.api_route("/v1/{path:path}", methods=["GET", "POST", "PATCH"])
     async def settings(path: str, request: Request) -> JSONResponse:
