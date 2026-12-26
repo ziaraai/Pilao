@@ -34,6 +34,13 @@ services:
       migrate: { condition: service_completed_successfully }
       clamav: { condition: service_started }
     healthcheck: { disable: true }
+  voice:  # the conversations through LiveKit, when the administration chose it (ADR-094)
+    <<: *api
+    command: ["python", "-m", "app.workers.voice"]
+    environment: { VOICE_API_URL: "http://api:8000" }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck: { disable: true }
   scheduler:  # one is enough; a second one would do no harm (idempotent jobs, ADR-024)
     <<: *api
     command: ["sh", "-c", "exec rq cron app/workers/cron.py -u \"$$REDIS_URL\""]

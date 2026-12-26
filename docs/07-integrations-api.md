@@ -112,6 +112,16 @@ Formats lus dans leurs bibliothèques officielles (Python et `@elevenlabs/client
 - **Leur appel chez nous** : `POST {API_PUBLIC_URL}/voice/chat/completions` ([custom LLM](https://elevenlabs.io/docs/eleven-agents/customization/llm/custom-llm)), `Authorization: Bearer <notre clé>` et l'en-tête `x-pilao-conversation` (variable `system__conversation_id`) ; réponse en `text/event-stream`. Outils système `end_call` et `skip_turn` rendus en `tool_calls`.
 - Prix : [0,08 $ la minute](https://elevenlabs.io/pricing/api). Vie privée : [réglages de l'agent](https://elevenlabs.io/docs/eleven-agents/customization/privacy) ; [hébergement en Europe](https://elevenlabs.io/docs/overview/administration/data-residency) avec l'offre Enterprise ; [entraînement des modèles](https://elevenlabs.io/privacy-policy) à couper dans le compte (« Terms and Privacy », « Data use »).
 
+## 7 ter. LiveKit — le second choix de la conversation (ADR-094)
+
+Lu dans leurs bibliothèques officielles (`livekit-agents` et `livekit-client` 2.26.3) et essayé avec leur serveur libre v1.14.1 le 2026-12-26 ; **LiveKit Cloud à vérifier au premier essai** (« Essayer LiveKit »).
+- Vérifier les clés : `POST {adresse}/twirp/livekit.RoomService/ListRooms`, avec un jeton signé par le secret.
+- Une conversation : un jeton avec la salle, ses réglages (fermée après 30 s sans personne, 5 s après le départ de la page) et l'appel du service `pilao` ; la page entre, le service aussi.
+- Dans la salle : `lk.agent.state` (écoute, réfléchit, parle), `lk.transcription` (ce qui a été entendu et dit).
+- L'oreille et la voix sont celles d'ElevenLabs, en direct : `wss://…/v1/speech-to-text/realtime` et `/v1/text-to-speech/{voix}/multi-stream-input`.
+- Leur bibliothèque n'écoute rien pendant les 3 premières secondes de la voix, par peur d'un écho : coupé (`aec_warmup_duration`), sinon ce qu'on dit à ce moment est perdu. Le navigateur enlève l'écho.
+- Prix publics lus le 26/12/2026, **à vérifier sur la première facture** : offre gratuite de 5 000 minutes de participants par mois (2 par minute de conversation), puis 0,0005 $ la minute.
+
 ## 8. Plateformes des acheteurs (DCE) — vérifié le 2026-11-13
 
 Essai réel depuis GitHub (ADR-045), 250 avis TED récents :

@@ -4,6 +4,7 @@
 #   api:       (default command) uvicorn on port 8000
 #   workers:   python -m app.workers.run default default default background
 #              python -m app.workers.run dce,dce-library
+#   voice:     python -m app.workers.voice   (conversations through LiveKit, ADR-094)
 #   scheduler: rq cron app/workers/cron.py -u "$REDIS_URL"
 #   release:   alembic upgrade head   (once per deployment, before the new api starts)
 #

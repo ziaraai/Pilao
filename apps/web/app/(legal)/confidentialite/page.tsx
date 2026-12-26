@@ -141,7 +141,11 @@ export default function Privacy() {
             passent donc par ElevenLabs. Pilao lui demande de ne rien
             enregistrer et de tout effacer dès la fin de la conversation, y
             refuse l&apos;entraînement des modèles, et n&apos;y joint ni votre
-            nom, ni votre e-mail, ni celui de votre entreprise.
+            nom, ni votre e-mail, ni celui de votre entreprise. Quand Pilao fait
+            passer la conversation par LiveKit, LiveKit transporte le son sans
+            l&apos;enregistrer, mais ElevenLabs peut garder dans le compte de
+            Pilao le son et le texte de la conversation, jusqu&apos;à leur
+            effacement.
           </li>
           <li>
             <strong>
@@ -186,7 +190,9 @@ export default function Privacy() {
             et le texte de la conversation aux États-Unis, dans l&apos;Union
             européenne ou à Singapour. Garanties du transfert : l&apos;accord de
             traitement des données d&apos;ElevenLabs, avec les clauses
-            contractuelles types de la Commission européenne.
+            contractuelles types de la Commission européenne. Quand Pilao le
+            choisit, LiveKit (États-Unis) transporte cette conversation, avec
+            les mêmes garanties.
           </li>
           <li>
             Plateformes des acheteurs publics (PLACE et plateformes Atexo) : à

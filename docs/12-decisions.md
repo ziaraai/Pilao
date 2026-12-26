@@ -1191,3 +1191,20 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : un service de signature (Yousign, DocuSign : payant à chaque signature, trop lourd pour un devis courant ; possible plus tard) ; répondre au client dans la page (l'e-mail et le téléphone suffisent ; à revoir avec la place de marché) ; « vu par le client » (les messageries ouvrent les liens toutes seules : l'information serait fausse).
 - **À vérifier** : Q33 (client particulier).
 - **Statut** : fait.
+
+## ADR-094 — LiveKit, second choix de la conversation en temps réel
+
+- **Date** : 2026-12-26
+- **Contexte** : la conversation passe par ElevenLabs (ADR-073), environ 0,08 $ la minute. L'exploitant veut essayer LiveKit (d'abord leur service en ligne, plus tard sur notre serveur) sans perdre ElevenLabs : « si LiveKit échoue, on revient à ElevenLabs ». Conception : `docs/superpowers/specs/2026-12-26-livekit-second-choix-design.md`.
+- **Décision** :
+  - **Un choix dans l'administration** (Réglages, « LiveKit (second choix) ») : adresse, clé et secret du projet vérifiés chez LiveKit, secret chiffré, code redemandé. « Essayer LiveKit » tient une vraie conversation d'une phrase dans une salle ; le choix ne s'ouvre qu'après un essai réussi. Une autre clé (LiveKit ou ElevenLabs) : essai à refaire, retour à ElevenLabs.
+  - **LiveKit ne fait que transporter le son.** Un nouveau service, `python -m app.workers.voice`, entre dans chaque salle, écoute et parle avec ElevenLabs (même voix, même vitesse), trouve la fin des phrases sur notre serveur, et pose les questions à la même adresse qu'ElevenLabs (`POST /voice/chat/completions`) : mêmes outils, mêmes droits, mêmes chiffres vérifiés.
+  - **Le repli se fait dans la page, dans le même geste** (`wayAfter`, `apps/web/lib/live.ts`) : LiveKit, puis ElevenLabs, puis sa ligne simple, puis la voix de secours. Une coupure en pleine conversation reprend la même conversation avec ElevenLabs. Le service donne signe de vie toutes les 4 secondes (`pilao:voice` dans Redis) : arrêté, la conversation part tout de suite chez ElevenLabs.
+  - **Passer à notre propre serveur LiveKit** ne demande que d'autres valeurs dans la même carte.
+  - Un fichier par bibliothèque : `components/assistant/livekit.ts` dans la page ; `app/ai/rooms.py`, `room_agent.py` et `room_trial.py` sur le serveur.
+- **Sécurité** : jeton pour une seule salle, deux minutes pour entrer, micro seulement ; le projet, la clé et la voix ne sortent pas du serveur ; aucun nom donné à LiveKit ; l'enregistrement et les relevés de leur bibliothèque sont coupés (`record=False`).
+- **Limite** : hors de leur agent, ElevenLabs peut garder ce qui est dit dans l'historique du compte (« aucune conservation » : offre Enterprise seulement). La carte et les pages légales le disent. À garder pour des essais avant la réponse à Q31.
+- **Coût** : environ 0,03 $ la minute (`LIVEKIT_USD_PER_MINUTE`), estimé avec leurs prix publics du 26/12/2026 ; à comparer à la première facture.
+- **Alternatives écartées** : les modèles de LiveKit (« Inference » : ElevenLabs n'y est plus), un agent hébergé chez eux (payé à la minute, notre code chez eux), une salle sans leur bibliothèque (fin de phrase et coupures à réécrire).
+- **Vérifié** : avec le vrai serveur LiveKit (libre, v1.14.1) sur cette machine et un faux ElevenLabs, y compris le service tué en pleine phrase. **Pas encore avec LiveKit Cloud ni la vraie voix** : c'est ce que fait « Essayer LiveKit ».
+- **Statut** : fait ; éteint au départ.

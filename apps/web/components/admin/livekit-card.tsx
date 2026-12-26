@@ -73,9 +73,10 @@ export function LiveKitCard({
           </label>
         </div>
         <Alert tone="info">
-          Avec LiveKit, le texte des réponses lues par la voix reste dans
-          l&apos;historique de votre compte ElevenLabs (« History »). Vous
-          pouvez l&apos;y effacer.
+          Avec LiveKit, ElevenLabs peut garder ce qui est dit dans
+          l&apos;historique de votre compte (« History »), alors qu&apos;il
+          efface tout quand il s&apos;occupe seul de la conversation. Vous
+          pouvez l&apos;y effacer. À garder pour vos essais.
         </Alert>
         <form
           className="space-y-3"

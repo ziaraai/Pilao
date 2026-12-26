@@ -4012,6 +4012,87 @@ function fakeMicrophone() {
     "the conversation in real time: ElevenLabs' key with a code, a trial that comes back to Pilao, a voice chosen in the library, switched on; the second way in when the first is blocked; a record opened by voice, Pilao interrupted by speaking, « merci » ends it",
   );
 
+  // 18 quater. ADR-094: LiveKit, the second choice, with a real LiveKit server on this machine
+  // (README). The project, a trial in a room, the choice; the same conversation by LiveKit
+  // alone; then LiveKit out of reach, and ElevenLabs answers in the same gesture.
+  const { LIVEKIT_URL, LIVEKIT_KEY, LIVEKIT_SECRET } = process.env;
+  if (!LIVEKIT_URL) console.log("– LiveKit left out: LIVEKIT_URL is empty");
+  else {
+    const card = admin.locator("#livekit");
+    await admin.goto(`${WEB}/admin/reglages`);
+    await card.getByText("Pas encore réglé").waitFor();
+    await card.getByLabel("Adresse du projet").fill(LIVEKIT_URL);
+    await card.getByLabel("Clé (API key)").fill(LIVEKIT_KEY);
+    await card.getByLabel("Secret (API secret)").fill(LIVEKIT_SECRET);
+    await card.getByLabel("Code de l'application").fill(recovery[5]);
+    await card.getByRole("button", { name: "Vérifier et enregistrer" }).click();
+    await card.getByText("À essayer avant de le choisir").waitFor();
+    if ((await admin.content()).includes(LIVEKIT_SECRET))
+      throw new Error("the secret of LiveKit is shown again");
+    const choice = card.getByLabel("Passer par LiveKit").first();
+    if (await choice.isEnabled())
+      throw new Error("LiveKit can be chosen before it was tried");
+    await card.getByRole("button", { name: "Essayer LiveKit" }).click();
+    await card.getByText("LiveKit marche.").waitFor({ timeout: 60_000 });
+    await choice.click();
+    await card.getByText("les conversations passent par LiveKit").waitFor();
+    await card.screenshot({ path: `${S}/admin-livekit.png` });
+
+    const ways = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST" && req.url().endsWith("/assistant/live"))
+        ways.push(req.postDataJSON().transport);
+    });
+    await page.request.post(`${LABS}/script`, {
+      data: {
+        sentences: [
+          "Je veux voir la fiche de Tilleuls",
+          "Je veux voir la fiche de Tilleuls",
+          "Merci, au revoir.",
+        ],
+      },
+    });
+    const talkFrom = async (path) => {
+      await page.goto(`${WEB}${path}`);
+      await page.getByText("Contrats actifs").waitFor();
+      if (!(await mic.isVisible()))
+        await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+      await mic.click();
+      await turnOf("Je vous écoute").waitFor({ timeout: 45_000 });
+    };
+    await talkFrom("/crm");
+    const before = await said.count();
+    await page.evaluate(() => window.say(1.5));
+    await page.waitForURL("**/crm/clients/*");
+    await turnOf("Je vous réponds…").waitFor();
+    await page.evaluate(() => window.say(1)); // from his first words on
+    await said.nth(before + 1).waitFor();
+    await turnOf("Je vous écoute").waitFor();
+    await page.evaluate(() => window.say(1));
+    await mic.waitFor();
+    if (await page.evaluate(() => window.microphone.readyState !== "ended"))
+      throw new Error(
+        "the microphone stays open after « au revoir » (LiveKit)",
+      );
+    if (ways.join() !== "") throw new Error(`not by LiveKit alone: ${ways}`);
+
+    await page.routeWebSocket(/:7880\//, (ws) => ws.close());
+    ways.length = 0;
+    await talkFrom("/crm");
+    if (ways.map(String).join() !== "null,elevenlabs,websocket")
+      throw new Error(`the ways tried after LiveKit: ${ways}`);
+    await page.keyboard.press("Escape");
+    await mic.waitFor();
+    await admin.reload();
+    await card.getByText("l'autre voix a répondu. Raison : room").waitFor();
+    await choice.click();
+    await card.getByText("Essayé, pas choisi").waitFor();
+    await page.getByRole("button", { name: "Fermer", exact: true }).click();
+    step(
+      "LiveKit, the second choice: its project with a code, a trial in a real room, chosen; the same conversation by LiveKit, Pilao interrupted from his first words, « merci »; LiveKit out of reach: ElevenLabs answers in the same gesture, and the administration says why",
+    );
+  }
+
   // 18b. « Tous les DCE » (ADR-063): two notices the robot takes (one only gives the platform's
   // home page: found by its reference), two by hand, one ZIP
   const forAll = (id, title, days, link, reference = `26-0${id}`) => ({

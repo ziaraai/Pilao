@@ -36,6 +36,11 @@ redis-server --port 6390 --save "" --daemonize yes
 uv run moto_server -p 5555 &                       # puis créer le bucket « e2e »
 uv run python ../web/e2e/fake_openai.py 5577 &
 uv run uvicorn tests.fake_elevenlabs:app --port 5588 &      # faux ElevenLabs (conversation en temps réel)
+# un vrai serveur LiveKit et le service de voix (ADR-094). Facultatif : sans LIVEKIT_URL, l'étape est passée et le dit.
+# Chrome n'utilise pas 127.0.0.1 pour le son : donner l'adresse de la machine. Sans proxy : la bibliothèque ignore NO_PROXY
+export LIVEKIT_URL=ws://127.0.0.1:7880 LIVEKIT_KEY=APIparcours LIVEKIT_SECRET=parcours-seulement-secret-de-livekit
+livekit-server --dev --bind 0.0.0.0 --node-ip $(hostname -I | cut -d" " -f1) --keys "$LIVEKIT_KEY: $LIVEKIT_SECRET" &
+env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy uv run python -m app.workers.voice &
 uv run python -m tests.fixtures.fake_atexo --port 8765 &   # fausse plateforme Atexo (robot des DCE)
 uv run alembic upgrade head && uv run python ../web/e2e/run_api.py > $W/api.log 2>&1 &
 uv run python -m app.workers.run default default background &

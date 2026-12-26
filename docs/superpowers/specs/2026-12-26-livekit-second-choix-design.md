@@ -30,8 +30,8 @@ tant que LiveKit n'est pas réglé. Il relit les réglages toutes les quelques s
 | Panne | Ce qui se passe |
 |---|---|
 | Service de voix arrêté, LiveKit injoignable | ElevenLabs dès le départ, sans attente |
-| La salle ne s'ouvre pas en 8 secondes | ElevenLabs, dans le même geste ; LiveKit n'est plus essayé sur cette page |
-| Coupure en pleine conversation | la même conversation reprend avec ElevenLabs |
+| La salle ne s'ouvre pas en 8 secondes | ElevenLabs, dans le même geste ; LiveKit n'est plus essayé sur cette page pendant 5 minutes |
+| Coupure en pleine conversation | la même conversation reprend avec ElevenLabs : en 3 secondes si le service s'arrête proprement (une mise à jour), en une dizaine s'il est tué en pleine phrase |
 | ElevenLabs échoue aussi | la voix de secours (ADR-071), comme aujourd'hui |
 
 L'administration garde la dernière conversation passée par LiveKit et la raison d'un échec.
@@ -53,7 +53,7 @@ La voix, la langue, la vitesse et la réactivité sont celles déjà choisies po
   de conversation. Prix lus le 26/12/2026 dans leurs pages publiques, à confirmer sur la première facture.
 - LiveKit (États-Unis) devient un sous-traitant tant que ce choix est actif. Il transporte le son, ne l'enregistre pas ; ni
   nom, ni e-mail, ni entreprise ne lui sont donnés.
-- **Limite** : hors de leur agent, ElevenLabs garde dans l'historique du compte les phrases dites (l'option « aucune
+- **Limite** : hors de leur agent, ElevenLabs peut garder dans l'historique du compte ce qui est dit, des deux côtés (l'option « aucune
   conservation » est réservée à leur offre Enterprise). La carte le dit. À n'activer que pour l'essai tant que ce n'est pas réglé.
 
 ## 6. Écarté

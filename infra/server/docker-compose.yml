@@ -60,6 +60,12 @@ services:
     command: ["python", "-m", "app.workers.run", "dce,dce-library"]
     cpu_shares: 256
     healthcheck: { disable: true }
+  # Pilao's part of a conversation through LiveKit, the second choice of the live voice
+  # (ADR-094): it waits for nothing until the administration chooses it. Only calls out
+  voice:
+    <<: *app
+    command: ["python", "-m", "app.workers.voice"]
+    healthcheck: { disable: true }
   scheduler:  # hourly: alerts, digests, purges (ADR-024); every 2 h: notices (ADR-036)
     <<: *app
     command: ["sh", "-c", "exec rq cron app/workers/cron.py -u \"$$REDIS_URL\""]

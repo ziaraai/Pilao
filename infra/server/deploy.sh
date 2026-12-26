@@ -59,7 +59,7 @@ answers() {  # up to 3 minutes: the first start of the API loads LibreOffice and
 [ -n "${PILAO_SKIP_PULL:-}" ] || ./pilao.sh pull --quiet api web
 ./pilao.sh up -d postgres redis clamav
 ./pilao.sh run --rm migrate  # additive migrations: the running version keeps working
-./pilao.sh up -d --remove-orphans api worker worker-dce scheduler web
+./pilao.sh up -d --remove-orphans api worker worker-dce voice scheduler web
 if answers; then
   cp docker-compose.yml docker-compose.deployed.yml  # what a later failure goes back to
   echo "deployed: $API_IMAGE"
@@ -75,7 +75,9 @@ if [ -f release.previous.env ]; then
   cp release.previous.env release.env
   # the previous images with the commands they know
   if [ -f docker-compose.deployed.yml ]; then cp docker-compose.deployed.yml docker-compose.yml; fi
-  ./pilao.sh up -d api worker worker-dce scheduler web
+  # the voice service came with ADR-094: not in every version one goes back to
+  VOICE=$(./pilao.sh config --services 2>/dev/null | grep -x voice || true)
+  ./pilao.sh up -d --remove-orphans api worker worker-dce $VOICE scheduler web
   if answers; then echo "previous version running again"; fi
 fi
 exit 1

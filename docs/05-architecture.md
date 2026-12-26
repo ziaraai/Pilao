@@ -107,6 +107,7 @@ LLM_DENY_DATA_COLLECTION=true      # OpenRouter : écarte les fournisseurs qui c
 LLM_ZERO_DATA_RETENTION=false      # true : uniquement les fournisseurs qui ne gardent rien (plus strict)
 VOICE_LISTEN_MODELS=… VOICE_SPEAK_MODELS=… VOICE_NAMES=…  # ce que « Essayer la voix » essaie, dans l'ordre (ADR-071)
 LIVE_SPEAK_MODEL=… LIVE_VOICE_ID= LIVE_USD_PER_MINUTE=0.08  # conversation en temps réel (ADR-073) ; la clé ElevenLabs se règle dans l'administration
+VOICE_API_URL=http://localhost:8000 LIVEKIT_USD_PER_MINUTE=0.03 LIVEKIT_HEAR_MODEL=… LIVEKIT_SPEAK_MODEL=…  # LiveKit, second choix (ADR-094) : où le service de voix pose ses questions ; le projet se règle dans l'administration
 LOGIN_ATTEMPTS_RETENTION_DAYS=30   # puis effacées (tâche horaire)
 INVITATION_TTL_HOURS=168           # lien d'invitation d'un collaborateur (7 jours)
 MAX_USERS_PER_ORG=25               # garde-fou en attendant les formules

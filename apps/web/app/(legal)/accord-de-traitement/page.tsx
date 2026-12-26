@@ -126,6 +126,16 @@ export default function ProcessingAgreement() {
             Commission européenne.
           </li>
           <li>
+            Transport de cette conversation, quand Pilao passe par LiveKit :
+            LiveKit (États-Unis), qui fait circuler le son et le texte entre le
+            navigateur et le serveur de Pilao, sans les enregistrer. ElevenLabs
+            écoute et parle toujours, et peut alors garder dans le compte de
+            Pilao le son et le texte de la conversation, jusqu&apos;à leur
+            effacement. Garanties du transfert : l&apos;accord de traitement des
+            données de LiveKit, avec les clauses contractuelles types de la
+            Commission européenne.
+          </li>
+          <li>
             E-mails transactionnels :{" "}
             <Fact>
               {fact(

@@ -173,6 +173,16 @@ Rien à changer sur le serveur ni dans nginx (Pilao demande lui-même une répon
 
 Si l'essai dit qu'ElevenLabs n'a pas obtenu de réponse de Pilao, le pare-feu web de Plesk (ModSecurity) arrête sans doute ses questions : l'étape « ElevenLabs can ask its questions to the API » du dernier déploiement le dit aussi.
 
+### LiveKit, le second choix (ADR-094)
+
+Le service `voice` est déjà lancé par le déploiement ; il ne fait rien tant que LiveKit n'est pas réglé, et il n'ouvre aucun port (il appelle LiveKit). Une fois la conversation avec ElevenLabs essayée :
+
+1. Un compte sur cloud.livekit.io et un projet (l'offre gratuite suffit pour essayer ; choisir une région en Europe si elle est proposée). « Settings », « API keys », « Create key » : l'adresse (`wss://….livekit.cloud`), la clé et le secret.
+2. La clé ElevenLabs doit aussi avoir l'accès à « Text to Speech » et « Speech to Text » : l'essai le dit sinon.
+3. `/admin`, « Réglages », « LiveKit (second choix) » : coller les trois valeurs et le code, « Essayer LiveKit », écouter, puis « Passer par LiveKit ». Jamais le secret dans une discussion, ni dans GitHub.
+
+Si l'essai dit que le service de voix ne s'est pas relié : `./pilao.sh logs --tail 50 voice`. Pour revenir à ElevenLabs : décocher la case.
+
 ## Avant d'ouvrir aux clients
 
 - [ ] Compléter `apps/web/lib/legal.ts` (éditeur, hébergeur, e-mails, sauvegardes, prix, plafond de responsabilité, tribunal). Les pages légales affichent `[À COMPLÉTER : …]` pour tout ce qui manque, et `missingFacts()` en donne la liste.

@@ -744,6 +744,13 @@ En tant qu'utilisateur, je touche le micro une fois et je parle avec Pilao comme
 - CA5 (ADR-076) La langue, la voix (femme ou homme, recherche, extrait à écouter), la vitesse et la réactivité se choisissent dans la carte. Elles sont gardées quand l'essai réussit ; sinon la voix d'avant reste.
 - CA6 (ADR-076) La carte dit quand la dernière conversation s'est ouverte, ou pourquoi elle ne s'est pas ouverte, sans nommer l'entreprise.
 
+**US-8.9 bis Essayer LiveKit** (administration, Réglages, carte « LiveKit (second choix) », ADR-094)
+- CA1 La carte apparaît quand la conversation avec ElevenLabs a été essayée. L'adresse, la clé et le secret du projet sont vérifiés chez LiveKit, avec le code de l'application d'authentification ; le secret n'est jamais réaffiché.
+- CA2 « Essayer LiveKit » tient une vraie conversation d'une phrase et la fait entendre. Un échec dit ce qui manque (projet refusé, service arrêté, droit manquant sur la clé ElevenLabs, voix muette, phrase mal comprise).
+- CA3 « Passer par LiveKit » ne s'allume qu'après un essai réussi ; éteint au départ. Une autre clé demande un nouvel essai, et ElevenLabs répond en attendant.
+- CA4 LiveKit ne s'ouvre pas, coupe, ou le service est arrêté : ElevenLabs prend la suite sans rien demander, dans la même conversation ; puis la voix de secours.
+- CA5 La carte dit qui répond aujourd'hui, le prix de la minute, et comment s'est passée la dernière conversation par LiveKit.
+
 **US-8.10 Donner un ordre à l'assistant** (ADR-077)
 En tant qu'utilisateur, je dis ce qu'il faut faire, et c'est fait, sans chercher l'écran.
 - CA1 « Ajoute le client X » : un nom ou un SIRET, dit ou écrit. Pilao cherche l'entreprise dans le registre officiel et crée la fiche ; plusieurs entreprises, ou un client du même nom : il demande laquelle. Un consulat, une mairie ou un particulier se crée sans SIRET.
