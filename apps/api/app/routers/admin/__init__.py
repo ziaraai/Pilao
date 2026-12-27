@@ -8,6 +8,7 @@ from app.routers.admin import (
     dce_library,
     notifications,
     plans,
+    requests,
     settings,
     supervision,
 )
@@ -20,3 +21,4 @@ router.include_router(plans.router)
 router.include_router(settings.router)
 router.include_router(dce_library.router)
 router.include_router(notifications.router)
+router.include_router(requests.router)

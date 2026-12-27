@@ -160,6 +160,7 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
     assert asked == {
         "poll_dce_mail_job",
         "send_reminders_job",
+        "sweep_requests_job",
         "sweep_stale_works_job",
         "tell_quote_answers_job",
     }

@@ -25,7 +25,7 @@ from app.domain.request_ranking import places_of
 from app.services import quote_links
 from app.services.files import discard_object
 from app.services.requests import access, companies
-from app.services.requests.intake import need_of
+from app.services.requests.intake import for_company, need_of
 from app.services.requests.received import facts, received
 from app.storage.objects import ObjectStorage
 
@@ -119,7 +119,24 @@ def stop(request: ClientRequest, reason: str) -> None:
 
 def erase(db: Session, request: ClientRequest, storage: ObjectStorage) -> None:
     """« Effacer ma demande »: at once, everything the client gave; its page is gone. What is
-    left says only that a request took place, for the companies that answered it."""
+    left says only that a request took place, for the companies that answered it. The request is
+    held by the caller."""
+    files = db.scalars(
+        select(ClientRequestFile).where(ClientRequestFile.request_id == request.id)
+    ).all()
+    keys = [f.storage_key for f in files]
+    if request.opened_at is None:  # no company ever knew of it
+        db.delete(request)
+    else:
+        for record in files:
+            db.delete(record)
+        _empty(request)
+    db.commit()
+    for key in keys:
+        discard_object(storage, key)
+
+
+def _empty(request: ClientRequest) -> None:
     stop(request, "client")
     need = need_of(request)
     request.text, request.error = "", None
@@ -133,15 +150,6 @@ def erase(db: Session, request: ClientRequest, storage: ObjectStorage) -> None:
     request.name = request.email = request.phone = request.address_line = None
     request.token_hash, request.secret = f"erased:{request.id}", ""
     request.code_hash = None
-    files = db.scalars(
-        select(ClientRequestFile).where(ClientRequestFile.request_id == request.id)
-    ).all()
-    keys = [f.storage_key for f in files]
-    for record in files:
-        db.delete(record)
-    db.commit()
-    for key in keys:
-        discard_object(storage, key)
 
 
 def purge(db: Session, storage: ObjectStorage, now: datetime) -> int:
@@ -178,7 +186,7 @@ def _settle(db: Session, request: ClientRequest) -> None:
     compared = [r for r in got if r.offer.status in ("sent", "chosen")]
     need = need_of(request)
     wanted = need.starts_on if need else None
-    numbers = facts(compared)
+    numbers = facts(request, compared)
     chosen = request.status == "chosen"
     now = datetime.now(UTC)
     for r in compared:
@@ -196,7 +204,7 @@ def _settle(db: Session, request: ClientRequest) -> None:
 
 
 def _company_text(offer: RequestOffer, request: ClientRequest, number: str) -> tuple[str, str]:
-    need = need_of(request)
+    need = for_company(request)
     title = f"{need.title} à {need.city}" if need else "la demande"
     if offer.status == "not_chosen":
         lines = "\n".join(

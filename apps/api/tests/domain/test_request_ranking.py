@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from app.domain.request_ranking import Facts, places_of, rank
+from app.domain.request_ranking import Facts, over_a_year, places_of, rank
 
 WANTED = date(2027, 3, 1)
 
@@ -89,3 +89,12 @@ def test_a_company_learns_its_place_never_the_others() -> None:
         {"key": "distance", "label": "La distance", "place": 1, "among": 3},
         {"key": "papers", "label": "Assurance et attestations", "place": 1, "among": 3},
     ]
+
+
+def test_a_regular_work_is_compared_over_twelve_months() -> None:
+    month = {"unit": "mois", "quantity": "1", "price_cents": 100000}
+    windows = {"unit": "passage", "quantity": "2", "price_cents": 5000}
+    assert over_a_year([month, windows], 110000, True) == 1210000
+    assert over_a_year([{**month, "quantity": "12"}], 1200000, True) == 1200000
+    assert over_a_year([{**month, "quantity": "24"}], 2400000, True) == 2400000
+    assert over_a_year([month], 100000, False) == 100000

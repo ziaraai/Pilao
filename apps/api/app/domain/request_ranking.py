@@ -6,6 +6,7 @@ a company pays for Pilao is not a figure of this file.
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from app.domain.client_request import works_done
@@ -23,6 +24,19 @@ PAPERS = 3  # insurance, URSSAF, company registration
 FAR_KM, LATE_DAYS = 50.0, 45.0
 MANY_SIMILAR = 5
 NEW, OTHER_WORKS = 0.5, 0.4  # nobody is put aside for being new
+
+
+def over_a_year(lines: Sequence[dict[str, Any]], total_cents: int, regular: bool) -> int:
+    """The price every quote of a regular work is compared on: twelve months of what is priced by
+    the month, whatever number of months a company wrote."""
+    if not regular:
+        return total_cents
+    missing = sum(
+        (Decimal(12) - Decimal(str(line["quantity"]))) * int(line["price_cents"])
+        for line in lines
+        if line.get("unit") == "mois" and Decimal(str(line["quantity"])) < 12
+    )
+    return total_cents + int(Decimal(missing).to_integral_value(ROUND_HALF_UP))
 
 
 @dataclass(frozen=True)

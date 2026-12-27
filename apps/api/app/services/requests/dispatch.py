@@ -32,7 +32,7 @@ from app.domain.request_fit import (
 )
 from app.services.documents import PARIS
 from app.services.requests import closing, companies, offers
-from app.services.requests.intake import need_of
+from app.services.requests.intake import for_company, need_of
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
 
@@ -42,6 +42,7 @@ TASK, PROMPT = "request_match", "rapprochement_demande"
 MAX_OUTPUT_TOKENS = 1_500
 ANSWER_WITHIN = timedelta(hours=72)
 LIVE = ("invited", "sending", "sent", "chosen")  # what takes one of the client's places
+MAKING = timedelta(hours=1)  # validated at the last minute, its files being made
 TRY_AGAIN = timedelta(minutes=5)  # the worker had its turn
 
 
@@ -150,7 +151,7 @@ def prepare(db: Session, offer_id: uuid.UUID, mailer: Mailer) -> None:
     if offer is None or offer.status != "invited":
         return
     org_id, request = offer.org_id, db.get_one(ClientRequest, offer.request_id)
-    need = need_of(request)
+    need = for_company(request)
     if need is None:
         return
     scope_session(db, org_id)
@@ -236,10 +237,16 @@ def _each(db: Session, ids: Sequence[uuid.UUID], act: Callable[[uuid.UUID], obje
 
 
 def _expire(db: Session, now: datetime) -> None:
-    """Three days without an answer, or a quote the company gave up: the place is free."""
+    """Three days without an answer, a quote that could not be made, or one the company gave
+    up: the place is free."""
     late = db.scalars(
         select(RequestOffer)
-        .where(RequestOffer.status == "invited", RequestOffer.answer_by < now)
+        .where(
+            or_(
+                (RequestOffer.status == "invited") & (RequestOffer.answer_by < now),
+                (RequestOffer.status == "sending") & (RequestOffer.answer_by < now - MAKING),
+            )
+        )
         .with_for_update(skip_locked=True)
     ).all()
     for offer in late:

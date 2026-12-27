@@ -619,6 +619,41 @@ class WebSearchIn(BaseModel):
     enabled: bool
 
 
+class RequestCompanyOut(BaseModel):
+    name: str
+    status: str
+
+
+class AdminRequestOut(BaseModel):
+    """A client's request (ADR-095), without who the client is."""
+
+    id: uuid.UUID
+    title: str
+    trade: str | None
+    city: str | None
+    kind: str | None
+    status: str
+    end_reason: str | None
+    trial: bool
+    opened_at: datetime
+    companies: list[RequestCompanyOut]
+    quotes: int  # sent to the client
+
+
+class AdminRequestsOut(BaseModel):
+    open: bool
+    individuals: bool
+    trial_url: str  # the page before it is open to everyone
+    companies: int  # that can receive requests
+    drafts: int  # written, not sent yet
+    items: list[AdminRequestOut]
+
+
+class RequestSwitchesIn(BaseModel):
+    open: bool
+    individuals: bool
+
+
 class WebPageOut(BaseModel):
     title: str
     url: str

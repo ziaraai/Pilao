@@ -328,3 +328,21 @@ def mask_contacts(text: str) -> str:
     """The request as the companies read it: the client's phone and e-mail are given only to the
     one whose quote is accepted."""
     return _PHONE.sub(HIDDEN, _EMAIL.sub(HIDDEN, text))
+
+
+def for_companies(need: Need) -> Need:
+    """The same request without any contact, wherever the client wrote it."""
+    said = {
+        key: mask_contacts(value) if value else value
+        for key, value in (("schedule", need.schedule), ("answer", need.answer))
+    }
+    return need.model_copy(
+        update={
+            **said,
+            "title": mask_contacts(need.title),
+            "details": [mask_contacts(d) for d in need.details],
+            "services": [
+                s.model_copy(update={"label": mask_contacts(s.label)}) for s in need.services
+            ],
+        }
+    )

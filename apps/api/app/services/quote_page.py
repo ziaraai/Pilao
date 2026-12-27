@@ -27,6 +27,7 @@ from app.schemas.quote_page import (
 from app.services import file_view, quote_links
 from app.services.documents import load_logo
 from app.services.requests import closing
+from app.services.requests.intake import follow
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
 
@@ -165,16 +166,6 @@ def _tell(queue: JobQueue, kind: str, record_id: uuid.UUID) -> None:
         logger.exception("the %s %s waits for the next pass", kind, record_id)
 
 
-def _follow(queue: JobQueue, request_id: uuid.UUID | None) -> None:
-    """The request this quote answered goes on, or ends (ADR-095)."""
-    if request_id is None:
-        return
-    try:
-        queue.enqueue_follow_request(request_id)
-    except Exception:
-        logger.exception("the request %s waits for the next pass", request_id)
-
-
 def accept(
     db: Session,
     link: QuoteLink,
@@ -201,7 +192,8 @@ def accept(
     _record(db, quote, link, "accept")
     db.commit()
     _tell(queue, "answer", link.id)
-    _follow(queue, request_id)
+    if request_id is not None:
+        follow(queue, request_id)
     return page(db, link, storage)
 
 
@@ -222,7 +214,8 @@ def refuse(
     _record(db, quote, link, "refuse")
     db.commit()
     _tell(queue, "answer", link.id)
-    _follow(queue, request_id)
+    if request_id is not None:
+        follow(queue, request_id)
     return page(db, link, storage)
 
 

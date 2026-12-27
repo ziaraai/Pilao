@@ -417,3 +417,48 @@ def test_a_quote_deleted_or_lost_by_the_company_frees_its_place(
     assert stage(c, str(quote.id), "lost", "other").status_code == 200
     sweep(conn, queue, outbox, timedelta(minutes=15))
     assert the_offer(c)["status"] == "declined"
+
+
+def test_a_quote_that_cannot_be_made_does_not_keep_its_place(
+    make_client: Factory,
+    visitor: TestClient,
+    queue: FakeQueue,
+    outbox: Outbox,
+    db: Session,
+    conn: Connection,
+    model: Model,
+) -> None:
+    c = cleaner(make_client, outbox, db)
+    ask(visitor, queue, outbox)
+    broken = FakeConverter()
+    broken.error = RuntimeError("no PDF")
+    sent_quote(c, queue, broken)
+    shown = the_offer(c)
+    assert shown["status"] == "sending" and shown["quote_error"]
+    sweep(conn, queue, outbox, timedelta(hours=72, minutes=30))
+    assert the_offer(c)["status"] == "sending"
+    sweep(conn, queue, outbox, timedelta(hours=74))
+    assert the_offer(c)["status"] == "expired"
+
+
+def test_contacts_are_hidden_wherever_the_client_wrote_them(
+    make_client: Factory,
+    visitor: TestClient,
+    queue: FakeQueue,
+    outbox: Outbox,
+    db: Session,
+    model: Model,
+) -> None:
+    c = cleaner(make_client, outbox, db)
+    need = {
+        "title": "Nettoyage, appelez le 06 11 22 33 44",
+        "services": [{"label": "Classes (chef@ecole.fr)", "times": 5, "per": "week"}],
+        "details": ["clés : 06 11 22 33 44"],
+    }
+    ask(visitor, queue, outbox, need=need)
+    shown = the_offer(c)
+    sent_quote(c, queue)
+    for text in (str(shown), str(model.sent[1:]), str(db.scalars(select(Quote.title)).all())):
+        assert "06 11 22 33 44" not in text and "chef@ecole.fr" not in text
+    told = [m for m in outbox.sent if m.to == "contact1@exemple.fr"]
+    assert told and all("06 11" not in m.subject + m.body for m in told)

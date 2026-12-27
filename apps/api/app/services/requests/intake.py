@@ -18,13 +18,13 @@ from app.core.errors import ApiError
 from app.core.security import hash_token, new_token
 from app.db.models import ClientRequest, ClientRequestFile
 from app.domain import towns
-from app.domain.client_request import Need
+from app.domain.client_request import Need, for_companies
 from app.domain.filetypes import DOCX, JPEG, PDF, PNG, detect, label
 from app.schemas.client_request import DraftIn, RequestFileOut, RequestOut
 from app.services.documents import PARIS
 from app.services.files import clean_filename, discard_object, infected, measure, scan
 from app.services.paper import IMAGES
-from app.services.requests import access
+from app.services.requests import access, client_page
 from app.storage.antivirus import VirusScanner
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
@@ -84,6 +84,12 @@ def need_of(request: ClientRequest) -> Need | None:
     return Need.model_validate(request.need) if request.need else None
 
 
+def for_company(request: ClientRequest) -> Need | None:
+    """The request as a company reads it: no phone, no e-mail anywhere in it."""
+    need = need_of(request)
+    return for_companies(need) if need else None
+
+
 def shown(db: Session, request: ClientRequest) -> RequestOut:
     return RequestOut.model_validate(
         {
@@ -105,8 +111,17 @@ def shown(db: Session, request: ClientRequest) -> RequestOut:
             "individuals": request.trial or access.individuals_too(),
             "closes_on": request.closes_on,
             "end_reason": request.end_reason,
+            **client_page.quotes_of(db, request),
         }
     )
+
+
+def follow(queue: JobQueue, request_id: uuid.UUID) -> None:
+    """What happened to a request goes on in the worker; without the queue, the next pass."""
+    try:
+        queue.enqueue_follow_request(request_id)
+    except Exception:
+        logger.exception("the request %s waits for the next pass", request_id)
 
 
 # ---------- written -------------------------------------------------------------------------
@@ -287,10 +302,7 @@ def confirm(db: Session, token: str, code: str, mailer: Mailer, queue: JobQueue)
     request.status, request.opened_at = "open", now
     request.closes_on = now.astimezone(PARIS).date() + timedelta(days=OPEN_DAYS)
     db.commit()
-    try:
-        queue.enqueue_follow_request(request.id)
-    except Exception:
-        logger.exception("the request %s waits for the next pass", request.id)
+    follow(queue, request.id)
     _tell_sent(request, mailer)
     return shown(db, request)
 

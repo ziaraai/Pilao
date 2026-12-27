@@ -46,6 +46,7 @@ ADMIN_GETS = [
     "/admin/settings",
     "/admin/dce-library",
     "/admin/notifications",
+    "/admin/requests",
 ]
 
 

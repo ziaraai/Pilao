@@ -16,13 +16,14 @@ from app.schemas.client_request import (
     AccessOut,
     CodeIn,
     DraftIn,
+    PrioritiesIn,
     RequestCreatedOut,
     RequestOut,
     TownOut,
     TradeOut,
 )
 from app.schemas.quote_page import _plain
-from app.services.requests import access, intake
+from app.services.requests import access, closing, intake
 from app.storage.antivirus import VirusScanner
 from app.workers.queue import JobQueue, get_job_queue
 
@@ -98,6 +99,36 @@ def page(token: Token, db: Db) -> RequestOut:
 def send_code(token: Token, data: DraftIn, db: Db, mailer: Mail) -> RequestOut:
     """What the client corrected, kept; six digits go to their e-mail."""
     return intake.send_code(db, token, data, mailer)
+
+
+@router.put("/{token}/priorities", dependencies=WRITE)
+def change_priorities(token: Token, data: PrioritiesIn, db: Db) -> RequestOut:
+    """What matters most, changed once the quotes are there: their order follows."""
+    request = intake.by_token(db, token, hold=True)
+    request.priorities = list(data.priorities)
+    db.commit()
+    return intake.shown(db, request)
+
+
+@router.post("/{token}/stop", dependencies=WRITE)
+def stop(token: Token, db: Db, queue: Queue) -> RequestOut:
+    """« Arrêter ma demande »: no more quotes, the companies that answered are told."""
+    request = intake.by_token(db, token, hold=True)
+    closing.stop(request, "client")
+    db.commit()
+    intake.follow(queue, request.id)
+    return intake.shown(db, request)
+
+
+@router.delete("/{token}", status_code=204, dependencies=WRITE)
+def erase(token: Token, db: Db, storage: Storage, queue: Queue) -> Response:
+    """« Effacer ma demande »: everything the client gave, at once."""
+    request = intake.by_token(db, token, hold=True)
+    request_id, sent = request.id, request.opened_at is not None
+    closing.erase(db, request, storage)
+    if sent:
+        intake.follow(queue, request_id)
+    return Response(status_code=204)
 
 
 @router.post("/{token}/confirm", dependencies=WRITE)

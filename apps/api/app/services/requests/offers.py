@@ -43,7 +43,7 @@ from app.services.crm_billing_settings import settings_row
 from app.services.documents import PARIS
 from app.services.paper import IMAGES
 from app.services.requests import access, companies
-from app.services.requests.intake import files_of, need_of
+from app.services.requests.intake import files_of, follow, for_company
 from app.workers.queue import JobQueue
 
 logger = logging.getLogger("pilao.requests")
@@ -70,18 +70,11 @@ def _held(db: Session, offer_id: uuid.UUID) -> tuple[RequestOffer, ClientRequest
     return offer, request
 
 
-def _follow(queue: JobQueue, request_id: uuid.UUID) -> None:
-    try:
-        queue.enqueue_follow_request(request_id)
-    except Exception:
-        logger.exception("the request %s waits for the next pass", request_id)
-
-
 # ---------- reading ---------------------------------------------------------------------------
 
 
 def _item(offer: RequestOffer, request: ClientRequest, quote: Quote | None) -> RequestItemOut:
-    need = need_of(request)
+    need = for_company(request)
     return RequestItemOut.model_validate(
         {
             "id": offer.id,
@@ -132,16 +125,9 @@ def _reasons(offer: RequestOffer, trade: str | None) -> list[str]:
 def shown(db: Session, offer: RequestOffer) -> CompanyRequestOut:
     request = db.get_one(ClientRequest, offer.request_id)
     quote = db.get(Quote, offer.quote_id) if offer.quote_id else None
-    need = need_of(request)
+    need = for_company(request)
     assert need is not None  # a request leaves only once it is filled in
     trade = TRADES.get(need.trade or "")
-    hidden = need.model_copy(
-        update={
-            "details": [mask_contacts(d) for d in need.details],
-            "schedule": mask_contacts(need.schedule) if need.schedule else None,
-            "answer": mask_contacts(need.answer) if need.answer else None,
-        }
-    )
     chosen = offer.status == "chosen"
     terms = quotes.starting_terms(settings_row(db, offer.org_id))
     return CompanyRequestOut.model_validate(
@@ -152,7 +138,7 @@ def shown(db: Session, offer: RequestOffer) -> CompanyRequestOut:
             "kind": request.kind,
             "postal_code": need.postal_code,
             "text": mask_contacts(request.text),
-            "need": hidden.model_dump(),
+            "need": need.model_dump(),
             "files": [
                 RequestFileOut(id=f.id, name=mask_contacts(f.filename), image=f.mime in IMAGES)
                 for f in files_of(db, request.id)
@@ -241,7 +227,7 @@ def send(
         raise ApiError(409, "request_over", OVER)
     if offer.status != "invited":
         raise ApiError(409, "request_answered", ANSWERED)
-    need = need_of(request)
+    need = for_company(request)
     assert need is not None
     client = _client_for(db, user, request, need.postal_code, need.city)
     org = db.get_one(Organization, user.org_id)
@@ -277,7 +263,7 @@ def decline(db: Session, user: User, offer_id: uuid.UUID, queue: JobQueue) -> Co
             )
         )
         db.commit()
-        _follow(queue, request.id)
+        follow(queue, request.id)
     elif offer.status != "declined":
         raise ApiError(409, "request_answered", ANSWERED)
     return shown(db, offer)
@@ -328,7 +314,7 @@ def tell_client(db: Session, offer_id: uuid.UUID, mailer: Mailer) -> None:
         return
     request = db.get_one(ClientRequest, offer.request_id)
     org = db.get_one(Organization, offer.org_id)
-    need, url = need_of(request), access.page_url(request)
+    need, url = for_company(request), access.page_url(request)
     if request.email is None or need is None or url is None:
         db.rollback()
         return
