@@ -29,6 +29,7 @@ from app.domain.page_search import search, stems
 from app.domain.required_pieces import State
 from app.exports.dc_forms import FORMS
 from app.schemas.assistant import ToolOut
+from app.schemas.to_fill import ToFillRowOut
 from app.services import (
     analysis_comments,
     bid_facts,
@@ -37,6 +38,7 @@ from app.services import (
     missing,
     pricing,
     required_pieces,
+    to_fill,
 )
 from app.services import bids as bids_svc
 from app.services.assistant import arguments as arg
@@ -49,6 +51,9 @@ from app.services.crm_clients import BID_NAMES
 from app.services.required_pieces import PartState
 
 ROWS = 25  # of a list: the screen has them all
+# answered by adding a line in the profile (« À remplir »)
+LISTS = ("staff", "equipment", "product", "reference")
+ORIGINS = {"memoir": "le mémoire", "profile": "le profil", "dossier": "ce dossier"}
 EXTRACTS = 6
 PAGE_SHOWN = 4_000  # characters of a page read whole
 CHAPTER_SHOWN = 2_500
@@ -483,25 +488,41 @@ def _memoir(ask: Asker, bid: Bid) -> Facts:
     }
 
 
+def _asked_in(row: ToFillRowOut) -> str | None:
+    if row.asked is None:
+        return None
+    source = row.asked.source
+    return _cited(row.asked.text, source.model_dump() if source else None)
+
+
 def _missing(ask: Asker, bid: Bid) -> Facts:
-    found = missing.missing_for_bid(ask.db, bid)
-    empty_parts = found.profile_gaps
-    documents = gaps.asked_by(
-        missing.made_documents(ask.db, bid), ask.prices, {i.key for i in found.items}
-    )
+    """The table of the step « À remplir » (ADR-100), then what only the documents ask."""
+    board = to_fill.Board(ask.db, bid, ask.prices)
+    todo = [r for r in board.rows if r.state == "todo"]
+    waits = [r for r in board.rows if r.state == "ask"]
+    told = {i.key for i in board.items} | {r.key.removeprefix("line:") for r in board.rows}
+    documents = gaps.asked_by(missing.made_documents(ask.db, bid), ask.prices, told)
     return said(
-        nombre=len(found.items) + len(documents),
+        nombre=len(todo) + len(waits) + len(documents),
+        a_confirmer=[
+            said(engagement=r.value, sujet=r.label, vient_de=ORIGINS.get(r.origin or ""))
+            for r in waits
+        ][:ROWS],
         manques_des_documents=documents[:ROWS],
-        profil_vide=[
-            word
-            for word, empty in (
-                ("équipe", empty_parts.staff),
-                ("matériel", empty_parts.equipment),
-                ("références", empty_parts.references),
+    ) | {
+        "a_completer": [
+            said(
+                manque=r.label,
+                explication=r.help,
+                exemple=r.example,
+                attention=r.warning,
+                demande_dans_le_dce=_asked_in(r),
+                a_ajouter_dans="le coffre-fort" if r.form == "vault" else None,
+                une_ligne_du_profil=True if r.form in LISTS else None,
             )
-            if empty
-        ],
-    ) | {"manques": [i.text for i in found.items][:ROWS]}
+            for r in todo
+        ][: ROWS * 2]
+    }
 
 
 def files_of(ask: Asker, bid: Bid) -> list[DceFile]:
@@ -573,7 +594,7 @@ _PLAIN: dict[str, tuple[Callable[[Asker, Bid], Facts], str]] = {
     "comments": (_comments, "analyse"),
     "changes": (_changes, "analyse"),
     "memoir": (_memoir, "memoire"),
-    "missing": (_missing, "memoire"),
+    "missing": (_missing, "remplir"),
     "files": (_files_part, "dce"),
     "prices": (_prices, "prix"),
 }

@@ -9,6 +9,7 @@ from app.domain.form_lines import hint
 from app.exports.dc_forms import FORMS
 from app.exports.docx_builder import Line
 from app.schemas.missing import MissingItemOut
+from app.schemas.to_fill import ToFillRowOut
 from app.services import commitment, document_answers
 from app.services.assistant.facts import said
 
@@ -20,11 +21,14 @@ class Gap:
     text: str
     line: Line | None = None  # in the documents
     item: MissingItemOut | None = None  # in the memoir
+    row: ToFillRowOut | None = None  # in the table of the step « À remplir » (ADR-100)
     documents: list[str] = field(default_factory=list)
 
     @property
     def open(self) -> bool:
         """Still asked; a line already filled can be corrected."""
+        if self.row is not None:
+            return self.row.state != "ok"
         return self.item is not None or (self.line is not None and self.line.value is None)
 
 

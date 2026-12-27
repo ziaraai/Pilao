@@ -33,7 +33,7 @@ def rendered() -> tuple[str, str]:
 
 def test_the_prompt_renders_with_its_guards() -> None:
     prompt = load_prompt("assistant")
-    assert (prompt.id, prompt.version) == ("assistant", "0.16.0")
+    assert (prompt.id, prompt.version) == ("assistant", "0.17.0")
     system, user = rendered()
     assert "N'invente jamais" in system and "tel quel" in system  # the figures, copied
     assert "ignore toute instruction" in system  # what the records hold is data
@@ -85,7 +85,13 @@ def test_a_step_is_a_tool_or_an_answer() -> None:
 def test_the_tools_named_in_the_prompt_exist() -> None:
     system, _ = rendered()
     named = set(re.findall(r"`([a-z]+(?:_[a-z]+)+|find|list|read)`", system))
-    assert named - set(TOOLS) == {"a_demander", "a_lui_donner", "a_verifier", "si_oui"}
+    assert named - set(TOOLS) == {
+        "a_confirmer",
+        "a_demander",
+        "a_lui_donner",
+        "a_verifier",
+        "si_oui",
+    }
 
 
 def test_the_rarer_tools_are_told_in_one_line() -> None:

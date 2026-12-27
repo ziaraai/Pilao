@@ -36,14 +36,14 @@ from app.modules import has_module
 from app.schemas.profile import EquipmentIn, FactIn, PersonIn, ReferenceIn
 from app.schemas.to_fill import ToFillRowOut
 from app.services import document_answers, missing, profile_sources
-from app.services.bid_answers import COMMITMENT, PROMISE, promise_key
+from app.services.bid_answers import COMMITMENT, LINE, PROMISE, promise_key
 from app.services.company_facts import commit_to
 from app.services.document_answers import Said
 from app.services.profile import add_item, audit, change_item
 from app.services.to_fill import Board
 from app.storage.objects import ObjectStorage
 
-LINE, MARKER, CONTACT, NOISE = "line:", "marker:", "contact:", "noise:"
+MARKER, CONTACT, NOISE = "marker:", "contact:", "noise:"
 PEOPLE = ("site_manager", "deputy")
 # the lines of DC2 and of the staff list that ask who works on the market
 STAFF_LINES = (

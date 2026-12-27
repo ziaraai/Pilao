@@ -43,6 +43,9 @@ BY_TOOL = {
     "fill_missing": """
         PUT /bids/{bid_id}/documents/answers
         POST /bids/{bid_id}/missing/answer
+        POST /bids/{bid_id}/to-fill/answer
+        POST /bids/{bid_id}/to-fill/accept
+        POST /bids/{bid_id}/to-fill/keep
         POST /bids/{bid_id}/missing/fill
         POST /bids/{bid_id}/missing/remove
     """,

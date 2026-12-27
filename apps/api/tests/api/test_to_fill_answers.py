@@ -13,6 +13,7 @@ from tests.api.test_documents import generate, text_of
 from tests.api.test_memoir import Factory, analyzed_bid
 from tests.api.test_memoir_drafting import WriterModel, latest, model  # noqa: F401
 from tests.api.test_price_right import colleague_of
+from tests.api.test_profile_in_the_tender import given
 from tests.api.test_profile_sources import MACHINE, article, proposed, take
 from tests.api.test_to_fill import SCHOOL, asks, draft, progress, rows, states, writer  # noqa: F401
 from tests.conftest import FakeQueue, MemoryStorage, Outbox
@@ -346,3 +347,35 @@ def test_what_cannot_be_answered(
         ("accept", {"keys": ["agents"]}),
     ]:
         assert stranger.post(f"/bids/{bid}/to-fill/{path}", json=body).status_code == 404
+
+
+# ---------- the drafting ------------------------------------------------------------------------
+
+
+def test_the_memoir_is_drafted_with_the_answers(
+    c: TestClient, queue: FakeQueue, writer: WriterModel  # noqa: F811
+) -> None:
+    c.put("/profile/commitments/rework", json={"value": "24 heures"})
+    person = {"role": "site_manager", "name": "Ana Silva", "years_total": 14, "agreed": True}
+    c.post("/profile/people", json=person)
+    c.post("/profile/people", json={"role": "deputy", "name": "Bob", "agreed": True})
+    bid = analyzed_bid(c, queue)
+    say(c, bid, "commitment:rework", "6 heures")
+    say(c, bid, "site_manager", "Karim Benali, 20 ans d'expérience")
+    say(c, bid, "agents", "6 agents le matin")
+    say(c, bid, "line:chiffre d affaires n 1", "850 000 €")
+    draft(c, queue, bid)
+    data = given(writer.chapter_prompts[0], "company_data")
+    assert data["dossier_answers"] == [
+        {"label": "Délai de reprise d'une prestation mal faite", "value": "6 heures"},
+        {"label": "Responsable du chantier", "value": "Karim Benali, 20 ans d'expérience"},
+        {"label": "Agents sur ce marché", "value": "6 agents le matin"},
+    ]  # never the turnover, which the memoir does not say
+    # what the profile says of the same thing is not given: only one answer
+    assert data["commitments"] == []
+    assert [p["role"] for p in data["management"]] == ["Suppléant"]
+    # another tender keeps the profile's
+    other = analyzed_bid(c, queue)
+    draft(c, queue, other)
+    data = given(writer.chapter_prompts[-1], "company_data")
+    assert "dossier_answers" not in data and data["commitments"][0]["value"] == "24 heures"

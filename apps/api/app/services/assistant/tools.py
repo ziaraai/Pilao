@@ -1197,9 +1197,10 @@ TOOLS: dict[str, Tool] = {
         rare=True,
     ),
     "fill_missing": Tool(
-        "Écrire ce que la personne répond à ce qui manque dans les documents (DC1, DC2, listes, "
-        "planning) et dans le mémoire, ou corriger une ligne d'un document. Plusieurs réponses "
-        "en une fois. Gratuit.",
+        "Écrire ce que la personne répond à ce qui manque : étape « À remplir » (équipe, "
+        "engagements…), documents (DC1, DC2, listes, planning), mémoire ; corriger une ligne ; "
+        "accepter un engagement ; garder une réponse pour les prochains dossiers. Plusieurs "
+        "réponses en une fois. Gratuit.",
         arg.MissingFilled,
         filling.fill_missing,
         _bids_open,

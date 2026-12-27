@@ -96,7 +96,7 @@ def test_each_part_of_the_dossier_is_read_with_its_page(c: TestClient, bid: str)
     assert outline["memoire"] == "pas encore préparé"
     files = part(c, "files")
     assert {f["fichier"] for f in files["fichiers"]} == {"RC.pdf", "CCTP.pdf"}
-    assert "manques" in part(c, "missing")
+    assert "a_completer" in part(c, "missing")
 
 
 def test_a_chapter_of_the_memoir_is_read(c: TestClient, bid: str, db: Session) -> None:

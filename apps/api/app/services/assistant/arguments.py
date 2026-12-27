@@ -971,6 +971,14 @@ class Filled(Arguments):
         description="true : l'entreprise ne l'a pas (retire la phrase du mémoire) ou reprend sa "
         "réponse.",
     )
+    accept: Yes = Field(
+        default=False, description="true : la personne accepte l'engagement ou la valeur proposée."
+    )
+    keep: bool | None = Field(
+        default=None,
+        description="Garder la réponse pour les prochains dossiers : true ou false si la personne "
+        "l'a dit, sinon rien.",
+    )
 
 
 class MissingFilled(Arguments):

@@ -3,6 +3,7 @@ drafting and by the guards of the memoir."""
 
 import re
 from collections.abc import Iterable
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,8 +13,10 @@ from app.domain.essentials import USUAL_COMMITMENTS
 from app.domain.memoir_checks import marker_key
 from app.domain.promises import Promise, measures
 from app.domain.to_fill import promise_in
+from app.exports.dc_forms import is_turnover
+from app.services.company_data import PERSON_ROLES
 
-COMMITMENT, PROMISE = "commitment:", "promise:"
+COMMITMENT, PROMISE, LINE = "commitment:", "promise:", "line:"
 FLAGGED = 300  # characters of a sentence kept in the flag of a chapter
 
 
@@ -46,6 +49,27 @@ def promises_in(answers: Iterable[BidAnswer]) -> list[Promise]:
                 else Promise(said, re.escape(marker_key(said)))
             )
     return held
+
+
+def told_first(data: dict[str, Any], answers: Iterable[BidAnswer]) -> dict[str, Any]:
+    """The company's data for one market: an answer of the dossier takes the place of what the
+    profile says of the same thing, so the drafting never has two answers. The turnover goes in
+    DC2, never in the memoir."""
+    said = [row for row in answers if not row.kept and not is_turnover(marker_key(row.label))]
+    if not said:
+        return data
+    labels = {marker_key(row.label) for row in said}
+    roles = {PERSON_ROLES[row.key] for row in said if row.key in PERSON_ROLES}
+
+    def others(part: str) -> list[dict[str, Any]]:
+        return [f for f in data[part] if marker_key(f["label"]) not in labels]
+
+    return data | {
+        "management": [p for p in data["management"] if p["role"] not in roles],
+        "commitments": others("commitments"),
+        "other_facts": others("other_facts"),
+        "dossier_answers": [{"label": row.label, "value": row.value} for row in said],
+    }
 
 
 def promises_of(db: Session, bid: Bid) -> list[Promise]:

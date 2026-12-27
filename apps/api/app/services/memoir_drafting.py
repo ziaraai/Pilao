@@ -33,7 +33,7 @@ from app.db.models import (
 from app.domain import framework_amounts
 from app.domain.memoir_checks import check_chapter, flag_dicts, force_title, marker_key
 from app.schemas.drafting import ChapterOut, MatrixOut
-from app.services import company_word, credits
+from app.services import bid_answers, company_word, credits
 from app.services.assistant import follow
 from app.services.company_data import cited_references, company_data
 from app.services.jobs import set_job_status
@@ -66,14 +66,15 @@ def tag_safe(text: str) -> str:
 
 def company_data_for_bid(db: Session, org: Organization, bid: Bid) -> dict[str, Any]:
     """The company's facts, plus the hours it typed in this dossier's price files (ADR-049):
-    its own figures for this market, never a price."""
+    its own figures for this market, never a price; and what it answered for this dossier
+    (ADR-100), which wins over its profile."""
     from app.services.pricing import bid_hours  # pricing reads the DCE: imported when used
 
     data = company_data(db, org)
     hours = bid_hours(db, bid)
     if hours is not None:
         data["dossier_hours"] = hours
-    return data
+    return bid_answers.told_first(data, bid_answers.answers_of(db, bid).values())
 
 
 def _requirements(
