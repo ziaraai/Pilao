@@ -28,6 +28,7 @@ from app.schemas.surfaces import ZonesIn, ZoneUpdateIn
 from app.services import (
     bid_facts,
     bids,
+    consultation_read,
     crm_contracts,
     dce,
     dce_retrieval,
@@ -45,7 +46,7 @@ from app.services.assistant.asker import Asker
 from app.services.assistant.clients import misspelled
 from app.services.assistant.dossier import KINDS, cards_of, chapter_screen, dossier_of, files_of
 from app.services.assistant.dossier import file_name as short_name
-from app.services.assistant.facts import moment, said
+from app.services.assistant.facts import credits_spent, moment, said
 from app.services.assistant.records import choose
 from app.services.assistant.tender_acts import asks, done_on
 from app.services.documents import PARIS
@@ -64,11 +65,14 @@ class ZoneChange(Arguments):
 
 class TenderDetails(Arguments):
     what: Words = Field(description="Le dossier. " + WHAT)
-    step: Literal["edit", "deadline", "link", "file_kind", "zones", "contract", "delete"] = Field(
+    step: Literal[
+        "edit", "deadline", "link", "file_kind", "zones", "contract", "reread", "delete"
+    ] = Field(
         description="edit : le résultat, le lot, le contact, les adresses ; deadline : choisir "
         "entre deux dates limites ; link : l'adresse de la consultation, pour le robot ; "
         "file_kind : le type d'une pièce du DCE ; zones : les surfaces à nettoyer ; contract : "
-        "le contrat d'un dossier gagné ; delete : supprimer le dossier."
+        "le contrat d'un dossier gagné ; reread : relire les documents d'une consultation "
+        "(crédits) ; delete : supprimer le dossier."
     )
     take: DeadlineTake | None = Field(
         default=None, description="dce : la date du DCE ; former : l'ancienne ; current : garder."
@@ -194,6 +198,16 @@ def tender_details(ask: Asker, args: TenderDetails) -> ToolOut:
         return done_on(ask, bid, text, "dce")
     if args.step == "file_kind":
         return _file_kind(ask, bid, args)
+    if args.step == "reread":
+        cost = credits_spent(ask, consultation_read.ACTION, spent=False)
+        waits = consent.first(
+            ask, f"Je relis les documents de « {bid.title} » ({cost}) ?", "reread", bid.id
+        )
+        if waits is not None:
+            return waits
+        consultation_read.request_read(ask.db, bid, ask.queue, user_id=ask.user.id, automatic=False)
+        spent = credits_spent(ask, consultation_read.ACTION)
+        return done_on(ask, bid, "Pilao relit les documents : une minute.", "dce", credits=spent)
     if args.step in ("zones", "contract") and not ask.prices:
         return ToolOut(ok=False, facts={"probleme": "Ce compte ne voit pas les prix."})
     if args.step == "zones":

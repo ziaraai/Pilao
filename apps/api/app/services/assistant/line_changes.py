@@ -60,7 +60,7 @@ class _No(_Ask):
 
 
 @dataclass(frozen=True)
-class _Draft:
+class Draft:
     """A quote or an invoice, as what can be written again."""
 
     kind: SearchKind
@@ -94,7 +94,7 @@ class _Draft:
 # ---------- reading and writing ------------------------------------------------------------
 
 
-def _quote(ask: Asker, quote_id: uuid.UUID) -> _Draft:
+def _quote(ask: Asker, quote_id: uuid.UUID) -> Draft:
     quote = crm_quotes.get_quote(ask.db, quote_id)
     names = ["vat_bp", "validity_days", "global_price"]
     names += ["title", "client_id", "site_id"] if quote.bid_id is None else []
@@ -107,7 +107,7 @@ def _quote(ask: Asker, quote_id: uuid.UUID) -> _Draft:
             for r in rows
             if r.total_cents is not None
         ]
-    return _Draft(
+    return Draft(
         "quote",
         quote.id,
         quote.stage,
@@ -122,10 +122,10 @@ def _counted(lines: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     return [x for x in lines if not x.get("option")]
 
 
-def _invoice(ask: Asker, invoice_id: uuid.UUID) -> _Draft:
+def _invoice(ask: Asker, invoice_id: uuid.UUID) -> Draft:
     invoice = crm_invoices.get_invoice(ask.db, invoice_id)
     names = [name for name in InvoiceIn.model_fields if name != "lines"]
-    return _Draft(
+    return Draft(
         "invoice",
         invoice.id,
         invoice.status,
@@ -134,11 +134,11 @@ def _invoice(ask: Asker, invoice_id: uuid.UUID) -> _Draft:
     )
 
 
-def _read(ask: Asker, item: SearchItemOut) -> _Draft:
+def read_draft(ask: Asker, item: SearchItemOut) -> Draft:
     return _quote(ask, item.id) if item.kind == "quote" else _invoice(ask, item.id)
 
 
-def _write(ask: Asker, now: _Draft) -> None:
+def write_draft(ask: Asker, now: Draft) -> None:
     """Through the services of the screens, with their checks."""
     if now.kind == "invoice":
         invoice = InvoiceIn.model_validate({**now.fields, "lines": now.lines})
@@ -166,7 +166,7 @@ def _values(line: dl.Line) -> str:
     return _said({**line, "label": ""}).removeprefix(" : ")
 
 
-def _which(ask: Asker, change: LineChange, draft: _Draft, lines: list[dict[str, Any]]) -> list[int]:
+def _which(ask: Asker, change: LineChange, draft: Draft, lines: list[dict[str, Any]]) -> list[int]:
     """The places of the line named, among these: one, or all when all are named."""
     if change.line is None:
         plain = [n for n, x in enumerate(lines) if not dl.is_discount(x)]
@@ -189,7 +189,7 @@ def _names(lines: Sequence[dl.Line]) -> str:
 
 
 def _new_line(
-    ask: Asker, change: LineChange, draft: _Draft, services: Sequence[ServiceOut]
+    ask: Asker, change: LineChange, draft: Draft, services: Sequence[ServiceOut]
 ) -> dict[str, Any]:
     if change.service is None:
         raise _Ask("Quelle prestation faut-il ajouter, avec sa quantité ?")
@@ -257,7 +257,7 @@ def _changed_line(
 
 
 def _apply(
-    ask: Asker, draft: _Draft, args: DraftChange
+    ask: Asker, draft: Draft, args: DraftChange
 ) -> tuple[list[dict[str, Any]], list[str], DraftChange]:
     """The lines after each change, in the order they were said, and what is told of it. A
     discount named as a line is the discount of the document."""
@@ -315,7 +315,7 @@ def _rate(rate: Decimal) -> str:
 # ---------- the discount, the rest ---------------------------------------------------------
 
 
-def _wanted(ask: Asker, draft: _Draft, args: DraftChange, amount: Decimal) -> int:
+def _wanted(ask: Asker, draft: Draft, args: DraftChange, amount: Decimal) -> int:
     """An amount the person gave, HT."""
     if ask.told(amount) is None:
         raise _Ask("Quel montant, en euros HT ?")
@@ -328,7 +328,7 @@ def _wanted(ask: Asker, draft: _Draft, args: DraftChange, amount: Decimal) -> in
 
 
 def _discounted(
-    ask: Asker, draft: _Draft, args: DraftChange, lines: list[dict[str, Any]]
+    ask: Asker, draft: Draft, args: DraftChange, lines: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """The lines with the discount asked for, or with theirs counted again."""
     from_file = [x | {"from_file": True} for x in draft.file_lines]
@@ -377,8 +377,8 @@ def _vat_said(ask: Asker, rate: Decimal) -> bool:
 
 
 def _rest(
-    ask: Asker, draft: _Draft, args: DraftChange, lines: list[dict[str, Any]]
-) -> tuple[_Draft, list[str]]:
+    ask: Asker, draft: Draft, args: DraftChange, lines: list[dict[str, Any]]
+) -> tuple[Draft, list[str]]:
     """The VAT, the object, the client, and what only a quote has."""
     fields, told = dict(draft.fields), []
     if args.vat_percent is not None:
@@ -418,7 +418,7 @@ def _rest(
 # ---------- the tool -----------------------------------------------------------------------
 
 
-def _shown(ask: Asker, item: SearchItemOut, **facts: Any) -> ToolOut:
+def shown(ask: Asker, item: SearchItemOut, **facts: Any) -> ToolOut:
     now = again(ask, item.kind, item.id) or item
     if item.kind == "quote":
         quote = crm_quotes.one_quote(ask.db, item.id)
@@ -449,14 +449,14 @@ def _problem(exc: ValidationError) -> str:
 
 def change_lines(ask: Asker, args: DraftChange) -> ToolOut:
     picked = pick(ask, args.what, [args.kind] if args.kind else ["quote", "invoice"])
-    drafts = [i for i in picked.several if _read(ask, i).stage == "draft"]
+    drafts = [i for i in picked.several if read_draft(ask, i).stage == "draft"]
     item = picked.one or (drafts[0] if len(drafts) == 1 else None)  # the only one to change
     if item is None:
         return doubt(args.what, picked)
     credits.lock_org(ask.db, ask.org.id)  # one change at a time: each sees the one before
     if deeds.repeated(ask, TOOL, args):
-        return _shown(ask, item, fait=deeds.DONE_ALREADY)
-    draft = _read(ask, item)
+        return shown(ask, item, fait=deeds.DONE_ALREADY)
+    draft = read_draft(ask, item)
     if draft.kind == "invoice" and draft.stage != "draft":
         raise ApiError(409, "invoice_issued", crm_invoices.ISSUED)
     try:
@@ -476,22 +476,22 @@ def change_lines(ask: Asker, args: DraftChange) -> ToolOut:
         waits = _sent_already(ask, item, draft, now, args)
         if waits is not None:
             return waits
-        _write(ask, now)
+        write_draft(ask, now)
     except _Ask as exc:
         return ToolOut(ok=False, facts={exc.key: str(exc)}, cards=[card(item)])
     except ValidationError as exc:
         return ToolOut(ok=False, facts={"probleme": _problem(exc)}, cards=[card(item)])
     entity = "quote" if draft.kind == "quote" else "crm_invoice"
-    after = _read(ask, item).kept()
+    after = read_draft(ask, item).kept()
     deeds.keep(ask, UNDONE if args.undo else ACTION, entity, draft.id, draft.kept(), after)
     facts = {"fait": ". ".join([*told, f"Nouveau total : {_amounts(ask, item)}"]) + "."}
     if draft.kind == "quote" and draft.stage in ("sent", "accepted"):
         facts["a_savoir"] = OLD_VERSION
-    return _shown(ask, item, **facts)
+    return shown(ask, item, **facts)
 
 
 def _sent_already(
-    ask: Asker, item: SearchItemOut, draft: _Draft, now: _Draft, args: DraftChange
+    ask: Asker, item: SearchItemOut, draft: Draft, now: Draft, args: DraftChange
 ) -> ToolOut | None:
     """A quote the client has: only after a « oui », with its new amount."""
     if draft.kind == "invoice" or draft.stage == "draft":

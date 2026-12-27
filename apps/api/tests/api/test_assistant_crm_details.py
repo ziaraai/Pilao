@@ -249,6 +249,12 @@ def test_what_a_visit_takes_from_the_depot(c: TestClient) -> None:
     assert get(c, f"/crm/visits/{visit}/picks")[0]["loaded_by"] is not None
     assert use(c, "visit_details", step="returned", article="sac", quantity=1, **where)["ok"]
     assert Decimal(get(c, f"/crm/visits/{visit}/picks")[0]["returned_qty"]) == 1
+    mop = new_product(c, name="Balai", stock_qty="3")
+    use(c, "visit_details", step="bring", article="balai", **where)
+    whole = use(c, "visit_details", step="loaded", **where)  # « tout est chargé »
+    assert "Tout est chargé : 2" in whole["facts"]["fait"], whole
+    assert all(x["loaded_by"] for x in get(c, f"/crm/visits/{visit}/picks"))
+    assert mop in [x["product_id"] for x in get(c, f"/crm/visits/{visit}/picks")]
     empty = use(
         c, "usual_items", what="Vitrerie", items=[{"article": "sac poubelle", "remove": True}]
     )

@@ -65,6 +65,7 @@ from app.services.assistant import (
     visits,
     web,
 )
+from app.services.assistant import draft_details as draft_details_svc
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import (
     INVOICE_STATES,
@@ -1042,6 +1043,14 @@ TOOLS: dict[str, Tool] = {
         arg.NewProduct,
         crm_acts.new_product,
         _crm,
+    ),
+    "draft_details": Tool(
+        "Ce qu'un devis ou une facture dit en plus de ses lignes : le numéro et l'acompte d'un "
+        "devis, l'adresse d'intervention, la note, le numéro d'engagement et le code service.",
+        draft_details_svc.DraftDetails,
+        draft_details_svc.draft_details,
+        _money,
+        rare=True,
     ),
     "client_details": Tool(
         "Les adresses d'intervention d'un client ; enlever un contact ou une note.",

@@ -191,3 +191,14 @@ def test_the_dce_mailbox_is_sorted(
     sure(c, db, "dce_mail", step="ignore", mail="piscine")
     assert c.get("/dce-mail/inbox").json() == []
     assert uuid.UUID(made["open"].split("/")[2].split("?")[0])
+
+
+def test_the_documents_of_a_consultation_are_read_again(
+    c: TestClient, db: Session, queue: FakeQueue
+) -> None:
+    assert not tender(c, "reread", "rien")["ok"]
+    bid = new_bid(c, kind="consultation", title="Fin de chantier")
+    processed(c, queue, bid, ("CCTP.pdf", CCTP_V1))
+    question, done = sure(c, db, "tender_details", what="chantier", step="reread")
+    assert "crédit" in question and "crédit" in done["facts"]["credits"]
+    assert c.get(f"/bids/{bid}/consultation-read").json()["status"] == "reading"

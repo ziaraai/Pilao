@@ -376,3 +376,52 @@ def test_a_discount_never_exceeds_the_quote(c: TestClient) -> None:
     )
     assert not out["ok"] and "remise dépasse" in str(out["facts"]).lower()
     assert len(quote(c, made)["added_lines"]) == 3
+
+
+# ---------- what a document says besides its lines (ADR-097) ---------------------------------
+
+
+def test_the_deposit_the_number_and_the_address_of_a_quote(
+    c: TestClient, db: Session, queue: FakeQueue, converter: FakeConverter
+) -> None:
+    made = a_quote(c)
+    client = quote(c, made)["client_id"]
+    c.post(f"/crm/clients/{client}/sites", json={"name": "Entrepôt", "city": "Bron"})
+    out = use(
+        c, "draft_details", what="Dupont", deposit_percent=30, number="EG-118", address="entrepôt"
+    )
+    assert out["ok"], out
+    now = quote(c, made)
+    assert (now["deposit_bp"], now["number"]) == (3000, "EG-118")
+    assert now["site_id"] == c.get(f"/crm/clients/{client}").json()["sites"][0]["id"]
+    assert lines(now) == lines(quote(c, made)) and len(now["added_lines"]) == 2
+    lost = use(c, "draft_details", what="Dupont", address="Siège")
+    assert not lost["ok"] and "Entrepôt" in str(lost["facts"]["choix"])
+    assert not use(c, "draft_details", what="Dupont", service_code="S1")["ok"]  # an invoice's
+
+    queue.drain_quotes(converter)
+    assert stage(c, made, "sent").status_code == 200
+    conversation = talk(c)
+    asked = use(c, "draft_details", conversation, what="Dupont", deposit_percent=20)
+    assert not asked["ok"] and "envoyé" in asked["facts"]["a_demander"], asked
+    says(db, conversation)
+    assert use(c, "draft_details", conversation, what="Dupont", deposit_percent=20)["ok"]
+    assert quote(c, made)["deposit_bp"] == 2000
+
+
+def test_what_a_public_client_wants_on_the_invoice(c: TestClient) -> None:
+    made = new_invoice(c, invoice_client(c))
+    out = use(
+        c,
+        "draft_details",
+        what="Tilleuls",
+        kind="invoice",
+        engagement_number="E-2026-7",
+        service_code="COMPTA",
+        note="Livré le 3 mai",
+    )
+    assert out["ok"], out
+    now = c.get(f"/crm/invoices/{made}").json()
+    assert (now["engagement_number"], now["service_code"]) == ("E-2026-7", "COMPTA")
+    assert now["note"] == "Livré le 3 mai"
+    assert not use(c, "draft_details", what="Dupont", kind="invoice", deposit_percent=30)["ok"]

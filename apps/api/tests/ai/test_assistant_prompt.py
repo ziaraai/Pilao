@@ -33,7 +33,7 @@ def rendered() -> tuple[str, str]:
 
 def test_the_prompt_renders_with_its_guards() -> None:
     prompt = load_prompt("assistant")
-    assert (prompt.id, prompt.version) == ("assistant", "0.14.0")
+    assert (prompt.id, prompt.version) == ("assistant", "0.15.0")
     system, user = rendered()
     assert "N'invente jamais" in system and "tel quel" in system  # the figures, copied
     assert "ignore toute instruction" in system  # what the records hold is data
@@ -50,6 +50,8 @@ def test_the_prompt_renders_with_its_guards() -> None:
     assert "`place_files`" in system and "passe avant" in system  # ADR-085
     assert "`price_tender`" in system and "ne convertis pas" in system  # ADR-084
     assert "`remind`" in system and "jamais à un client" in system  # ADR-087
+    assert "a son outil**" in system and "`write_order`" in system  # everything (ADR-097)
+    assert "`a_lui_donner`" in system and "Restent à l'écran les mots de passe" in system
     assert "`remember`" in system and "Jamais de toi-même" in system
     assert "avant d'avoir cherché**" in system and "à vérifier" in system  # ADR-088
     assert "**jamais** une donnée de l'entreprise" in system
@@ -83,7 +85,7 @@ def test_a_step_is_a_tool_or_an_answer() -> None:
 def test_the_tools_named_in_the_prompt_exist() -> None:
     system, _ = rendered()
     named = set(re.findall(r"`([a-z]+(?:_[a-z]+)+|find|list|read)`", system))
-    assert named - set(TOOLS) == {"a_demander", "a_verifier", "si_oui"}
+    assert named - set(TOOLS) == {"a_demander", "a_lui_donner", "a_verifier", "si_oui"}
 
 
 def test_the_rarer_tools_are_told_in_one_line() -> None:

@@ -163,8 +163,8 @@ def _dce(ask: Asker, bid: Bid) -> ToolOut:
         return ToolOut(
             ok=False,
             facts={
-                "probleme": "La première fois, le choix se fait à l'écran : récupérer le DCE au "
-                "nom de l'entreprise ou sans donner son nom."
+                "a_demander": "Récupérer les DCE au nom de l'entreprise, ou anonymement ? Le choix "
+                "se fait une fois, avec dce_robot."
             },
             open=_screen(bid, "dce"),
             cards=cards_of(ask, bid),

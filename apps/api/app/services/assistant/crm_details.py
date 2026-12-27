@@ -438,7 +438,8 @@ class VisitDetails(Arguments):
     ] = Field(
         description="note : la consigne du bureau ; clock : corriger l'arrivée et le départ d'un "
         "agent ; used : un produit utilisé ; remove_used ; bring : un article à emporter ce "
-        "jour-là ; remove_bring ; loaded, not_loaded : chargé ou non ; returned : rapporté."
+        "jour-là ; remove_bring ; loaded, not_loaded : chargé ou non (sans article : tout est "
+        "chargé) ; returned : rapporté."
     )
     what: Words | None = Field(default=None, description="Le client, le chantier ou le contrat.")
     day: Day | None = Field(default=None, description="Le jour du passage.")
@@ -487,6 +488,10 @@ def _brought(ask: Asker, visit: VisitOut, args: VisitDetails) -> ToolOut:
         extra = ExtraIn(product_id=article.id, quantity=args.quantity or Decimal(1), note=args.note)
         crm_picks.add_extra(ask.db, ask.user, visit.id, extra)
         return told_visit(visit, f"À emporter : {article.name} × {quantity(extra.quantity)}.")
+    if args.step == "loaded" and args.article is None and lines:  # « tout est chargé »
+        for each in lines:
+            crm_picks.office_load(ask.db, ask.user, visit.id, each.product_id)
+        return told_visit(visit, f"Tout est chargé : {len(lines)} article(s).")
     line = choose(lines, args.article, lambda x: x.product_name, "Quel article de la liste ?")
     if isinstance(line, ToolOut):
         return line
