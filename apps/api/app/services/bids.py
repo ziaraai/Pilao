@@ -27,9 +27,10 @@ from app.services import files as files_svc
 from app.services import pricing as pricing_svc
 from app.services.crm_clients import ensure_bid_client
 from app.services.dce_upload_parts import delete_parts
-from app.services.missing import documents_missing, missing_count
+from app.services.missing import documents_missing
 from app.services.quote_signature import signed_files
 from app.services.tenders import release_matches
+from app.services.to_fill import Board
 from app.storage.objects import ObjectStorage
 
 
@@ -112,7 +113,7 @@ FORMS = (
 EXPORTS = ("memoir_docx", "memoir_pdf", "bundle_zip")
 
 
-def progress(db: Session, bid: Bid) -> BidProgressOut:
+def progress(db: Session, bid: Bid, sees_prices: bool) -> BidProgressOut:
     """Each step of the dossier, done or not: read from what exists, nothing stored."""
 
     def exists(*where: Any) -> bool:
@@ -125,6 +126,7 @@ def progress(db: Session, bid: Bid) -> BidProgressOut:
     ).first()
     watch_points = ((analysis.data or {}).get("watch_points") or []) if analysis else []
     prices = pricing_svc.shown_price_files(db, bid)
+    board = Board(db, bid, sees_prices)
     return BidProgressOut(
         dce_ready=exists(DceVersion.bid_id == bid.id, DceVersion.status == "ready"),
         analysis_ready=analysis is not None,
@@ -142,7 +144,9 @@ def progress(db: Session, bid: Bid) -> BidProgressOut:
         blocking_points=sum(
             1 for w in watch_points if isinstance(w, dict) and w.get("severity") == "blocking"
         ),
-        missing_count=missing_count(db, bid),
+        missing_count=len(board.items),
+        to_fill=board.count("todo"),
+        to_confirm=board.count("ask"),
         documents_missing=documents_missing(db, bid),
         price_files=len(prices),
         prices_ready=pricing_svc.prices_ready(db, bid, prices),

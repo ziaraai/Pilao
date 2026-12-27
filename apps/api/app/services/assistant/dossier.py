@@ -234,7 +234,7 @@ def summary(ask: Asker, bid: Bid) -> Facts:
     """The whole dossier in a few lines: each says where to look further."""
     out: Facts = {}
     analysis = analysis_of(ask, bid)
-    progress = bids_svc.progress(ask.db, bid)
+    progress = bids_svc.progress(ask.db, bid, ask.prices)
     if bid.kind == "consultation":
         return said(
             contact=bid.contact_name,

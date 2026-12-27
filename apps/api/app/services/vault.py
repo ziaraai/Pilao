@@ -274,6 +274,16 @@ def usable_documents(db: Session, org: Organization, today: date) -> list[Compli
     ]
 
 
+def certificates(
+    db: Session, org: Organization, today: date
+) -> list[tuple[ComplianceDocument, bool]]:
+    """The certificates of the people of the company, and whether each may be proposed."""
+    rows = select(ComplianceDocument).where(
+        ComplianceDocument.kind == rules.PERSON, ComplianceDocument.confirmed_at.is_not(None)
+    )
+    return [(d, rules.is_usable(_status(d, org, today).status)) for d in db.scalars(rows)]
+
+
 def refresh_stored_statuses(db: Session, today: date) -> int:
     """Daily job (P3-05): re-derive the stored status of every confirmed document.
 

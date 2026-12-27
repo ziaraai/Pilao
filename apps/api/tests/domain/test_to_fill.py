@@ -10,10 +10,12 @@ from app.domain.to_fill import (
     asked_by,
     change_promise,
     kept_elsewhere,
+    noisy,
     person_said,
     promise_in,
     question_of,
     swap,
+    this_tender_only,
 )
 
 
@@ -172,3 +174,15 @@ def test_where_an_answer_is_kept() -> None:
 def test_every_question_explains_itself() -> None:
     for key, q in QUESTIONS.items():
         assert q.label and q.help.endswith((".", "?")), key
+
+
+def test_only_what_makes_a_noise_is_asked_its_level() -> None:
+    assert noisy("Autolaveuse Nilfisk") and noisy("Aspirateur dorsal") and noisy("Monobrosse")
+    assert not noisy("Chariot de ménage") and not noisy("Échafaudage")
+
+
+def test_what_is_worth_for_this_tender_only() -> None:
+    assert this_tender_only("date de démarrage") and this_tender_only("accès au site")
+    assert not this_tender_only("véhicules") and not this_tender_only(
+        "procédure de gestion des clés"
+    )

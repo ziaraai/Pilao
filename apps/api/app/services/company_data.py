@@ -4,7 +4,7 @@ a client without its own is cited without its contact (ADR-099)."""
 
 import uuid
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Any
 
@@ -172,7 +172,10 @@ def cited_references(db: Session, ids: Sequence[uuid.UUID]) -> list[dict[str, An
 
 
 def promises(db: Session) -> list[Promise]:
-    rows = db.scalars(select(CompanyFact).where(CompanyFact.kind == "commitment"))
+    return promises_in(db.scalars(select(CompanyFact).where(CompanyFact.kind == "commitment")))
+
+
+def promises_in(rows: Iterable[CompanyFact]) -> list[Promise]:
     return [
         (
             Promise(f.value, USUAL_COMMITMENTS[f.key].about)
@@ -180,6 +183,7 @@ def promises(db: Session) -> list[Promise]:
             else Promise.of(f.label, f.value)
         )
         for f in rows
+        if f.kind == "commitment"
     ]
 
 

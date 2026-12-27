@@ -93,20 +93,22 @@ def list_bids(db: ScopedDb, status: Annotated[BidStatus | None, Query()] = None)
     return [BidOut.model_validate(b) for b in db.scalars(stmt)]
 
 
-def _bid_out(db: ScopedDb, bid: Bid) -> BidOut:
+def _bid_out(db: ScopedDb, bid: Bid, sees_prices: bool) -> BidOut:
     """The dossier with its progress (the marks of its tabs) and what to say of its date."""
-    more = {"progress": svc.progress(db, bid), "deadline": bid_facts.deadline_note(db, bid)}
+    progress = svc.progress(db, bid, sees_prices)
+    more = {"progress": progress, "deadline": bid_facts.deadline_note(db, bid)}
     return BidOut.model_validate(bid).model_copy(update=more)
 
 
 @router.get("/bids/{bid_id}")
-def get_bid(bid_id: uuid.UUID, db: ScopedDb) -> BidOut:
-    return _bid_out(db, _bid(db, bid_id))
+def get_bid(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> BidOut:
+    return _bid_out(db, _bid(db, bid_id), ctx.user.can_see_prices)
 
 
 @router.patch("/bids/{bid_id}")
 def patch_bid(bid_id: uuid.UUID, data: BidPatch, ctx: CurrentAuth, db: ScopedDb) -> BidOut:
-    return _bid_out(db, svc.update_bid(db, ctx.user, _bid(db, bid_id), data))
+    bid = svc.update_bid(db, ctx.user, _bid(db, bid_id), data)
+    return _bid_out(db, bid, ctx.user.can_see_prices)
 
 
 @router.post("/bids/{bid_id}/past-awards")
@@ -120,7 +122,8 @@ def past_awards(
 @router.post("/bids/{bid_id}/deadline")
 def take_deadline(bid_id: uuid.UUID, data: DeadlineIn, ctx: CurrentAuth, db: ScopedDb) -> BidOut:
     """The date of the DCE, the former one, or the one the dossier has: the user's choice."""
-    return _bid_out(db, bid_facts.take_deadline(db, ctx.user, _bid(db, bid_id), data.take))
+    bid = bid_facts.take_deadline(db, ctx.user, _bid(db, bid_id), data.take)
+    return _bid_out(db, bid, ctx.user.can_see_prices)
 
 
 @router.delete("/bids/{bid_id}", status_code=204)

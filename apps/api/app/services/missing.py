@@ -69,7 +69,7 @@ def memoir_busy(db: Session, memoir: Memoir | None) -> bool:
     )
 
 
-def _sections(db: Session, memoir: Memoir) -> list[MemoirSection]:
+def sections_of(db: Session, memoir: Memoir) -> list[MemoirSection]:
     return list(
         db.scalars(
             select(MemoirSection)
@@ -116,7 +116,7 @@ def make_again(
 
 
 @dataclass
-class _Item:
+class MissingItem:
     key: str
     text: str
     order: tuple[int, int]
@@ -125,17 +125,19 @@ class _Item:
     documents: list[str] = field(default_factory=list)
 
 
-def _items(db: Session, bid: Bid, memoir: Memoir | None) -> list[_Item]:
-    found: dict[str, _Item] = {}
+def items_of(db: Session, bid: Bid, memoir: Memoir | None) -> list[MissingItem]:
+    found: dict[str, MissingItem] = {}
     if memoir is not None:
-        for section in _sections(db, memoir):
+        for section in sections_of(db, memoir):
             drawers = {
                 marker_key(str(f.get("text") or "")): f["kind"]
                 for f in section.flags
                 if f.get("type") == "to_complete" and f.get("kind") in KINDS
             }
             for m in markers(section.content_md or ""):
-                item = found.setdefault(m.key, _Item(m.key, m.text, (section.position, m.start)))
+                item = found.setdefault(
+                    m.key, MissingItem(m.key, m.text, (section.position, m.start))
+                )
                 if section not in item.sections:
                     item.sections.append(section)
                 if item.kind is None and m.key in drawers:
@@ -148,13 +150,13 @@ def _items(db: Session, bid: Bid, memoir: Memoir | None) -> list[_Item]:
         if item.kind is None:
             item.kind = classify(item.text)
 
-    def rank(item: _Item) -> tuple[int, int, tuple[int, int]]:
+    def rank(item: MissingItem) -> tuple[int, int, tuple[int, int]]:
         return KINDS.index(item.kind or "tender"), -len(item.sections), item.order
 
     return sorted(found.values(), key=rank)
 
 
-def _fills(db: Session, memoir: Memoir | None) -> dict[str, MarkerFill]:
+def fills_of(db: Session, memoir: Memoir | None) -> dict[str, MarkerFill]:
     if memoir is None:
         return {}
     latest: dict[str, MarkerFill] = {}
@@ -178,7 +180,7 @@ def _has(
 
 def missing_for_bid(db: Session, bid: Bid) -> MissingOut:
     memoir = latest_memoir(db, bid)
-    fills = _fills(db, memoir)
+    fills = fills_of(db, memoir)
     items = [
         MissingItemOut(
             key=item.key,
@@ -192,7 +194,7 @@ def missing_for_bid(db: Session, bid: Bid) -> MissingOut:
                 else None
             ),
         )
-        for item in _items(db, bid, memoir)
+        for item in items_of(db, bid, memoir)
     ]
     return MissingOut(
         memoir_id=memoir.id if memoir else None,
@@ -207,7 +209,7 @@ def missing_for_bid(db: Session, bid: Bid) -> MissingOut:
 
 
 def missing_count(db: Session, bid: Bid) -> int:
-    return len(_items(db, bid, latest_memoir(db, bid)))
+    return len(items_of(db, bid, latest_memoir(db, bid)))
 
 
 def documents_missing(db: Session, bid: Bid) -> int:
@@ -227,7 +229,7 @@ def _change(
         if memoir_busy(db, memoir):
             raise ApiError(409, "memoir_busy", BUSY_MESSAGE)
         changed = False
-        for section in _sections(db, memoir):
+        for section in sections_of(db, memoir):
             locked = db.get(MemoirSection, section.id, with_for_update=True, populate_existing=True)
             if locked is None or not any(m.key == key for m in markers(locked.content_md or "")):
                 continue

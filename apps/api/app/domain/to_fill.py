@@ -188,6 +188,9 @@ class Asked:
     file: str | None
     page: int | None
 
+    def about(self, question: Question) -> bool:
+        return bool(question.asked and re.search(question.asked, marker_key(self.text)))
+
 
 def asked_by(sentences: Iterable[Asked]) -> dict[str, Asked]:
     """What this DCE asks besides the usual, each with the first sentence that asks it."""
@@ -228,6 +231,28 @@ def kept_elsewhere(key: str) -> str | None:
     """Where an answer serves the next tenders; None: it is worth for this one only."""
     question = QUESTIONS.get(key)
     return _KEPT_IN[question.keep] if question and question.keep else None
+
+
+# only what makes a noise is asked its level: not a trolley nor a scaffold
+_NOISY = re.compile(
+    r"\b(autolaveu|monobross|aspir|laveu|balayeu|nettoyeu|injecteu|extracteu|souffl|surpress"
+    r"|compress|generat|tondeu|debroussail|machine|haute pression|ponceu|decapeu)"
+)
+
+
+def noisy(machine: str) -> bool:
+    return bool(_NOISY.search(marker_key(machine)))
+
+
+_THIS_TENDER = re.compile(
+    r"\b(marche|consultation|lots?|sites?|batiments?|acheteur|affecte\w*|affectation|designe\w*"
+    r"|volume horaire|planning|dates?|demarrage|notification)\b"
+)
+
+
+def this_tender_only(marker: str) -> bool:
+    """« date de démarrage »: worth for this tender, so it is not kept for the next ones."""
+    return bool(_THIS_TENDER.search(marker_key(marker)))
 
 
 # ---------- the promises of the memoir --------------------------------------------------------

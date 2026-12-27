@@ -164,6 +164,29 @@ class DceFile(IdMixin, TimestampMixin, OrgScoped, Base):
     )
 
 
+class BidAnswer(IdMixin, TimestampMixin, OrgScoped, Base):
+    """What the company answered once for a dossier, in the step « À remplir » (ADR-100): given to
+    the drafting, and written where the memoir asked it."""
+
+    __tablename__ = "bid_answers"
+    __table_args__ = (UniqueConstraint("bid_id", "key", name="uq_bid_answers_bid_id_key"),)
+
+    bid_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("bids.id", ondelete="CASCADE"), nullable=False
+    )
+    # « deputy », « commitment:rework », « marker:… », « line:… », « promise:… »
+    key: Mapped[str] = mapped_column(Text, nullable=False)
+    theme: Mapped[str] = mapped_column(Text, nullable=False)
+    label: Mapped[str] = mapped_column(Text, nullable=False)
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+    # « Garder pour les prochains dossiers ? »: null while it is not answered
+    kept: Mapped[bool | None] = mapped_column(Boolean)
+    # {chapter: how many times it was written there}: what « Changer » replaces
+    written: Mapped[dict[str, int]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+
+
 class DcePage(IdMixin, OrgScoped, Base):
     """Text of one page of a DCE piece: the unit every extracted fact cites (file + page)."""
 

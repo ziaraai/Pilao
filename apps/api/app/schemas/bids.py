@@ -67,6 +67,8 @@ class BidProgressOut(BaseModel):
     blocking_points: int
     missing_count: int = 0  # « Ce qu'il manque » (ADR-048)
     documents_missing: int = 0  # what DC1, DC2… still ask (ADR-078)
+    to_fill: int = 0  # the step « À remplir » (ADR-100): questions left…
+    to_confirm: int = 0  # … and values or promises to accept
     price_files: int = 0  # BPU / DPGF / DQE of the DCE: the « Prix » step exists (ADR-053)
     prices_ready: bool = False  # every price file read, no line left without a price
 

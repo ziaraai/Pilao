@@ -10,7 +10,7 @@ from app.db.models.assistant import (
 )
 from app.db.models.audit_log import AuditLog
 from app.db.models.auth import AuthToken, LoginAttempt, UserSession
-from app.db.models.bid import Bid, DceFile, DcePage, DceVersion
+from app.db.models.bid import Bid, BidAnswer, DceFile, DcePage, DceVersion
 from app.db.models.billing import CREDIT_KINDS, CreditEntry, CreditPrice, Plan
 from app.db.models.client_request import (
     ClientRequest,
@@ -115,6 +115,7 @@ __all__ = [
     "AuditLog",
     "AuthToken",
     "Bid",
+    "BidAnswer",
     "BidPastAwards",
     "Certification",
     "ClientRequest",

@@ -61,6 +61,7 @@ from app.routers import (
     quotes,
     surfaces,
     tenders,
+    to_fill,
     vault,
     voice,
 )
@@ -110,6 +111,7 @@ app.include_router(tenders.router)
 app.include_router(dashboard.router)
 app.include_router(credits.router)
 app.include_router(missing.router)
+app.include_router(to_fill.router)
 app.include_router(pricing.profile_prices_router)
 app.include_router(pricing.router)
 app.include_router(surfaces.router)
