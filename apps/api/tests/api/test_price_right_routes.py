@@ -49,6 +49,7 @@ from tests.api.test_exports import FakeConverter
 from tests.api.test_price_right import colleague_of
 from tests.api.test_pricing import PriceModel, bid_with_prices, read, reader  # noqa: F401
 from tests.conftest import FakeQueue, MemoryStorage, Outbox
+from tests.documents_helpers import make_docx
 
 # what the company charges, pays or earns: closed, reading and writing
 CLOSED = {
@@ -246,6 +247,11 @@ class Company:
             == 200
         )
         self.dce_file = str(c.get(f"/bids/{self.bid}/dce").json()[0]["files"][0]["id"])
+        # a machine's notice given to fill the profile (ADR-101), not saved yet
+        notice = ("notice.docx", make_docx([("Normal", "Autolaveuse Nilfisk SC401")]))
+        given = c.post("/profile/reads", data={"kind": "equipment"}, files={"files": notice})
+        assert given.status_code == 201, given.text
+        self.read = str(given.json()["id"])
         self.blind = colleague_of(c, make_client, outbox, sees_prices=False)
         # a conversation with the assistant (ADR-069) from when this account saw the prices
         self.talk = str(
@@ -297,6 +303,7 @@ class Company:
             "bid_id": self.bid,
             "sheet_id": self.sheet,
             "dce_file_id": self.dce_file,
+            "read_id": self.read,
             "conversation_id": self.talk,
             "call_id": self.call,
             "version": "1",

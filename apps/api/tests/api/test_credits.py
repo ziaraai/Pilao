@@ -93,6 +93,7 @@ def test_credits_page(make_client: Factory, outbox: Outbox) -> None:
         ("memoir_generation", "Rédaction du mémoire", 5),
         ("chapter_regeneration", "Régénérer un chapitre", 1),
         ("profile_prefill", "Pré-remplir le profil depuis vos documents", 1),
+        ("profile_read", "Lire une plaque, une fiche ou un CV", 0),
         ("point_review", "Relire un point de l'analyse", 1),
         ("marker_fill", "Compléter une information", 0),
         ("passage_change", "Corriger un passage du mémoire", 0),
