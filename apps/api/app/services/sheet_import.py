@@ -15,6 +15,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from fastapi.exceptions import RequestValidationError
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -138,10 +139,11 @@ def present(**values: Any) -> dict[str, Any]:
 # --- Errors in French ----------------------------------------------------------------------
 
 
-def _friendly(exc: ValidationError, sheet: Sheet[Any]) -> str:
+def friendly(exc: ValidationError | RequestValidationError, sheet: Sheet[Any]) -> str:
     parts = []
     for err in exc.errors():
-        name = str(err["loc"][0]) if err["loc"] else "ligne"
+        loc = [str(x) for x in err["loc"] if x != "body"]
+        name = loc[0] if loc else "ligne"
         name = sheet.model_to_column.get(name, name)
         label = next((lbl for f, lbl, _ in sheet.columns if f == name), name)
         parts.append(f"{label} : {_french(err)}")
@@ -219,10 +221,15 @@ def _parse_sheet[T: BaseModel](ws: Any, sheet: Sheet[T]) -> tuple[list[RowResult
             continue  # blank line
         if len(results) >= MAX_ROWS:
             raise ApiError(422, "too_many_rows", f"{MAX_ROWS} lignes maximum par import.")
-        try:
-            results.append(RowResult(number, data=sheet.to_model(values)))
-        except ValidationError as exc:
-            results.append(RowResult(number, error=_friendly(exc, sheet)))
-        except ValueError as exc:
-            results.append(RowResult(number, error=str(exc)))
+        results.append(read_row(number, values, sheet))
     return results, ignored
+
+
+def read_row[T: BaseModel](number: int, values: dict[str, Any], sheet: Sheet[T]) -> RowResult[T]:
+    """One line, by field: checked, or its mistake in French."""
+    try:
+        return RowResult(number, data=sheet.to_model(values))
+    except ValidationError as exc:
+        return RowResult(number, error=friendly(exc, sheet))
+    except ValueError as exc:
+        return RowResult(number, error=str(exc))

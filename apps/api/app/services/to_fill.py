@@ -117,6 +117,32 @@ def _reference(r: CompanyReference) -> str:
     return r.client_name + (f" ({detail})" if detail else "")
 
 
+def identity_of(org: Organization, profile: CompanyProfile | None) -> dict[str, str | None]:
+    """What DC1 and DC2 say of the company, as the profile holds it."""
+    address = " ".join(x for x in (org.address_line, org.postal_code, org.city) if x)
+    signs = ", ".join(x for x in (org.signatory_name, org.signatory_role) if x)
+    years = (
+        (profile.revenue_y1_cents, profile.revenue_y2_cents, profile.revenue_y3_cents)
+        if profile
+        else (None, None, None)
+    )
+    return {
+        LEGAL_FORM: org.legal_form,
+        ADDRESS: address or None,
+        PHONE: org.phone,
+        SIGNATORY: signs if org.signatory_name else None,
+    } | {
+        text: None if cents is None else f"{_number(cents // 100)} € HT"
+        for text, cents in zip(REVENUES, years, strict=True)
+    }
+
+
+def line_label(text: str) -> str:
+    """« téléphone (Profil > Identité) » is « Téléphone »."""
+    label = text.split(" (")[0]
+    return label[:1].upper() + label[1:]
+
+
 class Board:
     """The table of one dossier, for one account."""
 
@@ -435,28 +461,9 @@ class Board:
                 asked=self._source(NOISE),
             )
 
-    def _identity(self) -> dict[str, str | None]:
-        org, profile = self.org, self.profile
-        address = " ".join(x for x in (org.address_line, org.postal_code, org.city) if x)
-        signs = ", ".join(x for x in (org.signatory_name, org.signatory_role) if x)
-        years = (
-            (profile.revenue_y1_cents, profile.revenue_y2_cents, profile.revenue_y3_cents)
-            if profile
-            else (None, None, None)
-        )
-        return {
-            LEGAL_FORM: org.legal_form,
-            ADDRESS: address,
-            PHONE: org.phone,
-            SIGNATORY: signs if org.signatory_name else None,
-        } | {
-            text: None if cents is None else f"{_number(cents // 100)} € HT"
-            for text, cents in zip(REVENUES, years, strict=True)
-        }
-
     def _lines(self, filed: dict[str, list[MissingItem]]) -> Iterator[ToFillRowOut]:
         """What DC1 and DC2 say of the company: the answer is the one of the step Documents."""
-        for text, value in self._identity().items():
+        for text, value in identity_of(self.org, self.profile).items():
             line, turnover = marker_key(text), text in REVENUES
             if turnover and not self.sees_prices:
                 continue
@@ -471,7 +478,7 @@ class Board:
             row = self._row(
                 f"line:{line}",
                 "company",
-                text.split(" (")[0][:1].upper() + text.split(" (")[0][1:],
+                line_label(text),
                 given,
                 items,
                 "Profil, chiffre d'affaires" if turnover else "Profil, identité",

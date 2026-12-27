@@ -16,8 +16,6 @@ from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any, BinaryIO
 
-from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -37,11 +35,8 @@ from app.db.models import (
     ProfileRead,
     User,
 )
-from app.domain.company_sources import MACHINE_FIELDS, PRODUCT_FIELDS
 from app.domain.filetypes import DOC, DOCX, ODT, PDF
-from app.domain.quick_read import Kind, Known, SheetRead, checked, completed, same_line
-from app.modules import has_module
-from app.schemas.profile import CompanyProductIn, EquipmentIn, PersonIn
+from app.domain.quick_read import Kind, SheetRead, checked, completed
 from app.schemas.profile_read import (
     ProfileReadOut,
     ProfileReadSavedOut,
@@ -49,13 +44,12 @@ from app.schemas.profile_read import (
     ReadNoteOut,
     SameLineOut,
 )
-from app.services import credits
+from app.services import credits, profile_lines
 from app.services import files as files_svc
-from app.services import profile as profile_svc
 from app.services.assistant import follow
 from app.services.jobs import set_job_status
 from app.services.paper import IMAGES, content_of
-from app.services.profile_sources import sync_product
+from app.services.profile_lines import FILE_FIELD
 from app.services.quote_import import one_paper
 from app.storage.antivirus import VirusScanner
 from app.storage.objects import ObjectStorage
@@ -81,18 +75,11 @@ INTERRUPTED = "La lecture a été interrompue : relancez-la."
 NO_TEXT = "Pilao n'a rien pu lire dans ce fichier : remplissez les cases à la main."
 READING = "La lecture est en cours : attendez quelques secondes."
 NOT_READY = "Ce fichier n'est pas encore lu : relancez la lecture."
-NO_LINE = "Cette ligne n'est plus dans votre profil : ajoutez-en une nouvelle."
 
 _ASKED: dict[str, str] = {
     "equipment": "la plaque ou la fiche technique d'une machine",
     "product": "la fiche ou l'étiquette d'un produit",
     "person": "le CV d'une personne de l'encadrement",
-}
-Line = Equipment | CompanyProduct | CompanyPerson
-_MODELS: dict[str, tuple[type[Line], type[BaseModel], str]] = {
-    "equipment": (Equipment, EquipmentIn, "spec_file_id"),
-    "product": (CompanyProduct, CompanyProductIn, "sheet_file_id"),
-    "person": (CompanyPerson, PersonIn, "cv_file_id"),
 }
 
 
@@ -248,31 +235,21 @@ def _kept(item: ProfileRead, record: File) -> bool:
     return item.kind == "person" or record.mime not in IMAGES
 
 
-def _lines(db: Session, kind: str) -> list[Line]:
-    model = _MODELS[kind][0]
-    return list(db.scalars(select(model).order_by(model.created_at)))
-
-
-def _known(line: Line) -> Known:
-    return Known(line.id, line.name, getattr(line, "brand", None), getattr(line, "model", None))
-
-
-def _same(item: ProfileRead, record: File, lines: Sequence[Line]) -> SameLineOut | None:
+def _same(item: ProfileRead, record: File, lines: Sequence[Any]) -> SameLineOut | None:
     values = (item.found or {}).get("values", {})
     kind: Kind = item.kind  # type: ignore[assignment]
-    found = same_line(kind, values, [_known(line) for line in lines])
-    if found is None:
+    line = profile_lines.same(kind, values, lines)
+    if line is None:
         return None
-    line = next(row for row in lines if row.id == found)
-    _, schema, file_field = _MODELS[item.kind]
+    schema = profile_lines.MODELS[kind][1]
     before = schema.model_validate(line, from_attributes=True).model_dump(mode="json")
     after, notes = completed(before, values)
     if _kept(item, record):
-        after[file_field] = str(record.id)
+        after[FILE_FIELD[kind]] = str(record.id)
     return SameLineOut(
         id=line.id,
         name=line.name,
-        in_stock=getattr(line, "origin", None) == "stock",
+        in_stock=profile_lines.in_stock(line),
         values=after,
         notes=[ReadNoteOut(on=n.on, text=n.text) for n in notes],
     )
@@ -282,7 +259,7 @@ def reads_out(db: Session, items: Sequence[ProfileRead]) -> list[ProfileReadOut]
     """The readings as the screens show them; the lists they are compared with are read once."""
     files = by_id(db, File, [i.file_id for i in items])
     ready = {i.kind for i in items if i.status == "ready"}
-    lines = {kind: _lines(db, kind) for kind in ready}
+    lines = {kind: profile_lines.lines_of(db, kind) for kind in ready}  # type: ignore[arg-type]
     return [_read_out(i, files[i.file_id], lines.get(i.kind, [])) for i in items]
 
 
@@ -290,13 +267,13 @@ def read_out(db: Session, item: ProfileRead) -> ProfileReadOut:
     return reads_out(db, [item])[0]
 
 
-def _read_out(item: ProfileRead, record: File, lines: Sequence[Line]) -> ProfileReadOut:
+def _read_out(item: ProfileRead, record: File, lines: Sequence[Any]) -> ProfileReadOut:
     ready = item.status == "ready" and item.found is not None
     found = item.found if ready and item.found is not None else {}
     values = dict(found.get("values", {}))
     kept = _kept(item, record)
     if ready and kept:
-        values[_MODELS[item.kind][2]] = str(record.id)
+        values[FILE_FIELD[item.kind]] = str(record.id)
     return ProfileReadOut.model_validate(
         {
             "id": item.id,
@@ -327,16 +304,6 @@ def waiting(db: Session, kind: str | None = None) -> list[ProfileReadOut]:
 # ---------- saving -------------------------------------------------------------------------------
 
 
-def _form(schema: type[BaseModel], line: dict[str, Any]) -> BaseModel:
-    """The same checks, said the same way, as a line typed by hand."""
-    try:
-        return schema.model_validate(line)
-    except ValidationError as exc:
-        raise RequestValidationError(
-            [{**error, "loc": ("body", *error["loc"])} for error in exc.errors()]
-        ) from None
-
-
 def save(
     db: Session,
     org: Organization,
@@ -353,44 +320,15 @@ def save(
     if item.status != "ready":
         raise ApiError(409, "not_ready", NOT_READY)
     record = db.get_one(File, item.file_id)
-    model, schema, file_field = _MODELS[item.kind]
+    kind: Kind = item.kind  # type: ignore[assignment]
     sent = dict(data.line)
     if _kept(item, record):
-        sent.setdefault(file_field, str(record.id))
-    form = _form(schema, sent)
-    kind: Any = item.kind
-    if data.into is None:
-        line = profile_svc.add_item(db, org, user, model, form)
-    else:
-        line = db.get(model, data.into)
-        if line is None:
-            raise ApiError(404, "no_line", NO_LINE)
-        if getattr(line, "origin", None) == "stock" and has_module(org, "crm"):
-            _complete_stock(db, org, user, line, form, file_field)
-        else:
-            profile_svc.change_item(db, org, user, line, form, storage)
+        sent.setdefault(FILE_FIELD[kind], str(record.id))
+    form = profile_lines.form_of(kind, sent)
+    line = profile_lines.write(db, org, user, kind, form, data.into, storage)
     saved = ProfileReadSavedOut(kind=kind, id=line.id, name=line.name)
     _remove(db, user, item, storage)
     return saved
-
-
-def _complete_stock(
-    db: Session, org: Organization, user: User, line: Any, form: BaseModel, file_field: str
-) -> None:
-    """The line follows an article of the stock: the article is completed, the line says it."""
-    values = form.model_dump(exclude_unset=True)
-    profile_svc.ensure_files_belong_to_org(db, values.get(file_field))
-    article = db.get_one(CrmProduct, line.crm_product_id)
-    for field in MACHINE_FIELDS if isinstance(line, Equipment) else PRODUCT_FIELDS:
-        if field in values:
-            setattr(article, field, values[field])
-    if file_field in values:
-        article.sheet_file_id = values[file_field]
-    sync_product(db, article)
-    db.flush()
-    profile_svc.audit(db, user.id, "update", "crm_product", article.id)
-    profile_svc.refresh_completeness(db, org)
-    db.commit()
 
 
 # ---------- leaving it ---------------------------------------------------------------------------

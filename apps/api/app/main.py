@@ -21,6 +21,7 @@ from app.db.session import get_sessionmaker
 from app.routers import (
     admin,
     agent_link,
+    ask_form,
     assistant,
     auth,
     bids,
@@ -114,6 +115,7 @@ app.include_router(dashboard.router)
 app.include_router(credits.router)
 app.include_router(missing.router)
 app.include_router(to_fill.router)
+app.include_router(ask_form.router)
 app.include_router(pricing.profile_prices_router)
 app.include_router(pricing.router)
 app.include_router(surfaces.router)
