@@ -347,3 +347,67 @@ def test_what_is_asked_to_the_sources() -> None:
         "renovation",
         "eclairage",
     )
+
+
+@pytest.mark.parametrize(
+    ("buyer", "notice", "contract", "cpv"),
+    [
+        # building works are not the cleaning that was asked, even of the same roofs
+        (
+            "Centre Hospitalier Annecy Genevois",
+            "Travaux De Nettoyage Et D'Impermeabilisation Des Toits De L'Ehpad De Baufort",
+            "Réfection de la toiture de la blanchisserie de Meythet",
+            "45261410",
+        ),
+        (
+            "Métropole Aix Marseille Provence",
+            "Prestation de nettoyage et entretien des locaux de la Métropole d'Aix-Marseille",
+            (
+                "Travaux de démolition et de reconstruction de la médiathèque ludothèque "
+                "d'Entressen à Istres - Lot 11 : Peinture - Nettoyage"
+            ),
+            None,
+        ),
+        # supplies are not the service, although the notice speaks of them too
+        (
+            "Conseil Départemental de l'Essonne",
+            (
+                "Prestations de nettoyage, entretien et hygiène des bâtiments départementaux "
+                "incluant les fournitures sanitaires et les consommables"
+            ),
+            "Acquisition de produits d'entretien ménager et petits matériels",
+            "39830000",
+        ),
+        # travellers' sites, not offices
+        (
+            "Rennes Métropole",
+            "Prestations de nettoyage des locaux des espaces administratifs des Champs Libres",
+            (
+                "Rennes Métropole confie au prestataire la gestion, l'entretien des aires "
+                "d'accueil gens du voyage et le ménage des bâtiments qui les composent"
+            ),
+            "79993100",
+        ),
+        # « parc Véhicules » is no park, a cleaning fountain cleans no garden
+        (
+            "Eurométropole de Strasbourg",
+            "Location et maintenance de fontaines de nettoyage pour le service Parc Véhicules",
+            "Jardin d'enfants / halte garderie Canardière. Nettoyage du jardin d'enfants",
+            None,
+        ),
+    ],
+)
+def test_real_contracts_that_were_wrongly_taken(
+    buyer: str, notice: str, contract: str, cpv: str | None
+) -> None:
+    assert not same_contract(Subject(notice, buyer), contract, cpv)
+
+
+def test_supplies_come_before_supplies() -> None:
+    subject = Subject("Acquisition de produits de nettoyage pour l'entretien de la voirie")
+    assert same_contract(subject, "Acquisition et livraison de produits d'entretien", "39830000")
+
+
+def test_two_rentals_are_not_the_same_need() -> None:
+    subject = Subject("Location et maintenance de fontaines de nettoyage pour le parc Véhicules")
+    assert not same_contract(subject, "Location d'engins de travaux publics")

@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     ted_api_url: str = "https://api.ted.europa.eu"
     ted_import_enabled: bool = True
     boamp_api_url: str = "https://boamp-datadila.opendatasoft.com/api/explore/v2.1"
+    # the contracts public buyers signed (« Qui a gagné avant », ADR-096)
+    decp_api_url: str = "https://data.economie.gouv.fr/api/explore/v2.1"
     boamp_import_enabled: bool = False  # on once its reader is checked from the server
     tender_import_backfill_days: int = 14  # the first pass looks this far back
     # "s3" (MinIO locally, Scaleway / OVHcloud) or "disk" (single server, ADR-033)

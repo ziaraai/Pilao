@@ -46,6 +46,7 @@ class Award:
     cpv: str | None = None
     lot: str | None = None
     url: str | None = None
+    note: str | None = None  # an award written in words, shown as written
 
 
 @dataclass(frozen=True)
@@ -148,6 +149,7 @@ _EMPTY = frozenset(
         "fournitures",
         "acquisition",
         "livraison",
+        "location",
         "ville",
         "commune",
         "mairie",
@@ -253,6 +255,7 @@ _SUBJECTS = {
     "vehicule": r"vehicules?|bus|rames?",
     "neige": r"deneigement|hivernale",
     "tag": r"tags?|graffitis?",
+    "voyage": r"voyage",
 }
 _SUBJECT_OF = [(name, re.compile(rf"^(?:{words})$")) for name, words in _SUBJECTS.items()]
 _PHRASES = (
@@ -263,12 +266,19 @@ _PHRASES = (
     ),
     (re.compile(r"\bespaces? publi(?:c|cs|que|ques)\b"), " voirie "),
     (re.compile(r"\bvoies publiques\b"), " voirie "),
+    (re.compile(r"\bparc (?:des? )?(vehicules?|automobiles?)\b"), r" \1 "),
+    (re.compile(r"\bfontaines? de nettoyage\b"), " fontaine "),  # a machine
+    (re.compile(r"\baires? d.accueil\b"), " voyage "),
     (re.compile(r"\bespaces? (?:verts?|naturels?)\b"), " verts "),
     (re.compile(r"\bnon ([a-z]+)"), r"non\1"),  # « non surveillés » is the opposite
     (re.compile(r"\bparties communes\b"), " immeubles "),
 )
 
 
+# Building works: never the cleaning of what they build
+_WORKS = frozenset(
+    ["demolition", "construction", "reconstruction", "refection", "renovation", "rehabilitation"]
+)
 _ANYWHERE = re.compile(r"\bsites?\b|\bbio")
 _EXCEPT = re.compile(r"\bhors(?: les?| la| des?| du)? ([a-z]+)")
 
@@ -338,8 +348,10 @@ def same_contract(subject: Subject, title: str, cpv: str | None = None) -> bool:
     if not wanted.subjects or not past.subjects:
         return False
     about, was_about = wanted.subjects[0], past.subjects[0]
-    if was_about in wanted.excluded:
+    if was_about in wanted.excluded or (past.words - wanted.words) & _WORKS:
         return False
+    if (about == "produit") != (was_about == "produit"):
+        return False  # supplies on one side, a service on the other
     if wanted.cleaning != past.cleaning:
         # « balayage de la voirie » is not said to be cleaning; « désinfection » is no cleaning
         return about == was_about and about not in _BUILDINGS

@@ -19,6 +19,7 @@ import httpx
 
 from app.core.config import get_settings
 from app.domain.places import department_of
+from app.domain.public_buyer import is_the_body, spoken
 
 logger = logging.getLogger("pilao.recherche_entreprises")
 
@@ -51,6 +52,10 @@ class CompanyDirectory(Protocol):
     def lookup_siret(self, siret: str) -> CompanyInfo | None: ...
 
     def search_companies(self, q: str, limit: int = 5) -> list[CompanyInfo]: ...
+
+    def name_of(self, siret: str) -> str | None: ...
+
+    def public_body(self, name: str, department: str | None) -> str | None: ...
 
 
 def _clean(value: Any) -> str | None:
@@ -126,6 +131,7 @@ class RechercheEntreprisesClient:
         self._http = http or httpx.Client(timeout=httpx.Timeout(5.0, connect=3.0))
         self._sleep = sleep
         self._cache: dict[str, tuple[float, CompanyInfo | None]] = {}
+        self._names: dict[str, str | None] = {}
         self._lock = threading.Lock()
 
     def lookup_siret(self, siret: str) -> CompanyInfo | None:
@@ -168,6 +174,42 @@ class RechercheEntreprisesClient:
         except Exception as exc:  # unexpected response shape: callers only handle "unavailable"
             logger.warning("recherche-entreprises unparseable response: %r", exc)
             raise CompanyLookupUnavailable("unparseable response") from exc
+
+    def name_of(self, siret: str) -> str | None:
+        """The name of the company a SIRET belongs to, its establishment open or not."""
+        siren = siret[:9]
+        if not re.fullmatch(r"\d{14}", siret):
+            return None
+        with self._lock:
+            if siren in self._names:
+                return self._names[siren]
+        payload = self._get({"q": siren, "page": 1, "per_page": 1})
+        found = next((r for r in _dicts(payload.get("results")) if r.get("siren") == siren), {})
+        name = _clean(found.get("nom_raison_sociale")) or _clean(found.get("nom_complet"))
+        with self._lock:
+            if len(self._names) >= CACHE_MAX_ENTRIES:
+                self._names.clear()
+            self._names[siren] = name
+        return name
+
+    def public_body(self, name: str, department: str | None) -> str | None:
+        """The SIREN of the public body a notice names; None on the least doubt (ADR-096)."""
+        params: dict[str, Any] = {"q": spoken(name), "page": 1, "per_page": 25}
+        if department:
+            params["departement"] = department
+        found = set()
+        for result in _dicts(self._get(params).get("results")):
+            head = next(iter(_dicts(result.get("siege"))), {})
+            if department and head.get("departement") != department:
+                continue
+            names = [
+                re.sub(r"\(.*?\)", "", text)
+                for key in ("nom_raison_sociale", "nom_complet")
+                if (text := _clean(result.get(key)))
+            ]
+            if is_the_body(name, names, str(result.get("nature_juridique") or "")):
+                found.add(str(result.get("siren")))
+        return found.pop() if len(found) == 1 else None
 
     def _get(self, params: dict[str, Any]) -> dict[str, Any]:
         last: Exception | None = None

@@ -18,11 +18,12 @@ Expected fields: ``idweb`` (notice number, « 26-123456 »), ``objet``, ``nomach
 and ``donnees`` (the whole notice, JSON in a string: CPV codes, lots, amounts).
 """
 
+import html
 import json
 import logging
 import re
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
@@ -41,6 +42,7 @@ PAGE_SIZE = 100  # Opendatasoft maximum for /records
 MAX_OFFSET = 10_000  # /records refuses offset + limit beyond this
 MAX_ATTEMPTS = 4
 LISTING = "idweb,datelimitereponse,nature,nature_libelle"
+AWARDS, NOTICES = 60, 20  # read about one buyer
 BY_IDS = 40  # numbers per query (the URL stays short)
 CPV_NEAR_KEY = re.compile(
     r"(?:cpv|classprincipale|classsupplementaire|itemclassificationcode)[^0-9]{0,120}?(\d{8})",
@@ -100,6 +102,34 @@ class BoampClient:
                 raise BoampUnavailable("reply without results")
             yield from (r for r in results if isinstance(r, dict))
 
+    def awards(
+        self, buyer: str, siret: str | None, words: Sequence[str], since: date
+    ) -> list[dict[str, Any]]:
+        """The award notices of a buyer about some words, newest first (ADR-096). The name is
+        searched, not compared: the caller checks it is the same body."""
+        who = [f'search(nomacheteur,"{_quoted(buyer)}")']
+        if siret and re.fullmatch(r"\d{14}", siret):
+            who.append(f'search(donnees,"{siret}")')
+        where = (
+            f"nature = \"ATTRIBUTION\" and dateparution >= date'{since.isoformat()}' "
+            f"and ({' or '.join(who)})"
+        )
+        about = [f'search(objet,"{w}")' for w in words if re.fullmatch(r"[a-z]+", w)]
+        if about:
+            where += f" and ({' or '.join(about)})"
+        return self._newest(where, AWARDS)
+
+    def notices_of(self, buyer: str) -> list[dict[str, Any]]:
+        """The last notices published under a buyer's name, to learn its number."""
+        return self._newest(f'search(nomacheteur,"{_quoted(buyer)}")', NOTICES)
+
+    def _newest(self, where: str, limit: int) -> list[dict[str, Any]]:
+        page = self._get(
+            f"/catalog/datasets/{DATASET}/records",
+            {"where": where, "order_by": "dateparution desc", "limit": limit},
+        )
+        return [r for r in _list(page.get("results")) if isinstance(r, dict)]
+
     def _day(
         self, day: date, limit: int | None, select: str | None = None
     ) -> Iterator[dict[str, Any]]:
@@ -152,6 +182,11 @@ class BoampClient:
 
 
 # ---------- conversion ------------------------------------------------------------------
+
+
+def _quoted(name: str) -> str:
+    """A name inside a query: without what would end it."""
+    return " ".join(re.sub(r'["\\]', " ", html.unescape(name)).split())[:200]
 
 
 def _list(value: Any) -> list[Any]:
