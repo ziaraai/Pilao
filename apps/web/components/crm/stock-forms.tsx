@@ -3,9 +3,10 @@
 import { type FormEvent, useMemo, useState } from "react";
 
 import { useSeesPrices } from "@/components/prices-only";
-import { FileField } from "@/components/profile/item-form";
+import { FileField, ToCheck } from "@/components/profile/item-form";
+import { ReadIntoForm } from "@/components/profile/quick-read";
 import { Alert, Button, Field, Input, Select, tableRow } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, apiDone } from "@/lib/api";
 import { centsToInput, formatDateTimeShort, parseEuros } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import {
@@ -15,10 +16,12 @@ import {
   qtyInput,
   quantityText,
 } from "@/lib/logistics";
+import { filledIn } from "@/lib/quick-read";
 import type {
   CrmProduct,
   CrmSupplier,
   ProductKind,
+  ProfileRead,
   StockMove,
   StockMoves,
 } from "@/lib/types";
@@ -51,12 +54,31 @@ export function ArticleForm({
   );
   const [stock, setStock] = useState("");
   const [asked, setAsked] = useState<Asked>(() => askedOf(product));
+  // a photo or a file read into the form (ADR-101): what is to be checked, and what to forget
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [readings, setReadings] = useState<string[]>([]);
   const save = useAction();
   const id = product ? `article-${product.id}` : "article-new";
   const equipment = kind === "equipment";
   const choices = (suppliers.data ?? []).filter(
     (s) => !s.archived || s.id === product?.supplier_id,
   );
+
+  function take(read: ProfileRead) {
+    const { values, notes } = filledIn({ name, ...asked }, read);
+    const { name: named, ...others } = values;
+    setName(named);
+    setAsked(others);
+    setNotes(notes);
+    setReadings((ids) => [...ids, read.id]);
+  }
+  /** The file stays with the article that has it; the rest is erased. */
+  const forget = () => {
+    for (const readId of readings)
+      void apiDone(`/profile/reads/${readId}`, { method: "DELETE" }).catch(
+        () => {}, // erased by itself after a week
+      );
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -103,7 +125,9 @@ export function ArticleForm({
           })
         : api<CrmProduct>("/crm/products", { json }),
     );
-    if (res) onSaved(res);
+    if (!res) return;
+    forget();
+    onSaved(res);
   }
 
   return (
@@ -132,6 +156,8 @@ export function ArticleForm({
           </label>
         ))}
       </fieldset>
+      <ReadIntoForm key={kind} kind={kind} onRead={take} />
+      {notes.file && <Alert tone="warning">{notes.file}</Alert>}
       <div className="grid gap-4 @2xl/page:grid-cols-4">
         <Field label="Article" htmlFor={`${id}-name`}>
           <Input
@@ -268,13 +294,21 @@ export function ArticleForm({
         id={id}
         equipment={equipment}
         value={asked}
+        notes={notes}
         onChange={setAsked}
       />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" busy={save.busy}>
           Enregistrer
         </Button>
-        <Button variant="ghost" onClick={onCancel} type="button">
+        <Button
+          variant="ghost"
+          type="button"
+          onClick={() => {
+            forget();
+            onCancel();
+          }}
+        >
           Annuler
         </Button>
       </div>
@@ -308,11 +342,13 @@ function AskedFields({
   id,
   equipment,
   value,
+  notes,
   onChange,
 }: {
   id: string;
   equipment: boolean;
   value: Asked;
+  notes: Record<string, string>;
   onChange: (value: Asked) => void;
 }) {
   const field = (
@@ -321,16 +357,18 @@ function AskedFields({
     placeholder?: string,
     type = "text",
   ) => (
-    <Field label={label} htmlFor={`${id}-${key}`}>
-      <Input
-        id={`${id}-${key}`}
-        type={type}
-        placeholder={placeholder}
-        maxLength={300}
-        value={value[key]}
-        onChange={(e) => onChange({ ...value, [key]: e.target.value })}
-      />
-    </Field>
+    <ToCheck text={notes[key]}>
+      <Field label={label} htmlFor={`${id}-${key}`}>
+        <Input
+          id={`${id}-${key}`}
+          type={type}
+          placeholder={placeholder}
+          maxLength={300}
+          value={value[key]}
+          onChange={(e) => onChange({ ...value, [key]: e.target.value })}
+        />
+      </Field>
+    </ToCheck>
   );
   return (
     <details

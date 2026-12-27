@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CompanyIdentity } from "@/components/profile/company-identity";
 import { ItemForm } from "@/components/profile/item-form";
+import { QuickRead } from "@/components/profile/quick-read";
 import { Button } from "@/components/ui";
 import { type Drawer, KIND_META, dialogIntro } from "@/lib/missing";
 import {
@@ -14,6 +15,7 @@ import {
   PRODUCT_COLUMNS,
   REFERENCE_COLUMNS,
 } from "@/lib/profile-columns";
+import { READS } from "@/lib/quick-read";
 
 const LISTS = {
   staff: { path: "/profile/human-resources", columns: HUMAN_RESOURCE_COLUMNS },
@@ -49,6 +51,8 @@ export function AddToProfileDialog({
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
   const meta = KIND_META[kind];
+  const read = kind === "equipment" || kind === "product" ? kind : null;
+  const [reading, setReading] = useState(false);
   const list = kind in LISTS ? LISTS[kind as keyof typeof LISTS] : null;
 
   return (
@@ -66,7 +70,20 @@ export function AddToProfileDialog({
           {meta.icon} {meta.button ?? "Compléter"}
         </h2>
         <p className="text-sm text-slate-700">{dialogIntro(markerText)}</p>
-        {list && (
+        {read && !reading && (
+          <Button variant="secondary" onClick={() => setReading(true)}>
+            {READS[read].button}
+          </Button>
+        )}
+        {read && reading && (
+          <QuickRead
+            kind={read}
+            open
+            onClose={() => setReading(false)}
+            onSaved={onSaved}
+          />
+        )}
+        {list && !reading && (
           <ItemForm path={list.path} columns={list.columns} onSaved={onSaved} />
         )}
         {kind === "identity" && <CompanyIdentity onSaved={onSaved} />}

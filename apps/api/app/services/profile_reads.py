@@ -36,7 +36,7 @@ from app.db.models import (
     User,
 )
 from app.domain.filetypes import DOC, DOCX, ODT, PDF
-from app.domain.quick_read import Kind, SheetRead, checked, completed
+from app.domain.quick_read import Kind, Note, SheetRead, checked, completed
 from app.schemas.profile_read import (
     ProfileReadOut,
     ProfileReadSavedOut,
@@ -263,7 +263,8 @@ def _same(item: ProfileRead, record: File, lines: Sequence[Any]) -> SameLineOut 
         return None
     schema = profile_lines.MODELS[kind][1]
     before = schema.model_validate(line, from_attributes=True).model_dump(mode="json")
-    after, notes = completed(before, values)
+    told = [Note(**n) for n in (item.found or {}).get("notes", [])]
+    after, notes = completed(before, values, told)
     if _kept(item, record):
         after[FILE_FIELD[kind]] = str(record.id)
     return SameLineOut(

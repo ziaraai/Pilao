@@ -7,7 +7,7 @@ an address, a phone, an e-mail or a birth date read by mistake is thrown away.
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_CEILING, Decimal
@@ -258,11 +258,13 @@ def _named(model: str, name: str) -> bool:
 
 
 def completed(
-    before: Mapping[str, Any], values: Mapping[str, Any]
+    before: Mapping[str, Any], values: Mapping[str, Any], told: Iterable[Note] = ()
 ) -> tuple[dict[str, Any], list[Note]]:
     """The line with its holes filled. What the company wrote stays; when the file says something
-    else, it is told. A sheet brings its own date."""
-    out, notes = dict(before), []
+    else, it is told. A sheet brings its own date. ``told``: the notes of the reading, kept but
+    for what the line already had."""
+    out = dict(before)
+    notes = [n for n in told if n.on not in values or before.get(n.on) in (None, "")]
     for name, value in values.items():
         kept = out.get(name)
         if kept in (None, "") or name == "sheet_date":

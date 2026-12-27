@@ -288,6 +288,70 @@ export type ToFillChange = {
   /** The chapters edited by hand where the former answer is still written. */
   left: string[];
 };
+/** A photo or a file read to fill a line of the profile (ADR-101). */
+export type ReadKind = "equipment" | "product" | "person";
+export type ReadNote = { on: string; text: string };
+export type ProfileRead = {
+  id: string;
+  kind: ReadKind;
+  status: "reading" | "ready" | "error";
+  error: string | null;
+  file_id: string;
+  filename: string;
+  mime: string;
+  photo: boolean;
+  /** The file goes with the line (a sheet, a CV). */
+  kept: boolean;
+  created_at: string;
+  values: Record<string, unknown>;
+  notes: ReadNote[];
+  /** The line about the same thing, completed with what was read. */
+  same: {
+    id: string;
+    name: string;
+    in_stock: boolean;
+    values: Record<string, unknown>;
+    notes: ReadNote[];
+  } | null;
+};
+/** The Word with yellow boxes, read back (ADR-101); nothing is saved yet. */
+export type WordLineKind =
+  "person" | "staff" | "equipment" | "product" | "reference";
+export type WordRead = {
+  other: boolean;
+  answers: {
+    key: string;
+    label: string;
+    answer: string;
+    current: string | null;
+    keep_in: string | null;
+  }[];
+  lines: {
+    kind: WordLineKind;
+    name: string;
+    into: string | null;
+    in_stock: boolean;
+    line: Record<string, unknown>;
+    changes: { label: string; before: string | null; after: string }[];
+  }[];
+  errors: { where: string; error: string }[];
+  unknown: { label: string; answer: string }[];
+};
+export type WordSave = {
+  answers: { key: string; answer: string }[];
+  lines: {
+    kind: WordLineKind;
+    into: string | null;
+    line: Record<string, unknown>;
+  }[];
+  keep: boolean;
+};
+export type WordSaved = {
+  answers: number;
+  lines: number;
+  failed: { label: string; error: string }[];
+  left: string[];
+};
 /** The link of a document Pilao made: `file_id` opens it in the reader. */
 export type FileLink = { url: string; expires_in: number; file_id: string };
 

@@ -33,6 +33,11 @@ class AskForm:
     tables: tuple[AskTable, ...]
     papers: tuple[str, ...]  # to send with it
 
+    @property
+    def empty(self) -> bool:
+        """Nothing is missing: there is nothing to give to anyone."""
+        return not (self.questions or self.tables or self.papers)
+
 
 @dataclass
 class FilledTable:

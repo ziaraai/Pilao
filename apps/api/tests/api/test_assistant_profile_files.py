@@ -198,6 +198,12 @@ def test_the_word_to_give_is_on_the_screen(c: TestClient, queue: FakeQueue) -> N
     assert mine["open"] == "/profil?word=1"
 
 
+def test_no_word_when_nothing_is_missing(c: TestClient) -> None:
+    c.post("/bids", json={"title": "Sans analyse"})
+    out = use(c, "word_to_fill", what="Sans analyse")
+    assert out["ok"] and "rien" in out["facts"]["fait"] and "word=1" not in (out["open"] or "")
+
+
 @pytest.mark.usefixtures("writer")
 def test_a_filled_word_is_recognized_and_saved_after_a_yes(
     c: TestClient, queue: FakeQueue, db: Session

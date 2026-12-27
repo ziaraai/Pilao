@@ -240,7 +240,7 @@ def _asked(row: ToFillRowOut) -> bool:
     return row.form == "words" and not row.key.startswith(PROMISE)
 
 
-def word_of_bid(db: Session, bid: Bid, user: User, storage: ObjectStorage) -> bytes:
+def form_of_bid(db: Session, bid: Bid, user: User) -> AskForm:
     board = Board(db, bid, user.can_see_prices)
     todo = [row for row in board.rows if row.state == "todo"]
     kinds = [OF_FORM[r.form] for r in todo if r.form in OF_FORM]
@@ -249,7 +249,7 @@ def word_of_bid(db: Session, bid: Bid, user: User, storage: ObjectStorage) -> by
         for r in todo
         if _asked(r) and not (r.key.startswith("contact:") and "reference" in kinds)
     ]  # a contact is a column of the table of the references
-    form = AskForm(
+    return AskForm(
         about=f"pilao:{bid.id}",
         title=TITLE,
         subtitle=bid.title,
@@ -258,7 +258,12 @@ def word_of_bid(db: Session, bid: Bid, user: User, storage: ObjectStorage) -> by
         tables=tuple(t for k in kinds if (t := _table(db, k, user.can_see_prices))),
         papers=tuple(f"Attestation : {r.label}" for r in todo if r.form == "vault"),
     )
-    return build(form, brand_color=board.org.brand_color, logo=load_logo(db, board.org, storage))
+
+
+def word_of_bid(db: Session, bid: Bid, user: User, storage: ObjectStorage) -> bytes:
+    org = db.get_one(Organization, bid.org_id)
+    form = form_of_bid(db, bid, user)
+    return build(form, brand_color=org.brand_color, logo=load_logo(db, org, storage))
 
 
 def _profile_asks(db: Session, org: Organization, sees_prices: bool) -> dict[str, tuple[Theme, Ask, str | None]]:  # fmt: skip

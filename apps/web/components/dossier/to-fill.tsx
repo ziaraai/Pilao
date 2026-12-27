@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { AskSomeone } from "@/components/ask-someone";
 import { AddToProfileDialog } from "@/components/dossier/missing-dialog";
 import { SourceLink, SourceViewer } from "@/components/dossier/source";
 import {
@@ -73,6 +74,7 @@ export function ToFillStep({ bidId, onOpen }: { bidId: string; onOpen: Open }) {
   const [filter, setFilter] = useState<ToFillState | null>(null);
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [left, setLeft] = useState<string[]>([]);
+  const [asked, setAsked] = useState(false); // someone filled the Word: nothing may be left
   const accept = useAction();
   const data = table.data;
 
@@ -125,10 +127,23 @@ export function ToFillStep({ bidId, onOpen }: { bidId: string; onOpen: Open }) {
         ) : (
           <>
             <div className="space-y-3 px-5 py-4">
-              <p className="text-sm text-slate-700">
-                Répondez une seule fois : Pilao écrit la réponse dans le mémoire
-                et dans les documents qui la demandent.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                <p className="min-w-0 flex-1 basis-72 text-sm text-slate-700">
+                  Répondez une seule fois : Pilao écrit la réponse dans le
+                  mémoire et dans les documents qui la demandent.
+                </p>
+                {(counts.todo > 0 || asked) && (
+                  <AskSomeone
+                    path={`/bids/${bidId}/to-fill/word`}
+                    dossier
+                    onSaved={() => {
+                      setAsked(true); // the window says what it saved
+                      table.reload();
+                      announceWritten();
+                    }}
+                  />
+                )}
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {(Object.keys(STATES) as ToFillState[]).map((state) => (
                   <button

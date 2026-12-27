@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { useSeesPrices } from "@/components/prices-only";
 import { ExcelImport, TemplateLink } from "@/components/profile/excel-import";
 import { ItemForm } from "@/components/profile/item-form";
+import { QuickRead } from "@/components/profile/quick-read";
 import {
   Alert,
   Badge,
@@ -25,7 +26,8 @@ import {
   heldElsewhere,
   type ProfileColumn,
 } from "@/lib/profile-lists";
-import type { ProfileItem } from "@/lib/types";
+import { READS } from "@/lib/quick-read";
+import type { ProfileItem, ReadKind } from "@/lib/types";
 
 /**
  * One list of the profile (US-1.3, ADR-099): who leads the work, the staff, the machines, the
@@ -42,6 +44,7 @@ export function ProfileList({
   onChange,
   intro,
   excel,
+  read,
   extra,
   nameOf = (item) => String(item[columns[0].key] ?? ""),
   badgeOf,
@@ -56,6 +59,8 @@ export function ProfileList({
   intro?: ReactNode;
   /** Excel template and import: the noun for the report, and the id of the drop zone. */
   excel?: { what: string; id: string };
+  /** A line can be read from a photo or a file (ADR-101). */
+  read?: ReadKind;
   /** Sent with each line, and the lines shown are the ones that hold it. */
   extra?: Record<string, string>;
   nameOf?: (item: ProfileItem) => string;
@@ -66,7 +71,7 @@ export function ProfileList({
   const prices = useSeesPrices();
   const list = useApi<ProfileItem[]>(path);
   const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<"typed" | "read" | null>(null);
   const remove = useAction();
   const items = list.data?.filter((item) =>
     Object.entries(extra ?? {}).every(([key, value]) => item[key] === value),
@@ -188,21 +193,37 @@ export function ProfileList({
             })}
           </ul>
         )}
-        {adding ? (
+        {read && (
+          <QuickRead
+            kind={read}
+            open={adding === "read"}
+            onClose={() => setAdding(null)}
+            onSaved={changed}
+          />
+        )}
+        {adding === "typed" && (
           <ItemForm
             path={path}
             columns={columns}
             extra={extra}
             onSaved={() => {
-              setAdding(false);
+              setAdding(null);
               changed();
             }}
-            onCancel={() => setAdding(false)}
+            onCancel={() => setAdding(null)}
           />
-        ) : (
-          <Button variant="secondary" onClick={() => setAdding(true)}>
-            {add}
-          </Button>
+        )}
+        {adding === null && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setAdding("typed")}>
+              {add}
+            </Button>
+            {read && (
+              <Button variant="secondary" onClick={() => setAdding("read")}>
+                {READS[read].button}
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </Card>

@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
 
+import { AskSomeone } from "@/components/ask-someone";
 import { UsualCommitments } from "@/components/profile/commitments";
 import { CrmProposalsCard } from "@/components/profile/crm-proposals";
 import { EssentialsCard } from "@/components/profile/essentials";
@@ -74,6 +75,7 @@ function ProfileTabs() {
   const watch = hasModule(me.modules, "veille"); // without it, only the trades of that tab
   const answers = hasModule(me.modules, "reponse"); // the prefill reads its document base
   const crm = hasModule(me.modules, "crm"); // the costs, for the margin of its quotes
+  const reads = answers || crm; // a photo or a file fills a line (ADR-101)
   const prices = (answers || crm) && me.sees_prices; // rates and price list (ADR-058, 066)
   const shown = visibleProfileTabs(
     me.modules,
@@ -98,6 +100,12 @@ function ProfileTabs() {
   const taken = () => {
     changed();
     setVersion((v) => v + 1);
+  };
+
+  // answers from a Word: the company's own fields too
+  const filled = () => {
+    profile.reload();
+    taken();
   };
 
   const asked = params.get("onglet");
@@ -177,6 +185,11 @@ function ProfileTabs() {
             Votre profil est complet : vos mémoires pourront s&apos;appuyer sur
             toutes vos informations.
           </p>
+        )}
+        {reads && (
+          <div className="mt-3">
+            <AskSomeone path="/profile/word" onSaved={filled} />
+          </div>
         )}
         <p className="mt-3 text-xs text-slate-500">
           Seules les informations saisies ici sont utilisées dans vos mémoires :
@@ -274,6 +287,7 @@ function ProfileTabs() {
             <ProfileList
               title="Encadrement"
               path="/profile/people"
+              read={reads ? "person" : undefined}
               columns={PERSON_COLUMNS}
               onChange={changed}
               add="Ajouter une personne"
@@ -300,6 +314,7 @@ function ProfileTabs() {
             <ProfileList
               title="Moyens matériels"
               path="/profile/equipment"
+              read={reads ? "equipment" : undefined}
               onChange={changed}
               add="Ajouter un matériel"
               excel={{ what: "ligne(s) de matériel", id: "equipment-import" }}
@@ -309,6 +324,7 @@ function ProfileTabs() {
             <ProfileList
               title="Produits d'entretien"
               path="/profile/products"
+              read={reads ? "product" : undefined}
               columns={PRODUCT_COLUMNS}
               onChange={changed}
               add="Ajouter un produit"

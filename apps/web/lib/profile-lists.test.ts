@@ -97,6 +97,16 @@ describe("a reference, edited in the form", () => {
     );
   });
 
+  it("says which obligatory field is empty", () => {
+    const draft = { name: "Ana Silva", role: "" };
+    expect(unreadable(draft, PERSON_COLUMNS)).toBe(
+      "Rôle : choisissez une réponse.",
+    );
+    expect(unreadable({ name: " " }, PERSON_COLUMNS)).toBe(
+      "Prénom et nom : à remplir.",
+    );
+  });
+
   it("has no amount for an account that does not see the prices", () => {
     const shown = fieldsFor(REFERENCE_COLUMNS, { prices: false });
     expect(shown.map((c) => c.key)).not.toContain("amount_cents");
@@ -196,4 +206,18 @@ describe("a line that comes from the CRM", () => {
       fields: "none",
     });
   });
+});
+
+it("says the same words once: a role and a post", () => {
+  expect(
+    detailsOf(
+      {
+        name: "Ana Silva",
+        role: "site_manager",
+        job_title: "Responsable de chantier",
+        years_total: 12,
+      },
+      PERSON_COLUMNS,
+    ),
+  ).toEqual(["Responsable de chantier", "12 ans d'expérience"]);
 });

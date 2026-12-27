@@ -26,6 +26,7 @@ PROFILE = "/profil"
 SHOWN = 8  # answers read out before « et 4 autres »
 NO_TENDERS = "Ce compte n'a pas les appels d'offres."
 WHERE = "Ce Word est pour quel dossier, ou pour votre profil ?"
+NOTHING = "Il ne manque rien dans ce dossier : il n'y a rien à faire remplir."
 READY = (
     "Le Word est sur cette page : téléchargez-le et envoyez-le à la personne. Une fois rempli, "
     "joignez-le ici ou déposez-le sur la même page."
@@ -70,6 +71,9 @@ def word_to_fill(ask: Asker, args: WordToFill) -> ToolOut:
     bid = dossier_of(ask, args.what)
     if isinstance(bid, ToolOut):
         return bid
+    if svc.form_of_bid(ask.db, bid, ask.user).empty:
+        facts = {"fait": NOTHING, "dossier": bid.title}
+        return ToolOut(ok=True, facts=facts, open=_screen(bid), cards=cards_of(ask, bid))
     return ToolOut(
         ok=True,
         facts={"fait": READY, "dossier": bid.title},

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import {
   Alert,
@@ -95,6 +95,23 @@ export function FileField({
   );
 }
 
+/** Something to check on a field, in yellow, until the line is saved. */
+export function ToCheck({
+  text,
+  children,
+}: {
+  text?: string | null;
+  children: ReactNode;
+}) {
+  if (!text) return children;
+  return (
+    <div className="rounded-md bg-amber-50 p-2 ring-1 ring-amber-300">
+      {children}
+      <p className="mt-1 text-xs text-amber-900">{text}</p>
+    </div>
+  );
+}
+
 function ItemField({
   id,
   column: c,
@@ -141,6 +158,9 @@ function ItemField({
             onChange={(e) => onChange(e.target.value)}
           >
             {!c.required && <option value="">Non précisé</option>}
+            {c.required && value === "" && (
+              <option value="">Choisissez…</option>
+            )}
             {Object.entries(c.choices ?? {}).map(([k, words]) => (
               <option key={k} value={k}>
                 {words}
@@ -180,27 +200,37 @@ export function ItemForm({
   path,
   columns,
   item,
+  start,
+  notes = {},
+  send,
   held = null,
   extra,
   onSaved,
   onCancel,
+  cancelLabel = "Annuler",
   submitLabel = item ? "Enregistrer" : "Ajouter",
 }: {
   path: string;
   columns: ProfileColumn[];
   item?: ProfileItem;
+  /** What a photo or a file says of a new line (ADR-101), and what to check, by field. */
+  start?: Record<string, unknown>;
+  notes?: Record<string, string>;
+  /** Where the line goes instead of ``path``. */
+  send?: (line: Record<string, unknown>) => Promise<unknown>;
   /** A line counted by the CRM: only what it does not hold is typed here. */
   held?: Held | null;
   /** Sent with each line (the kind of a piece of information). */
   extra?: Record<string, string>;
   onSaved: () => void;
   onCancel?: () => void;
+  cancelLabel?: string;
   submitLabel?: string;
 }) {
   const prices = useSeesPrices();
   const fields = fieldsFor(columns, { prices, held });
   const [draft, setDraft] = useState<Record<string, string>>(() =>
-    item ? draftOf(item, fields) : emptyDraft(fields),
+    item || start ? draftOf(item ?? start ?? {}, fields) : emptyDraft(fields),
   );
   const save = useAction();
   const prefix = item ? `edit-${item.id}` : path;
@@ -219,9 +249,11 @@ export function ItemForm({
         : {};
     const json = { ...kept, ...extra, ...payloadOf(draft, fields) };
     const done = await save.run(() =>
-      item
-        ? api(`${path}/${item.id}`, { method: "PUT", json })
-        : api(path, { json }),
+      send
+        ? send(json)
+        : item
+          ? api(`${path}/${item.id}`, { method: "PUT", json })
+          : api(path, { json }),
     );
     if (!done) return;
     if (!item) setDraft(emptyDraft(fields));
@@ -230,15 +262,18 @@ export function ItemForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-3" noValidate>
-      <div className="grid items-end gap-3 @2xl/page:grid-cols-3">
+      <div
+        className={`grid gap-3 @2xl/page:grid-cols-3 ${Object.keys(notes).length > 0 ? "items-start" : "items-end"}`}
+      >
         {fields.map((c) => (
-          <ItemField
-            key={c.key}
-            id={`${prefix}-${c.key}`}
-            column={c}
-            value={draft[c.key] ?? ""}
-            onChange={(v) => setDraft((d) => ({ ...d, [c.key]: v }))}
-          />
+          <ToCheck key={c.key} text={notes[c.key]}>
+            <ItemField
+              id={`${prefix}-${c.key}`}
+              column={c}
+              value={draft[c.key] ?? ""}
+              onChange={(v) => setDraft((d) => ({ ...d, [c.key]: v }))}
+            />
+          </ToCheck>
         ))}
       </div>
       {/* Hints sit under the whole grid: inside a field they would push it out of line. */}
@@ -257,14 +292,14 @@ export function ItemForm({
       <div className="flex flex-wrap gap-2">
         <Button
           type="submit"
-          variant={item ? "primary" : "secondary"}
+          variant={item || start ? "primary" : "secondary"}
           busy={save.busy}
         >
           {submitLabel}
         </Button>
         {onCancel && (
           <Button type="button" variant="ghost" onClick={onCancel}>
-            Annuler
+            {cancelLabel}
           </Button>
         )}
       </div>

@@ -219,6 +219,12 @@ def test_a_line_that_cannot_be_saved_says_why(c: TestClient) -> None:
     assert "n'est plus dans votre profil" in done["failed"][1]["error"]
 
 
+def test_a_word_with_nothing_to_ask_says_so(c: TestClient) -> None:
+    bid = c.post("/bids", json={"title": "Sans analyse"}).json()["id"]
+    doc = word(c, of_bid(bid))
+    assert "Il ne manque rien" in everything(doc) and "cases jaunes" not in everything(doc)
+
+
 def test_a_contact_is_asked_once(c: TestClient, queue: FakeQueue) -> None:
     client = {"client_name": "Ville de Bron", "client_type": "public", "title": "Écoles"}
     c.post("/profile/references", json=client)

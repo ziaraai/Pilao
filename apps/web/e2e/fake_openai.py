@@ -237,6 +237,18 @@ def old_quote(asked):
                       {"label": "Vitrerie des communs", "unit": "h", "quantity": "4", "unit_price": "32.5", "total": "130"}]}
 
 
+def sheet(asked):
+    """« Remplir sans taper » (ADR-101): the photo of a plate, a safety sheet, else a CV."""
+    if isinstance(asked, list):
+        return {"kind": "equipment", "name": "Autolaveuse", "category": "autolaveuse", "brand": "Nilfisk",
+                "model": "SC401", "noise_db": "66 dB(A)"}
+    if "SÉCURITÉ" in asked:
+        return {"kind": "product", "name": "Sani Plus, détergent désinfectant", "brand": "Hygex", "model": "SP-5",
+                "usage": "sanitaires", "standard": "EN 14476", "sheet_date": "2026-03-12"}
+    return {"kind": "person", "name": "Ana Silva", "job_title": "Responsable de chantier", "first_year": 2014,
+            "diplomas": ["CQP chef d'équipe"], "worksites": ["Écoles de Lyon 3e, depuis 2021"], "shows_private": True}
+
+
 def client_request(asked):
     """A client's request read (ADR-095): its town not written, a question about what it says."""
     text = asked if isinstance(asked, str) else asked[0]["text"]
@@ -439,6 +451,7 @@ class H(BaseHTTPRequestHandler):
         talk = request.get("messages", [])
         answer = (assistant(talk) if len(talk) > 1 and "<question>" in str(talk[1]["content"])
                   else old_quote(prompt) if "devis qu'elle a fait avant" in system
+                  else sheet(prompt) if "la liste de ses moyens" in system
                   else client_request(prompt) if "sur le site de Pilao" in system
                   else own_prices(prompt) if "<past>" in prompt
                   else ["illisible"] if "document administratif français" in system  # typed by hand

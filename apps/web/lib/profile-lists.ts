@@ -69,11 +69,17 @@ export function payloadOf(
   );
 }
 
-/** An amount that cannot be read is said, never sent as « nothing ». */
+/** What stops the line from being saved: an obligatory field left empty, or an amount that
+ * cannot be read (said, never sent as « nothing »). */
 export function unreadable(
   draft: Record<string, string>,
   columns: ProfileColumn[],
 ): string | null {
+  const empty = columns.find(
+    (c) => c.required && (draft[c.key] ?? "").trim() === "",
+  );
+  if (empty)
+    return `${empty.label} : ${empty.type === "choice" ? "choisissez une réponse." : "à remplir."}`;
   const wrong = columns.find(
     (c) =>
       c.type === "euros" &&
@@ -88,7 +94,7 @@ export function unreadable(
 /** The line under the title: what is given, nothing of what is not. The first column is the
  * title; a file and a ticked box have their own place in the row. */
 export function detailsOf(item: Item, columns: ProfileColumn[]): string[] {
-  return columns.slice(1).flatMap((c) => {
+  const said = columns.slice(1).flatMap((c) => {
     const v = item[c.key];
     if (v == null || v === "" || c.tell === false) return [];
     if (c.type === "file" || c.type === "check") return [];
@@ -96,6 +102,7 @@ export function detailsOf(item: Item, columns: ProfileColumn[]): string[] {
     if (c.type === "choice" && !c.tell) return [c.choices?.[String(v)] ?? ""];
     return [c.tell ? c.tell(v as string | number) : String(v)];
   });
+  return [...new Set(said)]; // a role and a post may be the same words
 }
 
 export type Held = {

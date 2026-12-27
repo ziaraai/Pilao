@@ -266,6 +266,21 @@ def test_a_line_is_completed_never_overwritten() -> None:
     assert [(n.on, n.text) for n in notes] == [("noise_db", "Le fichier dit : 66.")]
 
 
+def test_what_a_completed_line_took_from_the_file_is_still_to_check() -> None:
+    told = [
+        qr.Note("file", qr.CHECK_PHOTO),
+        qr.Note("years_total", "Compté depuis 2014"),
+        qr.Note("cv_file_id", qr.PRIVATE),
+        qr.Note("job_title", "déduit"),
+    ]
+    _, notes = qr.completed(
+        {"name": "Ana Silva", "years_total": None, "job_title": "Chef d'équipe"},
+        {"name": "Ana Silva", "years_total": 12, "job_title": "Chef d'équipe"},
+        told,
+    )
+    assert [n.on for n in notes] == ["file", "years_total", "cv_file_id"]
+
+
 def test_a_new_sheet_brings_its_date() -> None:
     values, notes = qr.completed(
         {"name": "Sani Plus", "sheet_date": date(2022, 1, 1)},

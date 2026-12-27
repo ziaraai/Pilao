@@ -27,6 +27,7 @@ HOW = (
     "Remplissez les cases jaunes, dans Word ou un logiciel équivalent, puis renvoyez ce fichier à "
     "{}. Une case que vous ne connaissez pas : laissez-la vide."
 )
+NOTHING = "Il ne manque rien pour le moment : il n'y a rien à remplir."
 WAY_BACK = "Ne changez pas les questions : c'est grâce à elles que Pilao range vos réponses."
 
 
@@ -123,8 +124,11 @@ def build(form: AskForm, *, brand_color: str | None, logo: bytes | None) -> byte
     b.doc.core_properties.identifier = form.about
     b.doc.core_properties.comments = "Préparé par Pilao, à remplir puis à renvoyer."
     b.title(form.title, form.subtitle)
-    b.paragraph(HOW.format(form.company))
-    b.note(WAY_BACK)
+    if form.empty:
+        b.paragraph(NOTHING)
+    else:
+        b.paragraph(HOW.format(form.company))
+        b.note(WAY_BACK)
     for theme, asks in form.questions:
         b.heading(theme, 2)
         _questions(b, asks)
