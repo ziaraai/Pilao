@@ -3,7 +3,7 @@
 import logging
 import uuid
 from datetime import UTC, datetime
-from typing import cast
+from typing import Literal, cast
 
 from app.ai.embeddings import get_embedder
 from app.core.email import get_mailer
@@ -36,6 +36,7 @@ from app.services.marker_fill import run_fill_marker
 from app.services.memoir_comments import run_change_passage
 from app.services.memoir_drafting import run_conformity, run_draft_section
 from app.services.org_data import run_org_export
+from app.services.past_award_searches import run as run_past_awards
 from app.services.pricing import run_read_prices
 from app.services.profile_prefill import run_profile_prefill
 from app.services.quote_import import run_import_quote
@@ -278,6 +279,11 @@ def sweep_requests_job() -> None:
 def read_consultation_job(read_id: str) -> None:
     with get_sessionmaker()() as db:
         run_read_consultation(db, uuid.UUID(read_id), get_job_queue())
+
+
+def past_awards_job(kind: Literal["tender", "bid"], ref_id: str) -> None:
+    with get_sessionmaker()() as db:  # unscoped: a notice belongs to no company
+        run_past_awards(db, kind, uuid.UUID(ref_id))
 
 
 def review_point_job(comment_id: str) -> None:

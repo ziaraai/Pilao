@@ -63,6 +63,7 @@ from app.db.models.memoir import (
     MemoirSectionRevision,
 )
 from app.db.models.organization import Organization
+from app.db.models.past_award import BidPastAwards, TenderPastAwards
 from app.db.models.platform import PlatformAdmin, PlatformAdminSession, PlatformAuditLog
 from app.db.models.platform_setting import PlatformSetting
 from app.db.models.pricing import (
@@ -109,6 +110,7 @@ __all__ = [
     "AuditLog",
     "AuthToken",
     "Bid",
+    "BidPastAwards",
     "Certification",
     "ClientRequest",
     "ClientRequestFile",
@@ -191,6 +193,7 @@ __all__ = [
     "TenderDceFile",
     "TenderImport",
     "TenderMatch",
+    "TenderPastAwards",
     "User",
     "UserSession",
 ]

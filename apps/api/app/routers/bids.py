@@ -42,11 +42,13 @@ from app.schemas.bids import (
     RequirementOut,
     SourceOut,
 )
+from app.schemas.past_awards import PastAwardsOut
 from app.services import analysis_comments as comments_svc
 from app.services import bid_facts
 from app.services import bids as svc
 from app.services import dce as dce_svc
 from app.services import dce_analysis as analysis_svc
+from app.services import past_award_searches as searches
 from app.services.company_word import comments_of
 from app.storage.antivirus import VirusScanner
 from app.workers.queue import JobQueue, get_job_queue
@@ -105,6 +107,14 @@ def get_bid(bid_id: uuid.UUID, db: ScopedDb) -> BidOut:
 @router.patch("/bids/{bid_id}")
 def patch_bid(bid_id: uuid.UUID, data: BidPatch, ctx: CurrentAuth, db: ScopedDb) -> BidOut:
     return _bid_out(db, svc.update_bid(db, ctx.user, _bid(db, bid_id), data))
+
+
+@router.post("/bids/{bid_id}/past-awards")
+def past_awards(
+    bid_id: uuid.UUID, db: ScopedDb, queue: Queue, again: bool = False
+) -> PastAwardsOut:
+    """US-2.6: who won the contract before (ADR-096). The page asks until it is ready."""
+    return searches.for_bid(db, _bid(db, bid_id), queue, again)
 
 
 @router.post("/bids/{bid_id}/deadline")

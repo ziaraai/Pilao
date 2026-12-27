@@ -18,6 +18,8 @@ _AMOUNT = re.compile(r"_(?:cents|bp)$")
 _DECLARED = frozenset(
     {
         "estimated_amount_cents",
+        "published_amount_cents",  # « Qui a gagné avant » (ADR-096)
+        "published_yearly_cents",
         "revenue_y1_cents",
         "revenue_y2_cents",
         "revenue_y3_cents",

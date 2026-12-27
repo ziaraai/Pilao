@@ -67,6 +67,7 @@ class JobQueue(Protocol):
     def enqueue_read_request(self, request_id: uuid.UUID) -> None: ...
     def enqueue_follow_request(self, request_id: uuid.UUID) -> None: ...
     def enqueue_prepare_offer(self, offer_id: uuid.UUID) -> None: ...
+    def enqueue_past_awards(self, kind: str, ref_id: uuid.UUID) -> None: ...
 
 
 class RqJobQueue:
@@ -259,6 +260,17 @@ class RqJobQueue:
             "app.workers.jobs.read_consultation_job",
             str(read_id),
             job_timeout=600,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_past_awards(self, kind: str, ref_id: uuid.UUID) -> None:
+        # « Qui a gagné avant » (ADR-096): two public lists, a few seconds, someone waits.
+        self._q.enqueue(
+            "app.workers.jobs.past_awards_job",
+            kind,
+            str(ref_id),
+            job_timeout=240,
             result_ttl=3600,
             failure_ttl=7 * 24 * 3600,
         )

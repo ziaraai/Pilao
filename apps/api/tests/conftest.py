@@ -229,6 +229,7 @@ class FakeQueue:
         self.pending_consultation_reads: list[uuid.UUID] = []
         self.pending_surface_reads: list[uuid.UUID] = []
         self.pending_reviews: list[uuid.UUID] = []
+        self.pending_past_awards: list[tuple[str, uuid.UUID]] = []
         self.pending_changes: list[uuid.UUID] = []
         self.pending_quotes: list[tuple[uuid.UUID, bool]] = []
         self.pending_restyles: list[uuid.UUID] = []
@@ -633,6 +634,19 @@ class FakeQueue:
             with _new_session(self._conn) as session:
                 run_read_prices(session, sheet_id, self._storage)
                 self._resume(session, sheet_id)
+
+    def enqueue_past_awards(self, kind: str, ref_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_past_awards.append((kind, ref_id))
+
+    def drain_past_awards(self) -> None:
+        from app.services.past_award_searches import run
+
+        while self.pending_past_awards:
+            kind, ref_id = self.pending_past_awards.pop(0)
+            with _new_session(self._conn) as session:
+                run(session, kind, ref_id)  # type: ignore[arg-type]
 
     def enqueue_review_point(self, comment_id: uuid.UUID) -> None:
         if self.down:

@@ -340,6 +340,8 @@ QUERY = {
 # amounts a buyer published, or the company declares to the buyers in its documents
 DECLARED = {
     "estimated_amount_cents",
+    "published_amount_cents",
+    "published_yearly_cents",
     "revenue_y1_cents",
     "revenue_y2_cents",
     "revenue_y3_cents",

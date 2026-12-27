@@ -14,8 +14,10 @@ from app.db.models import Tender, TenderDce, TenderMatch
 from app.modules import has_module
 from app.schemas.bids import BidOut
 from app.schemas.files import DownloadUrlOut, SharedDceOut
+from app.schemas.past_awards import PastAwardsOut
 from app.schemas.tenders import DismissIn, TenderListOut, TenderMatchOut, TrackOut
 from app.services import dce_share
+from app.services import past_award_searches as searches
 from app.services import tenders as svc
 from app.storage.objects import ObjectStorage, get_storage
 from app.workers.queue import JobQueue, get_job_queue
@@ -140,6 +142,16 @@ def dce_url(
     svc.mark_viewed(match)
     db.commit()
     return url
+
+
+@router.post("/{tender_id}/past-awards")
+def past_awards(
+    tender_id: uuid.UUID, db: ScopedDb, queue: Queue, again: bool = False
+) -> PastAwardsOut:
+    """US-2.6: who won the contract before (ADR-096). The page asks until it is ready."""
+    match, tender = svc.get_match(db, tender_id)
+    svc.mark_viewed(match)
+    return searches.for_tender(db, tender, queue, again)
 
 
 @router.post("/{tender_id}/track", status_code=201)
