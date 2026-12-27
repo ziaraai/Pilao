@@ -464,7 +464,7 @@ def _won(a: PastAwardOut) -> dict[str, Any]:
         titulaire=[w.name or f"SIRET {w.siret}" for w in a.winners],
         montant_ht=f"{amount} (maximum d'un accord-cadre)" if amount and a.ceiling else amount,
         par_an_ht=euros(a.published_yearly_cents),
-        signe_le=long_day(a.signed_on) if a.signed_on else None,
+        **{("avis_publie_le" if a.dated_by == "notice" else "signe_le"): long_day(a.signed_on)},
         duree_mois=a.months,
         finit_le=long_day(a.ends_on) if a.ends_on else None,
         offres_recues=a.offers,

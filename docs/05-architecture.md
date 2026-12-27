@@ -71,6 +71,7 @@ pilao/
 | `read_compliance_document(doc_id)` | Dépôt d'une attestation | Lecture IA des dates |
 | `fetch_dce(fetch_id)` | « Récupérer le DCE », ou une mise à jour trouvée | Robot Playwright (Chromium sans écran, `app/integrations/atexo.py`) sur PLACE et Atexo : ZIP déposé comme un dépôt (ADR-045) ; une tâche à la fois par site (verrou Redis), 600 s au plus |
 | `watch_dces` | Planifié, 05:40 UTC (06:40 Paris en hiver) | Relit la page des consultations récupérées par le robot : nouvelle version, date limite, 3 échecs → surveillance interrompue |
+| `past_awards(kind, id)` | « Qui a gagné avant ? » (page ou assistant) | Marchés signés du ministère et avis d'attribution du BOAMP, gardés 7 jours (ADR-096) |
 | `send_daily_digest` | Planifié, 7 h (Paris) | E-mail des nouvelles annonces |
 | `check_expirations` | Planifié, 1×/jour | Alertes J-30 / J-7 |
 
@@ -122,6 +123,7 @@ EMBEDDING_PRICE_USD_PER_MILLION=0.1  # quand le fournisseur ne renvoie pas le co
 TED_API_URL=https://api.ted.europa.eu
 TED_IMPORT_ENABLED=true
 BOAMP_API_URL=https://boamp-datadila.opendatasoft.com/api/explore/v2.1
+DECP_API_URL=https://data.economie.gouv.fr/api/explore/v2.1   # « Qui a gagné avant » (ADR-096)
 BOAMP_IMPORT_ENABLED=false
 TENDER_IMPORT_BACKFILL_DAYS=14
 RECHERCHE_ENTREPRISES_BASE_URL=https://recherche-entreprises.api.gouv.fr

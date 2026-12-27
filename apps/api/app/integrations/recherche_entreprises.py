@@ -58,6 +58,10 @@ class CompanyDirectory(Protocol):
     def public_body(self, name: str, department: str | None) -> str | None: ...
 
 
+# a person who runs a company alone may ask not to be published
+HIDDEN = re.compile(r"\[(?:ND|NON-DIFFUSIBLE)\]")
+
+
 def _clean(value: Any) -> str | None:
     return value.strip() or None if isinstance(value, str) else None
 
@@ -186,6 +190,8 @@ class RechercheEntreprisesClient:
         payload = self._get({"q": siren, "page": 1, "per_page": 1})
         found = next((r for r in _dicts(payload.get("results")) if r.get("siren") == siren), {})
         name = _clean(found.get("nom_raison_sociale")) or _clean(found.get("nom_complet"))
+        if name and HIDDEN.search(name):
+            name = None
         with self._lock:
             if len(self._names) >= CACHE_MAX_ENTRIES:
                 self._names.clear()

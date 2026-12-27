@@ -176,6 +176,20 @@ tender_matches (                          -- seules les annonces qui passent le 
   viewed_at timestamptz null              -- ouverte ou suivie la première fois (ADR-064, migration 0044)
 )
 
+tender_past_awards (                      -- « Qui a gagné avant » d'une annonce (ADR-096, migration 0064) : données publiques, sans org_id
+  id, tender_id unique references tenders(id) on delete cascade,
+  status text check (status in ('searching','ready','error')),
+  asked_at timestamptz,                   -- gardé 7 jours ; 1 heure si une liste n'a pas répondu
+  question jsonb,                         -- objet, acheteur, codes : changés, la recherche repart
+  result jsonb null,                      -- acheteur reconnu, marchés d'avant, autres marchés, listes sans réponse
+  created_at, updated_at
+)
+
+bid_past_awards (                         -- la même recherche pour un dossier créé sans annonce
+  id, org_id, bid_id unique references bids(id) on delete cascade,
+  status, asked_at, question, result, created_at, updated_at
+)
+
 notifications (                           -- ce qui a déjà été envoyé (aucun e-mail en double)
   id, org_id, kind text,                  -- digest | vault_expiry | correction
   key text, unique (org_id, kind, key),   -- « 2026-11-05 », « <document>:<fin>:30 »…

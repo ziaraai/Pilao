@@ -35,6 +35,12 @@ export function amountText(a: PastAward): {
   };
 }
 
+export function datedText(a: PastAward): string | null {
+  if (!a.signed_on) return null;
+  const on = formatDate(a.signed_on);
+  return a.dated_by === "notice" ? `Avis publié le ${on}` : `Signé le ${on}`;
+}
+
 export function endsText(
   a: PastAward,
   now: Date,

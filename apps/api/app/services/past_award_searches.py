@@ -177,6 +177,7 @@ def _award(a: Award) -> PastAwardOut:
         title=a.title,
         lot=a.lot,
         signed_on=a.signed_on,
+        dated_by="notice" if a.by_notice else "contract",
         ends_on=ends_on(a.signed_on, a.months),
         months=a.months,
         published_amount_cents=a.amount_cents,

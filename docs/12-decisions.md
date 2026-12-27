@@ -1226,3 +1226,21 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Pas dans ce lot** : avis des clients, paiement en ligne, prix d'une demande ou commission (Q34), messagerie, autres métiers, l'assistant sur les demandes.
 - **À vérifier avant d'ouvrir** : un juriste (particuliers, Q33 ; règles des places de marché en ligne et de leur classement, Q34), et la lecture d'une vraie demande par un vrai modèle : pour l'instant, seulement essayée avec un faux.
 - **Statut** : fait ; fermé au public au départ.
+
+## ADR-096 — « Qui a gagné avant » : le marché précédent, dans les données publiques
+
+- **Date** : 2026-12-27
+- **Contexte** : avant de répondre, une entreprise veut savoir qui tient le marché aujourd'hui, à quel montant et jusqu'à quand. Tout est public, mais réparti dans deux listes, sans lien avec l'annonce : il faut retrouver l'acheteur, puis le bon marché parmi les siens.
+- **Décision** :
+  - **Deux listes, lues ensemble** : les marchés signés publiés par le ministère de l'Économie (DECP : montant, durée, nombre d'offres, titulaire par son numéro) et les avis d'attribution du BOAMP (titulaire par son nom, montant quand l'acheteur l'écrit). Un marché présent dans les deux n'est montré qu'une fois.
+  - **L'acheteur d'abord** : son numéro vient de l'avis, sinon de ses derniers avis au BOAMP, sinon de l'annuaire des entreprises. Au moindre doute, il est dit « pas reconnu avec certitude » et seuls les avis à son nom sont lus.
+  - **Le bon marché est trouvé par des règles** (`app/domain/past_awards.py`), pas par l'IA : mêmes prestations, même lieu ou même objet, travaux et fournitures écartés. Ce qui ressemble est « Sans doute le marché d'avant » ; le reste va dans « Autres marchés de cet acheteur ».
+  - **Rien d'inventé** : montant, durée ou nombre d'offres absents sont dits « non publiés » ; un montant sous 500 € est une valeur de remplissage, ignorée ; un accord-cadre donne un maximum, écrit « Jusqu'à » ; un résultat écrit en phrases est montré tel quel ; chaque ligne a un lien vers sa source.
+  - **À la demande** : la recherche part au premier clic, en arrière-plan, et reste sept jours (une heure si une liste n'a pas répondu). Une annonce est cherchée une fois pour toutes les entreprises (`tender_past_awards`, données publiques) ; un dossier sans annonce a sa propre recherche (`bid_past_awards`, avec `org_id`).
+  - **Ni IA, ni crédit.** Visible aussi sans « Voit les prix » : ce ne sont pas les prix de l'entreprise.
+  - **L'assistant** répond à « qui a gagné la dernière fois ? » (`who_won`), pour un dossier ou une annonce ; il dit que c'est le marché le plus proche trouvé et n'en tire pas un prix à proposer.
+- **Mesuré** sur 100 vraies annonces de nettoyage ouvertes (27/12/2026) : acheteur reconnu 100 fois, marché d'avant trouvé 79 fois, d'autres marchés seulement 9 fois, rien 12 fois ; environ 2 secondes, 12 au plus. Les erreurs vues (toitures, démolition, achat de produits, fontaines, aires d'accueil) ont chacune un test.
+- **Vie privée** : seuls partent le nom et le numéro de l'acheteur public, et des mots de l'objet. Rien de l'entreprise cliente.
+- **Alternatives écartées** : demander à l'IA de choisir (payant, et une erreur ne s'explique pas) ; copier les deux listes chez nous (1,5 million de lignes à tenir à jour pour quelques recherches par jour) ; chercher à l'avance pour toutes les annonces (des milliers d'appels pour des annonces jamais ouvertes).
+- **Limites** : les petits marchés ne sont pas toujours publiés ; en 2024, le BOAMP ne donne presque jamais le titulaire dans ses avis ; la date de fin est calculée (signature + durée), sans les avenants non publiés.
+- **Statut** : fait.

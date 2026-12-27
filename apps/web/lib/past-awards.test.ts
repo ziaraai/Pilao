@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   amountText,
+  datedText,
   endsText,
   remarks,
   sourceText,
@@ -16,6 +17,7 @@ const award = (more: Partial<PastAward> = {}): PastAward => ({
   title: "Nettoyage des locaux",
   lot: null,
   signed_on: "2023-02-20",
+  dated_by: "contract",
   ends_on: "2027-02-20",
   months: 48,
   published_amount_cents: 400_000_00,
@@ -102,6 +104,14 @@ describe("one contract", () => {
       tone: "neutral",
       badge: null,
     });
+  });
+
+  it("never calls a signature the day a notice was published", () => {
+    expect(datedText(award())).toBe("Signé le 20 février 2023");
+    expect(datedText(award({ source: "boamp", dated_by: "notice" }))).toBe(
+      "Avis publié le 20 février 2023",
+    );
+    expect(datedText(award({ signed_on: null }))).toBeNull();
   });
 
   it("names the lot once", () => {

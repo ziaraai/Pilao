@@ -1403,6 +1403,9 @@ function fakeMicrophone() {
     throw new Error("the public source of the past contract is not linked");
   await mediaItem
     .getByRole("region", { name: "Autres marchés" })
+    .getByText("Avis publié le 1 mars 2024")
+    .waitFor(); // only the day of the notice is known
+  await mediaItem
     .getByText("Lot 1 : VITRES ET CIE pour 61 000 euros HT")
     .waitFor();
   await page.screenshot({ path: `${S}/09b-gagnant.png`, fullPage: true });
@@ -1413,6 +1416,7 @@ function fakeMicrophone() {
     )
   )
     throw new Error("the past contracts make the phone's page too wide");
+  await formerly.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${S}/09b-gagnant-telephone.png` });
   await page.setViewportSize({ width: 1280, height: 900 });
   await mediaItem.getByRole("button", { name: "Suivre" }).click();

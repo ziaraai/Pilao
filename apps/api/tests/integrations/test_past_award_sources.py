@@ -258,7 +258,9 @@ def test_a_european_award() -> None:
     [one] = read_awards(record(eforms()))
     assert (one.source, one.reference, one.lot) == ("boamp", "26-21195", "1")
     assert one.title == "Lot 1 : nettoyage des locaux"
-    assert one.signed_on == date(2026, 1, 28)  # 1 January 2000 is a date nobody typed
+    assert not one.by_notice and one.signed_on == date(
+        2026, 1, 28
+    )  # 1 January 2000 is a date nobody typed
     assert (one.months, one.amount_cents, one.offers, one.ceiling) == (48, 29_064_804, 4, False)
     # the group that won, not the offer that lost; a number that is no SIRET is not kept
     assert one.winners == (
@@ -337,7 +339,7 @@ def test_a_small_award_nobody_can_read_by_rule_is_shown_as_written() -> None:
     [one] = read_awards(record(notice))
     assert one.winners == () and one.amount_cents is None
     assert one.note == "Lot 1 titulaire PROPRE NET montant annuel 17 419.53 Euros HT"
-    assert one.signed_on == date(2026, 2, 10)  # the day it was published
+    assert one.signed_on == date(2026, 2, 10) and one.by_notice  # the day it was published
 
 
 @pytest.mark.parametrize("donnees", ["", "{", "[]", {"EFORMS": {}}, {"EFORMS": {"X": None}}, None])
@@ -432,3 +434,6 @@ def test_the_name_of_a_company_by_its_number() -> None:
     assert client.name_of("55210055400021") == "PROPRE NET"  # the same company: not asked again
     assert asked == [{"q": "552100554", "page": "1", "per_page": "1"}]
     assert registry([{**result, "siren": "1"}], []).name_of("55210055400013") is None
+    for hidden in ("[NON-DIFFUSIBLE]", "[ND]"):  # a person who asked not to be published
+        kept = {"siren": "552100554", "nom_raison_sociale": None, "nom_complet": hidden}
+        assert registry([kept], []).name_of("55210055400013") is None

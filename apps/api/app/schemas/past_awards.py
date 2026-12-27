@@ -17,6 +17,8 @@ class PastAwardOut(BaseModel):
     title: str
     lot: str | None
     signed_on: date | None
+    # notice: only the day the award was published is known
+    dated_by: Literal["contract", "notice"] = "contract"
     ends_on: date | None
     months: int | None
     published_amount_cents: int | None

@@ -9,7 +9,7 @@ Légende : **Vérifié** = confirmé sur la documentation officielle (novembre 2
 | BOAMP (DILA, Opendatasoft) | Annonces françaises | Gratuit, Licence Ouverte | Vérifié depuis le serveur (2026-11-08), importé toutes les 2 h |
 | TED (UE) | Annonces au-dessus des seuils européens | Gratuit, recherche sans clé | Vérifié sur de vrais appels (2026-11-08), importé toutes les 2 h |
 | Recherche d'entreprises (data.gouv) | Profil à partir du SIRET | Ouvert, 7 appels/s | Vérifié sur une vraie réponse (2026-11-08) |
-| DECP (data.gouv) | Marchés attribués (V2) | Fichiers ouverts, quotidiens | Vérifié |
+| DECP (ministère de l'Économie) | « Qui a gagné avant » : marchés signés | Gratuit, Licence Ouverte 2.0, recherche sans clé | Vérifié sur de vrais appels (2026-12-27), interrogé à la demande |
 | APProch (data.gouv) | Achats prévus de l'État (V2) | Fichiers CSV/JSON ouverts | Vérifié |
 | API Entreprise (État) | Attestations URSSAF, DGFiP… | **Réservée aux acteurs publics** — inutilisable par Pilao | Vérifié |
 | Profils acheteurs (PLACE, Maximilien…) | Téléchargement des DCE | Pas d'API publique connue, souvent compte requis | V2, plateforme par plateforme |
@@ -62,11 +62,20 @@ Légende : **Vérifié** = confirmé sur la documentation officielle (novembre 2
 - **Usage** : US-1.1 (pré-remplissage). Mettre en cache 24 h, gérer le 429 avec un délai.
 - **Implémentation** : `apps/api/app/integrations/recherche_entreprises.py` (3 tentatives, attente exponentielle, `Retry-After` respecté, cache 24 h en mémoire). Endpoint public `GET /companies/lookup?siret=` (limité à 20 appels/min/IP) ; à l'inscription, l'identité de l'organisation est complétée côté serveur, sans jamais bloquer si l'API est en panne. La fixture `tests/fixtures/recherche_entreprises_sample.json` garde la structure de la vraie réponse, avec des valeurs fictives.
 
-## 4. DECP — Données essentielles de la commande publique (V2)
+## 4. « Qui a gagné avant » : marchés signés et avis d'attribution (ADR-096) — vérifié le 2026-12-27
 
-- Marchés attribués : acheteur, titulaire, montant, durée, date.
-- Fichiers consolidés : `https://www.data.gouv.fr/datasets/5cd57bf68b4c4179299eb0e9`
-- Mise à jour quotidienne. Usage V2 : analyse des concurrents, prix gagnants, marchés qui arrivent à échéance.
+**Marchés signés (DECP)**, publiés par le ministère de l'Économie :
+- **Base URL** : `https://data.economie.gouv.fr/api/explore/v2.1` (`DECP_API_URL`), même moteur qu'au BOAMP, sans clé, Licence Ouverte 2.0.
+- **Deux jeux, à lire tous les deux** : `decp-2022-marches-valides` (763 877 lignes) et `decp-v3-marches-valides` (702 901 lignes), `GET /catalog/datasets/{jeu}/records?where=…&order_by=datenotification desc&limit=100`.
+- **Recherche** : `startswith(acheteur_id,"{SIREN}") and (startswith(codecpv,"909") or search(objet,"nettoyage"))`. L'acheteur est connu par son SIRET, jamais par son nom.
+- **Pièges** : pas de nom de titulaire (`titulaire_id_1` : le nom vient de l'API Recherche d'entreprises) ; un SIRET peut avoir perdu ses premiers zéros ; `NC`, `CDL`, `MQ NC` veulent dire « rien » ; un montant sous 500 € est une valeur de remplissage ou un prix unitaire ; pour un accord-cadre, le montant est un maximum ; les avenants sont dans `montantmodification` et `dureemoismodification`.
+- **Implémentation** : `app/integrations/decp.py` (plusieurs tentatives : des connexions sont coupées).
+
+**Avis d'attribution du BOAMP** : même API qu'au §1, `nature = "ATTRIBUTION"`, cherchés par le nom de l'acheteur ou son SIRET, et des mots de l'objet (`app/integrations/boamp_awards.py`). Trois formes : l'ancien formulaire européen (jusqu'en 2023), eForms, et le texte des formulaires nationaux, montré tel quel. Le titulaire est donné dans 91 à 94 % des avis de 2021 à 2023, 1 % en 2024, 86 à 88 % en 2025 et 2026.
+
+**Le numéro de l'acheteur** : dans l'avis BOAMP (`CODE_IDENT_NATIONAL`, ou l'organisation eForms), sinon dans ses derniers avis, sinon `GET /search?q={nom}&departement=…` de l'API Recherche d'entreprises, accepté seulement sans doute possible (`app/domain/public_buyer.py`).
+
+**Mesure** : 100 annonces de nettoyage ouvertes, acheteur reconnu 100 fois, marché d'avant trouvé 79 fois, environ 2 s par recherche.
 
 ## 5. APProch — Projets d'achats publics (V2)
 

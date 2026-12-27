@@ -47,6 +47,7 @@ class Award:
     lot: str | None = None
     url: str | None = None
     note: str | None = None  # an award written in words, shown as written
+    by_notice: bool = False  # only the day the award was published is known
 
 
 @dataclass(frozen=True)

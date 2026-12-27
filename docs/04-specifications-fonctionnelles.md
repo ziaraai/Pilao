@@ -78,7 +78,7 @@ Un utilisateur qui a oublié son mot de passe le change seul.
 Le système importe les nouvelles annonces BOAMP et TED au moins 2 fois par jour.
 - CA1 : déduplication par identifiant source ; une annonce TED et BOAMP du même marché sont rapprochées si possible (même acheteur + objet proche + même date limite).
 - CA2 : les avis rectificatifs mettent à jour l'annonce existante (date limite notamment) et notifient les entreprises qui la suivent.
-- CA3 : seules les annonces d'avis de marché (pas les avis d'attribution) alimentent la veille ; les avis d'attribution sont stockés pour la V2.
+- CA3 : seules les annonces d'avis de marché (pas les avis d'attribution) alimentent la veille ; les avis d'attribution servent à « Qui a gagné avant » (US-2.6), lus à la demande.
 
 **US-2.2 Filtrage et score**
 Je vois uniquement les annonces qui correspondent à mon profil, avec un score sur 100 et une phrase d'explication.
@@ -92,6 +92,16 @@ Ouvrir l'annonce d'origine, ouvrir le lien du DCE, ajouter au suivi (crée un `b
 
 **US-2.4 Alerte quotidienne**
 Je reçois chaque matin un e-mail avec les nouvelles annonces au-dessus de mon seuil de score (par défaut 60).
+
+**US-2.6 Qui a gagné avant (ADR-096)**
+Sur une annonce ou dans un dossier, je vois qui tient le marché aujourd'hui, à quel montant et jusqu'à quand.
+- CA1 : « Qui a gagné avant ? » sur chaque annonce, et une partie repliée dans le dossier d'un appel d'offres (jamais dans une consultation). La recherche part au clic, sans crédit ; « Pilao cherche dans les marchés publiés… » jusqu'au résultat.
+- CA2 : « Sans doute le marché d'avant » : pour chaque lot, l'entreprise, le montant HT (« Jusqu'à » pour un accord-cadre) et par an quand le contrat dépasse un an, la date de signature, la fin (« Finit bientôt » dans les 13 mois), le nombre d'offres reçues, et un lien vers la source publique.
+- CA3 : « Autres marchés de cet acheteur » : trois, puis tous au clic.
+- CA4 : ce qui n'est pas publié est dit « non publié » ; un résultat écrit en phrases est montré tel quel ; une entreprise sans nom connu est donnée par son SIRET.
+- CA5 : rien trouvé, acheteur pas reconnu avec certitude, une source qui n'a pas répondu, aucune réponse (« Réessayer »), acheteur absent du dossier : chaque cas est dit en une phrase.
+- CA6 : visible aussi par un compte sans « Voit les prix ».
+- CA7 : l'assistant répond à la même question, à l'écrit et à la voix, d'après les mêmes données.
 
 ---
 
@@ -855,4 +865,4 @@ En tant qu'utilisateur, j'ouvre un PDF, un Excel, un Word ou une photo sans quit
 
 ## Hors périmètre V1
 
-Téléchargement automatique des DCE hors PLACE et plateformes Atexo (sites à captcha : récupération guidée), heures d'un marché décidées sans l'entreprise (Pilao les propose depuis les surfaces et ses cadences, US-4.11), cadences proposées par Pilao, surfaces relevées sur les plans, dépôt de l'offre, marchés privés, application mobile, analyse DECP, facturation Stripe (prévoir l'emplacement, ne pas coder).
+Téléchargement automatique des DCE hors PLACE et plateformes Atexo (sites à captcha : récupération guidée), heures d'un marché décidées sans l'entreprise (Pilao les propose depuis les surfaces et ses cadences, US-4.11), cadences proposées par Pilao, surfaces relevées sur les plans, dépôt de l'offre, marchés privés, application mobile, statistiques sur les concurrents (au-delà de « Qui a gagné avant », US-2.6), facturation Stripe (prévoir l'emplacement, ne pas coder).

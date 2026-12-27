@@ -91,6 +91,7 @@ def test_the_contract_before_a_notice(
     assert (out["buyer_name"], out["buyer_known"], out["missing"]) == ("VILLE DE LYON", True, [])
     [one] = out["before"]
     assert (one["title"], one["lot"], one["source"]) == ("NETTOYAGE DES LOCAUX", "1", "decp")
+    assert one["dated_by"] == "contract"
     assert (one["signed_on"], one["ends_on"], one["months"]) == ("2023-02-20", "2027-02-20", 48)
     assert (one["published_amount_cents"], one["published_yearly_cents"]) == (
         400_000_00,

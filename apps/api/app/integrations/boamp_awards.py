@@ -148,6 +148,7 @@ def read_awards(record: dict[str, Any]) -> list[Award]:
             reference=idweb,
             title=clean_title(html.unescape(one.title or title)),
             signed_on=one.day or published,
+            by_notice=one.day is None,
             months=one.months,
             amount_cents=one.amount_cents,
             ceiling=one.ceiling,

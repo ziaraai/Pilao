@@ -702,6 +702,8 @@ export type PastAward = {
   title: string;
   lot: string | null;
   signed_on: string | null;
+  /** "notice": only the day the award was published is known. */
+  dated_by: "contract" | "notice";
   ends_on: string | null;
   months: number | null;
   published_amount_cents: number | null;

@@ -6,13 +6,14 @@ import { Badge, Button, Spinner } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import {
   amountText,
+  datedText,
   endsText,
   remarks,
   sourceText,
   titleText,
   winnersText,
 } from "@/lib/past-awards";
-import { formatDate, unbroken } from "@/lib/format";
+import { unbroken } from "@/lib/format";
 import type { PastAward, PastAwards } from "@/lib/types";
 
 const AGAIN_MS = 1500; // a search takes two or three seconds
@@ -160,7 +161,7 @@ function Award({ award: a }: { award: PastAward }) {
   const amount = amountText(a);
   const ends = endsText(a, new Date());
   const facts = [
-    a.signed_on && `Signé le ${formatDate(a.signed_on)}`,
+    datedText(a),
     ends.text,
     a.offers != null &&
       `${a.offers} offre${a.offers > 1 ? "s" : ""} reçue${a.offers > 1 ? "s" : ""}`,
