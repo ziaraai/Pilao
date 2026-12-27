@@ -792,7 +792,7 @@ En tant qu'utilisateur, je dis ce qu'il faut faire, et c'est fait, sans chercher
 - CA4 « Ouvre le CCTP à la page 12 », « Montre-moi la facture » : le fichier s'ouvre dans Pilao, à la bonne page (`/fichier/…`). Les pièces du DCE, le coffre-fort et le mémoire en PDF ont aussi leur lien « Ouvrir ».
 - CA5 La page ouverte à côté se met à jour toute seule. Un travail qui dure (analyse, rédaction, export) : la conversation donne la suite quand il finit ; un fichier attendu s'ouvre si la personne n'a pas changé de page.
 - CA6 Un compte sans « Voit les prix » n'envoie, n'ouvre et ne change ni devis, ni facture, ni commande.
-- CA7 Ce qu'il ne fait pas (profil, réglages, utilisateurs, suppression d'un dossier) : il le dit et ouvre l'écran.
+- CA7 Ce qui reste à l'écran (mots de passe, fermeture du compte, export de toutes les données, imports de grands tableaux) : il le dit et ouvre l'écran. Tout le reste : US-8.17.
 - CA8 (ADR-078) « Qu'est-ce qu'il manque dans le DC1 ? » : il l'explique ligne par ligne. « Lyon, le 5 janvier, et on se présente seuls » : les deux réponses sont écrites dans le DC1 et le DC2. « Dans le mémoire, mets 1 heure au lieu de 2 » : le passage est corrigé ; deux passages possibles, il demande lequel.
 - CA9 (ADR-079) Un ordre simple (« ouvre le CCTP », « note de rappeler Dupont ») est dit fait dès qu'il l'est, sans attendre une seconde réponse du modèle ; une question sur la fiche ouverte a sa réponse sans autre recherche.
 
@@ -845,6 +845,16 @@ En tant qu'utilisateur, je demande à l'assistant ce que Pilao n'a pas : l'adres
 - CA5 Ce qui vient d'Internet n'entre jamais dans un mémoire, un document ou un prix.
 - CA6 Pendant l'attente, la fenêtre dit « Je cherche sur Internet… ». Une question qui ne demande que cette information est répondue aussitôt, avec le site : « … D'après annuaire.fr, à vérifier. » (ADR-089).
 - CA6 À la voix aussi. Au plus 50 recherches par jour et par entreprise ; aucun crédit.
+
+**US-8.17 L'assistant fait tout ce qui se fait à l'écran** (ADR-097)
+En tant que chef d'entreprise, je demande n'importe quelle action de Pilao à l'assistant, et il la fait après ma validation.
+- CA1 « Montre-moi le devis signé de Dupont » : le PDF signé par le client s'ouvre. Pas encore signé : il le dit, et où en est le devis.
+- CA2 « Crée le fournisseur Orapi » : la fiche est créée après « oui » ; un fournisseur du même nom : il le dit. « Commande 10 bidons de savon chez Orapi » : le bon de commande est écrit en brouillon ; il part au fournisseur après « oui », avec l'adresse dans la question.
+- CA3 Le CRM entier : contacts et adresses d'un client, agents et leur lien, articles, contrats, rythme, chantiers, passages (heures, produits, matériel chargé), factures libres, acompte et numéro d'un devis, demandes de clients.
+- CA4 Le dossier entier : date limite, lot, contact, type d'un fichier, zones, plan du mémoire et ses versions, documents d'une consultation relus, e-mails de DCE à classer, contrat d'un marché gagné, suppression après « oui ».
+- CA5 L'entreprise : identité, recherche d'annonces, effectif, matériel, certifications, références, prestations et prix, cadences, taux, papiers du coffre-fort, utilisateurs, réglages des devis et des factures, robot des DCE.
+- CA6 Ce qui part, efface, engage ou dépense des crédits attend un « oui », avec tous les détails dans la question. Il manque une information : il la demande. Un prix n'est jamais inventé.
+- CA7 Les droits restent ceux du compte : sans « Voit les prix », ni commandes, ni fournisseurs, ni prix ; seuls les administrateurs gèrent les utilisateurs.
 
 ## Module 9 — Lecteur de fichiers (ADR-082)
 

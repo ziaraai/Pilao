@@ -118,6 +118,13 @@ def assistant(talk):
         return {"tool": "rerun_analysis", "args": {"what": "ce dossier"}}
     if opened := re.search(r"ouvre le (CCTP) à la page (\d+)", said):
         return {"tool": "open_file", "args": {"what": "ce dossier", "kind": "bid", "piece": opened[1], "page": int(opened[2])}, "last": True}
+    if signed := re.search(r"^montre-moi le (devis signé \S+)", said):  # ADR-097
+        return {"tool": "find", "args": {"what": signed[1], "kind": "quote"}, "last": True}
+    if firm := re.search(r"^crée le fournisseur (.+), (\S+@\S+)", said):
+        return {"tool": "change_supplier", "args": {"step": "create", "what": firm[1], "email": firm[2]}, "last": True}
+    if buy := re.search(r"^commande (\d+) (.+?) à ([\d,]+) euros chez (.+)", said):
+        line = {"article": buy[2], "quantity": int(buy[1]), "unit": "boîte", "price_euros": buy[3]}
+        return {"tool": "write_order", "args": {"supplier": buy[4], "lines": [line]}, "last": True}
     if pdf := re.search(r"^ouvre le devis (\S+)", said):
         return {"tool": "find", "args": {"what": pdf[1], "kind": "quote"}, "last": True}
     if said == "je veux modifier ce devis":

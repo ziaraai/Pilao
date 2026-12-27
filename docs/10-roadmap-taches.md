@@ -149,6 +149,7 @@ Une bulle dans l'application : on parle, l'assistant répond, ouvre la bonne pag
 - [x] VOC-3n L'assistant cherche sur Internet ce que Pilao n'a pas, avec ses sites ; « Essayer la recherche » dans l'administration (US-8.16, US-6.25, ADR-088). Essayé avec le vrai service, modèle choisi en comparant (`docs/11`)
 - [x] VIT-1 Tout le système plus rapide : pages lues en une fois, plusieurs travaux à la fois, réponses compressées, API sans arrêt, l'assistant dit ce qu'il fait (ADR-089)
 - [x] VOC-3o « Ouvre le devis », « ouvre la facture » : le PDF ; « modifie-le » ou « la page » : sa page (US-8.1, ADR-092)
+- [x] VOC-3p L'assistant fait tout ce qui se fait à l'écran, après validation : devis signé, fournisseurs, bons de commande, reste du CRM, dossiers, profil, utilisateurs, réglages ; un test compare le site et l'assistant (US-8.17, ADR-097). À essayer avec le vrai modèle
 - [ ] VOC-4 Trente questions types, limite de minutes
 
 ### Suite choisie par l'exploitant (25 décembre 2026), à concevoir avant de construire

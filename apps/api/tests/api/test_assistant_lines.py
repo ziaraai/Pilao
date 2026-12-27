@@ -387,8 +387,19 @@ def test_the_deposit_the_number_and_the_address_of_a_quote(
     made = a_quote(c)
     client = quote(c, made)["client_id"]
     c.post(f"/crm/clients/{client}/sites", json={"name": "Entrepôt", "city": "Bron"})
+    conversation = talk(c)
+    says(db, conversation, "demande un acompte à Dupont")
+    guessed = use(c, "draft_details", conversation, what="Dupont", deposit_percent=30)
+    assert not guessed["ok"] and "acompte" in guessed["facts"]["a_demander"]  # never the model's
+    says(db, conversation, "30 % d'acompte, numéro EG-118, à l'entrepôt")
     out = use(
-        c, "draft_details", what="Dupont", deposit_percent=30, number="EG-118", address="entrepôt"
+        c,
+        "draft_details",
+        conversation,
+        what="Dupont",
+        deposit_percent=30,
+        number="EG-118",
+        address="entrepôt",
     )
     assert out["ok"], out
     now = quote(c, made)
@@ -401,9 +412,10 @@ def test_the_deposit_the_number_and_the_address_of_a_quote(
 
     queue.drain_quotes(converter)
     assert stage(c, made, "sent").status_code == 200
-    conversation = talk(c)
+    says(db, conversation, "plutôt 20 % d'acompte")
     asked = use(c, "draft_details", conversation, what="Dupont", deposit_percent=20)
-    assert not asked["ok"] and "envoyé" in asked["facts"]["a_demander"], asked
+    question = asked["facts"]["a_demander"]
+    assert not asked["ok"] and "envoyé" in question and "acompte de 20 %" in question, asked
     says(db, conversation)
     assert use(c, "draft_details", conversation, what="Dupont", deposit_percent=20)["ok"]
     assert quote(c, made)["deposit_bp"] == 2000

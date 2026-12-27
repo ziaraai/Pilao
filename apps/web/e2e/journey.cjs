@@ -3557,6 +3557,52 @@ function fakeMicrophone() {
     "the client reads the quote on a phone without account, asks, signs with a finger; « Accepté », the signed copy to both, « À traiter »",
   );
 
+  // ADR-097: the assistant does what the screens do. The signed copy opens; a supplier is
+  // created, and its order placed, only after the « oui ».
+  await page.goto(`${WEB}/crm/commandes`);
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  await page.getByRole("button", { name: "Nouvelle conversation" }).click();
+  await order("crée le fournisseur Gants du Rhône, vente@gants.example");
+  await talk.getByText(/Gants du Rhône.*vente@gants\.example.*\?/).waitFor();
+  await page.getByRole("tab", { name: "Fournisseurs" }).click();
+  const newSupplier = page
+    .locator("main")
+    .getByText("Gants du Rhône")
+    .filter({ visible: true });
+  await page.locator("main").getByText("Hygiène Pro").first().waitFor();
+  if (await newSupplier.count())
+    throw new Error("the supplier is created before the yes");
+  await order("oui");
+  await newSupplier.first().waitFor({ timeout: 30000 }); // the page beside follows
+  await order("commande 3 gants nitrile à 6,50 euros chez Gants du Rhône");
+  await page.waitForURL(/\/crm\/commandes\/[0-9a-f-]+$/);
+  await page
+    .getByRole("heading", { name: "Brouillon de commande — Gants du Rhône" })
+    .waitFor();
+  await talk
+    .getByText(/Je passe la commande à Gants du Rhône \(19,50.€ HT\)/)
+    .waitFor();
+  await page.screenshot({ path: `${S}/assistant-commande.png` });
+  await order("oui");
+  await page
+    .getByRole("heading", { name: /^Commande BC-\d{4}-\d{4}$/ })
+    .waitFor({ timeout: 30000 });
+  await order(`montre-moi le devis signé ${firstNumber}`);
+  await page.waitForURL("**/fichier/*");
+  await onScreen(".page[data-page-number='1'] .textLayer span").waitFor({
+    timeout: 30000,
+  });
+  await page
+    .getByText(`Devis ${firstNumber} signé.pdf`)
+    .filter({ visible: true })
+    .first()
+    .waitFor();
+  await page.screenshot({ path: `${S}/assistant-devis-signe.png` });
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  step(
+    "the assistant does what the screens do: a supplier created and its order placed only after « oui », the page beside follows; the quote signed by the client opened",
+  );
+
   await admin.goto(`${WEB}/admin/reglages`);
   const smtp = admin.locator("#smtp");
   if (await smtp.getByRole("button", { name: "Changer de serveur" }).count())

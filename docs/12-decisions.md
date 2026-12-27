@@ -1244,3 +1244,20 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : demander à l'IA de choisir (payant, et une erreur ne s'explique pas) ; copier les deux listes chez nous (1,5 million de lignes à tenir à jour pour quelques recherches par jour) ; chercher à l'avance pour toutes les annonces (des milliers d'appels pour des annonces jamais ouvertes).
 - **Limites** : les petits marchés ne sont pas toujours publiés ; en 2024, le BOAMP ne donne presque jamais le titulaire dans ses avis ; la date de fin est calculée (signature + durée), sans les avenants non publiés.
 - **Statut** : fait.
+
+## ADR-097 — L'assistant fait tout ce qu'une personne fait à l'écran
+
+- **Date** : 2026-12-27
+- **Contexte** : l'exploitant a demandé le devis signé, puis la création d'un fournisseur : l'assistant ne savait pas. Demande : « qu'il ait accès à toutes les fonctionnalités », avec une validation. L'ADR-077 laissait à l'écran le profil, les réglages, les utilisateurs et la suppression d'un dossier.
+- **Décision** :
+  - **Tout ce qui se change à l'écran a son outil.** Un test compare chaque route qui écrit avec la liste des outils (`tests/api/test_assistant_covers_the_site.py`) : une nouvelle route le fait échouer tant qu'un outil ne la fait pas, ou que la raison de la laisser à l'écran n'est pas écrite.
+  - **Restent à l'écran**, avec leur raison : les mots de passe (jamais dits dans une conversation), la fermeture du compte et l'export de toutes les données, les imports de grands tableaux (relus ligne à ligne), l'envoi d'un gros DCE en morceaux.
+  - **Le « oui » d'abord** (`app/domain/consent.py`, ADR-077) pour ce qui part, ne se rattrape pas ou engage l'entreprise : envoyer, supprimer, passer une commande, inviter ou retirer une personne, changer l'identité de l'entreprise ou un réglage, dépenser des crédits qui n'ont pas été demandés. Le reste se fait tout de suite.
+  - **Les mêmes services que les écrans**, donc les mêmes contrôles, les mêmes droits et le même journal. Un compte sans « Voit les prix » n'a ni fournisseurs, ni commandes, ni prix ; les utilisateurs se gèrent seulement par un administrateur.
+  - **Deux sortes d'outils** : les courants, donnés avec leurs arguments ; les autres (`rare`) en une ligne. Appelé sans rien, un outil rare dit ce qu'il prend (`a_lui_donner`), puis fait. La question envoyée au modèle reste courte, et les ordres de tous les jours aussi rapides qu'avant.
+  - **Jamais un prix inventé** : un prix écrit dans la liste de prix, une commande ou une facture doit avoir été dit par la personne (`ask.told`).
+  - **Le devis signé** s'ouvre en PDF (la copie signée par le client). Le lien du client s'affiche à l'écran, jamais dans le journal de l'assistant.
+- **Toujours non** : signer, remplir la déclaration sur l'honneur, déposer une offre.
+- **Alternatives écartées** : un outil général « appelle cette page » (le modèle choisirait lui-même quoi écrire, sans question ni contrôle propres à l'action) ; donner les arguments de tous les outils à chaque question (réponse plus lente et plus chère).
+- **Limites** : un outil rare demande un tour de plus. Le choix du bon outil dépend du modèle : à essayer avec le vrai modèle.
+- **Statut** : fait.
