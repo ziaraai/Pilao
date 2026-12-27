@@ -57,20 +57,24 @@ def _name(path: str) -> str:
     return path.rsplit("/", 1)[-1]
 
 
-def acts_of(db: Session, bid: Bid) -> list[DceFile]:
-    """The acts of the latest DCE, the Word one before its PDF twin, the ones of the lots of the
-    dossier first."""
-    version = db.scalars(
-        select(DceVersion)
+def current_files(db: Session, bid: Bid) -> list[DceFile]:
+    """The files of the latest DCE."""
+    latest = (
+        select(DceVersion.id)
         .where(DceVersion.bid_id == bid.id, DceVersion.status == "ready")
         .order_by(DceVersion.version.desc())
         .limit(1)
-    ).first()
-    if version is None:
-        return []
+    )
+    files = select(DceFile).where(DceFile.dce_version_id == latest.scalar_subquery())
+    return list(db.scalars(files.order_by(DceFile.path)))
+
+
+def acts_of(db: Session, bid: Bid) -> list[DceFile]:
+    """The acts of the latest DCE, the Word one before its PDF twin, the ones of the lots of the
+    dossier first."""
     found = [
         f
-        for f in db.scalars(select(DceFile).where(DceFile.dce_version_id == version.id))
+        for f in current_files(db, bid)
         if is_act(f.path, f.detected_kind, f.kind_source, f.kind_confirmed)
     ]
     best: dict[str, DceFile] = {}

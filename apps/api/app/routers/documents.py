@@ -24,8 +24,10 @@ from app.schemas.documents import (
     ExportIn,
     GeneratedDocumentOut,
     MissingRequirement,
+    PiecePartOut,
+    RequiredPieceOut,
 )
-from app.services import commitment, document_answers, exports
+from app.services import commitment, document_answers, exports, required_pieces
 from app.services import documents as svc
 from app.services.missing import latest_documents
 from app.storage.objects import ObjectStorage, get_storage
@@ -164,6 +166,21 @@ def fill_commitment(
     act = commitment.find(db, bid, dce_file_id)
     doc = commitment.generate(db, ctx.org, ctx.user, bid, act, storage)
     return _act_out(db, bid, act, doc, ctx.user.can_see_prices)
+
+
+@router.get("/bids/{bid_id}/pieces")
+def list_pieces(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> list[RequiredPieceOut]:
+    """ADR-098: the pieces the RC asks for, and where each one stands."""
+    pieces = required_pieces.pieces_of(db, ctx.org, _bid(db, bid_id), ctx.user.can_see_prices)
+    return [
+        RequiredPieceOut(
+            name=p.name,
+            phase=p.phase,
+            state=p.state,
+            parts=[PiecePartOut(**asdict(part)) for part in p.parts],
+        )
+        for p in pieces
+    ]
 
 
 def _memoir(db: ScopedDb, memoir_id: uuid.UUID) -> Memoir:

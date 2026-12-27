@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.domain.missing import MissingKind
+from app.domain.required_pieces import Part, State
 
 
 class DocumentLineOut(BaseModel):
@@ -77,6 +78,28 @@ class CommitmentOut(BaseModel):
     latest: GeneratedDocumentOut | None
     amount: CommitmentAmountOut | None  # none: not filled, no amount asked, or prices not seen
     notes: list[str]  # what the company does itself in it
+
+
+class PiecePartOut(BaseModel):
+    """What Pilao knows of a piece, or of one of the papers it is made of (ADR-098)."""
+
+    part: Part
+    label: str
+    state: State
+    count: int | None = None  # the answers still missing
+    detail: str | None = None
+    kind: str | None = None  # the document Pilao fills, to go to it
+    dce_file_id: uuid.UUID | None = None  # the act of the DCE
+    file_id: uuid.UUID | None = None  # the file to open: filled, or the buyer's own
+
+
+class RequiredPieceOut(BaseModel):
+    """A piece the RC asks for, and where it stands."""
+
+    name: str
+    phase: str
+    state: State  # the first thing to do among its parts
+    parts: list[PiecePartOut]
 
 
 class ExportIn(BaseModel):
