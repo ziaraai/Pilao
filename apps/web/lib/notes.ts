@@ -6,7 +6,8 @@ import { visitSetAside } from "@/lib/analysis-comments";
 import { dayMonth, daysLeftText, euros, shortTitle } from "@/lib/dossier";
 import { formatDateTime } from "@/lib/format";
 import { VERDICT } from "@/lib/labels";
-import type { Analysis, Source } from "@/lib/types";
+import { pieceBadges } from "@/lib/pieces";
+import type { Analysis, RequiredPiece, Source } from "@/lib/types";
 
 export type NoteTone = "neutral" | "ok" | "info" | "warning" | "danger";
 
@@ -43,7 +44,12 @@ function when(text: string): string {
   return isDate(text) ? formatDateTime(text) : text;
 }
 
-export function analysisNotes(a: Analysis, now: Date): Note[] {
+export function analysisNotes(
+  a: Analysis,
+  now: Date,
+  /** Where each piece stands (ADR-098). */
+  pieces: RequiredPiece[] = [],
+): Note[] {
   const notes: Note[] = [];
   const add = (
     key: string,
@@ -230,10 +236,15 @@ export function analysisNotes(a: Analysis, now: Date): Note[] {
       docs.filter((d) => s.includes(d.status)).length;
     const missing = count("missing");
     const renew = count("expires_before_deadline", "expired");
+    const standing = pieces.length
+      ? pieceBadges(pieces).map((b) => b.label)
+      : [
+          missing ? plural(missing, "manquante", "manquantes") : null,
+          renew ? `${renew} à renouveler` : null,
+        ];
     const parts = [
       plural(docs.length, "pièce demandée", "pièces demandées"),
-      missing ? plural(missing, "manquante", "manquantes") : null,
-      renew ? `${renew} à renouveler` : null,
+      ...standing,
     ].filter((v): v is string => !!v);
     add(
       "pieces",

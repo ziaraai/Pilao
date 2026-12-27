@@ -18,10 +18,10 @@ DISCLAIMER = (
 
 # Loose names of documents in a RC -> compliance vault kind.
 _DOC_PATTERNS: tuple[tuple[str, str], ...] = (
-    ("urssaf_vigilance", r"urssaf|vigilance"),
+    ("urssaf_vigilance", r"urssaf|vigilance|\b(attestation|certificat)s? sociales?\b"),
     ("kbis", r"kbis|extrait k\b|registre du commerce"),
     ("rne_certificate", r"\brne\b|registre national des entreprises"),
-    ("tax_compliance", r"fiscal|impots|dgfip|regularite fiscale"),
+    ("tax_compliance", r"fiscal|fiscaux|impots|dgfip"),
     ("insurance_decennale", r"decennale"),
     ("insurance_rc_pro", r"responsabilite civile|rc pro|assurance"),
     ("cibtp_certificate", r"cibtp|conges payes"),
@@ -38,6 +38,20 @@ def compliance_kind_for(name: str, declared: str | None) -> str | None:
         if re.search(pattern, normalized):
             return kind
     return None
+
+
+_TAX = re.compile(r"\bfisca\w+|\bimpots?\b|\bdgfip\b")
+_SOCIAL = re.compile(r"\burssaf\b|\bvigilance\b|(?<!siege )\bsocia(l|le|les|ux)\b")
+_BOTH = {"tax_compliance": "Attestation fiscale", "urssaf_vigilance": "Attestation URSSAF"}
+
+
+def compliance_kinds_for(name: str, declared: str | None) -> tuple[str, ...]:
+    """« Attestations fiscales et sociales » is one line of the RC, and two papers."""
+    kind = compliance_kind_for(name, declared)
+    said = _norm(name)
+    if kind in _BOTH and _TAX.search(said) and _SOCIAL.search(said):
+        return tuple(_BOTH)
+    return (kind,) if kind else ()
 
 
 @dataclass(frozen=True)
@@ -57,6 +71,40 @@ class DocumentCheck:
 
 
 _STATUS_RANK = {"valid": 0, "expiring": 1, "pending_review": 2, "mismatch": 3, "expired": 4}
+# of two papers asked together, the first to look after
+_WORST = ("missing", "expired", "mismatch", "expires_before_deadline", "unconfirmed", "available")
+
+
+def _check_paper(kind: str, vault: list[VaultEntry], deadline: datetime | None) -> tuple[str, str]:
+    """Kbis and RNE certificate are interchangeable here (open question Q2: some buyers may
+    still insist on a Kbis)."""
+    register = ("kbis", "rne_certificate")
+    accepted = register if kind in register else (kind,)
+    # Among usable documents, the one valid the longest (a renewed attestation next to
+    # the old one); no end date means no expiry.
+    candidates = sorted(
+        (v for v in vault if v.kind in accepted),
+        key=lambda v: (
+            0 if v.status in ("valid", "expiring") else _STATUS_RANK.get(v.status, 9),
+            -(v.valid_until or date.max).toordinal(),
+        ),
+    )
+    if not candidates:
+        return "missing", "Absent du coffre-fort."
+    best = candidates[0]
+    if best.status == "pending_review":
+        return "unconfirmed", "Déposé mais pas encore confirmé."
+    if best.status == "mismatch":
+        return "mismatch", "Le SIREN du document ne correspond pas."
+    if best.status not in ("valid", "expiring"):
+        return "expired", "Expiré : à renouveler."
+    if deadline and best.valid_until and best.valid_until < deadline.date():
+        return (
+            "expires_before_deadline",
+            f"Expire le {best.valid_until:%d/%m/%Y}, avant la date limite de remise.",
+        )
+    note = " (attestation RNE : vérifiez que l'acheteur l'accepte)" if best.kind != kind else ""
+    return "available", f"Disponible dans le coffre-fort{note}."
 
 
 def check_documents(
@@ -64,69 +112,25 @@ def check_documents(
     vault: list[VaultEntry],
     deadline: datetime | None,
 ) -> list[DocumentCheck]:
-    """``required`` = [(name, phase, declared kind)]. Kbis and RNE certificate are
-    interchangeable here (open question Q2: some buyers may still insist on a Kbis)."""
+    """``required`` = [(name, phase, declared kind)]."""
     checks = []
     for name, phase, declared in required:
-        kind = compliance_kind_for(name, declared)
-        if kind is None:
+        kinds = compliance_kinds_for(name, declared)
+        if not kinds:
             checks.append(
                 DocumentCheck(name, phase, None, "to_prepare", "Pièce à préparer pour ce dossier.")
             )
             continue
-        accepted = {kind} | (
-            {"kbis", "rne_certificate"} if kind in ("kbis", "rne_certificate") else set()
-        )
-        # Among usable documents, the one valid the longest (a renewed attestation next to
-        # the old one); no end date means no expiry.
-        candidates = sorted(
-            (v for v in vault if v.kind in accepted),
-            key=lambda v: (
-                0 if v.status in ("valid", "expiring") else _STATUS_RANK.get(v.status, 9),
-                -(v.valid_until or date.max).toordinal(),
-            ),
-        )
-        best = candidates[0] if candidates else None
-        if best is None:
-            checks.append(DocumentCheck(name, phase, kind, "missing", "Absent du coffre-fort."))
-        elif best.status in ("valid", "expiring"):
-            if deadline and best.valid_until and best.valid_until < deadline.date():
-                checks.append(
-                    DocumentCheck(
-                        name,
-                        phase,
-                        kind,
-                        "expires_before_deadline",
-                        f"Expire le {best.valid_until:%d/%m/%Y}, avant la date limite de remise.",
-                    )
-                )
-            else:
-                note = (
-                    " (attestation RNE : vérifiez que l'acheteur l'accepte)"
-                    if best.kind != kind
-                    else ""
-                )
-                checks.append(
-                    DocumentCheck(
-                        name,
-                        phase,
-                        kind,
-                        "available",
-                        "Disponible dans le coffre-fort" + note + ".",
-                    )
-                )
-        elif best.status == "pending_review":
-            checks.append(
-                DocumentCheck(name, phase, kind, "unconfirmed", "Déposé mais pas encore confirmé.")
+        papers = {kind: _check_paper(kind, vault, deadline) for kind in kinds}
+        kind = min(papers, key=lambda k: _WORST.index(papers[k][0]))
+        status, detail = papers[kind]
+        if len(papers) > 1 and status != "available":
+            detail = " ".join(
+                f"{_BOTH[k]} : {said}"
+                for k, (state, said) in papers.items()
+                if state != "available"
             )
-        elif best.status == "mismatch":
-            checks.append(
-                DocumentCheck(
-                    name, phase, kind, "mismatch", "Le SIREN du document ne correspond pas."
-                )
-            )
-        else:
-            checks.append(DocumentCheck(name, phase, kind, "expired", "Expiré : à renouveler."))
+        checks.append(DocumentCheck(name, phase, kind, status, detail))
     return checks
 
 

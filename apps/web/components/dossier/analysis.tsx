@@ -32,7 +32,14 @@ import {
   REQUIREMENT_CATEGORY,
   type Tone,
 } from "@/lib/labels";
-import type { Analysis, AnalysisChange, Source, Sourced } from "@/lib/types";
+import { pieceStanding } from "@/lib/pieces";
+import type {
+  Analysis,
+  AnalysisChange,
+  RequiredPiece,
+  Source,
+  Sourced,
+} from "@/lib/types";
 
 const working = (a: Analysis) =>
   a.status === "pending" || a.status === "processing";
@@ -129,6 +136,21 @@ function NoteList({ notes }: { notes: Note[] }) {
   );
 }
 
+/** Where a piece stands; the vault alone while the pieces are being read. */
+function PieceBadge({
+  doc,
+  piece,
+}: {
+  doc: Analysis["documents"][number];
+  piece?: RequiredPiece;
+}) {
+  const { label, tone } =
+    piece?.name === doc.name
+      ? pieceStanding(piece)
+      : (DOC_CHECK[doc.status] ?? { label: doc.status });
+  return <Badge tone={tone}>{label}</Badge>;
+}
+
 const CHANGE: Record<AnalysisChange["kind"], { label: string; tone: Tone }> = {
   new: { label: "Nouveau", tone: "info" },
   changed: { label: "Changé", tone: "warning" },
@@ -178,8 +200,11 @@ export function AnalysisSection({
   onReady,
   openAnchor,
   dceReady = false,
+  pieces,
 }: {
   bidId: string;
+  /** Where each piece the RC asks for stands (ADR-098): shared with the « Documents » step. */
+  pieces?: RequiredPiece[];
   onReady?: () => void;
   /** The DCE is read: the analysis can be launched (it waits for the go, 23/11). */
   dceReady?: boolean;
@@ -310,7 +335,7 @@ export function AnalysisSection({
   const ki = d.key_info;
   const g = a.go_no_go;
   const fa = a.framework_amounts;
-  const sum = blockSummaries(a);
+  const sum = blockSummaries(a, pieces);
   const isOpen = (id: BlockId) => open.has(id);
   const toggle = (id: BlockId) =>
     setOpen((prev) => {
@@ -339,7 +364,7 @@ export function AnalysisSection({
   const weights = d.award_criteria.map((c) => c.weight_pct ?? 0);
   const total = weights.reduce((x, y) => x + y, 0);
 
-  const notes = analysisNotes(a, new Date());
+  const notes = analysisNotes(a, new Date(), pieces);
   const comments = {
     bidId,
     comments: a.comments,
@@ -687,9 +712,7 @@ export function AnalysisSection({
                     </td>
                     <td className="px-3 py-2 text-slate-600">{doc.phase}</td>
                     <td className="px-3 py-2">
-                      <Badge tone={DOC_CHECK[doc.status]?.tone}>
-                        {DOC_CHECK[doc.status]?.label ?? doc.status}
-                      </Badge>
+                      <PieceBadge doc={doc} piece={pieces?.[i]} />
                     </td>
                   </tr>
                 ))}

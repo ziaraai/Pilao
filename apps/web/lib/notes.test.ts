@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { blockSummaries } from "@/lib/dossier";
 import { analysisNotes } from "@/lib/notes";
 import { analysis, SRC } from "@/lib/test-fixtures";
 
@@ -88,6 +89,35 @@ describe("the analysis as short notes", () => {
       text: "3 pièces demandées · 1 manquante · 1 à renouveler",
       tone: "danger",
     });
+  });
+
+  it("says of the pieces what the « Documents » step says (ADR-098)", () => {
+    const doc = (name: string, status: string) => ({
+      name,
+      phase: "candidature",
+      compliance_kind: null,
+      status,
+      detail: "",
+    });
+    const documents = [doc("DC1", "to_prepare"), doc("Kbis", "available")];
+    const pieces = documents.map(({ name, phase, status }) => ({
+      name,
+      phase,
+      state: status === "available" ? ("ready" as const) : ("sign" as const),
+      parts: [],
+    }));
+    const a = analysis({ documents });
+    expect(
+      analysisNotes(a, NOW, pieces).find((n) => n.label === "Pièces")?.text,
+    ).toBe("2 pièces demandées · 1 à signer · 1 prête");
+    expect(blockSummaries(a, pieces).documents.badges).toEqual([
+      { label: "1 à signer", tone: "neutral" },
+      { label: "1 prête", tone: "neutral" },
+    ]);
+    expect(blockSummaries(a).documents.badges).toEqual([
+      { label: "1 à préparer", tone: "neutral" },
+      { label: "1 prête", tone: "neutral" },
+    ]);
   });
 
   it("never breaks on a date written in words", () => {

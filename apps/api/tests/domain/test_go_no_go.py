@@ -25,6 +25,9 @@ DEADLINE = NOW + timedelta(days=30)
         ("Attestation d'assurance décennale", None, "insurance_decennale"),
         ("Attestation d'assurance responsabilité civile", None, "insurance_rc_pro"),
         ("Certificat CIBTP", None, "cibtp_certificate"),
+        ("Certificats fiscaux et sociaux (NOTI2)", None, "tax_compliance"),
+        ("Attestation sociale de moins de six mois", None, "urssaf_vigilance"),
+        ("Clause sociale d'insertion", None, None),
         ("DC1 - lettre de candidature", None, None),
         ("Mémoire technique", None, None),
         ("Peu importe", "tax_compliance", "tax_compliance"),  # the model's hint wins if valid
@@ -58,6 +61,36 @@ def test_check_documents_statuses() -> None:
     assert checks["Extrait Kbis"].status == "available" and "RNE" in checks["Extrait Kbis"].detail
     assert checks["Assurance décennale"].status == "missing"
     assert checks["DC1"].status == "to_prepare"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Attestations fiscales et sociales",
+        "Certificats fiscaux et sociaux (NOTI2)",
+        "Attestation URSSAF et attestation des impôts",
+    ],
+)
+def test_a_line_that_asks_for_two_attestations_needs_both(name: str) -> None:
+    tax = VaultEntry("tax_compliance", "valid", None)
+    urssaf = VaultEntry("urssaf_vigilance", "valid", date(2027, 3, 1))
+
+    def said(*vault: VaultEntry) -> tuple[str, str]:
+        [check] = check_documents([(name, "candidature", None)], list(vault), DEADLINE)
+        return check.status, check.detail
+
+    assert said(tax, urssaf) == ("available", "Disponible dans le coffre-fort.")
+    assert said(tax) == ("missing", "Attestation URSSAF : Absent du coffre-fort.")
+    assert said(urssaf) == ("missing", "Attestation fiscale : Absent du coffre-fort.")
+    assert said()[0] == "missing" and "fiscale" in said()[1] and "URSSAF" in said()[1]
+
+
+def test_the_head_office_is_not_a_social_attestation() -> None:
+    name = "Attestation fiscale du siège social"
+    [check] = check_documents(
+        [(name, "candidature", None)], [VaultEntry("tax_compliance", "valid", None)], DEADLINE
+    )
+    assert check.status == "available"
 
 
 def inputs(**kw: object) -> Inputs:

@@ -164,6 +164,7 @@ def test_the_amount_is_the_one_of_the_price_file(
         "price_ht_cents": 3_980_000,
         "price_file": "26_AE_Anx1_DQE.xlsx",
         "note": None,
+        "typed_key": None,
     }
     assert "Montant hors TVA : 39\u00a0800,00 €" in words(storage, db, act)
     assert lines(act)[marker_key(AMOUNT)]["source"] == "26_AE_Anx1_DQE.xlsx"
@@ -183,7 +184,7 @@ def test_the_amount_is_the_one_of_the_price_file(
     assert put(c, bid, {"key": marker_key(AMOUNT), "answer": "trente"}).status_code == 422
     answer(c, bid, marker_key(AMOUNT), "39 000")
     [act] = acts(c, bid)
-    assert act["amount"]["state"] == "gap"
+    assert act["amount"]["state"] == "gap" and act["amount"]["typed_key"] == marker_key(AMOUNT)
     assert "Montant hors TVA : 39\u00a0000,00 €" in words(storage, db, act)
 
 

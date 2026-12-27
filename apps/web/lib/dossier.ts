@@ -6,8 +6,9 @@
 import { visitSetAside } from "@/lib/analysis-comments";
 import { movedLater } from "@/lib/deadline";
 import { VERDICT } from "@/lib/labels";
-import type { Analysis, Bid, MemoirVersion } from "@/lib/types";
 import { missingSummary } from "@/lib/missing";
+import { pieceBadges } from "@/lib/pieces";
+import type { Analysis, Bid, MemoirVersion, RequiredPiece } from "@/lib/types";
 
 /** The steps of a dossier (ADR-053; ``?onglet=`` keeps these names). */
 export type TabId =
@@ -289,6 +290,8 @@ function plural(n: number, one: string, many: string): string {
 
 export function blockSummaries(
   analysis: Analysis,
+  /** Where each piece stands (ADR-098): the same words as the « Documents » step. */
+  pieces: RequiredPiece[] = [],
 ): Record<BlockId, BlockSummary> {
   const data = analysis.data;
   const g = analysis.go_no_go;
@@ -321,9 +324,10 @@ export function blockSummaries(
     : [];
 
   const docs = analysis.documents;
+  const docBadges: BlockSummary["badges"] = pieceBadges(pieces);
+  const checked = pieces.length ? [] : docs; // before the pieces are read: the vault alone
   const count = (...statuses: string[]) =>
-    docs.filter((d) => statuses.includes(d.status)).length;
-  const docBadges: BlockSummary["badges"] = [];
+    checked.filter((d) => statuses.includes(d.status)).length;
   const missing = count("missing");
   const renew = count("expires_before_deadline", "expired");
   const confirm = count("unconfirmed", "mismatch");

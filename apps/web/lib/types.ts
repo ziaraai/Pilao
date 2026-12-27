@@ -631,6 +631,8 @@ export type GeneratedDocument = {
   created_at: string;
   /** The pre-filled documents: what they ask and what they say (ADR-078). */
   lines?: DocumentLine[];
+  /** It holds the prices, that this account does not see: no file. */
+  prices_hidden?: boolean;
 };
 /** A line of DC1, DC2…: missing (no value), or filled and possible to correct. */
 export type DocumentLine = {
@@ -654,6 +656,58 @@ export type DocumentKind = {
   label: string;
   description: string;
   latest: GeneratedDocument | null;
+};
+/** The amount written in the buyer's act against the one of the price file (ADR-098). */
+export type CommitmentAmount = {
+  state: "same" | "gap" | "no_file" | "to_price" | "no_total" | "several";
+  act_ht_cents: number | null;
+  price_ht_cents: number | null;
+  price_file: string | null;
+  note: string | null;
+  /** The company typed the amount: the answer to take back to follow the price file. */
+  typed_key: string | null;
+};
+/** An « acte d'engagement » of the DCE, and the one Pilao filled. */
+export type Commitment = {
+  dce_file_id: string;
+  /** The buyer's own file. */
+  file_id: string;
+  name: string;
+  lot: string | null;
+  /** Of a lot the company does not answer. */
+  other_lot: boolean;
+  latest: GeneratedDocument | null;
+  amount: CommitmentAmount | null;
+  /** What the company does itself in it. */
+  notes: string[];
+};
+export type PieceState =
+  | "check"
+  | "fill"
+  | "complete"
+  | "hand"
+  | "join"
+  | "wait"
+  | "sign"
+  | "maybe"
+  | "ready";
+export type PiecePart = {
+  part: string;
+  label: string;
+  state: PieceState;
+  count: number | null;
+  detail: string | null;
+  /** The document Pilao fills: DC1, DC2…, « commitment ». */
+  kind: string | null;
+  dce_file_id: string | null;
+  file_id: string | null;
+};
+/** A piece the RC asks for, and where it stands (ADR-098). */
+export type RequiredPiece = {
+  name: string;
+  phase: string;
+  state: PieceState;
+  parts: PiecePart[];
 };
 export type ExportCheck = {
   warnings: string[];

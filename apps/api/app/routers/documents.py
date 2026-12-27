@@ -136,6 +136,9 @@ def _act_out(
     db: ScopedDb, bid: Bid, act: DceFile, doc: GeneratedDocument | None, sees_prices: bool
 ) -> CommitmentOut:
     amount = commitment.amount_of(db, bid, act, doc) if doc is not None and sees_prices else None
+    typed = (
+        document_answers.AMOUNT_KEY if document_answers.AMOUNT_KEY in bid.document_answers else None
+    )
     return CommitmentOut(
         dce_file_id=act.id,
         file_id=act.file_id,
@@ -143,7 +146,9 @@ def _act_out(
         lot=act_lot(act.path),
         other_lot=commitment.other_lot(bid, act),
         latest=document_out(db, doc, sees_prices) if doc is not None else None,
-        amount=CommitmentAmountOut(**asdict(amount)) if amount is not None else None,
+        amount=(
+            CommitmentAmountOut(**asdict(amount), typed_key=typed) if amount is not None else None
+        ),
         notes=list(doc.meta.get("notes") or []) if doc is not None else [],
     )
 

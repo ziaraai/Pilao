@@ -40,7 +40,7 @@ import { formatDateTime } from "@/lib/format";
 import { guideSteps, nextStep, stepFromQuery } from "@/lib/guide";
 import { useAction, useApi } from "@/lib/hooks";
 import { BID_STATUS } from "@/lib/labels";
-import type { Analysis, Bid, QuoteState } from "@/lib/types";
+import type { Analysis, Bid, QuoteState, RequiredPiece } from "@/lib/types";
 
 /** Reminders under the next step: a few, the rest stays in the analysis. */
 const REMINDERS = 3;
@@ -71,6 +71,12 @@ function Dossier() {
       ? `/bids/${id}/analysis`
       : null,
     (a) => a.status === "pending" || a.status === "processing",
+  );
+  // where each piece the RC asks for stands: the analysis and the documents say the same
+  const pieces = useApi<RequiredPiece[]>(
+    !consultation && facts.data?.status === "ready"
+      ? `/bids/${id}/pieces`
+      : null,
   );
   const [analysisKey, setAnalysisKey] = useState(0);
   const [memoirKey, setMemoirKey] = useState(0);
@@ -128,6 +134,7 @@ function Dossier() {
     );
     bid.reload(); // the steps follow the work done in the open one
     if (consultation) quote.reload();
+    else pieces.reload();
   }
 
   function reveal(targetId: string, focus: boolean) {
@@ -315,7 +322,9 @@ function Dossier() {
                 bidId={id}
                 openAnchor={target?.focus ? target : undefined}
                 dceReady={!!b.progress?.dce_ready}
+                pieces={pieces.data}
                 onReady={() => {
+                  pieces.reload();
                   bid.reload(); // the analysis pre-fills buyer and deadline
                   facts.reload(); // and the key facts at the top
                   setMemoirKey((k) => k + 1); // and unlocks the memoir outline
@@ -326,7 +335,10 @@ function Dossier() {
               <MemoirSection
                 key={`memoir-${analysisKey}-${memoirKey}`}
                 bidId={id}
-                onChanged={() => bid.reload()}
+                onChanged={() => {
+                  bid.reload();
+                  pieces.reload();
+                }}
               />
             </TabPanel>
             <TabPanel id="prix" active={step === "prix"}>
@@ -336,7 +348,12 @@ function Dossier() {
               <DocumentsSection
                 key={`documents-${analysisKey}-${memoirKey}`}
                 bidId={id}
-                onChanged={() => bid.reload()}
+                pieces={pieces.data}
+                onStep={open}
+                onChanged={() => {
+                  bid.reload();
+                  pieces.reload();
+                }}
               />
             </TabPanel>
             <TabPanel id="export" active={step === "export"}>

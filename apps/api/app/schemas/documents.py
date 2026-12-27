@@ -65,6 +65,7 @@ class CommitmentAmountOut(BaseModel):
     price_ht_cents: int | None
     price_file: str | None
     note: str | None  # what to do, in words
+    typed_key: str | None = None  # the company typed the amount: the answer to take back
 
 
 class CommitmentOut(BaseModel):
