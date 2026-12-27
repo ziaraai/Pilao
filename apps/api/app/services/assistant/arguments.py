@@ -103,6 +103,7 @@ class RecordToOpen(Record):
         description="Devis, facture, commande : true seulement pour le modifier, le mettre à "
         "jour, ou si la personne dit « la page » ; sinon il s'ouvre en PDF.",
     )
+    signed: Yes = Field(default=False, description="true : la copie du devis signée par le client.")
 
 
 class Tender(Arguments):
@@ -562,6 +563,7 @@ class FileToOpen(Arguments):
     words: Words | None = Field(
         default=None, description="Sinon, un ou deux mots à trouver : ouvre à leur page."
     )
+    signed: Yes = Field(default=False, description="true : la copie du devis signée par le client.")
 
 
 class WebSearch(Arguments):
@@ -639,13 +641,23 @@ class DraftInvoice(Arguments):
 
 class QuoteStep(Arguments):
     what: Words = Field(description=WHAT)
-    step: Literal["sent", "accepted", "lost", "draft", "copy", "delete", "project", "contract"] = (
-        Field(
-            description="sent : remis au client autrement que par Pilao ; accepted ; lost ; "
-            "draft : le remettre en brouillon ; copy : en faire un nouveau, pareil ; delete : "
-            "supprimer un brouillon ; project : planifier son chantier ; contract : en faire un "
-            "contrat d'entretien."
-        )
+    step: Literal[
+        "link",
+        "sent",
+        "accepted",
+        "lost",
+        "draft",
+        "answered",
+        "copy",
+        "delete",
+        "project",
+        "contract",
+    ] = Field(
+        description="link : l'envoyer au client par SMS ou WhatsApp ; sent : remis au client "
+        "autrement que par Pilao ; accepted ; lost ; draft : le remettre en brouillon ; answered : "
+        "la personne a répondu aux questions du client ; copy : en faire un nouveau, pareil ; "
+        "delete : supprimer un brouillon ; project : planifier son chantier ; contract : en faire "
+        "un contrat d'entretien."
     )
     reason: Literal["price", "delay", "competitor", "no_follow_up", "other"] | None = Field(
         default=None,

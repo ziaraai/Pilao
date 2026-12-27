@@ -11,7 +11,7 @@ from app.db.models import CrmClient
 from app.domain.assistant import euros, long_day, number_said
 from app.domain.crm import normalize_name
 from app.domain.crm_billing import round_cents
-from app.schemas.assistant import ToolOut
+from app.schemas.assistant import CardOut, ToolOut
 from app.schemas.crm import ContractIn, QuoteCopyIn, StageIn
 from app.schemas.crm_billing import MarkSentIn, PaymentIn
 from app.schemas.crm_execution import AgentIn, ProductIn, ProjectIn
@@ -26,6 +26,7 @@ from app.services import (
     crm_quotes,
     crm_stock,
     crm_team,
+    quote_links,
 )
 from app.services.assistant import arguments as arg
 from app.services.assistant import consent
@@ -79,10 +80,42 @@ def _from_quote(ask: Asker, item: SearchItemOut, step: str) -> ToolOut:
     return done(ask, "contract", contract.id, text or "Déjà créé.")
 
 
+def _link(ask: Asker, item: SearchItemOut) -> ToolOut:
+    """By SMS or WhatsApp, the message leaves from the person's own phone: a card holds the
+    buttons. The address of the client's page is made when one is touched, never kept here."""
+    quote = crm_quotes.get_quote(ask.db, item.id)
+    if quote.stage == "accepted":
+        return asks("Ce devis est déjà accepté : que faut-il envoyer au client ?", item)
+    quote_links.can_share(ask.db, quote)
+    share = CardOut(
+        kind="share",
+        id=quote.id,
+        title=f"Envoyer le devis {quote.number}",
+        detail=quote.number,
+        href=item.href,
+    )
+    text = "Le message est prêt, avec le lien du devis : touchez « SMS » ou « WhatsApp »."
+    return ToolOut(ok=True, facts={"fait": text, "devis": item.title}, cards=[share])
+
+
+def _answered(ask: Asker, item: SearchItemOut) -> ToolOut:
+    client = crm_quotes.one_quote(ask.db, item.id).client
+    waiting = [q for q in (client.questions if client else []) if q.answered_at is None]
+    if not waiting:
+        return asks("Le client n'a aucune question sans réponse sur ce devis. Lequel ?", item)
+    for q in waiting:
+        quote_links.question_answered(ask.db, ask.user, item.id, q.id)
+    return done(ask, "quote", item.id, "Noté : vous avez répondu au client.")
+
+
 def change_quote(ask: Asker, args: arg.QuoteStep) -> ToolOut:
     item = one_of(ask, args.what, ["quote"])
     if isinstance(item, ToolOut):
         return item
+    if args.step == "link":
+        return _link(ask, item)
+    if args.step == "answered":
+        return _answered(ask, item)
     if args.step in ("project", "contract"):
         return _from_quote(ask, item, args.step)
     if args.step == "copy":

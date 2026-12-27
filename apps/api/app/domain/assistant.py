@@ -207,6 +207,26 @@ def said_words(text: str) -> str:
     return " ".join(w for w in words if w not in _FILLER) or " ".join(words)
 
 
+_SIGN = r"sign[éèe](?:es|e|s)?"
+_SIGNED = re.compile(rf"\b{_SIGN}\b", re.IGNORECASE)
+_NOT_SIGNED = re.compile(rf"\b(?:non|pas(?:\s+encore)?)\s+{_SIGN}\b", re.IGNORECASE)
+_SIGNATURE = re.compile(
+    rf"(?:\b(?:l[ae]\s+)?(?:copie|version|exemplaire)\s+)?\b{_SIGN}\b"
+    r"(?:\s+par(?:\s+l[ea]\s+cliente?)?\b)?",
+    re.IGNORECASE,
+)
+
+
+def signed_said(text: str) -> bool:
+    """« le devis signé »: the copy its client signed."""
+    return bool(_SIGNED.search(text)) and not _NOT_SIGNED.search(text)
+
+
+def unsigned(text: str) -> str:
+    """The same words without the signature: they name the record."""
+    return " ".join(_SIGNATURE.sub(" ", text).split())
+
+
 # how each kind of record is called; « marché » and « offre » alone are said of anything
 _KINDS = {
     "quote": ("devis",),

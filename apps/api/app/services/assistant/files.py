@@ -16,8 +16,9 @@ from app.db.models import (
     File,
     GeneratedDocument,
     Quote,
+    QuoteLink,
 )
-from app.domain.assistant import kind_said
+from app.domain.assistant import kind_said, signed_said, this_one, unsigned, written_day
 from app.domain.dce import normalize
 from app.domain.page_search import stems
 from app.exports.dc_forms import PROOF_LABELS
@@ -27,7 +28,9 @@ from app.services.assistant import arguments as arg
 from app.services.assistant.asker import Asker
 from app.services.assistant.dossier import cards_of, file_name, files_of, pieces_named
 from app.services.assistant.facts import said
-from app.services.assistant.records import card, doubt, pick
+from app.services.assistant.records import Picked, card, doubt, looked_at, pick
+from app.services.crm_search import by_kind
+from app.services.documents import PARIS
 
 # what Pilao makes for a dossier: its name, and the words that name it
 _MADE = {
@@ -87,6 +90,79 @@ def opened(ask: Asker, item: SearchItemOut) -> ToolOut:
         why = "Son PDF n'est pas fait : voici sa page."
     facts = said(page_ouverte=item.title, detail=item.detail, a_savoir=why)
     return ToolOut(ok=True, facts=facts, open=item.href, cards=[card(item)])
+
+
+# ---------- the copy of a quote its client signed (ADR-093) ---------------------------------
+
+
+def wants_signed(ask: Asker, args: arg.RecordToOpen | arg.FileToOpen) -> bool:
+    piece = args.piece or "" if isinstance(args, arg.FileToOpen) else ""
+    copy = signed_said(piece) and (not unsigned(piece) or kind_said(piece) == "quote")
+    said_so = args.signed or signed_said(args.what) or copy
+    of_quote = args.kind in (None, "quote") and kind_said(args.what) in (None, "quote")
+    return said_so and of_quote and "quote" in ask.kinds
+
+
+def _signatures(ask: Asker) -> dict[uuid.UUID, QuoteLink]:
+    """The last signature of each quote."""
+    rows = ask.db.scalars(
+        select(QuoteLink)
+        .where(QuoteLink.answer == "accepted")
+        .order_by(QuoteLink.answered_at.asc())
+    )
+    return {link.quote_id: link for link in rows}
+
+
+def _signed_one(ask: Asker, what: str, signed: dict[uuid.UUID, QuoteLink]) -> Picked:
+    """The quote named; among several, those that are signed."""
+    rest = unsigned(what)
+    if rest and not this_one(rest):
+        picked = pick(ask, rest, ["quote"])
+        found = [i for i in picked.several if i.id in signed]
+        if not found:
+            return picked
+    else:
+        here = looked_at(ask, ["quote"])
+        if here is not None:
+            return Picked(one=here)
+        found = [i for i in by_kind(ask.db, "quote", "") if i.id in signed]
+    return Picked(one=found[0]) if len(found) == 1 else Picked(several=found)
+
+
+def signed_quote(ask: Asker, what: str) -> ToolOut:
+    """« le devis signé »: the copy with the client's signature, else the quote and why."""
+    signed = _signatures(ask)
+    picked = _signed_one(ask, what, signed)
+    item = picked.one
+    if item is None:
+        if not picked.several and not picked.near and not signed:
+            return _ask_which("Aucun devis n'est encore signé en ligne : lequel ouvrir ?", [])
+        return doubt(what, picked)
+    link = signed.get(item.id)
+    quote = ask.db.get_one(Quote, item.id)
+    if link is None:
+        out = opened(ask, item)
+        why = (
+            "Ce devis est noté accepté, sans signature en ligne : il n'y a pas de copie signée."
+            if quote.stage == "accepted"
+            else "Le client n'a pas encore signé ce devis en ligne."
+        )
+        known = " ".join(x for x in (why, out.facts.get("a_savoir")) if x)
+        return out.model_copy(update={"facts": out.facts | {"a_savoir": known}})
+    when = link.answered_at.astimezone(PARIS).date() if link.answered_at else None
+    why = None
+    if link.signed_file_id is None:
+        why = "La copie signée se prépare : voici la page du devis."
+    elif link.file_id != quote.file_id:
+        why = "Le devis a changé depuis : c'est la version que le client a signée."
+    facts = said(
+        fichier_ouvert=f"le devis signé « {item.title} »",
+        detail=item.detail,
+        signature=f"signé par {link.signer_name}" + (f" le {written_day(when)}" if when else ""),
+        a_savoir=why,
+    )
+    where = page_of(link.signed_file_id) if link.signed_file_id else item.href
+    return ToolOut(ok=True, facts=facts, open=where, cards=[card(item)])
 
 
 # ---------- a dossier: the pieces of the DCE, what Pilao made ------------------------------
@@ -207,6 +283,8 @@ def open_file(ask: Asker, args: arg.FileToOpen) -> ToolOut:
     if args.kind == "paper":
         paper = _paper(ask, args.piece or args.what)
         return paper or _none("Ce papier n'est pas dans le coffre-fort : il est à y déposer.")
+    if wants_signed(ask, args):
+        return signed_quote(ask, args.what)
     kinds: list[SearchKind] = [args.kind] if args.kind else [*PRICED, "bid"]
     if args.piece is not None and args.kind is None:  # a piece: only a dossier has some
         kinds = ["bid"]

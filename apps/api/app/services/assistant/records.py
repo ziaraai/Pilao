@@ -18,7 +18,9 @@ from app.domain.assistant import (
     ref_of,
     said_words,
     screen_of,
+    signed_said,
     this_one,
+    unsigned,
 )
 from app.domain.crm import normalize_name
 from app.schemas.assistant import CardOut, ToolOut
@@ -75,7 +77,7 @@ def on_screen(ask: Asker) -> tuple[str, str] | None:
     return (owner[0], str(owner[1])) if owner else None
 
 
-def _looked_at(ask: Asker, kinds: Sequence[SearchKind]) -> SearchItemOut | None:
+def looked_at(ask: Asker, kinds: Sequence[SearchKind]) -> SearchItemOut | None:
     """« ce dossier »: the record of the screen, else the only one of these kinds under the last
     answer that showed any (the CCTP just opened has left the screen of its dossier)."""
     seen = on_screen(ask)
@@ -110,7 +112,7 @@ def pick(ask: Asker, said: str, kinds: Sequence[SearchKind]) -> Picked:
     heard = kind_said(said)
     if heard in kinds:  # « le devis Dupont »: only the quotes
         kinds = [k for k in kinds if k == heard]
-    here = _looked_at(ask, kinds) if this_one(said) else None
+    here = looked_at(ask, kinds) if this_one(said) else None
     if here is not None:
         return Picked(one=here)
     number = _NUMBER.search(said)
@@ -132,6 +134,8 @@ def pick(ask: Asker, said: str, kinds: Sequence[SearchKind]) -> Picked:
         return Picked(several=found)
     if number:
         return Picked()
+    if signed_said(said) and unsigned(said):  # « le contrat signé de Dupont »: not its name
+        return pick(ask, unsigned(said), kinds)
     return Picked(near=[i for i in _all(ask, kinds, "") if close_enough(words, _texts(i))][:NEAR])
 
 

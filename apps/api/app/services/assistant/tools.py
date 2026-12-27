@@ -110,7 +110,10 @@ def _told(ask: Asker, item: SearchItemOut) -> ToolOut:
 
 
 def find(ask: Asker, args: arg.RecordToOpen) -> ToolOut:
-    """« ouvre le devis » is its PDF; its page, to change it (ADR-092)."""
+    """« ouvre le devis » is its PDF; its page, to change it (ADR-092); « le devis signé », the
+    copy its client signed."""
+    if files.wants_signed(ask, args):
+        return files.signed_quote(ask, args.what)
     item = _named(ask, args)
     if isinstance(item, ToolOut):
         return item

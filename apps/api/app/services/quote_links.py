@@ -73,14 +73,19 @@ def page_url(token: str) -> str:
     return f"{get_settings().app_base_url}/d/{token}"
 
 
+def can_leave(db: Session, quote: Quote) -> None:
+    """The client may read the quote as it is now; else the reason."""
+    if quote.status != "ready" or quote.file_id is None:
+        raise ApiError(409, "not_ready", NOT_READY)
+    if quotes.quote_out(db, db.get(Bid, quote.bid_id) if quote.bid_id else None, quote).stale:
+        raise ApiError(409, "stale", STALE)
+
+
 def ensure(db: Session, quote: Quote, user_id: uuid.UUID | None) -> str:
     """The address of the client's page for the quote as it is now (held by the caller, who
     commits): the same one while the quote does not change, so that every e-mail of it works."""
+    can_leave(db, quote)
     bid = db.get(Bid, quote.bid_id) if quote.bid_id else None
-    if quote.status != "ready" or quote.file_id is None:
-        raise ApiError(409, "not_ready", NOT_READY)
-    if quotes.quote_out(db, bid, quote).stale:
-        raise ApiError(409, "stale", STALE)
     link = db.scalars(
         select(QuoteLink)
         .where(
@@ -113,11 +118,17 @@ def ensure(db: Session, quote: Quote, user_id: uuid.UUID | None) -> str:
     return page_url(token)
 
 
+def can_share(db: Session, quote: Quote) -> None:
+    """The same, for a link the company gives by itself."""
+    if quote.stage == "lost":
+        raise ApiError(409, "lost", LOST)
+    can_leave(db, quote)
+
+
 def share(db: Session, user: User, quote_id: uuid.UUID) -> QuoteLinkOut:
     """« Lien pour le client »: given by SMS or WhatsApp. A draft is sent by that."""
     quote = locked(db, quote_id)
-    if quote.stage == "lost":
-        raise ApiError(409, "lost", LOST)
+    can_share(db, quote)
     url = ensure(db, quote, user.id)
     if quote.stage == "draft":
         quote.stage, quote.sent_at = "sent", datetime.now(UTC)
