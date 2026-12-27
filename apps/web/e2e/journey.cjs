@@ -819,10 +819,16 @@ function fakeMicrophone() {
     .first()
     .waitFor();
   await page.getByRole("tab", { name: /Mémoire.*rédigé/ }).waitFor();
-  if (
-    await page.getByRole("heading", { name: /^(Compléter|Confirmer) / }).count()
-  )
-    throw new Error("the steps still ask for missing information");
+  // the steps are read again just after the answer
+  await page
+    .getByRole("tab", { name: /À remplir — rempli/ })
+    .waitFor({ timeout: 15000 });
+  await page
+    .getByRole("heading", { name: /^(Compléter|Confirmer) / })
+    .waitFor({ state: "detached", timeout: 5000 })
+    .catch(() => {
+      throw new Error("the steps still ask for missing information");
+    });
   step(
     "« À remplir »: one line for two chapters, answered for this market, the memoir's promise accepted, both chapters completed",
   );
