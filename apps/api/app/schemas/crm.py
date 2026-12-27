@@ -411,6 +411,7 @@ class TodoOut(BaseModel):
         "quote_accepted",  # by the client, from the link (ADR-093); until its page is opened
         "quote_refused",
         "quote_question",  # until « J'ai répondu »
+        "client_request",  # of the marketplace (ADR-095), until it is answered
         "contract_notice",
         "won_without_contract",
         "visit_not_clocked",  # lot 2: still planned, in the last 7 days

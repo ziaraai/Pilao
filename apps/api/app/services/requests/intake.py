@@ -265,7 +265,7 @@ def send_code(db: Session, token: str, data: DraftIn, mailer: Mailer) -> Request
     return shown(db, request)
 
 
-def confirm(db: Session, token: str, code: str, mailer: Mailer) -> RequestOut:
+def confirm(db: Session, token: str, code: str, mailer: Mailer, queue: JobQueue) -> RequestOut:
     """The right code: the request goes to the companies."""
     request = by_token(db, token, hold=True)
     if request.status in ("open", "chosen"):  # pressed twice
@@ -287,6 +287,10 @@ def confirm(db: Session, token: str, code: str, mailer: Mailer) -> RequestOut:
     request.status, request.opened_at = "open", now
     request.closes_on = now.astimezone(PARIS).date() + timedelta(days=OPEN_DAYS)
     db.commit()
+    try:
+        queue.enqueue_follow_request(request.id)
+    except Exception:
+        logger.exception("the request %s waits for the next pass", request.id)
     _tell_sent(request, mailer)
     return shown(db, request)
 

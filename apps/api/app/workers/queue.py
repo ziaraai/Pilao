@@ -65,6 +65,8 @@ class JobQueue(Protocol):
     def enqueue_quote_answer(self, link_id: uuid.UUID) -> None: ...
     def enqueue_quote_question(self, question_id: uuid.UUID) -> None: ...
     def enqueue_read_request(self, request_id: uuid.UUID) -> None: ...
+    def enqueue_follow_request(self, request_id: uuid.UUID) -> None: ...
+    def enqueue_prepare_offer(self, offer_id: uuid.UUID) -> None: ...
 
 
 class RqJobQueue:
@@ -225,6 +227,26 @@ class RqJobQueue:
         self._q.enqueue(
             "app.workers.jobs.read_request_job",
             str(request_id),
+            job_timeout=300,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_follow_request(self, request_id: uuid.UUID) -> None:
+        # Its next companies invited, or everyone told that it is over
+        self._q.enqueue(
+            "app.workers.jobs.follow_request_job",
+            str(request_id),
+            job_timeout=300,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_prepare_offer(self, offer_id: uuid.UUID) -> None:
+        # One company's quote for a request, then its e-mail: one model call
+        self._q.enqueue(
+            "app.workers.jobs.prepare_offer_job",
+            str(offer_id),
             job_timeout=300,
             result_ttl=3600,
             failure_ttl=7 * 24 * 3600,

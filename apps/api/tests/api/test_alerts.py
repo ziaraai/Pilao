@@ -124,6 +124,7 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
         "import_tenders_job",
         "sweep_stale_works_job",
         "tell_quote_answers_job",  # a client signed, the notice did not leave (ADR-093)
+        "sweep_requests_job",  # the clients' requests: delays, ends (ADR-095)
         "purge_dce_uploads_job",
         "watch_dces_job",  # the DCE retrieved by the robot, every morning
         "poll_dce_mail_job",  # the DCE mailbox (ADR-055)
@@ -148,6 +149,7 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
     assert jobs["purge_assistant_files_job"]["cron"] == "42 2 * * *"
     assert jobs["send_reminders_job"]["cron"] == "*/5 * * * *"
     assert jobs["tell_quote_answers_job"]["cron"] == "*/10 * * * *"
+    assert jobs["sweep_requests_job"]["cron"] == "7-59/15 * * * *"
     assert jobs["share_dces_job"]["cron"] == "12,42 * * * *"
     # the ZIPs are opened by the worker of the big files, a few at a time
     assert jobs["open_dces_job"]["cron"] == "*/5 * * * *"

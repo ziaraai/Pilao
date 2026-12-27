@@ -101,5 +101,5 @@ def send_code(token: Token, data: DraftIn, db: Db, mailer: Mail) -> RequestOut:
 
 
 @router.post("/{token}/confirm", dependencies=WRITE)
-def confirm(token: Token, data: CodeIn, db: Db, mailer: Mail) -> RequestOut:
-    return intake.confirm(db, token, data.code, mailer)
+def confirm(token: Token, data: CodeIn, db: Db, mailer: Mail, queue: Queue) -> RequestOut:
+    return intake.confirm(db, token, data.code, mailer, queue)

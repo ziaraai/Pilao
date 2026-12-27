@@ -40,6 +40,8 @@ from app.services.pricing import run_read_prices
 from app.services.profile_prefill import run_profile_prefill
 from app.services.quote_import import run_import_quote
 from app.services.quotes import run_draft_quote
+from app.services.requests import dispatch
+from app.services.requests.offers import quote_ready
 from app.services.requests.reading import run_read_request
 from app.services.stale_works import sweep_stale_works
 from app.services.surfaces import run_read_surfaces
@@ -257,6 +259,22 @@ def read_request_job(request_id: str) -> None:
         run_read_request(db, uuid.UUID(request_id), get_storage())
 
 
+def follow_request_job(request_id: str) -> None:
+    with get_sessionmaker()() as db:  # unscoped: a request belongs to no company
+        dispatch.follow(db, uuid.UUID(request_id), get_mailer(), get_job_queue())
+
+
+def prepare_offer_job(offer_id: str) -> None:
+    with get_sessionmaker()() as db:
+        dispatch.prepare(db, uuid.UUID(offer_id), get_mailer())
+
+
+def sweep_requests_job() -> None:
+    """Every fifteen minutes (ADR-095): the delays, the ends, what the queue missed."""
+    with get_sessionmaker()() as db:
+        dispatch.sweep(db, get_mailer(), get_job_queue(), get_storage())
+
+
 def read_consultation_job(read_id: str) -> None:
     with get_sessionmaker()() as db:
         run_read_consultation(db, uuid.UUID(read_id), get_job_queue())
@@ -282,6 +300,7 @@ def draft_quote_job(quote_id: str, summarize: bool) -> None:
     with get_sessionmaker()() as db:
         run_draft_quote(db, uuid.UUID(quote_id), get_storage(), get_pdf_converter(), summarize)
         send_waiting(db, "quote", uuid.UUID(quote_id), get_mailer(), get_storage())
+        quote_ready(db, uuid.UUID(quote_id), get_mailer())
 
 
 def quote_answer_job(link_id: str) -> None:

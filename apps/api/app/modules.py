@@ -121,6 +121,19 @@ MODULES: tuple[Module, ...] = (
             PaidAction("quote_import", "Lire un devis importé", 1, "quote_import"),
         ),
     ),
+    # ADR-095: never given by default; its quotes are the CRM's
+    Module(
+        key="demandes",
+        name="Demandes de clients",
+        description="Des clients écrivent leur besoin à Pilao ; l'entreprise reçoit celles de son"
+        " métier, près de chez elle. Il faut aussi le CRM.",
+        contents=(
+            "les demandes de son métier, à la distance qu'elle choisit",
+            "le devis préparé avec ses prix, ses cadences et ses anciens devis",
+            "rien ne part sans elle ; trois jours pour répondre",
+        ),
+        nav=("Demandes",),
+    ),
     # ADR-069: never given by default; it works on what the other modules hold
     Module(
         key="assistant",

@@ -6,7 +6,7 @@ with the consultations' quotes, which the list shows too. Making its files is fr
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
@@ -283,8 +283,15 @@ def _make_files(db: Session, user: User, quote: Quote, action: str, queue: JobQu
 
 
 def create_quote(
-    db: Session, user: User, data: CrmQuoteIn, queue: JobQueue, *, by_assistant: bool = False
+    db: Session,
+    user: User,
+    data: CrmQuoteIn,
+    queue: JobQueue,
+    *,
+    by_assistant: bool = False,
+    then: Callable[[Quote], None] | None = None,
 ) -> CrmQuoteOut:
+    """``then``: what is written with the quote, in the same go (the request it answers)."""
     credits.lock_org(db, user.org_id)  # a second click waits here; numbers never collide
     client = client_for(db, data.client_id)
     site_id = site_for(db, client, data.site_id)
@@ -304,6 +311,9 @@ def create_quote(
     )
     quotes.number_new(db, quote, data.number)
     quotes._apply(db, quote, data.lines, data.global_price)
+    if then is not None:
+        db.flush()
+        then(quote)
     _make_files(db, user, quote, "create", queue)
     return one_quote(db, quote.id)
 

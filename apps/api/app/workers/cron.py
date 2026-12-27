@@ -18,9 +18,10 @@ worker of the big files (services/admin/dce_pieces.py).
 Every hour, the DCE whose sending was given up are removed (services/dce_upload.py, ADR-065).
 Every ten minutes, the answers of the clients to the quotes whose notice did not leave are told
 again (services/quote_answers.py, ADR-093).
+Every fifteen minutes, the clients' requests go on (services/requests/dispatch.py, ADR-095).
 
-Four of them take seconds and someone waits for them (the mailbox, the reminders, the answers to
-the quotes, the credits of a dead work): they go with what people ask for. The others go apart (ADR-089).
+Five of them take seconds and someone waits for them (the mailbox, the reminders, the answers to
+the quotes, the requests, the credits of a dead work): they go with what people ask for. The others go apart (ADR-089).
 """
 
 from rq import cron
@@ -40,6 +41,7 @@ from app.workers.jobs import (
     purge_quote_imports_job,
     send_reminders_job,
     share_dces_job,
+    sweep_requests_job,
     sweep_stale_works_job,
     tell_quote_answers_job,
     watch_dces_job,
@@ -73,6 +75,8 @@ cron.register(
 cron.register(
     purge_assistant_files_job, queue_name=BACKGROUND_QUEUE, cron="42 2 * * *", job_timeout=900
 )
+# The clients' requests (ADR-095): a company that does not answer leaves its place
+cron.register(sweep_requests_job, queue_name="default", cron="7-59/15 * * * *", job_timeout=600)
 cron.register(send_reminders_job, queue_name="default", cron="*/5 * * * *", job_timeout=280)
 cron.register(  # a client's answer to a quote whose notice did not leave (ADR-093)
     tell_quote_answers_job, queue_name="default", cron="*/10 * * * *", job_timeout=550

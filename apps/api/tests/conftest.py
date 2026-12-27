@@ -234,6 +234,7 @@ class FakeQueue:
         self.pending_restyles: list[uuid.UUID] = []
         self.pending_answers: list[tuple[str, uuid.UUID]] = []
         self.pending_request_reads: list[uuid.UUID] = []
+        self.pending_requests: list[tuple[str, uuid.UUID]] = []  # (follow or prepare, id)
         self.pending_invoice_files: list[uuid.UUID] = []
         self.pending_order_files: list[uuid.UUID] = []
         self.pending_imports: list[str] = []
@@ -488,12 +489,14 @@ class FakeQueue:
 
     def drain_quotes(self, converter) -> None:  # type: ignore[no-untyped-def]
         from app.services.quotes import run_draft_quote
+        from app.services.requests.offers import quote_ready
 
         while self.pending_quotes:
             quote_id, summarize = self.pending_quotes.pop(0)
             with _new_session(self._conn) as session:
                 run_draft_quote(session, quote_id, self._storage, converter, summarize)
                 self._post(session, "quote", quote_id)
+                quote_ready(session, quote_id, self.outbox)
 
     def enqueue_restyle_quotes(self, org_id: uuid.UUID) -> None:
         self.pending_restyles.append(org_id)
@@ -510,6 +513,27 @@ class FakeQueue:
         if self.down:
             raise ConnectionError("redis down")
         self.pending_request_reads.append(request_id)
+
+    def enqueue_follow_request(self, request_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_requests.append(("follow", request_id))
+
+    def enqueue_prepare_offer(self, offer_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_requests.append(("prepare", offer_id))
+
+    def drain_requests(self, mailer: Any = None) -> None:
+        from app.services.requests import dispatch
+
+        while self.pending_requests:
+            kind, record_id = self.pending_requests.pop(0)
+            with _new_session(self._conn) as session:
+                if kind == "follow":
+                    dispatch.follow(session, record_id, mailer or self.outbox, self)
+                else:
+                    dispatch.prepare(session, record_id, mailer or self.outbox)
 
     def drain_request_reads(self) -> None:
         from app.services.requests.reading import run_read_request

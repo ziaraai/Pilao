@@ -48,6 +48,7 @@ from app.services import (
 )
 from app.services.crm_orders import OPEN
 from app.services.documents import PARIS
+from app.services.requests import offers
 
 
 def _day(value: date) -> str:
@@ -102,6 +103,25 @@ def _clients_answers(db: Session, items: Sequence[CrmQuoteOut]) -> list[TodoOut]
             )
         )
     return out
+
+
+def _requests(db: Session, org: Organization) -> list[TodoOut]:
+    """The requests waiting for an answer (ADR-095), the most pressing first."""
+    if not has_module(org, "demandes"):
+        return []
+    return [
+        TodoOut(
+            kind="client_request",
+            id=item.id,
+            title=f"Une demande : {item.title}",
+            detail=(
+                f"{item.city} · à répondre avant le"
+                f" {item.answer_by.astimezone(PARIS):%d/%m à %H h %M}"
+            ),
+            href=f"/crm/demandes/{item.id}",
+        )
+        for item in offers.waiting(db)
+    ]
 
 
 def _visits_to_handle(db: Session, today: date, now: datetime) -> list[TodoOut]:
@@ -387,7 +407,7 @@ def build(
         (q for q in quotes.items if "expiring" in q.flags and "follow_up" not in q.flags),
         key=lambda q: q.valid_until or today,
     )
-    todo = _clients_answers(db, quotes.items)
+    todo = _requests(db, org) + _clients_answers(db, quotes.items)
     todo += [
         TodoOut(
             kind="contract_notice",

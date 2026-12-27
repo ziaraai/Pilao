@@ -280,6 +280,29 @@ _PLACES: Sequence[tuple[str, str, str]] = (
     ("home", "logement", r"\b(maisons?|appartements?|logements?|studios?|villas?)\b"),
 )
 PLACE_LABELS = {code: label for code, label, _ in _PLACES}
+_MANY = {
+    "school": "écoles",
+    "housing": "copropriétés",
+    "health": "locaux de santé",
+    "food": "restaurants ou hôtels",
+    "shop": "commerces",
+    "industry": "entrepôts ou ateliers",
+    "civic": "bâtiments publics",
+    "office": "bureaux",
+    "home": "logements",
+}
+
+
+def works_done(count: int, place: str | None) -> str:
+    """« 7 écoles déjà faites », « 1 commerce déjà fait »."""
+    if place not in PLACE_LABELS:
+        return f"{count} travaux déjà faits" if count > 1 else "1 travail déjà fait"
+    ending = "e" if place in ("school", "housing") else ""
+    if count > 1:
+        return f"{count} {_MANY[place]} déjà fait{ending}s"
+    if place == "office":
+        return "des bureaux déjà faits"
+    return f"1 {PLACE_LABELS[place]} déjà fait{ending}"
 
 
 def _plain(text: str) -> str:

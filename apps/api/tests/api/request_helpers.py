@@ -2,6 +2,7 @@
 
 import json
 import re
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -12,7 +13,18 @@ from sqlalchemy.orm import Session
 from app.ai import llm
 from app.core import runtime
 from app.core.config import get_settings
-from app.db.models import ClientRequest, PlatformSetting
+from app.db.models import (
+    ClientRequest,
+    CompanyProfile,
+    Organization,
+    PlatformSetting,
+    PriceService,
+    PricingRates,
+    ProductivityRate,
+    User,
+)
+from tests.api.crm_helpers import Factory, crm_company
+from tests.api.test_exports import FakeConverter
 from tests.conftest import FakeQueue, Outbox
 
 TEXT = (
@@ -121,3 +133,75 @@ def latest_request(db: Session) -> ClientRequest:
     found = db.scalars(select(ClientRequest).order_by(ClientRequest.created_at.desc())).first()
     assert found is not None
     return found
+
+
+# ---------- the companies --------------------------------------------------------------------
+
+EVERYTHING = ("veille", "reponse", "crm", "demandes")
+CADENCE = "Salles de classe"
+
+
+def cleaner(
+    make_client: Factory,
+    outbox: Outbox,
+    db: Session,
+    n: int = 1,
+    town: tuple[str, str] = ("42230", "Roche-la-Molière"),
+    trades: tuple[str, ...] = ("nettoyage_locaux",),
+    modules: tuple[str, ...] = EVERYTHING,
+    priced: bool = True,
+) -> TestClient:
+    """A cleaning company signed in; ``priced``: with a rate, a cadence and a price list."""
+    c = crm_company(make_client, outbox, db, n, modules)
+    org = org_of(db, n)
+    org.postal_code, org.city = town
+    org.department, org.contact_email = town[0][:2], f"contact{n}@exemple.fr"
+    profile = db.scalar(select(CompanyProfile).where(CompanyProfile.org_id == org.id))
+    if profile is None:
+        profile = CompanyProfile(org_id=org.id)
+        db.add(profile)
+    profile.trades = list(trades)
+    if priced:
+        db.add(PricingRates(org_id=org.id, hourly_rate_cents=2400))
+        db.add(ProductivityRate(org_id=org.id, name=CADENCE, m2_per_hour=Decimal(300)))
+        db.add(PriceService(org_id=org.id, name="Vitrerie", unit="passage", price_cents=18000))
+    db.commit()
+    return c
+
+
+def org_of(db: Session, n: int = 1) -> Organization:
+    user = db.scalar(select(User).where(User.email == f"user{n}@example.fr"))
+    assert user is not None
+    return db.get_one(Organization, user.org_id)
+
+
+# what the model answers for a company of ``cleaner``: its cadence, then its windows
+MATCHED = {"lines": [{"id": "1", "cadence": "C1"}, {"id": "2", "service": "P1"}]}
+
+
+def the_offer(c: TestClient) -> dict[str, Any]:
+    """The only request a company has: as its page shows it."""
+    items = c.get("/crm/requests").json()["items"]
+    assert len(items) == 1, items
+    res = c.get(f"/crm/requests/{items[0]['id']}")
+    assert res.status_code == 200, res.text
+    out: dict[str, Any] = res.json()
+    return out
+
+
+def answer(shown: dict[str, Any], **over: Any) -> dict[str, Any]:
+    """« Valider et envoyer » with what Pilao prepared."""
+    lines = [
+        {k: line[k] for k in ("label", "unit", "quantity", "price_cents")}
+        for line in shown["lines"]
+    ]
+    return {"lines": lines, "starts_on": "2027-03-01", "message": "", **over}
+
+
+def sent_quote(c: TestClient, queue: FakeQueue, converter: Any = None, **over: Any) -> str:
+    """The company validates; its quote is made and leaves: the id of its answer."""
+    shown = the_offer(c)
+    res = c.post(f"/crm/requests/{shown['id']}/send", json=answer(shown, **over))
+    assert res.status_code == 200, res.text
+    queue.drain_quotes(converter or FakeConverter())
+    return str(shown["id"])

@@ -21,6 +21,7 @@ from app.exports.signed_quote import Agreement, signed_copy, when
 from app.services import mailbox, quote_links
 from app.services.crm_invoice_mail import PDF_MIME, signature
 from app.services.files import discard_object, store_generated
+from app.services.requests import closing
 from app.storage.objects import ObjectStorage
 
 logger = logging.getLogger("pilao.quote_answers")
@@ -132,7 +133,10 @@ def _to_client(
     return None
 
 
-def _accepted(link: QuoteLink, quote: Quote, problem: str | None) -> tuple[str, str]:
+def _accepted(
+    link: QuoteLink, quote: Quote, problem: str | None, contact: str | None = None
+) -> tuple[str, str]:
+    """``contact``: given with the agreement, when the client came by a request (ADR-095)."""
     number, client = link.shown["number"], link.shown.get("client_name")
     who = f"{link.signer_name}{f' ({link.signer_role})' if link.signer_role else ''}"
     amount = _amount(link)
@@ -140,6 +144,8 @@ def _accepted(link: QuoteLink, quote: Quote, problem: str | None) -> tuple[str, 
     body += f" de {client}" if client else ""
     body += f", d'un montant de {amount}." if amount else "."
     body += " La copie signée est jointe."
+    if contact:
+        body += f"\n\nPour joindre le client : {contact}.\n\n"
     if link.copy_sent_to:
         body += f" Le client a reçu la sienne à {link.copy_sent_to}."
     elif problem:
@@ -202,7 +208,7 @@ def tell_answer(db: Session, link_id: uuid.UUID, mailer: Mailer, storage: Object
     quote = db.get_one(Quote, link.quote_id)
     if link.answer == "accepted":
         problem = _to_client(db, link, quote, org, mailer, storage)
-        subject, body = _accepted(link, quote, problem)
+        subject, body = _accepted(link, quote, problem, closing.chosen_contact(db, quote))
         files = _joined(db, link, storage)
     else:
         subject, body = _refused(link, quote)
@@ -226,7 +232,7 @@ def tell_question(db: Session, question_id: uuid.UUID, mailer: Mailer) -> None:
     org = db.get_one(Organization, question.org_id)
     number, client = link.shown["number"], link.shown.get("client_name") or "Le client"
     body = f"{client} pose une question sur le devis {number} :\n\n« {question.text} »\n\n"
-    typed = question.reply_to
+    typed = question.reply_to or closing.client_email(db, quote)
     if typed:
         body += f"Pour lui répondre : {typed}"
     elif quote.sent_to:
