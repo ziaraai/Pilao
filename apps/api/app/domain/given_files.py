@@ -8,7 +8,7 @@ from typing import Literal
 from app.domain.dce import normalize
 from app.domain.dce_library import piece_kind
 
-Place = Literal["quote", "vault", "tender", "library"]
+Place = Literal["quote", "vault", "tender", "library", "profile", "form"]
 TITLE_CHARS = 400  # further down, a letter mentions the papers it asks for
 
 # (kind of the coffre-fort, how it is called, what its name or its title says)
@@ -55,10 +55,24 @@ _DOCUMENTS = (
     (
         "technical_sheet",
         "fiche technique",
-        r"fiches? techniques?|fiches? de donnees de securite|\bfds\b",
+        r"fiches? techniques?",
     ),
     ("qse_policy", "politique qualité", r"politique (qse|qualite|environnement|securite)"),
 )
+# read to fill a line of the profile (ADR-101)
+_LINES = (
+    ("product", "fiche de sécurité d'un produit", r"fiches? de donnees de securite|\bfds\b"),
+    ("person", "CV", r"\bcv\b|curriculum vitae"),
+)
+# two of them on the same photo: the plate of a machine
+_PLATE = (
+    r"\b(serial|serie|s n)\b",
+    r"\b\d{2,3} ?(v|volts?)\b",
+    r"\b\d{2} ?hz\b",
+    r"\b\d+ ?(k?w|watts?)\b",
+    r"\bdb( a)?\b",
+)
+FILLED = "grace a elles que pilao range vos reponses"  # written in the Word with yellow boxes
 _PIECES = {
     "rc": "règlement de la consultation (RC)",
     "cctp": "CCTP",
@@ -75,7 +89,7 @@ _NAMED_AFTER = re.compile(r"\bdce\b|dossier de consultation")
 @dataclass(frozen=True)
 class Seen:
     place: Place | None = None
-    kind: str | None = None  # of the coffre-fort, of the piece, of the library
+    kind: str | None = None  # of the coffre-fort, of the piece, of the library, of the line
     label: str = ""  # said to the person and to the model
 
 
@@ -88,13 +102,15 @@ def _of(words: str) -> Seen:
 
 def seen(name: str, text: str = "") -> Seen:
     """``text``: the beginning of the file, empty when it was not read."""
+    if FILLED in normalize(text):
+        return Seen("form", None, "Word de Pilao rempli")
     stem = normalize(name.rsplit("/", 1)[-1].rsplit(".", 1)[0])
     kind = piece_kind(name)
     if kind in _PIECES and not re.search(_RC_PRO, stem):
         return Seen("tender", kind, _PIECES[kind])
     if _NAMED_AFTER.search(stem) or name.lower().endswith(".zip"):
         return Seen("tender", None, "DCE")
-    for found in (_of(stem), _document(stem)):
+    for found in (_of(stem), _line(stem), _document(stem)):
         if found.place is not None:
             return found
     if _QUOTE.search(stem):
@@ -104,12 +120,25 @@ def seen(name: str, text: str = "") -> Seen:
         return Seen("tender", kind, _PIECES[kind])
     title = normalize(text[:TITLE_CHARS])
     paper = _of(title)
+    if paper.place is None:
+        paper = _line(title)
     if paper.place is not None:
         return paper
-    return Seen("quote", None, "devis") if _QUOTE.search(title) else _document(title)
+    if _QUOTE.search(title):
+        return Seen("quote", None, "devis")
+    if sum(bool(re.search(mark, title)) for mark in _PLATE) > 1:
+        return Seen("profile", "equipment", "plaque d'une machine")
+    return _document(title)
 
 
 _RC_PRO = r"\brc pro\b|assurance|attestation"  # « attestation RC »: not a règlement
+
+
+def _line(words: str) -> Seen:
+    for kind, label, pattern in _LINES:
+        if re.search(pattern, words):
+            return Seen("profile", kind, label)
+    return Seen()
 
 
 def _document(words: str) -> Seen:

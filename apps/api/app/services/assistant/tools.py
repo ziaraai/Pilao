@@ -55,6 +55,7 @@ from app.services.assistant import (
     notes,
     place_files,
     price_acts,
+    profile_files,
     quote_files,
     reminders,
     request_acts,
@@ -64,6 +65,7 @@ from app.services.assistant import (
     tender_details,
     visits,
     web,
+    word_forms,
 )
 from app.services.assistant import draft_details as draft_details_svc
 from app.services.assistant.asker import Asker
@@ -798,6 +800,24 @@ TOOLS: dict[str, Tool] = {
         company_details.ProfileLine,
         company_details.profile_line,
         _tenders,
+        rare=True,
+    ),
+    "line_from_file": Tool(
+        "La photo d'une machine, la fiche ou l'étiquette d'un produit, un CV joint, déjà donné à "
+        "`place_files` : corriger ou compléter ce que Pilao y a lu avant de l'enregistrer dans le "
+        "profil, le relire, le jeter.",
+        profile_files.LineFromFile,
+        profile_files.line_from_file,
+        joined.allowed,
+        rare=True,
+    ),
+    "word_to_fill": Tool(
+        "Le Word à cases jaunes à faire remplir par quelqu'un (« fais-moi un document à envoyer à "
+        "mon chef d'équipe ») : ce qui manque dans un dossier, ou dans le profil ; ou, rendu "
+        "rempli, l'enregistrer en gardant aussi les réponses pour les prochains dossiers.",
+        word_forms.WordToFill,
+        word_forms.word_to_fill,
+        joined.allowed,
         rare=True,
     ),
     "profile_and_crm": Tool(

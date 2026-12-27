@@ -511,11 +511,16 @@ class FilesToPlace(Arguments):
     files: Annotated[list[Words], Field(max_length=10)] = Field(
         default=[], description="Leurs références r-… ; vide : ceux qui viennent d'être joints."
     )
-    place: Literal["vault", "tender", "library", "quote"] | None = Field(
+    place: Literal["vault", "tender", "library", "quote", "profile", "form"] | None = Field(
         default=None,
         description="vault : le coffre-fort (Kbis, attestation, assurance, certificat) ; tender : "
         "les pièces d'un dossier (DCE) ; library : les documents qui servent aux mémoires (ancien "
-        "mémoire, plan type, fiche technique) ; quote : un devis. Vide : Pilao le reconnaît.",
+        "mémoire, plan type, fiche technique) ; quote : un devis ; profile : une machine, un "
+        "produit ou un CV, lu pour remplir le profil ; form : le Word à cases jaunes de Pilao, "
+        "rempli. Vide : Pilao le reconnaît.",
+    )
+    line: Literal["equipment", "product", "person"] | None = Field(
+        default=None, description="Pour profile : une machine, un produit d'entretien, un CV."
     )
     what: Words | None = Field(default=None, description="Pour tender, le dossier. " + WHAT)
     new_version: Yes = Field(

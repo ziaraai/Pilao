@@ -87,6 +87,18 @@ BY_TOOL = {
         POST /knowledge
         POST /vault
     """,
+    "line_from_file": """
+        POST /profile/reads
+        POST /profile/reads/{read_id}/read
+        POST /profile/reads/{read_id}/save
+        DELETE /profile/reads/{read_id}
+    """,
+    "word_to_fill": """
+        POST /bids/{bid_id}/to-fill/word
+        POST /bids/{bid_id}/to-fill/word/save
+        POST /profile/word
+        POST /profile/word/save
+    """,
     "import_quote": """
         POST /crm/quote-imports
         POST /crm/quote-imports/{import_id}/read

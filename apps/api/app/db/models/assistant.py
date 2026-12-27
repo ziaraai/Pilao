@@ -76,11 +76,14 @@ class AssistantEntry(IdMixin, OrgScoped, Base):
 class AssistantFile(IdMixin, TimestampMixin, OrgScoped, Base):
     """A file given to the assistant (ADR-085), and where it went: nowhere yet, a quote (which
     keeps this number: ``quote_imports.id``), a paper of the coffre-fort, a version of a DCE, a
-    document of the library. Left without a place, it goes with its file after a month."""
+    document of the library, a line of the profile (its reading keeps this number too), the
+    answers of a Word. Left without a place, it goes with its file after a month."""
 
     __tablename__ = "assistant_files"
     __table_args__ = (
-        CheckConstraint("went_to in ('quote','vault','tender','library')", name="went_to"),
+        CheckConstraint(
+            "went_to in ('quote','vault','tender','library','profile','form')", name="went_to"
+        ),
     )
 
     file_id: Mapped[uuid.UUID] = mapped_column(

@@ -32,6 +32,17 @@ from app.domain.given_files import seen
         ("DQE - devis quantitatif estimatif.xlsx", "", "tender", "dqe"),
         ("Mémoire technique 2025.docx", "", "library", "past_memoir"),
         ("fiche technique autolaveuse.pdf", "", "library", "technical_sheet"),
+        ("FDS Sani Plus.pdf", "", "profile", "product"),
+        ("scan3.pdf", "FICHE DE DONNÉES DE SÉCURITÉ\nSani Plus\nRèglement (CE) 1907/2006", "profile",
+         "product"),
+        ("CV Ana Silva.pdf", "", "profile", "person"),
+        ("ana.docx", "Curriculum vitae\nAna Silva", "profile", "person"),
+        ("IMG_3301.jpg", "Nilfisk SC351\nSerial No 1290\n230 V  50 Hz  370 W", "profile",
+         "equipment"),
+        ("facture edf.pdf", "Votre facture d'électricité\n230 V", None, None),
+        # the Word with yellow boxes comes back, whatever its name
+        ("CCTP rempli.docx", "Ne changez pas les questions : c'est grâce à elles que Pilao range "
+         + "vos réponses.\nDevis", "form", None),
         ("photo.jpg", "", None, None),
         ("courrier.pdf", "Madame, Monsieur, nous vous confirmons notre rendez-vous", None, None),
         # what is only mentioned far below is not what the file is

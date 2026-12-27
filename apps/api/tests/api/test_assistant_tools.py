@@ -235,7 +235,7 @@ def test_each_tool_needs_its_module(make_client: Factory, outbox: Outbox, db: Se
     # the rarer ones (ADR-097)
     tenders |= {"tender_details", "memoir_plan", "dce_mail", "dce_robot", "profile_proposals"}
     tenders |= {"change_search", "profile_line", "change_prices", "manage_paper"}
-    tenders |= {"document_settings"}
+    tenders |= {"document_settings", "line_from_file", "word_to_fill"}
     everyone = {"remind", "change_reminder", "remember"}  # the person's own (ADR-087)
     everyone |= {"change_company", "members"}
     assert offered(bids) == {"find", "list", "read", "open_page", "to_do"} | everyone | tenders

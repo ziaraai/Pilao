@@ -22,7 +22,7 @@ from app.schemas.assistant import CardOut, ToolOut
 from app.schemas.vault import ConfirmIn
 from app.services import dce, knowledge, vault
 from app.services.assistant import arguments as arg
-from app.services.assistant import consent, joined, quote_files
+from app.services.assistant import consent, joined, profile_files, quote_files, word_forms
 from app.services.assistant.asker import Asker
 from app.services.assistant.dossier import cards_of, dossier_of
 from app.services.assistant.facts import said
@@ -37,6 +37,8 @@ _WHERE = {
     "vault": "au coffre-fort",
     "tender": "dans un dossier",
     "library": "dans les documents de l'entreprise",
+    "profile": "dans le profil",
+    "form": "dans les réponses",
 }
 BUSY = "D'autres fichiers sont en cours d'ouverture : redemandez dans un instant."
 READ_CHARS = 6000
@@ -86,9 +88,9 @@ def _group(ask: Asker, place: str | None, files: list[_Given], args: arg.FilesTo
             return _quotes(ask, files)
         if place is None:
             return ToolOut(ok=False, facts={"a_demander": _what_to_do(ask, files)}, cards=cards)
-        if not ask.bids:
+        if not ask.bids and place not in ("profile", "form"):
             return ToolOut(ok=False, facts={"probleme": NO_TENDERS}, cards=cards)
-        if placed and place != "vault":
+        if placed and place not in ("vault", "profile"):
             text = f"{_names(placed)} : déjà rangé {_WHERE[place]}."
             return ToolOut(ok=True, facts={"fait": text}, cards=cards)
         return _TO[place](ask, files, args)
@@ -129,7 +131,11 @@ def _what_to_do(ask: Asker, files: list[_Given]) -> str:
     if ask.crm and ask.prices:
         ways.append(f"{them}enregistrer comme devis")
     if ask.bids:
-        ways += [f"{them}ajouter à un dossier", f"{it} garder au coffre-fort"]
+        ways += [
+            f"{them}ajouter à un dossier",
+            f"{it} garder au coffre-fort",
+            f"{it} lire pour remplir le profil",
+        ]
     choice = f"{', '.join(ways[:-1])}, ou {ways[-1]}" if len(ways) > 1 else ways[0]
     return f"Que faire de {_names(files)} : {choice} ?"
 
@@ -305,10 +311,31 @@ def _to_library(ask: Asker, files: list[_Given], args: arg.FilesToPlace) -> Tool
     )
 
 
+# ---------- the profile (ADR-101) ----------------------------------------------------------
+
+
+def _to_profile(ask: Asker, files: list[_Given], args: arg.FilesToPlace) -> ToolOut:
+    outs = []
+    for item, record in files:
+        guess = joined.looks(item, record)
+        seen = guess.kind if guess.place == "profile" and item.went_to is None else None
+        line = args.line or seen
+        wanted = profile_files.LineFromFile(file=ref_of(item.id), line=line)
+        outs.append(profile_files.line_of(ask, item, record, wanted))
+    return _together(outs, [])
+
+
+def _to_answers(ask: Asker, files: list[_Given], args: arg.FilesToPlace) -> ToolOut:
+    outs = [word_forms.answers_of(ask, item, record, args.what) for item, record in files]
+    return _together(outs, [])
+
+
 _TO: dict[str, Callable[[Asker, list[_Given], arg.FilesToPlace], ToolOut]] = {
     "vault": _to_vault,
     "tender": _to_dossier,
     "library": _to_library,
+    "profile": _to_profile,
+    "form": _to_answers,
 }
 
 
@@ -317,7 +344,9 @@ def once_read(ask: Asker, work: uuid.UUID, args: dict[str, Any]) -> dict[str, An
     item = ask.db.scalars(select(AssistantFile).where(AssistantFile.went_id == work)).first()
     if item is None:
         return args
-    said_of_it = {k: v for k, v in args.items() if k in ("kind", "issued_on", "valid_until")}
+    said_of_it = {
+        k: v for k, v in args.items() if k in ("kind", "line", "issued_on", "valid_until")
+    }
     return (said_of_it if len(args.get("files") or []) < 2 else {}) | {"files": [ref_of(item.id)]}
 
 

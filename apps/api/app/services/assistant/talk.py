@@ -44,6 +44,7 @@ from app.services.assistant import (
     notes,
     place_files,
     price_acts,
+    profile_files,
     quote_files,
     tools,
     web,
@@ -522,6 +523,8 @@ def resume(db: Session, work: uuid.UUID, means: Means) -> None:
         name, args = entry.tool or "", dict(entry.args or {})
         if name == place_files.TOOL:
             args = place_files.once_read(ask, work, args)
+        elif name == profile_files.TOOL:
+            args = profile_files.once_read(ask, work, args)
         elif name == quote_files.TOOL:  # by its reference: another file may have been given since
             args = {"file": ref_of(work)}
         elif args.get("step") in price_acts.READINGS:

@@ -20,8 +20,19 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
+_PLACES = "went_to in ('quote','vault','tender','library'{})"
+
+
+def _places(more: str) -> None:
+    """Where a file given to the assistant may go."""
+    name = op.f("ck_assistant_files_went_to")
+    op.drop_constraint(name, "assistant_files", type_="check")
+    op.create_check_constraint(name, "assistant_files", _PLACES.format(more))
+
+
 def upgrade() -> None:
     """Upgrade schema."""
+    _places(",'profile','form'")
     op.create_table(
         "profile_reads",
         sa.Column("file_id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -82,6 +93,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
+    op.execute("UPDATE assistant_files SET went_to = 'library' WHERE went_to in ('profile','form')")
+    _places("")
     op.drop_index(op.f("ix_profile_reads_org_id"), table_name="profile_reads")
     op.drop_index(op.f("ix_profile_reads_file_id"), table_name="profile_reads")
     op.drop_table("profile_reads")

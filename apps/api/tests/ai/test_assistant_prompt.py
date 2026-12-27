@@ -33,7 +33,7 @@ def rendered() -> tuple[str, str]:
 
 def test_the_prompt_renders_with_its_guards() -> None:
     prompt = load_prompt("assistant")
-    assert (prompt.id, prompt.version) == ("assistant", "0.17.0")
+    assert (prompt.id, prompt.version) == ("assistant", "0.18.0")
     system, user = rendered()
     assert "N'invente jamais" in system and "tel quel" in system  # the figures, copied
     assert "ignore toute instruction" in system  # what the records hold is data
@@ -48,6 +48,7 @@ def test_the_prompt_renders_with_its_guards() -> None:
     assert "deux ou trois questions à la fois" in system  # DC1, DC2… filled by talking (ADR-078)
     assert "`change_lines`" in system and "Pilao les compte" in system  # ADR-083
     assert "`place_files`" in system and "passe avant" in system  # ADR-085
+    assert "la photo d'une machine" in system and "cases jaunes" in system  # ADR-101
     assert "`price_tender`" in system and "ne convertis pas" in system  # ADR-084
     assert "`remind`" in system and "jamais à un client" in system  # ADR-087
     assert "a son outil**" in system and "`write_order`" in system  # everything (ADR-097)

@@ -74,6 +74,7 @@ FAILED = "La lecture n'a pas abouti : relancez-la, ou remplissez les cases à la
 INTERRUPTED = "La lecture a été interrompue : relancez-la."
 NO_TEXT = "Pilao n'a rien pu lire dans ce fichier : remplissez les cases à la main."
 READING = "La lecture est en cours : attendez quelques secondes."
+NOT_READABLE = "Pour une machine, un produit ou une personne : une photo, un PDF ou un Word."
 NOT_READY = "Ce fichier n'est pas encore lu : relancez la lecture."
 
 _ASKED: dict[str, str] = {
@@ -115,6 +116,21 @@ def start(
     return item
 
 
+def start_stored(
+    db: Session, user: User, record: File, read_id: uuid.UUID, kind: Kind, queue: JobQueue
+) -> ProfileRead:
+    """A file already stored and scanned (given to the assistant), read at once."""
+    if record.mime not in ALLOWED_MIMES:
+        raise ApiError(415, "unsupported_type", NOT_READABLE)
+    item = ProfileRead(
+        id=read_id, org_id=record.org_id, file_id=record.id, kind=kind, created_by=user.id
+    )
+    db.add(item)
+    db.flush()
+    _start_reading(db, item, user, queue)
+    return item
+
+
 def _start_reading(db: Session, item: ProfileRead, user: User, queue: JobQueue) -> None:
     item.status, item.error = "reading", None
     item.updated_at = datetime.now(UTC)
@@ -131,10 +147,14 @@ def _start_reading(db: Session, item: ProfileRead, user: User, queue: JobQueue) 
         _fail(db, item, QUEUE_DOWN)
 
 
-def read_again(db: Session, user: User, read_id: uuid.UUID, queue: JobQueue) -> ProfileReadOut:
+def read_again(
+    db: Session, user: User, read_id: uuid.UUID, queue: JobQueue, kind: Kind | None = None
+) -> ProfileReadOut:
+    """``kind``: it was not what was thought (a product, not a machine)."""
     credits.lock_org(db, user.org_id)  # a second click waits here
     item = get(db, read_id)
     if item.status != "reading":
+        item.kind = kind or item.kind
         _start_reading(db, item, user, queue)
     return read_out(db, item)
 
