@@ -26,9 +26,18 @@ from app.domain.assistant import euros
 from app.domain.dce import normalize
 from app.domain.deadlines import parse_datetime
 from app.domain.page_search import search, stems
+from app.domain.required_pieces import State
 from app.exports.dc_forms import FORMS
 from app.schemas.assistant import ToolOut
-from app.services import analysis_comments, bid_facts, dce_analysis, missing, pricing
+from app.services import (
+    analysis_comments,
+    bid_facts,
+    commitment,
+    dce_analysis,
+    missing,
+    pricing,
+    required_pieces,
+)
 from app.services import bids as bids_svc
 from app.services.assistant import arguments as arg
 from app.services.assistant import gaps
@@ -37,6 +46,7 @@ from app.services.assistant.facts import Facts, moment, said
 from app.services.assistant.records import NAMES, card, doubt, pick
 from app.services.company_word import comments_of
 from app.services.crm_clients import BID_NAMES
+from app.services.required_pieces import PartState
 
 ROWS = 25  # of a list: the screen has them all
 EXTRACTS = 6
@@ -54,14 +64,17 @@ KINDS = {
     "other": "autre pièce",
 }
 _VERDICTS = {"go": "favorable", "to_study": "à étudier", "no_go": "défavorable"}
-_PAPERS = {
-    "available": "disponible",
-    "expires_before_deadline": "expire avant la date limite",
-    "expired": "expiré",
-    "unconfirmed": "à confirmer",
-    "mismatch": "au nom d'une autre entreprise",
-    "missing": "manquant",
-    "to_prepare": "à préparer",
+# the state of a piece the RC asks for (ADR-098)
+_STANDS: dict[State, str] = {
+    "check": "à vérifier",
+    "fill": "Pilao peut le remplir",
+    "complete": "rempli par Pilao, à compléter",
+    "hand": "modèle de l'acheteur, à remplir à la main",
+    "join": "à joindre par l'entreprise",
+    "wait": "en cours de rédaction",
+    "sign": "rempli, à relire et à signer",
+    "maybe": "demandé dans certains cas seulement",
+    "ready": "prêt",
 }
 _IMPORTANCE = {"blocking": "bloquant : ", "warning": "", "info": ""}
 _FROM = {
@@ -338,29 +351,39 @@ def _requirements(ask: Asker, bid: Bid, data: Data) -> Facts:
     return {"nombre": len(told), "exigences": told[: ROWS * 2]}
 
 
+def _stands(part: PartState, alone: bool) -> str:
+    said_so = _STANDS[part.state]
+    if part.count:
+        said_so += f" ({part.count} point{'s' if part.count > 1 else ''})"
+    if part.detail:
+        said_so += f". {part.detail}"
+    return said_so if alone else f"{part.label} : {said_so}"
+
+
 def _documents(ask: Asker, bid: Bid, data: Data) -> Facts:
-    checks, _ = dce_analysis.review(ask.db, ask.org, bid, data)
+    pieces = required_pieces.pieces_of(ask.db, ask.org, bid, ask.prices)
     asked = data.get("required_documents") or []
     return said(
-        nombre=len(checks),
+        nombre=len(pieces),
         pieces=[
             said(
-                piece=_cited(c.name, d.get("source")),
-                phase=c.phase,
-                etat=_PAPERS.get(c.status, c.status),
-                detail=c.detail,
+                piece=_cited(p.name, d.get("source")),
+                phase=p.phase,
+                etat=" ; ".join(_stands(part, len(p.parts) == 1) for part in p.parts),
             )
-            for c, d in zip(checks, asked, strict=True)
+            for p, d in zip(pieces, asked, strict=True)
         ][:ROWS],
     ) | _prepared(ask, bid)
 
 
 def _prepared(ask: Asker, bid: Bid) -> Facts:
-    """DC1, DC2… already made, and what they still ask."""
-    made = missing.latest_documents(ask.db, bid)
+    """DC1, DC2, the buyer's act… already made, and what they still ask."""
+    made = missing.made_documents(ask.db, bid)
     return said(
-        documents_deja_prepares_par_pilao=[FORMS[kind][0] for kind in made],
-        a_completer_dans_ces_documents=gaps.asked_by(made.values())[:ROWS],
+        documents_deja_prepares_par_pilao=[
+            FORMS[d.kind][0] if d.kind in FORMS else commitment.LABEL for d in made
+        ],
+        a_completer_dans_ces_documents=gaps.asked_by(made, ask.prices)[:ROWS],
     )
 
 
@@ -464,7 +487,7 @@ def _missing(ask: Asker, bid: Bid) -> Facts:
     found = missing.missing_for_bid(ask.db, bid)
     empty_parts = found.profile_gaps
     documents = gaps.asked_by(
-        missing.latest_documents(ask.db, bid).values(), {i.key for i in found.items}
+        missing.made_documents(ask.db, bid), ask.prices, {i.key for i in found.items}
     )
     return said(
         nombre=len(found.items) + len(documents),

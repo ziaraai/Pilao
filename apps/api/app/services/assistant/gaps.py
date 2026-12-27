@@ -9,7 +9,7 @@ from app.domain.form_lines import hint
 from app.exports.dc_forms import FORMS
 from app.exports.docx_builder import Line
 from app.schemas.missing import MissingItemOut
-from app.services import document_answers
+from app.services import commitment, document_answers
 from app.services.assistant.facts import said
 
 
@@ -29,25 +29,25 @@ class Gap:
 
 
 def name_of(kind: str) -> str:
-    return FORMS[kind][0].split(" — ")[0]
+    return commitment.LABEL if kind == commitment.KIND else FORMS[kind][0].split(" — ")[0]
 
 
-def lines_of(made: Iterable[GeneratedDocument]) -> dict[str, Gap]:
+def lines_of(made: Iterable[GeneratedDocument], sees_prices: bool) -> dict[str, Gap]:
     out: dict[str, Gap] = {}
     for doc in made:
-        for line in document_answers.lines_of(doc):
+        for line in document_answers.shown_lines(doc, sees_prices):
             gap = out.setdefault(line.key, Gap(line.key, line.label, line.text, line))
             gap.documents.append(name_of(doc.kind))
     return out
 
 
 def asked_by(
-    made: Iterable[GeneratedDocument], besides: Collection[str] = ()
+    made: Iterable[GeneratedDocument], sees_prices: bool, besides: Collection[str] = ()
 ) -> list[dict[str, Any]]:
     """What these documents still ask (``besides`` what is told elsewhere), with the words to
     explain it."""
     out = []
-    for gap in lines_of(made).values():
+    for gap in lines_of(made, sees_prices).values():
         if gap.line is None or not gap.open or gap.key in besides:
             continue
         known = hint(gap.key)

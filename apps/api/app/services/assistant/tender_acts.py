@@ -10,8 +10,20 @@ from urllib.parse import urlencode
 
 from sqlalchemy import select
 
-from app.db.models import Bid, DceVersion, Memoir, MemoirSection, Tender, TenderMatch
+from app.core.errors import ApiError
+from app.db.models import (
+    Bid,
+    DceFile,
+    DceVersion,
+    File,
+    GeneratedDocument,
+    Memoir,
+    MemoirSection,
+    Tender,
+    TenderMatch,
+)
 from app.domain.assistant import euros, long_day, said_words
+from app.domain.commitment import act_lot, lots_in
 from app.domain.crm import matches, normalize_name
 from app.domain.crm_billing import round_cents
 from app.exports.dc_forms import FORMS
@@ -21,6 +33,7 @@ from app.schemas.bids import BidIn, BidPatch
 from app.schemas.past_awards import PastAwardOut, PastAwardsOut
 from app.services import bids as bids_svc
 from app.services import (
+    commitment,
     credits,
     dce_retrieval,
     dce_share,
@@ -35,7 +48,13 @@ from app.services import past_award_searches as searches
 from app.services.assistant import arguments as arg
 from app.services.assistant import consent, gaps
 from app.services.assistant.asker import Asker
-from app.services.assistant.dossier import cards_of, chapters_named, chapters_of, dossier_of
+from app.services.assistant.dossier import (
+    cards_of,
+    chapters_named,
+    chapters_of,
+    dossier_of,
+    file_name,
+)
 from app.services.assistant.facts import credits_spent, moment, said
 from app.services.crm_clients import BID_NAMES
 from app.services.documents import PARIS
@@ -228,22 +247,72 @@ def _write(ask: Asker, bid: Bid) -> ToolOut:
     )
 
 
-def _forms(ask: Asker, bid: Bid, one: str | None) -> ToolOut:
-    made = [
-        documents.generate_form(ask.db, ask.org, ask.user, bid, kind, ask.means.storage)
-        for kind in ([one] if one else list(FORMS))
-    ]
+NO_ACT = (
+    "Le DCE de ce dossier n'a pas d'acte d'engagement que Pilao sait remplir. L'acheteur le fait "
+    "souvent signer après son choix : faut-il regarder ce que dit le règlement ?"
+)
+
+
+def _acts(ask: Asker, bid: Bid, lot: str | None) -> list[DceFile] | ToolOut:
+    """The acts to fill: the one of the lots of the dossier, or the question to ask."""
+    acts = commitment.acts_of(ask.db, bid)
+    if lot is not None:
+        wanted = lots_in(lot) or lots_in(f"lot {lot}")
+        acts = [a for a in acts if act_lot(a.path) in wanted]
+    else:
+        acts = [a for a in acts if not commitment.other_lot(bid, a)]
+    if len(acts) > 1 or (lot is not None and not acts):
+        names = [file_name(a.path) for a in acts or commitment.acts_of(ask.db, bid)]
+        return asks(ask, bid, "Quel acte d'engagement remplir ? Pour quel lot ?", actes=names)
+    return acts
+
+
+def _made_said(ask: Asker, doc: GeneratedDocument) -> dict[str, Any]:
+    left = [x for x in gaps.lines_of([doc], ask.prices).values() if x.open]
+    record = ask.db.get(File, doc.file_id) if doc.kind == commitment.KIND else None
+    return said(
+        document=record.filename if record else FORMS[doc.kind][0], a_completer=len(left) or None
+    )
+
+
+def _forms(ask: Asker, bid: Bid, one: str | None, lot: str | None) -> ToolOut:
+    kinds = [k for k in FORMS if one in (None, k)]
+    acts = commitment.to_join(ask.db, bid) if one is None else []
+    if one == commitment.KIND:
+        named = _acts(ask, bid, lot)
+        if isinstance(named, ToolOut):
+            return named
+        if not named:
+            return asks(ask, bid, NO_ACT)
+        acts = named
+    storage = ask.means.storage
+    made = [documents.generate_form(ask.db, ask.org, ask.user, bid, k, storage) for k in kinds]
+    amount, notes = None, []
+    for act in acts:
+        try:
+            doc = commitment.generate(ask.db, ask.org, ask.user, bid, act, storage)
+        except ApiError as exc:
+            if one is not None:
+                return ToolOut(ok=False, facts=said(probleme=exc.message), cards=cards_of(ask, bid))
+            notes.append(exc.message)
+            continue
+        made.append(doc)
+        notes += doc.meta["notes"]
+        told = commitment.amount_of(ask.db, bid, act, doc) if ask.prices else None
+        if told is not None and told.note is not None:
+            amount = told.note
     out = done_on(
         ask,
         bid,
         "Préparé, à relire et à signer.",
         "documents",
-        documents=[
-            said(document=FORMS[d.kind][0], a_completer=len(d.to_complete) or None) for d in made
-        ],
-        a_completer=gaps.asked_by(made)[:25] or None,
+        documents=[_made_said(ask, d) for d in made],
+        a_completer=gaps.asked_by(made, ask.prices)[:25] or None,
+        montant=amount,
+        reste_a_l_entreprise=notes or None,
     )
-    if len(made) == 1 and made[0].file_id is not None:
+    hidden = made[0].meta.get("priced") and not ask.prices
+    if len(made) == 1 and made[0].file_id is not None and not hidden:
         return out.model_copy(update={"open": f"/fichier/{made[0].file_id}"})
     return out
 
@@ -299,7 +368,7 @@ def work_on_tender(ask: Asker, args: arg.TenderWork) -> ToolOut:
     if args.step == "write_memoir":
         return _write(ask, bid)
     if args.step == "forms":
-        return _forms(ask, bid, args.form)
+        return _forms(ask, bid, args.form, args.lot)
     return _export(ask, bid, args.step)
 
 

@@ -34,6 +34,7 @@ BY_TOOL = {
         POST /bids/{bid_id}/dce/library
         POST /bids/{bid_id}/dce/retrieve
         POST /bids/{bid_id}/documents/{kind}
+        POST /bids/{bid_id}/commitments/{dce_file_id}
         POST /bids/{bid_id}/missing/regenerate-documents
         POST /bids/{bid_id}/memoir
         POST /memoirs/{memoir_id}/exports

@@ -18,8 +18,7 @@ from app.services.assistant.gaps import Gap, lines_of, name_of
 
 
 def _gaps(ask: Asker, bid: Bid) -> list[Gap]:
-    made = missing.latest_documents(ask.db, bid).values()
-    found = lines_of(made)
+    found = lines_of(missing.made_documents(ask.db, bid), ask.prices)
     if not found:  # no document yet: the answer waits for it
         lines = document_answers.all_lines(ask.db, ask.org, ask.user, bid, ask.means.storage)
         found = {k: Gap(k, line.label, line.text, line) for k, line in lines.items()}
@@ -40,7 +39,11 @@ def _named(words: str, gaps: list[Gap]) -> list[Gap]:
 
 
 def _invented(ask: Asker, gap: Gap, answer: str) -> bool:
-    ours = goes_to_profile(gap.key) or classify(gap.text) != "tender"
+    ours = (
+        goes_to_profile(gap.key)
+        or gap.key == document_answers.AMOUNT_KEY
+        or classify(gap.text) != "tender"
+    )
     return ours and bool(ask.said) and not digits_said(answer, ask.said)
 
 

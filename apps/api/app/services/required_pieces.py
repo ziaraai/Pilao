@@ -57,7 +57,6 @@ NO_ACT = (
 NO_PRICES = "Le DCE n'a pas de fichier de prix : joignez votre offre de prix."
 BY_ANOTHER = "Il se remplit avec un compte qui voit les prix."
 BY_HAND = "Un modèle de l'acheteur, que Pilao ne remplit pas : ouvrez-le et remplissez-le."
-JOIN = "À joindre par vous."
 _VAULT: dict[str, State] = {"available": "ready", "missing": "join"}  # else: to check
 _TO_SIGN: dict[str, str] = {
     "commitment": "Il vous reste à le relire, à le dater et à le signer.",
@@ -89,8 +88,8 @@ class Piece:
         return worst(p.state for p in self.parts)
 
 
-def _left(doc: GeneratedDocument) -> int:
-    lines = document_answers.lines_of(doc)
+def _left(doc: GeneratedDocument, sees_prices: bool) -> int:
+    lines = document_answers.shown_lines(doc, sees_prices)
     return sum(line.value is None and line.key != SIGNING for line in lines)
 
 
@@ -126,7 +125,7 @@ class _Reader:
         doc = self._forms.get(part)
         if doc is None:
             return PartState(part, label, "fill", kind=part)
-        left, sign = _left(doc), _TO_SIGN.get(part)
+        left, sign = _left(doc, self.sees_prices), _TO_SIGN.get(part)
         state: State = "complete" if left else "sign" if sign else "ready"
         return PartState(part, label, state, left or None, sign, part, None, doc.file_id)
 
@@ -163,7 +162,7 @@ class _Reader:
         seen = self.sees_prices or not doc.meta.get("priced")
         file_id = doc.file_id if seen else None
         amount = commitment.amount_of(self.db, self.bid, act, doc) if self.sees_prices else None
-        left = _left(doc)
+        left = _left(doc, self.sees_prices)
         if amount is not None and amount.state == "gap":
             return said("check", left or None, amount.note, file_id)
         if left:
@@ -220,7 +219,7 @@ class _Reader:
             state, label, detail = _THEIRS[part]
             return PartState(part, label, state, detail=detail, file_id=given)
         if path is None:
-            return PartState(part, name, "join", detail=JOIN)
+            return PartState(part, name, "join")
         label = path.rsplit("/", 1)[-1]
         return PartState(part, label, "hand", detail=BY_HAND, file_id=given)
 

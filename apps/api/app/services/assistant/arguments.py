@@ -912,13 +912,29 @@ class TenderWork(Arguments):
         "get_dce", "prepare_memoir", "write_memoir", "forms", "pdf", "word", "zip", "frame"
     ] = Field(
         description="get_dce : récupérer le DCE ; prepare_memoir : préparer le plan du mémoire ; "
-        "write_memoir : le rédiger (crédits) ; forms : préparer DC1, DC2, listes et planning ; "
+        "write_memoir : le rédiger (crédits) ; forms : préparer DC1, DC2, listes et planning, "
+        "remplir l'acte d'engagement de l'acheteur ; "
         "pdf, word : le mémoire en PDF ou en Word ; zip : tout le dossier de réponse ; frame : "
         "le cadre de l'acheteur rempli."
     )
     form: (
-        Literal["dc1", "dc2", "staff_list", "equipment_list", "references_list", "planning"] | None
-    ) = Field(default=None, description="Avec forms, un seul document.")
+        Literal[
+            "dc1",
+            "dc2",
+            "staff_list",
+            "equipment_list",
+            "references_list",
+            "planning",
+            "commitment",
+        ]
+        | None
+    ) = Field(
+        default=None,
+        description="Avec forms, un seul document ; commitment : l'acte d'engagement.",
+    )
+    lot: Words | None = Field(
+        default=None, description="Avec commitment, le lot, si le DCE a un acte par lot."
+    )
 
 
 class ChapterRewrite(Arguments):
