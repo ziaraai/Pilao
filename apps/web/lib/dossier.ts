@@ -12,7 +12,17 @@ import type { Analysis, Bid, MemoirVersion, RequiredPiece } from "@/lib/types";
 
 /** The steps of a dossier (ADR-053; ``?onglet=`` keeps these names). */
 export type TabId =
-  "dce" | "analyse" | "memoire" | "prix" | "documents" | "export" | "devis";
+  | "dce"
+  | "analyse"
+  | "remplir"
+  | "memoire"
+  | "prix"
+  | "documents"
+  | "export"
+  | "devis";
+
+/** The table of the step « À remplir »: every « information à compléter » leads there. */
+export const TO_FILL = "a-remplir";
 
 export type Level = "blocking" | "warning" | "info";
 
@@ -241,14 +251,14 @@ export function todoItems(
       anchor: "bloc-memoir",
     });
   }
-  const missing = bid.progress?.missing_count ?? 0;
+  const missing = bid.progress?.to_fill ?? 0;
   if (missing > 0) {
     all.push({
       level: "warning",
       title: missingSummary(missing),
       detail: "",
-      tab: "memoire",
-      anchor: "bloc-missing",
+      tab: "remplir",
+      anchor: TO_FILL,
     });
   }
   const questions = data.questions_deadline?.value;

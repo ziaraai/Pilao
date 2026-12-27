@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Disclosure } from "@/components/blocks";
 import { PaidButton } from "@/components/paid-button";
 import { ChapterView } from "@/components/dossier/chapter";
-import { MissingBlock } from "@/components/dossier/missing";
 import { SourceLink, SourceViewer } from "@/components/dossier/source";
 import {
   Alert,
@@ -54,11 +53,16 @@ const working = (m: Memoir) =>
 
 export function MemoirSection({
   bidId,
+  toFill,
+  onFill,
   onChanged,
 }: {
   bidId: string;
-  /** Something changed the dossier (« Ce qu'il manque »): its progress is read again. */
-  onChanged?: () => void;
+  /** What the step « À remplir » still asks (ADR-100). */
+  toFill: number;
+  onFill: () => void;
+  /** The drafting ended: the dossier's progress is read again. */
+  onChanged: () => void;
 }) {
   const [selected, setSelected] = useState<string | null>(null); // null: the latest version
   const memoir = useApi<Memoir>(
@@ -68,6 +72,17 @@ export function MemoirSection({
   const versions = useApi<MemoirVersion[]>(`/bids/${bidId}/memoirs`);
   const analysis = useApi<Analysis>(`/bids/${bidId}/analysis`);
   const create = useAction();
+  // the drafting ends in the background: what it still asks is read again, once
+  const drafting = memoir.data?.status === "generating";
+  const wasDrafting = useRef(false);
+  const changed = useRef(onChanged);
+  useEffect(() => {
+    changed.current = onChanged;
+  });
+  useEffect(() => {
+    if (wasDrafting.current && !drafting) changed.current();
+    wasDrafting.current = drafting;
+  }, [drafting]);
 
   function update(m: Memoir) {
     memoir.setData(m);
@@ -86,20 +101,20 @@ export function MemoirSection({
   }
 
   const ready = analysis.data?.status === "ready";
-  const missing = (
-    <MissingBlock
-      bidId={bidId}
-      memoirStatus={memoir.data?.status ?? null}
-      revisionKey={
-        memoir.data
-          ? `${memoir.data.id}:${memoir.data.sections.map((s) => `${s.revision}${s.status}`).join(",")}`
-          : "none"
-      }
-      onChanged={() => {
-        memoir.reload();
-        onChanged?.();
-      }}
-    />
+  const missing = toFill > 0 && (
+    <Alert tone="warning">
+      <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {toFill === 1
+          ? "Une réponse est attendue"
+          : `${toFill} réponses sont attendues`}{" "}
+        dans l&apos;étape « À remplir ».
+        <Button variant="secondary" onClick={onFill}>
+          {memoir.data && memoir.data.status !== "draft"
+            ? "Répondre"
+            : "Répondre avant de rédiger"}
+        </Button>
+      </span>
+    </Alert>
   );
   if (!memoir.data) {
     return (

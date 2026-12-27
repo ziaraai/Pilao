@@ -144,7 +144,6 @@ def progress(db: Session, bid: Bid, sees_prices: bool) -> BidProgressOut:
         blocking_points=sum(
             1 for w in watch_points if isinstance(w, dict) and w.get("severity") == "blocking"
         ),
-        missing_count=len(board.items),
         to_fill=board.count("todo"),
         to_confirm=board.count("ask"),
         documents_missing=documents_missing(db, bid),

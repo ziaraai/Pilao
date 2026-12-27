@@ -208,10 +208,6 @@ def missing_for_bid(db: Session, bid: Bid) -> MissingOut:
     )
 
 
-def missing_count(db: Session, bid: Bid) -> int:
-    return len(items_of(db, bid, latest_memoir(db, bid)))
-
-
 def documents_missing(db: Session, bid: Bid) -> int:
     """What the pre-filled documents still ask, each thing once."""
     made = made_documents(db, bid)

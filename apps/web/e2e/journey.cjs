@@ -446,7 +446,7 @@ function fakeMicrophone() {
   step("DCE completed piece by piece, analysis launched on the go");
   // The top of the page once analysed: four key facts, the next step and its reminders
   await page
-    .getByRole("heading", { name: "Préparer le mémoire technique" })
+    .getByRole("heading", { name: /^Remplir \d+ informations?$/ }) // ADR-100: before the memoir
     .waitFor({ timeout: 90000 });
   for (const tile of [
     "Avis Go / No-Go",
@@ -625,8 +625,29 @@ function fakeMicrophone() {
     "analysis commented: a point corrected by the AI, one the DCE contradicts, a free note, the whole analysis run again: the correction stays, each comment is answered",
   );
 
+  // 6a. « À remplir » (ADR-100), before the memoir: a person answered once, kept for the next
+  // tenders only with their agreement; the rest may wait
+  await page.getByRole("button", { name: "Remplir maintenant" }).click();
+  const fillTable = page.locator("#a-remplir");
+  const fillRow = (label) => fillTable.getByRole("listitem", { name: label });
+  const deputy = fillRow("Suppléant du responsable");
+  await deputy
+    .getByRole("textbox")
+    .fill("Paul Girard, chef d'équipe, 6 ans d'expérience");
+  await deputy.getByRole("button", { name: "Enregistrer" }).click();
+  await deputy.getByText("Garder pour les prochains dossiers ?").waitFor();
+  await deputy.getByRole("button", { name: "Oui" }).click();
+  await deputy.getByRole("button", { name: "Oui, elle est d'accord" }).click();
+  await deputy.getByText("Gardé : Profil, encadrement").waitFor();
+  await page.screenshot({ path: `${S}/03b-a-remplir.png`, fullPage: true });
+  step(
+    "« À remplir »: the deputy answered once, kept in the profile with their agreement",
+  );
+
   // 6b. Memoir outline (P2-01) and references (P2-02)
-  await page.getByRole("tab", { name: "Mémoire" }).click();
+  await page
+    .getByRole("button", { name: "Rédiger le mémoire sans attendre" })
+    .click();
   await page
     .getByRole("button", { name: "Préparer le plan du mémoire" })
     .click();
@@ -744,37 +765,43 @@ function fakeMicrophone() {
     "chapter edited (marker highlighted, matrix flagged outdated), earlier version restored",
   );
 
-  // 6d bis. « Ce qu'il manque » (ADR-048): listed once, filled from the profile
+  // 6d bis. « À remplir » (ADR-100): one table, answered once, kept only when the person says so
   await page.getByRole("tab", { name: "Mémoire" }).click(); // the steps follow the drafting
   await page
-    .getByRole("heading", { name: "Compléter 1 information pour le mémoire" })
+    .getByRole("heading", {
+      name: /^Compléter \d+ informations? pour le mémoire$/,
+    })
     .waitFor();
-  await page.getByRole("tab", { name: /1 information à compléter/ }).waitFor();
+  await page.getByRole("tab", { name: /À remplir.*à compléter/ }).waitFor();
   await page.getByRole("button", { name: "Compléter maintenant" }).click();
-  const missingBlock = page.locator("#bloc-missing");
-  await missingBlock.getByText("Ce qu'il manque : 1 information").waitFor();
-  const agentsRow = missingBlock.locator("li", {
-    hasText: "nombre d'agents affectés au site",
-  });
-  await agentsRow.getByText("dans 2 chapitres").waitFor();
+  await fillTable.getByRole("button", { name: /À compléter$/ }).click();
+  const agentsRow = fillRow("Agents sur ce marché");
+  await agentsRow.getByText("dans 2 chapitres du mémoire").waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   if (
     await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1,
     )
   )
-    throw new Error("« Ce qu'il manque » widens the page on a phone");
-  await missingBlock.screenshot({ path: `${S}/07b-manques-telephone.png` });
+    throw new Error("« À remplir » widens the page on a phone");
+  await fillTable.screenshot({ path: `${S}/07b-a-remplir-telephone.png` });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await agentsRow
-    .getByRole("button", { name: "Ajouter dans Moyens humains" })
-    .click();
-  const addDialog = page.getByRole("dialog");
-  await addDialog.getByLabel("Qualification").fill("Agent de service");
-  await addDialog.getByLabel("Nombre").fill("4");
-  await addDialog.getByRole("button", { name: "Ajouter", exact: true }).click();
-  await memoirPanel.getByText("Rien ne manque").waitFor({ timeout: 90000 });
-  // the chapters are read again just after the list empties: wait for that reading
+  // for this market only: no question about the next ones
+  await agentsRow.getByRole("textbox").fill("4 agents affectés au site");
+  await agentsRow.getByRole("button", { name: "Enregistrer" }).click();
+  await agentsRow.getByText("Ce dossier seulement").waitFor({ timeout: 30000 });
+  // the memoir's promise, accepted once for its two chapters
+  await fillTable.getByRole("button", { name: /À confirmer$/ }).click();
+  const promiseRow = fillTable
+    .getByRole("listitem")
+    .filter({ hasText: "Vous acceptez de tenir cet engagement ?" })
+    .first();
+  await promiseRow.getByRole("button", { name: "J'accepte" }).click();
+  await fillTable
+    .getByRole("button", { name: /^0\s*À confirmer$/ })
+    .waitFor({ timeout: 15000 });
+  await fillTable.screenshot({ path: `${S}/07c-a-remplir.png` });
+  await page.getByRole("tab", { name: "Mémoire" }).click();
   await memoirPanel
     .locator("mark", {
       hasText: "[À COMPLÉTER : nombre d'agents affectés au site]",
@@ -788,18 +815,13 @@ function fakeMicrophone() {
     .getByText("4 agents affectés au site", { exact: false })
     .first()
     .waitFor();
-  await page.getByRole("tab", { name: "Mémoire" }).click(); // the steps follow the work done
   await page.getByRole("tab", { name: /Mémoire.*rédigé/ }).waitFor();
   if (
-    (await page
-      .getByRole("region", { name: "Avancement du dossier" })
-      .textContent()
-      .then((t) => /à compléter/.test(t))) ||
-    (await page.getByRole("heading", { name: /^Compléter/ }).count())
+    await page.getByRole("heading", { name: /^(Compléter|Confirmer) / }).count()
   )
     throw new Error("the steps still ask for missing information");
   step(
-    "« Ce qu'il manque »: one line for two chapters, staff added from the dossier, sentences completed",
+    "« À remplir »: one line for two chapters, answered for this market, the memoir's promise accepted, both chapters completed",
   );
 
   // 6d ter. Chiffrage (ADR-049): the buyer's DQE read, hours typed, the file filled
@@ -1776,6 +1798,18 @@ function fakeMicrophone() {
   await page.screenshot({ path: `${S}/dce-recupere.png`, fullPage: true });
   step(
     "DCE retrieved by the robot on a (fake) Atexo platform, on the company's behalf, pieces read",
+  );
+  // ADR-100: what was kept in the first dossier is not asked again in this one
+  await page
+    .getByRole("tab", { name: /Analyse.*faite/ })
+    .waitFor({ timeout: 90000 });
+  await page.getByRole("tab", { name: "À remplir" }).click();
+  await fillRow("Suppléant du responsable")
+    .getByText("Vient de : Profil")
+    .waitFor();
+  await fillRow("Suppléant du responsable").getByText("Paul Girard").waitFor();
+  step(
+    "« À remplir » of the next dossier: the deputy kept before is there, not asked again",
   );
   await newBid("Nettoyage AWS E2E");
   await pasteLink(

@@ -271,7 +271,8 @@ def summary(ask: Asker, bid: Bid) -> Facts:
     out |= {
         "commentaires": len(comments_of(ask.db, bid.id)) or None,
         "memoire": "prêt" if progress.memoir_ready else "pas encore prêt",
-        "informations_manquantes": progress.missing_count or None,
+        "informations_a_remplir": progress.to_fill or None,
+        "reponses_a_confirmer": progress.to_confirm or None,
         "prochaine_etape": _next(progress),
     }
     return said(**out)
@@ -297,6 +298,8 @@ def _next(progress: Any) -> str:
         return "déposer ou récupérer le DCE"
     if not progress.analysis_ready:
         return "lancer l'analyse du DCE"
+    if progress.to_fill or progress.to_confirm:
+        return "répondre dans l'étape « À remplir »"
     if not progress.memoir_ready:
         return "préparer le mémoire technique"
     if progress.price_files and not progress.prices_ready:

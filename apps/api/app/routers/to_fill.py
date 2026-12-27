@@ -66,5 +66,5 @@ def keep(
 ) -> ToFillChangeOut:
     """« Garder pour les prochains dossiers ? »"""
     desk = Desk(db, ctx.org, ctx.user, _bid(db, bid_id), storage)
-    desk.keep(data.key, data.keep, data.person)
+    desk.keep(data.key, data.keep, data.agreed)
     return _changed(desk)

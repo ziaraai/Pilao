@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { downloadFile } from "@/lib/files";
 import { formatDateTime } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { exportableMemoir } from "@/lib/dossier";
+import { exportableMemoir, TO_FILL, type TabId } from "@/lib/dossier";
 import type {
   ExportCheck,
   GeneratedDocument,
@@ -39,7 +39,7 @@ export function ExportCard({
   memoir: Memoir;
   /** The chapter lives in the Mémoire tab: open it there. */
   onOpenChapter?: (sectionId: string) => void;
-  /** « Ce qu'il manque » (ADR-048): the block of the Mémoire tab. */
+  /** The step « À remplir » (ADR-100). */
   onOpenMissing?: () => void;
 }) {
   const list = useApi<GeneratedDocument[]>(
@@ -261,7 +261,7 @@ export function ExportTab({
   onOpen,
 }: {
   bidId: string;
-  onOpen: (tab: "memoire", anchor?: string) => void;
+  onOpen: (tab: TabId, anchor?: string) => void;
 }) {
   const versions = useApi<MemoirVersion[]>(`/bids/${bidId}/memoirs`);
   const pick = versions.data ? exportableMemoir(versions.data) : null;
@@ -298,7 +298,7 @@ export function ExportTab({
       <ExportCard
         memoir={memoir.data}
         onOpenChapter={(id) => onOpen("memoire", `chapter-${id}`)}
-        onOpenMissing={() => onOpen("memoire", "bloc-missing")}
+        onOpenMissing={() => onOpen("remplir", TO_FILL)}
       />
     </div>
   );

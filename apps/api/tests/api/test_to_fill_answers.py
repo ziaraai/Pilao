@@ -57,9 +57,7 @@ def test_an_answer_then_the_question_of_keeping_it(c: TestClient, queue: FakeQue
         "ok", DEPUTY, "dossier", None,
     )  # fmt: skip
     assert c.get("/profile/people").json() == []  # nothing is kept without a click
-    person = {"role": "deputy", "name": "Paul Girard", "job_title": "Chef d'équipe",
-              "years_total": 6, "agreed": True}  # fmt: skip
-    post(c, bid, "keep", key="deputy", keep=True, person=person)
+    post(c, bid, "keep", key="deputy", keep=True, agreed=True)
     [kept] = c.get("/profile/people").json()
     assert (kept["role"], kept["name"], kept["agreed"]) == ("deputy", "Paul Girard", True)
     row = rows(c, bid)["deputy"]
@@ -68,7 +66,7 @@ def test_an_answer_then_the_question_of_keeping_it(c: TestClient, queue: FakeQue
     assert states(c, analyzed_bid(c, queue))["deputy"] == "ok"
 
 
-def test_a_person_kept_without_the_form_is_not_named(c: TestClient, queue: FakeQueue) -> None:
+def test_a_person_who_has_not_agreed_is_kept_but_not_named(c: TestClient, queue: FakeQueue) -> None:
     bid = analyzed_bid(c, queue)
     say(c, bid, "site_manager", DEPUTY)
     post(c, bid, "keep", key="site_manager", keep=True)
@@ -77,6 +75,19 @@ def test_a_person_kept_without_the_form_is_not_named(c: TestClient, queue: FakeQ
     assert (kept["role"], kept["job_title"], kept["years_total"], kept["agreed"]) == (
         "site_manager", "chef d'équipe", 6, False,
     )  # fmt: skip
+
+
+def test_an_answer_of_the_documents_may_be_kept_too(c: TestClient, queue: FakeQueue) -> None:
+    """Given in the step Documents before the table: the same question is asked, once."""
+    bid = analyzed_bid(c, queue)
+    key = next(k for k in rows(c, bid) if k.startswith("line:telephone"))
+    answers = {"answers": [{"key": key.removeprefix("line:"), "answer": "04 77 00 00 01"}]}
+    assert c.put(f"/bids/{bid}/documents/answers", json=answers).status_code == 200
+    assert (rows(c, bid)[key]["origin"], rows(c, bid)[key]["kept"]) == ("dossier", None)
+    post(c, bid, "keep", key=key, keep=False)
+    assert rows(c, bid)[key]["kept"] is False
+    post(c, bid, "keep", key=key, keep=True)
+    assert c.get("/profile/company").json()["phone"] == "04 77 00 00 01"
 
 
 def test_an_answer_for_this_tender_only(c: TestClient, queue: FakeQueue) -> None:

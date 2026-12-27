@@ -137,7 +137,7 @@ export function StepBar({
               aria-label={`${i + 1}. ${s.label} — ${s.note} (${STATE_TEXT[s.state]})`}
               tabIndex={s.id === focusable ? 0 : -1}
               onClick={() => onSelect(s.id)}
-              className={`flex min-h-14 min-w-0 flex-col items-center gap-1 rounded-md border px-1.5 py-2 text-center focus-visible:outline-2 focus-visible:outline-brand-navy @4xl/page:flex-row @4xl/page:gap-2.5 @4xl/page:px-2.5 @4xl/page:text-left ${
+              className={`flex min-h-14 min-w-0 flex-col items-center gap-1 rounded-md border px-1.5 py-2 text-center focus-visible:outline-2 focus-visible:outline-brand-navy @5xl/page:flex-row @5xl/page:gap-2.5 @5xl/page:px-2.5 @5xl/page:text-left ${
                 selected
                   ? "border-brand-navy bg-slate-50 ring-1 ring-brand-navy"
                   : "border-transparent hover:border-slate-300 hover:bg-slate-50"
@@ -279,8 +279,16 @@ export function NextStepCard({
     );
   else if (next.action && next.id && (next.id !== openStep || next.anchor)) {
     const id = next.id;
+    const other = next.other;
     buttons = (
-      <Button onClick={() => onOpen(id, next.anchor)}>{next.action}</Button>
+      <>
+        <Button onClick={() => onOpen(id, next.anchor)}>{next.action}</Button>
+        {other && other.id !== openStep && (
+          <Button variant="secondary" onClick={() => onOpen(other.id)}>
+            {other.label}
+          </Button>
+        )}
+      </>
     );
   }
   const shown = reminders.filter((r) => r.anchor !== next.anchor);

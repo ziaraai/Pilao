@@ -215,11 +215,11 @@ def test_what_only_the_documents_lack_stays_in_their_step(
     assert "téléphone (Profil > Identité)" not in asked
 
 
-def test_progress_counts_missing_items(
+def test_progress_counts_what_the_memoir_asks(
     make_client: Factory, outbox: Outbox, queue: FakeQueue, writer: WriterModel
 ) -> None:
     c = signed_in_client(make_client, outbox)
     bid, _ = drafted_bid(c, queue)
     count = len(missing(c, bid)["items"])
     assert count >= 1
-    assert c.get(f"/bids/{bid}").json()["progress"]["missing_count"] == count
+    assert c.get(f"/bids/{bid}").json()["progress"]["to_fill"] >= count

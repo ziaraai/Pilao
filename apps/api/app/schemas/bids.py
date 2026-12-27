@@ -65,7 +65,6 @@ class BidProgressOut(BaseModel):
     documents_ready: bool
     exported: bool
     blocking_points: int
-    missing_count: int = 0  # « Ce qu'il manque » (ADR-048)
     documents_missing: int = 0  # what DC1, DC2… still ask (ADR-078)
     to_fill: int = 0  # the step « À remplir » (ADR-100): questions left…
     to_confirm: int = 0  # … and values or promises to accept

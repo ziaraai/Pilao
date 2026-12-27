@@ -18,6 +18,7 @@ import { QuoteTab } from "@/components/dossier/quote";
 import { ResultSection } from "@/components/dossier/result";
 import { SourceViewer } from "@/components/dossier/source";
 import { TimeSpent } from "@/components/dossier/time-spent";
+import { ToFillStep } from "@/components/dossier/to-fill";
 import { PastAwardsPanel } from "@/components/past-awards";
 import { useSeesPrices } from "@/components/prices-only";
 import {
@@ -31,6 +32,7 @@ import {
 import { api } from "@/lib/api";
 import { KIND_LABELS } from "@/lib/consultation";
 import {
+  TO_FILL,
   type TabId,
   daysLeftText,
   overviewTiles,
@@ -331,10 +333,17 @@ function Dossier() {
                 }}
               />
             </TabPanel>
+            <TabPanel id="remplir" active={step === "remplir"}>
+              {step === "remplir" && <ToFillStep bidId={id} onOpen={open} />}
+            </TabPanel>
             <TabPanel id="memoire" active={step === "memoire"}>
               <MemoirSection
                 key={`memoir-${analysisKey}-${memoirKey}`}
                 bidId={id}
+                toFill={
+                  (b.progress?.to_fill ?? 0) + (b.progress?.to_confirm ?? 0)
+                }
+                onFill={() => open("remplir", TO_FILL)}
                 onChanged={() => {
                   bid.reload();
                   pieces.reload();

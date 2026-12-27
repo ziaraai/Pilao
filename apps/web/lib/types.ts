@@ -222,8 +222,9 @@ export type DossierProgress = {
   documents_ready: boolean;
   exported: boolean;
   blocking_points: number;
-  /** « Ce qu'il manque » (ADR-048): the missing items of the dossier. */
-  missing_count?: number;
+  /** The step « À remplir » (ADR-100): questions left, and answers or promises to accept. */
+  to_fill?: number;
+  to_confirm?: number;
   /** What DC1, DC2… still ask (ADR-078). */
   documents_missing?: number;
   /** BPU / DPGF / DQE of the DCE: the guided dossier shows « Prix » (ADR-053). */
@@ -238,25 +239,54 @@ export type MissingFill = {
   outcome: "filled" | "not_enough" | null;
   error: string | null;
 };
-export type MissingItem = {
+/** One line of the table « À remplir » (ADR-100). */
+export type ToFillTheme =
+  | "team"
+  | "trainings"
+  | "references"
+  | "means"
+  | "commitments"
+  | "company"
+  | "market";
+export type ToFillState = "ok" | "todo" | "ask";
+export type ToFillRow = {
   key: string;
-  text: string;
-  kind: MissingKind;
+  theme: ToFillTheme;
+  label: string;
+  state: ToFillState;
+  /** « ask »: what is proposed. */
+  value: string | null;
+  origin: "profile" | "stock" | "team" | "vault" | "dossier" | "memoir" | null;
+  help: string | null;
+  example: string | null;
+  /** How it is answered: in words here, or with a line of the profile or a file. */
+  form: "words" | "staff" | "equipment" | "product" | "reference" | "vault";
+  /** The page where the line of the profile or the CRM is changed. */
+  change: string | null;
+  /** Where the answer would serve the next tenders; null: this tender only. */
+  keep_in: string | null;
+  /** Of an answer given here; null: not asked yet. */
+  kept: boolean | null;
+  warning: string | null;
+  /** The sentence of the DCE that asks it. */
+  asked: { text: string; source: Source | null } | null;
+  /** The chapters of the memoir that ask it, or that promise it. */
   sections: { id: string; title: string }[];
+  markers: string[];
   documents: string[];
+  kind: MissingKind | null;
   fill: MissingFill | null;
 };
-/** ``true``: the profile has none of them. */
-export type ProfileGaps = {
-  staff: boolean;
-  equipment: boolean;
-  references: boolean;
-};
-export type MissingList = {
+export type ToFillTable = {
   memoir_id: string | null;
   memoir_busy: boolean;
-  items: MissingItem[];
-  profile_gaps: ProfileGaps;
+  drafted: boolean;
+  rows: ToFillRow[];
+};
+export type ToFillChange = {
+  table: ToFillTable;
+  /** The chapters edited by hand where the former answer is still written. */
+  left: string[];
 };
 /** The link of a document Pilao made: `file_id` opens it in the reader. */
 export type FileLink = { url: string; expires_in: number; file_id: string };

@@ -4,7 +4,7 @@
  * the page only lays them out. « Prix » exists only when the DCE holds a price file.
  */
 import { formatDateTime } from "@/lib/format";
-import type { TabId } from "@/lib/dossier";
+import { type TabId, TO_FILL } from "@/lib/dossier";
 import type { Bid, QuoteState } from "@/lib/types";
 
 export type StepState = "done" | "current" | "todo";
@@ -28,6 +28,8 @@ export type NextStep = {
   text: string;
   /** The label of the one button, or null (dossier over). */
   action: string | null;
+  /** Another way on, when the step may wait. */
+  other?: { id: TabId; label: string };
   /** The block to bring into view once the step is open. */
   anchor?: string;
   /** The button records the deposit (tender) or opens the quote to send (consultation). */
@@ -63,7 +65,8 @@ function withState(
 
 function tenderSteps(bid: Bid, seesPrices: boolean): GuideStep[] {
   const p = bid.progress;
-  const missing = p?.missing_count ?? 0;
+  const toFill = p?.to_fill ?? 0;
+  const toConfirm = p?.to_confirm ?? 0;
   const blocking = p?.blocking_points ?? 0;
   const sent = SENT.includes(bid.status);
   const steps: Omit<GuideStep, "state">[] = [
@@ -86,17 +89,21 @@ function tenderSteps(bid: Bid, seesPrices: boolean): GuideStep[] {
       alert: !!p?.analysis_ready && blocking > 0,
     },
     {
+      id: "remplir",
+      label: "À remplir",
+      note: !p?.analysis_ready
+        ? "à venir"
+        : toFill > 0
+          ? `${toFill} à compléter`
+          : toConfirm > 0
+            ? `${toConfirm} à confirmer`
+            : "rempli",
+      alert: false,
+    },
+    {
       id: "memoire",
       label: "Mémoire",
-      note: !p?.memoir_ready
-        ? "à rédiger"
-        : missing > 0
-          ? plural(
-              missing,
-              "information à compléter",
-              "informations à compléter",
-            )
-          : "rédigé",
+      note: p?.memoir_ready ? "rédigé" : "à rédiger",
       alert: false,
     },
   ];
@@ -143,7 +150,8 @@ function tenderSteps(bid: Bid, seesPrices: boolean): GuideStep[] {
     {
       dce: !!p?.dce_ready,
       analyse: !!p?.analysis_ready,
-      memoire: !!p?.memoir_ready && missing === 0,
+      remplir: !!p?.analysis_ready && toFill + toConfirm === 0,
+      memoire: !!p?.memoir_ready,
       prix: !!p?.prices_ready,
       documents: !!p?.documents_ready,
       export: sent,
@@ -367,23 +375,42 @@ export function nextStep(
         text: "Pilao lit le DCE et en tire l'essentiel : ce qu'on vous demande, les dates, les critères et les points à surveiller.",
         action: "Voir l'analyse",
       };
-    case "memoire": {
-      const missing = p?.missing_count ?? 0;
-      if (p?.memoir_ready && missing > 0)
+    case "remplir": {
+      const missing = p?.to_fill ?? 0;
+      const waits = p?.to_confirm ?? 0;
+      const informations = plural(missing, "information", "informations");
+      if (missing === 0)
         return {
           ...base,
-          title: `Compléter ${plural(missing, "information", "informations")} pour le mémoire`,
-          text: `Le mémoire est rédigé. Il manque ${plural(missing, "information", "informations")} que Pilao ne peut pas inventer.`,
+          title: `Confirmer ${plural(waits, "réponse", "réponses")}`,
+          text: "Le mémoire promet des chiffres, ou votre profil répond à une question du dossier. Acceptez ou changez chaque ligne : elle engage votre entreprise.",
+          action: "Confirmer maintenant",
+          anchor: TO_FILL,
+        };
+      if (p?.memoir_ready)
+        return {
+          ...base,
+          title: `Compléter ${informations} pour le mémoire`,
+          text: `Le mémoire est rédigé. Il manque ${informations} que Pilao ne peut pas inventer.`,
           action: "Compléter maintenant",
-          anchor: "bloc-missing",
+          anchor: TO_FILL,
         };
       return {
         ...base,
-        title: "Préparer le mémoire technique",
-        text: "Pilao rédige chaque chapitre à partir de l'analyse et de votre profil. Vous relisez ensuite.",
-        action: "Ouvrir le mémoire",
+        title: `Remplir ${informations}`,
+        text: "Pilao a repris ce que votre profil contient. Répondez une seule fois au reste : vos réponses vont dans le mémoire et dans tous les documents.",
+        action: "Remplir maintenant",
+        anchor: TO_FILL,
+        other: { id: "memoire", label: "Rédiger le mémoire sans attendre" },
       };
     }
+    case "memoire":
+      return {
+        ...base,
+        title: "Préparer le mémoire technique",
+        text: "Pilao rédige chaque chapitre à partir de l'analyse, de votre profil et de vos réponses. Vous relisez ensuite.",
+        action: "Ouvrir le mémoire",
+      };
     case "prix":
       return {
         ...base,

@@ -8,29 +8,13 @@ import {
   dialogIntro,
   documentsLabel,
   fillMessage,
-  gapMessages,
   isCompanyKind,
   missingSummary,
-  missingTitle,
 } from "@/lib/missing";
-import type { MissingItem } from "@/lib/types";
+import type { MissingFill } from "@/lib/types";
 
-function item(over: Partial<MissingItem> = {}): MissingItem {
-  return {
-    key: "nombre d agents",
-    text: "nombre d'agents",
-    kind: "staff",
-    sections: [{ id: "s1", title: "1. Moyens" }],
-    documents: [],
-    fill: null,
-    ...over,
-  };
-}
-
-describe("« Ce qu'il manque »", () => {
+describe("what a memoir misses", () => {
   it("counts in words", () => {
-    expect(missingTitle(1)).toBe("Ce qu'il manque : 1 information");
-    expect(missingTitle(5)).toBe("Ce qu'il manque : 5 informations");
     expect(missingSummary(1)).toBe("1 information à compléter");
     expect(missingSummary(3)).toBe("3 informations à compléter");
     expect(chaptersLabel(1)).toBe("dans 1 chapitre");
@@ -48,6 +32,7 @@ describe("« Ce qu'il manque »", () => {
       button: "Ajouter dans Moyens matériels",
       profileSection: "moyens",
     });
+    expect(KIND_META.product.button).toBe("Ajouter dans Produits d'entretien");
     expect(KIND_META.certification.button).toBe("Ajouter dans Certifications");
     expect(KIND_META.reference.button).toBe("Ajouter dans Références");
     expect(KIND_META.identity).toEqual({
@@ -65,7 +50,7 @@ describe("« Ce qu'il manque »", () => {
   });
 
   it("says where a completion stands", () => {
-    const fill = (f: MissingItem["fill"]) => fillMessage(item({ fill: f }));
+    const fill = (f: MissingFill | null) => fillMessage(f);
     expect(fill(null)).toBeNull();
     expect(fill({ status: "pending", outcome: null, error: null })).toBe(
       "Complétion en cours…",
@@ -85,28 +70,6 @@ describe("« Ce qu'il manque »", () => {
       }),
     ).toBe("Service d'IA indisponible : réessayez.");
   });
-
-  it("names the empty parts of the profile", () => {
-    expect(
-      gapMessages({ staff: false, equipment: true, references: false }),
-    ).toEqual([
-      {
-        key: "equipment",
-        text: "Votre profil n'a pas de matériel : le mémoire aura des trous.",
-      },
-    ]);
-    expect(
-      gapMessages({ staff: true, equipment: false, references: true }).map(
-        (g) => g.text,
-      ),
-    ).toEqual([
-      "Votre profil n'a pas de moyens humains : le mémoire aura des trous.",
-      "Votre profil n'a pas de références : le mémoire aura des trous.",
-    ]);
-    expect(
-      gapMessages({ staff: false, equipment: false, references: false }),
-    ).toEqual([]);
-  });
 });
 
 describe("the add-to-profile window", () => {
@@ -114,7 +77,7 @@ describe("the add-to-profile window", () => {
     expect(dialogIntro("nombre d'agents")).toBe(
       "Il manque : nombre d'agents. Ce que vous ajoutez est enregistré dans votre profil et servira à tous vos dossiers ; Pilao complète ensuite les phrases concernées.",
     );
-    // before the drafting (« Avant la rédaction »): no marker, no sentence to complete
+    // no sentence of the memoir waits for it
     expect(dialogIntro(null)).toBe(
       "Ce que vous ajoutez est enregistré dans votre profil et servira à tous vos dossiers.",
     );
@@ -134,7 +97,7 @@ describe("where a missing item is answered", () => {
 
   it("answers in the dossier what is about this tender, even in a drawer of the profile", () => {
     for (const text of HERE)
-      expect(answersHere(item({ text, kind: "staff" })), text).toBe(true);
+      expect(answersHere("staff", text), text).toBe(true);
   });
 
   it("sends to the profile what serves every dossier", () => {
@@ -144,13 +107,11 @@ describe("where a missing item is answered", () => {
       "chiffre d'affaires des trois dernières années",
       "références de marchés similaires",
     ])
-      expect(answersHere(item({ text, kind: "staff" })), text).toBe(false);
+      expect(answersHere("staff", text), text).toBe(false);
   });
 
   it("always answers in place a detail of the tender", () => {
-    expect(
-      answersHere(item({ text: "nom de l'acheteur", kind: "tender" })),
-    ).toBe(true);
+    expect(answersHere("tender", "nom de l'acheteur")).toBe(true);
   });
 });
 

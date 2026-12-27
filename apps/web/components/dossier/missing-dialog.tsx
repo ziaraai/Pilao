@@ -6,18 +6,19 @@ import { useEffect, useRef } from "react";
 import { CompanyIdentity } from "@/components/profile/company-identity";
 import { ItemForm } from "@/components/profile/item-form";
 import { Button } from "@/components/ui";
-import { KIND_META, dialogIntro } from "@/lib/missing";
+import { type Drawer, KIND_META, dialogIntro } from "@/lib/missing";
 import {
   CERTIFICATION_COLUMNS,
   EQUIPMENT_COLUMNS,
   HUMAN_RESOURCE_COLUMNS,
+  PRODUCT_COLUMNS,
   REFERENCE_COLUMNS,
 } from "@/lib/profile-columns";
-import type { MissingKind } from "@/lib/types";
 
 const LISTS = {
   staff: { path: "/profile/human-resources", columns: HUMAN_RESOURCE_COLUMNS },
   equipment: { path: "/profile/equipment", columns: EQUIPMENT_COLUMNS },
+  product: { path: "/profile/products", columns: PRODUCT_COLUMNS },
   certification: {
     path: "/profile/certifications",
     columns: CERTIFICATION_COLUMNS,
@@ -26,7 +27,7 @@ const LISTS = {
 } as const;
 
 /**
- * « Ce qu'il manque » (ADR-048): add a company's datum to the profile without leaving the
+ * What a dossier misses (ADR-048, ADR-100): add a company's datum to the profile without leaving the
  * dossier. A native modal ``<dialog>`` (the focus stays inside, Échap closes it). What is
  * added serves every dossier; ``onSaved`` then completes the sentences that needed it.
  */
@@ -36,8 +37,8 @@ export function AddToProfileDialog({
   onClose,
   onSaved,
 }: {
-  kind: MissingKind;
-  /** ``null``: opened before the drafting, with no marker to complete. */
+  kind: Drawer;
+  /** ``null``: no sentence of the memoir waits for it. */
   markerText: string | null;
   onClose: () => void;
   onSaved: () => void;

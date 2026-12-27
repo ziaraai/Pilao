@@ -10,7 +10,6 @@ from app.domain.missing import MissingKind
 from app.domain.to_fill import Form, Theme
 from app.schemas.bids import SourceOut
 from app.schemas.missing import MissingFillOut, MissingSectionOut
-from app.schemas.profile import PersonIn
 
 State = Literal["ok", "todo", "ask"]
 # where the value comes from; « memoir »: a promise it makes, to accept
@@ -65,7 +64,7 @@ class ToFillAnswerIn(BaseModel):
 class ToFillKeepIn(BaseModel):
     key: Key
     keep: bool
-    person: PersonIn | None = None  # a site manager or a deputy, checked by the person
+    agreed: bool = False  # a site manager or a deputy: they accept to be named to buyers
 
 
 class ToFillAcceptIn(BaseModel):

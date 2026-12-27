@@ -117,7 +117,7 @@ describe("to-do list", () => {
   it("lists the missing information after the buyer's template", () => {
     const { items } = todoItems(
       RILLIEUX,
-      bid({ progress: { ...READY, missing_count: 3 } }),
+      bid({ progress: { ...READY, to_fill: 3 } }),
       NOW,
     );
     const titles = items.map((i) => [i.level, i.title]);
@@ -129,8 +129,8 @@ describe("to-do list", () => {
       "3 informations à compléter",
     ]);
     expect(items[template + 1]).toMatchObject({
-      tab: "memoire",
-      anchor: "bloc-missing",
+      tab: "remplir",
+      anchor: "a-remplir",
     });
     const none = todoItems(RILLIEUX, bid(), NOW).items.map((i) => i.title);
     expect(none.some((t) => t.includes("à compléter"))).toBe(false);

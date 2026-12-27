@@ -1,9 +1,12 @@
 /**
- * « Ce qu'il manque » (ADR-048): the words and the drawers of the missing items of a dossier.
- * Each item belongs to a drawer of the profile; a company's datum is added there (and serves
- * every dossier), a detail of the tender is answered in place.
+ * What a memoir misses (ADR-048): the words and the drawers. A company's datum is added in a
+ * drawer of the profile (and serves every dossier), a detail of the tender is answered in the
+ * step « À remplir » (lib/to-fill.ts).
  */
-import type { MissingItem, MissingKind, ProfileGaps } from "@/lib/types";
+import type { MissingFill, MissingKind } from "@/lib/types";
+
+/** The forms of the profile that open from a dossier. */
+export type Drawer = MissingKind | "product";
 
 export type KindMeta = {
   icon: string;
@@ -13,7 +16,7 @@ export type KindMeta = {
   profileSection: string | null;
 };
 
-export const KIND_META: Record<MissingKind, KindMeta> = {
+export const KIND_META: Record<Drawer, KindMeta> = {
   staff: {
     icon: "👥",
     button: "Ajouter dans Moyens humains",
@@ -22,6 +25,11 @@ export const KIND_META: Record<MissingKind, KindMeta> = {
   equipment: {
     icon: "🧰",
     button: "Ajouter dans Moyens matériels",
+    profileSection: "moyens",
+  },
+  product: {
+    icon: "🧴",
+    button: "Ajouter dans Produits d'entretien",
     profileSection: "moyens",
   },
   certification: {
@@ -77,9 +85,9 @@ const ABOUT_THIS_TENDER = [
  * the tender, or a company's datum asked for this tender (the staff per building, the team
  * leader named for it…), which the profile's lists cannot hold.
  */
-export function answersHere(item: MissingItem): boolean {
-  if (!isCompanyKind(item.kind)) return true;
-  const words = plainWords(item.text);
+export function answersHere(kind: MissingKind, text: string): boolean {
+  if (!isCompanyKind(kind)) return true;
+  const words = plainWords(text);
   return ABOUT_THIS_TENDER.some((w) => words.includes(w));
 }
 
@@ -181,10 +189,6 @@ function informations(n: number): string {
   return `${n} information${n > 1 ? "s" : ""}`;
 }
 
-export function missingTitle(n: number): string {
-  return `Ce qu'il manque : ${informations(n)}`;
-}
-
 export function missingSummary(n: number): string {
   return `${informations(n)} à compléter`;
 }
@@ -210,8 +214,7 @@ export function documentsLabel(kinds: string[]): string {
 export const NOT_ENOUGH =
   "La donnée ajoutée ne suffit pas pour cette phrase : précisez-la ou répondez directement.";
 
-export function fillMessage(item: MissingItem): string | null {
-  const fill = item.fill;
+export function fillMessage(fill: MissingFill | null): string | null {
   if (!fill) return null;
   if (fill.status === "pending" || fill.status === "running")
     return "Complétion en cours…";
@@ -220,23 +223,8 @@ export function fillMessage(item: MissingItem): string | null {
   return fill.outcome === "not_enough" ? NOT_ENOUGH : null;
 }
 
-const GAPS: { key: keyof ProfileGaps; what: string }[] = [
-  { key: "staff", what: "moyens humains" },
-  { key: "equipment", what: "matériel" },
-  { key: "references", what: "références" },
-];
-
-export function gapMessages(
-  gaps: ProfileGaps,
-): { key: keyof ProfileGaps; text: string }[] {
-  return GAPS.filter((g) => gaps[g.key]).map((g) => ({
-    key: g.key,
-    text: `Votre profil n'a pas de ${g.what} : le mémoire aura des trous.`,
-  }));
-}
-
-/** The first lines of the add-to-profile window; ``null``: opened before the drafting
- * (« Avant la rédaction »), with no marker and no sentence to complete yet. */
+/** The first lines of the add-to-profile window; ``null``: no sentence of the memoir waits
+ * for it. */
 export function dialogIntro(markerText: string | null): string {
   const where =
     "Ce que vous ajoutez est enregistré dans votre profil et servira à tous vos dossiers";

@@ -10,7 +10,8 @@ const NONE: DossierProgress = {
   documents_ready: false,
   exported: false,
   blocking_points: 0,
-  missing_count: 0,
+  to_fill: 0,
+  to_confirm: 0,
   price_files: 0,
   prices_ready: false,
 };
@@ -46,6 +47,7 @@ describe("the steps of a tender", () => {
     expect(ids(bid({}))).toEqual([
       "dce:current",
       "analyse:todo",
+      "remplir:todo",
       "memoire:todo",
       "documents:todo",
       "export:todo",
@@ -57,6 +59,7 @@ describe("the steps of a tender", () => {
     expect(ids(b)).toEqual([
       "dce:done",
       "analyse:done",
+      "remplir:done",
       "memoire:current",
       "prix:todo",
       "documents:todo",
@@ -64,18 +67,33 @@ describe("the steps of a tender", () => {
     ]);
   });
 
-  it("keep the memoir current while information is missing", () => {
-    const b = bid({
+  it("open « À remplir » between the analysis and the memoir", () => {
+    const b = bid({ dce_ready: true, analysis_ready: true, to_fill: 12 });
+    expect(ids(b).slice(1, 4)).toEqual([
+      "analyse:done",
+      "remplir:current",
+      "memoire:todo",
+    ]);
+    const note = (p: Partial<DossierProgress>) =>
+      guideSteps(bid(p)).find((s) => s.id === "remplir")?.note;
+    expect(note({})).toBe("à venir");
+    expect(note({ analysis_ready: true, to_fill: 12 })).toBe("12 à compléter");
+    expect(note({ analysis_ready: true, to_confirm: 2 })).toBe("2 à confirmer");
+    expect(note({ analysis_ready: true })).toBe("rempli");
+  });
+
+  it("come back to it when the drafted memoir asks something", () => {
+    const drafted = {
       dce_ready: true,
       analysis_ready: true,
       memoir_ready: true,
-      missing_count: 3,
-    });
-    const memoir = guideSteps(b).find((s) => s.id === "memoire");
-    expect(memoir).toMatchObject({
-      state: "current",
-      note: "3 informations à compléter",
-    });
+    };
+    expect(ids(bid({ ...drafted, to_fill: 3 })).slice(2, 4)).toEqual([
+      "remplir:current",
+      "memoire:done",
+    ]);
+    expect(ids(bid({ ...drafted, to_confirm: 1 }))[2]).toBe("remplir:current");
+    expect(ids(bid(drafted))[2]).toBe("remplir:done");
   });
 
   it("say the analysis is to launch once the DCE is read (it waits for the go)", () => {
@@ -122,7 +140,7 @@ describe("the next step of a tender", () => {
     expect(nextStep(bid({}))).toMatchObject({
       id: "dce",
       index: 1,
-      total: 5,
+      total: 6,
       title: "Récupérer le DCE",
       action: "Récupérer le DCE",
     });
@@ -152,21 +170,40 @@ describe("the next step of a tender", () => {
     });
   });
 
-  it("asks for the missing information by its number", () => {
-    const b = bid({
+  it("asks to fill what is missing before the memoir, without blocking it", () => {
+    const b = bid({ dce_ready: true, analysis_ready: true, to_fill: 12 });
+    expect(nextStep(b)).toMatchObject({
+      id: "remplir",
+      index: 3,
+      total: 6,
+      title: "Remplir 12 informations",
+      action: "Remplir maintenant",
+      anchor: "a-remplir",
+      other: { id: "memoire", label: "Rédiger le mémoire sans attendre" },
+    });
+  });
+
+  it("asks for what the memoir misses by its number, then what to confirm", () => {
+    const drafted = {
       dce_ready: true,
       analysis_ready: true,
       memoir_ready: true,
-      missing_count: 1,
       price_files: 1,
-    });
-    expect(nextStep(b)).toMatchObject({
-      id: "memoire",
+    };
+    const next = nextStep(bid({ ...drafted, to_fill: 1, to_confirm: 2 }));
+    expect(next).toMatchObject({
+      id: "remplir",
       index: 3,
-      total: 6,
+      total: 7,
       title: "Compléter 1 information pour le mémoire",
       action: "Compléter maintenant",
-      anchor: "bloc-missing",
+      anchor: "a-remplir",
+    });
+    expect(next.other).toBeUndefined();
+    expect(nextStep(bid({ ...drafted, to_confirm: 2 }))).toMatchObject({
+      id: "remplir",
+      title: "Confirmer 2 réponses",
+      action: "Confirmer maintenant",
     });
   });
 
@@ -335,12 +372,13 @@ describe("a dossier for an account without the prices (ADR-066)", () => {
     expect(guideSteps(b, null, false).map((s) => s.id)).toEqual([
       "dce",
       "analyse",
+      "remplir",
       "memoire",
       "documents",
       "export",
     ]);
     const next = nextStep(b, null, null, "ready", false);
-    expect(next).toMatchObject({ id: "export", index: 5, total: 5 });
+    expect(next).toMatchObject({ id: "export", index: 6, total: 6 });
     expect(next.text).toContain("Le bordereau de prix n'est pas rempli");
     const filled = bid({ ...ready, prices_ready: true });
     expect(nextStep(filled, null, null, "ready", false).text).not.toContain(

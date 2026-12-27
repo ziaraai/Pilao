@@ -7,6 +7,7 @@ changed where Pilao wrote it; a chapter edited by hand meanwhile is left alone a
 import re
 import uuid
 from collections.abc import Sequence
+from dataclasses import asdict
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -247,24 +248,25 @@ class Desk:
 
     # ---------- « Garder pour les prochains dossiers ? » ------------------------------------------
 
-    def keep(self, key: str, keep: bool, person: PersonIn | None) -> None:
-        said = self.board.answers.get(key)
-        row = self.board.row(key)
+    def keep(self, key: str, keep: bool, agreed: bool = False) -> None:
+        said, row = self.board.answers.get(key), self.board.row(key)
+        if said is None and row.origin == "dossier" and row.value:
+            said = self._keep_here(row, row.value)  # answered in the step Documents
         if said is None:
             raise ApiError(404, "unknown_row", "Répondez d'abord à cette question.")
         if keep and row.keep_in is None:
             raise ApiError(422, "not_kept", "Cette réponse ne vaut que pour ce dossier.")
         if keep and not said.kept:
-            self._file(said, person)
+            self._file(said, agreed)
         said.kept = keep
         self._done("keep", key)
 
-    def _file(self, said: BidAnswer, person: PersonIn | None) -> None:
+    def _file(self, said: BidAnswer, agreed: bool) -> None:
         key, value = said.key, said.value
         usual = promise_in(value) if key.startswith(PROMISE) else None
         line = key.removeprefix(LINE if key.startswith(LINE) else MARKER)
         if key in PEOPLE:
-            self._person(key, value, person)
+            self._person(key, value, agreed)
         elif key.startswith(COMMITMENT):
             commit_to(self.db, self.user, key.removeprefix(COMMITMENT), value)
         elif usual:
@@ -280,17 +282,10 @@ class Desk:
         else:
             self._fact(said.label, value)
 
-    def _person(self, role: str, value: str, person: PersonIn | None) -> None:
-        """As the person checked it; without the form, nobody is named until they agree."""
+    def _person(self, role: str, value: str, agreed: bool) -> None:
+        """Kept with what was said of them; the next memoirs name nobody who has not agreed."""
         told = person_said(value)
-        data = person or PersonIn(
-            role="site_manager",
-            name=told.name,
-            job_title=told.job_title,
-            years_total=told.years_total,
-            years_company=told.years_company,
-        )
-        data = PersonIn.model_validate({**data.model_dump(), "role": role})
+        data = PersonIn.model_validate({**asdict(told), "role": role, "agreed": agreed})
         rows = self.db.scalars(select(CompanyPerson).where(CompanyPerson.role == role))
         same = [p for p in rows if marker_key(p.name) == marker_key(data.name)]
         if same:

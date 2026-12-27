@@ -193,7 +193,7 @@ class _Rows:
             self.keep.append(row.label)
             return
         try:
-            desk.keep(row.key, keep, None)
+            desk.keep(row.key, keep)
         except ApiError as exc:
             self.ask.db.rollback()
             self.questions.append(f"« {row.label} » : {exc.message}")
