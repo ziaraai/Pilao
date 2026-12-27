@@ -89,6 +89,22 @@ export default function Privacy() {
             l&apos;accord, et transmis à cette entreprise. C&apos;est elle qui
             en est responsable : adressez-vous à elle pour vos droits.
           </li>
+          <li id="demande">
+            <strong>Demander des devis</strong> : quand vous écrivez une demande
+            sur Pilao, votre texte, vos photos, la ville, votre nom, votre
+            e-mail et, si vous les donnez, votre téléphone et votre adresse
+            servent à trouver des entreprises et à vous envoyer leurs devis.
+            Cinq entreprises à la fois, quinze au plus, lisent votre besoin,
+            votre nom, la ville et vos photos : ne laissez pas de coordonnées
+            sur une photo. Seule celle dont vous acceptez le devis reçoit votre
+            e-mail, votre téléphone et votre adresse ; elle en devient
+            responsable. <Fact>{publisher}</Fact> est responsable du reste. Base
+            légale : les démarches que vous demandez avant un contrat. Le
+            classement des devis est un calcul sur le prix, les travaux déjà
+            faits, la date, la distance et les attestations, pesés selon vos
+            choix ; aucune entreprise ne paie pour monter, et c&apos;est vous
+            qui décidez.
+          </li>
           <li>
             <strong>Préremplir votre entreprise</strong> : à partir du SIRET,
             Pilao interroge l&apos;annuaire public des entreprises (raison
@@ -101,9 +117,11 @@ export default function Privacy() {
         <List>
           <li>
             Pilao utilise des modèles d&apos;IA pour lire les DCE et les devis
-            que vous importez, et pour rédiger les brouillons. Les extraits
-            nécessaires (DCE, devis importés, données de votre profil, passages
-            de vos anciens mémoires) leur sont envoyés au moment de la tâche.
+            que vous importez, comprendre une demande de devis et ses photos, et
+            pour rédiger les brouillons. Les extraits nécessaires (DCE, devis
+            importés, texte et photos de la demande, données de votre profil,
+            passages de vos anciens mémoires) leur sont envoyés au moment de la
+            tâche.
           </li>
           <li>
             <strong>Vos données n&apos;entraînent aucun modèle.</strong> Les
@@ -256,6 +274,12 @@ export default function Privacy() {
             Vos rappels et ce que vous demandez à l&apos;assistant de retenir :
             jusqu&apos;à ce que vous les retiriez. Un fichier que vous lui
             donnez sans le ranger : {RETENTION.assistantFilesDays} jours.
+          </li>
+          <li>
+            Une demande de devis : {RETENTION.requestUnconfirmedDays} jour si
+            vous ne la confirmez pas, sinon {RETENTION.requestDays} jours après
+            sa fin. Vous l&apos;effacez vous-même quand vous voulez, depuis sa
+            page. Un devis reçu reste chez l&apos;entreprise qui l&apos;a fait.
           </li>
           <li>
             Les sauvegardes :{" "}

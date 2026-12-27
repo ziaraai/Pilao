@@ -1208,3 +1208,21 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : les modèles de LiveKit (« Inference » : ElevenLabs n'y est plus), un agent hébergé chez eux (payé à la minute, notre code chez eux), une salle sans leur bibliothèque (fin de phrase et coupures à réécrire).
 - **Vérifié** : avec le vrai serveur LiveKit (libre, v1.14.1) sur cette machine et un faux ElevenLabs, y compris le service tué en pleine phrase. **Pas encore avec LiveKit Cloud ni la vraie voix** : c'est ce que fait « Essayer LiveKit ».
 - **Statut** : fait ; éteint au départ.
+
+## ADR-095 — Demandes de clients : le client écrit son besoin, les entreprises répondent
+
+- **Date** : 2026-12-27
+- **Contexte** : l'exploitant veut une place de marché où le client ne cherche pas une entreprise : il écrit sa demande, elle va à celles qui conviennent, chacune valide un devis préparé avec ses propres prix, et le client les compare. Le nettoyage d'abord, puis la plomberie, l'électricité et la peinture. Conception : `docs/superpowers/specs/2026-12-27-place-de-marche-design.md`.
+- **Décision** :
+  - **Le client, sans compte** (`/demande`) : son texte, cinq photos ou fichiers au plus ; Pilao montre ce qu'il a compris, le client corrige et touche dans l'ordre ce qui compte pour lui (trois choix au plus) ; un code à six chiffres envoyé à son e-mail, et la demande part. Sa page (`/demande/{jeton}`) montre les devis classés ; il les ouvre, signe, refuse ou questionne sur la page de l'ADR-093.
+  - **Cinq devis au plus** : cinq entreprises à la fois, choisies par le métier, la distance (30 km au départ, réglée par l'entreprise) et les travaux déjà faits ; trois jours pour répondre ; celle qui refuse ou se tait laisse sa place (quinze invitées au plus). Un tour toutes les quinze minutes (`sweep_requests_job`).
+  - **Le devis préparé** : l'IA lit la demande et rapproche ses travaux de ce que l'entreprise a déjà (cadences, liste de prix, anciens devis) ; **les prix sont calculés par Pilao**, chacun avec sa source écrite dessous ; sans prix connu, la case est vide (« Donnez votre prix. »). Rien ne part sans « Valider et envoyer », et le devis devient un devis normal du CRM.
+  - **Le classement est un calcul** (`app/domain/request_ranking.py`) : prix, travaux semblables, date, distance, attestations, pesés par les choix du client ; la raison est écrite sous chaque devis. L'abonnement ne change aucun rang ; une entreprise sans travaux dans Pilao est dite « Nouvelle », jamais mise de côté.
+  - **Un seul devis accepté** : la demande est tenue pendant l'accord ; les autres devis passent à « Perdu », leurs entreprises voient leur place sur chaque critère, jamais le nom ni le prix des autres.
+  - **Les coordonnées du client** ne vont qu'à l'entreprise dont il accepte le devis (un téléphone ou un e-mail écrit dans le texte est masqué). S'il pose une question, il choisit où on lui répond.
+  - **Fermé au départ** : la page du public et les demandes des particuliers sont deux interrupteurs de l'administration ; une adresse d'essai permet de tout essayer. Module « Demandes de clients », jamais donné par défaut ; il lui faut le CRM. Aucun crédit pour l'entreprise pendant les essais (Q34).
+- **Données** : tables sans entreprise pour la demande (`client_requests`, `client_request_files`), tables de l'entreprise pour sa réponse (`request_offers`, `request_settings`), migration 0063. Distances calculées dans Pilao avec la liste des communes (`app/data/towns.csv`, Etalab et IGN, Licence Ouverte) : aucun service appelé.
+- **Alternatives écartées** : un annuaire à parcourir (l'exploitant n'en veut pas) ; envoyer la demande à tout le monde (du travail pour rien, trop de devis) ; laisser l'IA noter les devis (une note sans calcul ne s'explique pas).
+- **Pas dans ce lot** : avis des clients, paiement en ligne, prix d'une demande ou commission (Q34), messagerie, autres métiers, l'assistant sur les demandes.
+- **À vérifier avant d'ouvrir** : un juriste (particuliers, Q33 ; règles des places de marché en ligne et de leur classement, Q34), et la lecture d'une vraie demande par un vrai modèle : pour l'instant, seulement essayée avec un faux.
+- **Statut** : fait ; fermé au public au départ.

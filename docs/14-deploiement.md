@@ -183,6 +183,10 @@ Le service `voice` est déjà lancé par le déploiement ; il ne fait rien tant 
 
 Si l'essai dit que le service de voix ne s'est pas relié : `./pilao.sh logs --tail 50 voice`. Pour revenir à ElevenLabs : décocher la case.
 
+### Les demandes de clients (ADR-095)
+
+Fermées au public au départ. Pour essayer : `/admin`, l'entreprise, « Demandes de clients » (et « CRM ») activés ; son métier dans le Profil, ses cadences, son taux horaire et sa liste de prix remplis ; puis `/admin/demandes`, « Copier » l'adresse d'essai, et écrire une demande comme un client. Le devis préparé arrive en une ou deux minutes, dans « Demandes » du CRM. N'ouvrir à tout le monde qu'après l'avis du juriste (Q33, Q34).
+
 ## Avant d'ouvrir aux clients
 
 - [ ] Compléter `apps/web/lib/legal.ts` (éditeur, hébergeur, e-mails, sauvegardes, prix, plafond de responsabilité, tribunal). Les pages légales affichent `[À COMPLÉTER : …]` pour tout ce qui manque, et `missingFacts()` en donne la liste.

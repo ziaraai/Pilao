@@ -11,6 +11,7 @@ def _fresh_limiters() -> Iterator[None]:
     from app.routers import auth as client_auth
     from app.routers import client_requests, quote_page
     from app.routers.admin import auth as admin_auth
+    from app.services.requests import intake
 
     limiters = (
         admin_auth._limiter,
@@ -20,6 +21,7 @@ def _fresh_limiters() -> Iterator[None]:
         client_requests._reads,
         client_requests._writes,
         client_requests._starts,
+        intake._codes,
     )
     for limiter in limiters:
         limiter._hits.clear()

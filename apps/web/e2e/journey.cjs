@@ -1,6 +1,7 @@
 const { chromium } = require("playwright");
 const fs = require("fs");
 const { execFileSync } = require("child_process");
+const { clientRequests } = require("./requests.cjs");
 // The API's virtualenv reads Word files and archives for the checks below.
 const PY = `${__dirname}/../../api/.venv/bin/python`;
 const docxText = (path) =>
@@ -4409,6 +4410,19 @@ function fakeMicrophone() {
   step(
     "shared DCE: the bell rings for a client's dossier, the DCE deposited arrives in it, another is downloaded from the notices then put in the new dossier",
   );
+  // the clients' requests (marketplace, ADR-095): a client, two companies, the administration
+  await clientRequests({
+    browser,
+    S,
+    step,
+    admin,
+    photo: `${S}/devis_papier_1.jpg`,
+    watch: (p) => {
+      current = p;
+      p.setDefaultTimeout(20000);
+      p.on("load", () => (current = p));
+    },
+  });
   current = admin;
   // the account closed from the server: the next screen asks to sign in again
   execFileSync(PY, ["-m", "app.cli", "admin-access", adminEmail, "--disable"], {

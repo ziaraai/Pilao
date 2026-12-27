@@ -123,7 +123,7 @@ function Offer({
         >
           {offer.state === "accepted"
             ? "Voir le devis signé"
-            : "Voir le devis, l'accepter ou poser une question"}
+            : "Voir le devis et répondre"}
         </a>
       )}
       {offer.state === "updating" && (

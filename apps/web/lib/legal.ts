@@ -7,7 +7,7 @@
  * (`apps/api/app/core/legal.py`, checked by a test).
  */
 
-export const TERMS_VERSION = "2026-12-26";
+export const TERMS_VERSION = "2026-12-27";
 
 export type LegalFacts = {
   publisher: {
@@ -59,6 +59,8 @@ export const RETENTION = {
   mailTraceDays: 180, // services/inbound_mail.py purge()
   assistantDays: 90, // ASSISTANT_RETENTION_DAYS
   assistantFilesDays: 30, // services/assistant/joined.py
+  requestUnconfirmedDays: 1, // services/requests/closing.py UNCONFIRMED
+  requestDays: 90, // services/requests/closing.py KEPT
 };
 
 /** The value, or the placeholder the product uses everywhere for a missing fact. */

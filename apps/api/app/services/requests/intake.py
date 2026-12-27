@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.crypto import encrypt
 from app.core.email import Email, Mailer, send_quietly
 from app.core.errors import ApiError
+from app.core.ratelimit import SlidingWindowLimiter
 from app.core.security import hash_token, new_token
 from app.db.models import ClientRequest, ClientRequestFile
 from app.domain import towns
@@ -39,6 +40,7 @@ PER_ADDRESS, PER_ADDRESS_SECONDS = 8, 3600.0
 READING_STALE = timedelta(minutes=6)  # past the queue's timeout (300 s)
 CODE_LIVES, CODE_GAP = timedelta(minutes=20), timedelta(seconds=45)
 MAX_TRIES, MAX_CODES = 5, 8
+_codes = SlidingWindowLimiter(max_calls=10, window_seconds=3600)  # to one address, anyone's
 MAX_OPEN_PER_EMAIL = 5
 OPEN_DAYS = 30
 
@@ -253,6 +255,7 @@ def send_code(db: Session, token: str, data: DraftIn, mailer: Mailer) -> Request
     )
     if (waiting or 0) >= MAX_OPEN_PER_EMAIL:
         raise ApiError(409, "too_many_open", TOO_MANY_OPEN)
+    _codes.check(email.lower())
     code = f"{secrets.randbelow(10**6):06d}"
     try:
         mailer.send(

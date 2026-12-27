@@ -659,6 +659,29 @@ En tant que chef d'entreprise, je veux que mon client accepte et signe mon devis
 - CA8 Un devis signé ne se modifie plus : on le remet en brouillon (le client signera de nouveau, l'ancienne copie est gardée) ou on le copie.
 - CA9 Sans « Voit les prix », ni lien, ni réponse, ni copie signée.
 
+**US-7.24 Je reçois des demandes de clients, avec mon devis déjà préparé** (ADR-095, module « Demandes de clients »)
+En tant que chef d'entreprise, je veux recevoir les demandes de mon métier près de chez moi, et n'avoir qu'à relire mon devis.
+- CA1 Une demande qui me convient (métier du profil, distance) m'arrive par e-mail et dans « À traiter ». « Demandes », dans le CRM, liste celles à répondre et les autres.
+- CA2 La demande : métier, ville, surface, travaux et leur rythme, horaires, photos ; « Pourquoi vous ». Ni téléphone, ni e-mail, ni adresse du client.
+- CA3 Le devis est déjà là : sous chaque prix, d'où il vient (ma cadence et mon taux horaire, ma liste de prix, un ancien devis). Un prix que Pilao n'a pas reste vide, en jaune.
+- CA4 Je change ce que je veux, je dis quand je peux commencer (obligatoire), j'ajoute un mot, puis « Valider et envoyer » : le devis prend mon numéro, mon modèle, et entre dans mes devis. Rien ne part sans moi.
+- CA5 J'ai trois jours. « Ne pas répondre » (la raison si je veux) ou le silence donne ma place à une autre entreprise.
+- CA6 Le client accepte : ses coordonnées s'affichent et entrent dans mon annuaire. Il en choisit une autre : je vois ma place sur chaque critère, jamais le nom ni le prix des autres.
+- CA7 Je règle la distance (1 à 300 km) et je peux me mettre en pause. Sans « Voit les prix », la page est fermée.
+
+**US-7.25 J'écris mon besoin et je compare les devis** (ADR-095, page publique `/demande`)
+En tant que client (entreprise, administration, plus tard particulier), je veux des devis comparables sans chercher ni appeler.
+- CA1 J'écris comme je parle (6 000 caractères au plus), j'ajoute cinq photos ou fichiers au plus. Pilao montre ce qu'il a compris ; une case vide en jaune quand il manque quelque chose. Une surface que je n'ai pas écrite n'est jamais inventée. Si la lecture échoue, je remplis les cases.
+- CA2 Je touche dans l'ordre ce qui compte : prix, travaux similaires, date, distance, attestations (trois au plus).
+- CA3 Un code à six chiffres reçu par e-mail (20 minutes) : sans lui, rien ne part.
+- CA4 Un e-mail à chaque devis. Ma page les classe selon mes choix, avec la raison ; je change mes choix, le classement se refait. Un travail régulier se compare sur douze mois, avec son prix par mois.
+- CA5 J'ouvre un devis pour l'accepter et le signer, le refuser ou poser une question (US-7.23). En accepter un termine la demande.
+- CA6 « Arrêter ma demande » et « Effacer ma demande », à tout moment. Sans choix, elle se ferme après 30 jours.
+
+**US-6.27 Les demandes de clients, côté administration** (ADR-095, `/admin/demandes`)
+- CA1 : deux interrupteurs, éteints au départ : « Ouverte à tout le monde » et « Ouverte aussi aux particuliers » ; une adresse d'essai à copier, qui marche même fermée.
+- CA2 : la liste des demandes envoyées (métier, ville, date, état, entreprises et leur réponse), sans le nom ni les coordonnées du client ; « Arrêter » une demande, noté dans le journal.
+
 ---
 
 ## Module 8 — Assistant (ADR-069 à ADR-087)

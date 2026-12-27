@@ -200,6 +200,32 @@ def test_a_code_dies_after_five_mistakes_or_twenty_minutes(
     )
 
 
+def test_nobody_floods_the_address_of_someone_else(
+    visitor: TestClient,
+    queue: FakeQueue,
+    model: Model,
+    outbox: Outbox,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ten codes an hour for one address, whatever the requests and however it is typed."""
+    monkeypatch.setattr(intake, "CODE_GAP", timedelta(0))
+    for n in range(2):
+        shown = ask(visitor, queue)
+        for k in range(5):
+            email = "Direction@Ecole.fr" if (n + k) % 2 else "direction@ecole.fr"
+            res = visitor.post(
+                f"/client-requests/{shown['token']}/code", json=draft(shown, email=email)
+            )
+            assert res.status_code == 200, res.text
+    before, shown = len(outbox.sent), ask(visitor, queue)
+    page = f"/client-requests/{shown['token']}/code"
+    full = visitor.post(page, json=draft(shown))
+    assert (full.status_code, full.json()["error"]["code"]) == (429, "rate_limited")
+    assert len(outbox.sent) == before
+    other = visitor.post(page, json=draft(shown, email="mairie@exemple.fr"))
+    assert other.status_code == 200, other.text
+
+
 @pytest.mark.parametrize(
     ("over", "code"),
     [

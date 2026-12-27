@@ -462,6 +462,29 @@ quote_questions (          -- une question du client depuis cette page
   id, org_id, link_id -> quote_links cascade, quote_id -> quotes cascade,
   text, reply_to null, told_at, answered_at, created_at, updated_at
 )
+
+client_requests (          -- la demande d'un client (ADR-095, migration 0063) : à aucune entreprise, donc sans org_id
+  id, token_hash unique, secret text,   -- le jeton de sa page, chiffré
+  status text check (in ('reading','draft','open','chosen','closed')), error null,
+  trial bool,                       -- écrite depuis l'adresse d'essai
+  text,                             -- ses mots
+  need jsonb null,                  -- compris puis corrigé : métier, ville, surface, travaux, horaires, date
+  priorities jsonb,                 -- ses choix, dans l'ordre
+  kind check (in ('company','public','individual')), name, email, phone, address_line,
+  code_hash, code_sent_at, codes_sent, code_tries,   -- le code reçu par e-mail
+  opened_at, closes_on, ended_at, end_reason check (in ('client','expired','admin')), ended_told_at
+)
+client_request_files (id, request_id -> client_requests cascade, position, filename, mime, size_bytes, storage_key)
+
+request_offers (           -- la place d'une entreprise sur une demande
+  id, org_id, request_id -> client_requests cascade,     -- unique (request_id, org_id)
+  status check (in ('invited','sending','sent','declined','expired','refused','chosen','not_chosen','ended')),
+  answer_by, facts jsonb,           -- distance, travaux semblables, attestations : ce que le classement compte
+  lines jsonb,                      -- le devis préparé, chaque prix avec sa source
+  starts_on, message, quote_id -> quotes set null unique,
+  places jsonb null                 -- après le choix : sa place sur chaque critère
+)
+request_settings (id, org_id unique, radius_km default 30 check (1 à 300), paused bool)
 ```
 
 ## CRM (ADR-058)
