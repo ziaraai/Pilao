@@ -16,7 +16,7 @@ from openpyxl import Workbook
 
 from app.core.config import get_settings
 from app.documents.pages import extract_pages
-from app.domain.filetypes import DOC, ODS, ODT, XLS, ZIP, detect
+from app.domain.filetypes import DOC, ODS, ODT, RTF, XLS, ZIP, detect
 from app.services.knowledge import document_blocks
 from tests.api.helpers import signed_in_client
 from tests.api.test_bids import deposit as deposit_dce
@@ -78,6 +78,7 @@ def files() -> dict[str, bytes]:
     text, sheet = _two_pages_docx(), _sheet()
     return {
         "odt": office(text, "docx", "odt"),
+        "rtf": office(text, "docx", "rtf"),
         "doc": office(text, "docx", "doc"),
         "ods": office(sheet, "xlsx", "ods"),
         "xls": office(sheet, "xlsx", "xls"),
@@ -85,7 +86,7 @@ def files() -> dict[str, bytes]:
 
 
 def test_the_formats_are_recognized_from_their_content(files: dict[str, bytes]) -> None:
-    for ext, kind in (("odt", ODT), ("doc", DOC), ("ods", ODS), ("xls", XLS)):
+    for ext, kind in (("odt", ODT), ("doc", DOC), ("ods", ODS), ("xls", XLS), ("rtf", RTF)):
         stream = io.BytesIO(files[ext])
         assert detect(stream) == kind and stream.tell() == 0, ext
     # what only looks like them is not taken for them
@@ -97,7 +98,7 @@ def test_the_formats_are_recognized_from_their_content(files: dict[str, bytes]) 
 
 
 def test_a_dce_piece_keeps_its_pages_and_a_sheet_its_rows(files: dict[str, bytes]) -> None:
-    for ext in ("odt", "doc"):
+    for ext in ("odt", "doc", "rtf"):
         mime = detect(io.BytesIO(files[ext])).mime  # type: ignore[union-attr]
         result = extract_pages(io.BytesIO(files[ext]), mime, None)
         assert result.status == "ready" and result.paginated, ext  # read as a PDF

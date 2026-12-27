@@ -31,11 +31,12 @@ from app.domain.commitment import EXTENSIONS, LOT, act_lot, is_act, lots_in
 from app.domain.company import vat_number
 from app.domain.crm_billing import needs_capital
 from app.domain.memoir_checks import marker_key
-from app.exports.commitment_fill import Facts, FilledAct, NothingToFill, Price, fill, money, notes
+from app.exports.commitment_fill import Facts, FilledAct, Price, fill, is_pdf, money, notes
+from app.exports.commitment_read import NothingToFill
 from app.exports.dc_forms import CANDIDACY
 from app.services import file_view, pricing
 from app.services.crm_billing_settings import settings_row
-from app.services.documents import DOCX_MIME, save_file
+from app.services.documents import DOCX_MIME, PDF_MIME, save_file
 from app.storage.objects import ObjectStorage
 
 logger = logging.getLogger("pilao.commitment")
@@ -288,7 +289,8 @@ def filled(
     """The act as it would be today (not kept)."""
     record = db.get_one(File, act.file_id)
     try:
-        return fill(file_view.as_docx(record, storage), facts_of(db, org, user_email, bid, act))
+        data = file_view.as_writable(record, storage)
+        return fill(data, facts_of(db, org, user_email, bid, act))
     except ApiError:
         raise
     except NothingToFill as exc:
@@ -338,7 +340,7 @@ def joined(
             continue
         out.files.append((name, one.content))
         out.priced = out.priced or one.ht_cents is not None
-        title = name.removesuffix(".docx")
+        title = name.rsplit(".", 1)[0]
         if one.to_complete:
             out.notes.append(f"{title} : {len(one.to_complete)} point(s) à compléter.")
         amount = _against(db, bid, act, one.ht_cents) if one.asks_amount else None
@@ -349,7 +351,9 @@ def joined(
 
 
 def filled_name(act: DceFile) -> str:
-    return f"{_name(act.path).rsplit('.', 1)[0]} - rempli.docx"
+    """In PDF when the buyer gave a PDF, else in Word."""
+    title, _, extension = _name(act.path).rpartition(".")
+    return f"{title} - rempli.{'pdf' if extension.lower() == 'pdf' else 'docx'}"
 
 
 def find(db: Session, bid: Bid, dce_file_id: uuid.UUID) -> DceFile:
@@ -383,5 +387,6 @@ def generate(
     db.add(doc)
     db.add(AuditLog(user_id=user.id, action="generate", entity="document", entity_id=doc.id))
     db.flush()
-    save_file(db, org, doc, out.content, filled_name(act), DOCX_MIME, "docx", storage)
+    mime, extension = (PDF_MIME, "pdf") if is_pdf(out.content) else (DOCX_MIME, "docx")
+    save_file(db, org, doc, out.content, filled_name(act), mime, extension, storage)
     return doc

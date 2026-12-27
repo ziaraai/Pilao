@@ -15,7 +15,7 @@ from app.db.models import Bid, File, OrgBillingSettings
 from app.domain.commitment import ADVANCE, ALONE, ALONE_OPTIONS
 from app.domain.form_lines import AMOUNT, CAPITAL, LEGAL_FORM
 from app.domain.memoir_checks import marker_key
-from tests.acts import act_docx, lines_of
+from tests.acts import act_docx, act_pdf, lines_of
 from tests.api.helpers import signed_in_client
 from tests.api.test_analysis import RC, zipped
 from tests.api.test_bids import deposit, new_bid
@@ -266,9 +266,10 @@ def test_the_same_act_in_a_new_dce_keeps_its_document(
     make_client: Factory, outbox: Outbox, queue: FakeQueue, db: Session
 ) -> None:
     c = signed_in_client(make_client, outbox)
-    bid = dossier(c, queue, {ACT: act_docx()})
+    same = act_docx()
+    bid = dossier(c, queue, {ACT: same})
     made = fill(c, bid, acts(c, bid)[0])["latest"]
-    deposit(c, bid, ("DCE.zip", zipped({"DCE/RC.pdf": RC, ACT: act_docx()})))
+    deposit(c, bid, ("DCE.zip", zipped({"DCE/RC.pdf": RC, ACT: same})))
     queue.drain_dce()
     assert db.get_one(Bid, uuid.UUID(bid)) is not None
     [act] = acts(c, bid)
@@ -303,6 +304,24 @@ def test_an_older_word_is_filled_too(
     act = fill(c, bid, acts(c, bid)[0])
     assert act["latest"]["filename"] == "ATTRI1 - rempli.docx"
     assert "engage la société Entreprise 1" in "\n".join(words(storage, db, act))
+
+
+def test_an_act_in_pdf_is_filled_in_pdf(
+    make_client: Factory,
+    outbox: Outbox,
+    queue: FakeQueue,
+    storage: MemoryStorage,
+    db: Session,
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    bid = dossier(c, queue, {"DCE/AE.pdf": act_pdf()})
+    act = fill(c, bid, acts(c, bid)[0])
+    assert act["latest"]["filename"] == "AE - rempli.pdf"
+    assert marker_key(CAPITAL) in {k for k, v in lines(act).items() if v["value"] is None}
+    record = db.get_one(File, uuid.UUID(act["latest"]["file_id"]))
+    assert record.mime == "application/pdf"
+    assert storage.objects[record.storage_key].startswith(b"%PDF-")
+    assert c.get(f"/files/{act['latest']['file_id']}/view").status_code == 200
 
 
 def test_another_company_sees_nothing(

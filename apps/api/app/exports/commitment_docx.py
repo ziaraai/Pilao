@@ -9,38 +9,34 @@ replaces dots, fills an empty cell or is added after a label, in the font alread
 import copy
 import io
 import re
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from itertools import pairwise
 
 from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.oxml.xmlchemy import BaseOxmlElement
 
-from app.domain.commitment import Piece, fields_of, words
+from app.exports.commitment_read import (
+    BOX,
+    BOX_CHARS,
+    LEADER,
+    LINE,
+    UNIT,
+    CellPlace,
+    CellRead,
+    Paragraph,
+    PieceReader,
+    Spot,
+    fill_act,
+)
+
+__all__ = ["ActReader", "fill_act"]
 
 W14 = "http://schemas.microsoft.com/office/word/2010/wordml"
-BOX = "\ue000"  # stands for a box in the text of a paragraph
-LINE = "\ue001"  # stands for a tab that draws dots or a line up to its stop
-_BOX_CHARS = "☐□❏❑❒◻▢"
 _BOX_SYMBOLS = {0x6F, 0x71, 0x72, 0xA8, 0x2A, 0x30}  # empty boxes of the Wingdings fonts
 _TICK_SYMBOL = "F0FE"  # the ticked box of Wingdings
 _TICKED = "☒"
-# Dots, a line, a tab that draws them; not the full stop of « M. » just before
-_LEADER = re.compile(
-    r"\ue001|(?!(?<=\w)\.[ \u00a0])(?:[.…_‥][ \u00a0]?){3,}[.…_‥]|(?:…[ \u00a0]?)+…"
-    r"|(?<=[:\s])…(?=\s*$)"
-)
-_BRACKETS = r"\[[ \u00a0.]{0,4}\]"  # « [ ] accepte »
-_TOKEN = re.compile(f"[{BOX}{_BOX_CHARS}]|{_BRACKETS}|{_LEADER.pattern}")
-_UNIT = re.compile(
-    r"^[\s\u00a0]*(?:€|%|euros?)?(?:[\s\u00a0]*(?:h\.?t\.?|t\.?t\.?c\.?))?\s*$",
-    re.IGNORECASE,
-)
-_SUMMARY = re.compile(r"(?:[\t\ue001]|[.…]{3,}\s*)\d{1,3}\s*$")
-_TELLS = re.compile(r"\s*\[\s*indiquer\b", re.IGNORECASE)  # « [Indiquer le nom commercial… ] »
-_LETTERS = re.compile(r"[^\W\d_]")
 _EMU_A_POINT = 12_700
 _BOX_POINTS = 24  # a picture smaller than this, alone in its cell, is a box drawn as a picture
 _POINTS = re.compile(r"(?:width|height):([\d.]+)pt")
@@ -79,6 +75,18 @@ class _Paragraph:
 
     def node_at(self, position: int) -> _Char:
         return next(c for c in self.chars if c.start <= position < c.end)
+
+    def dots(self, start: int, end: int) -> Spot:
+        return _Dots(self, start, end)
+
+    def box(self, start: int, end: int) -> Spot:
+        return _Box(self, start, end)
+
+    def after(self) -> Spot:
+        return _After(self)
+
+    def inside(self) -> Spot:
+        return _Below(self.p)
 
 
 def _in_wingdings(run: BaseOxmlElement) -> bool:
@@ -200,16 +208,6 @@ def _new_run(
 # ---------- the places to write ------------------------------------------------------------
 
 
-class Spot:
-    """A place of the document: a blank to fill, or a box to tick."""
-
-    def write(self, value: str, todo: bool) -> None:
-        raise NotImplementedError
-
-    def tick(self) -> None:
-        raise NotImplementedError
-
-
 class _Dots(Spot):
     """« Nom : ………… »: the dots leave, the value takes their place."""
 
@@ -295,7 +293,7 @@ class _Cell(Spot):
         paragraphs = self.tc.findall(qn("w:p"))
         p = next((p for p in paragraphs if self._read(p).text.strip()), paragraphs[0])
         held = self._read(p)
-        if dots := _LEADER.search(held.text):
+        if dots := LEADER.search(held.text):
             _Dots(held, dots.start(), dots.end()).write(value, todo)
             return
         p_pr, like = p.find(qn("w:pPr")), _mark_of(p)
@@ -319,21 +317,6 @@ class _Cell(Spot):
         self.write("X", False)
 
 
-class _Grid(Spot):
-    """One cell for each character (« N° SIRET | | | | … »)."""
-
-    def __init__(self, cells: Sequence[BaseOxmlElement]) -> None:
-        self.cells = cells
-
-    def write(self, value: str, todo: bool) -> None:
-        said = re.sub(r"\s", "", value)
-        if len(said) == len(self.cells):
-            for tc, char in zip(self.cells, said, strict=True):
-                _Cell(tc).write(char, todo)
-        else:
-            _Cell(self.cells[0]).write(value, todo)
-
-
 class _Box(Spot):
     def __init__(self, paragraph: _Paragraph, position: int, end: int = 0) -> None:
         self.paragraph, self.position, self.end = paragraph, position, end or position + 1
@@ -345,7 +328,7 @@ class _Box(Spot):
             self._tick_brackets()
         elif char.is_text:
             at, text = self.position - char.start, node.text or ""
-            mark = _TICKED if text[at] in _BOX_CHARS else "þ"  # the ticked box of Wingdings
+            mark = _TICKED if text[at] in BOX_CHARS else "þ"  # the ticked box of Wingdings
             _set_text(node, text[:at] + mark + text[at + 1 :])
         elif node.tag == qn("w:sym"):
             node.set(qn("w:char"), _TICK_SYMBOL)
@@ -411,132 +394,64 @@ def _children(element: BaseOxmlElement, tag: str) -> Iterator[BaseOxmlElement]:
             yield from _children(content, tag)
 
 
-@dataclass
-class _CellRead:
-    tc: BaseOxmlElement
-    column: int
-    text: str  # its words, boxes left out
-    empty: bool  # nothing, dots or a unit: a place to write
-    box: bool  # a box and nothing else
-    picture: bool  # that box is a picture: maybe only an icon
+class _CellOf:
+    """A cell of a Word table, for the shared reader."""
 
-    @property
-    def said(self) -> bool:
-        return bool(_LETTERS.search(self.text)) and not self.empty
+    def __init__(self, tc: BaseOxmlElement, styles: Styles) -> None:
+        self.tc, self.styles = tc, styles
+
+    def paragraphs(self) -> Sequence[Paragraph]:
+        return [_Paragraph(p, self.styles) for p in _children(self.tc, "w:p")]
+
+    def spot(self) -> Spot:
+        return _Cell(self.tc, self.styles)
 
 
-class ActReader:
-    """The act as pieces for the rules, and the places they number."""
+class ActReader(PieceReader):
+    """The act of a Word file."""
 
     def __init__(self, data: bytes) -> None:
+        super().__init__()
         self.doc = Document(io.BytesIO(data))
         self.styles = frozenset(
             style.get(qn("w:styleId"))
             for style in self.doc.styles.element.iter(qn("w:style"))
             if _draws(style)
         )
-        self.pieces: list[Piece] = []
-        self.spots: list[Spot] = []
-        self.tables = 0
-        self.in_row = False  # inside a row of several cells
         self._blocks(self.doc.element.body)
 
     def _read(self, p: BaseOxmlElement) -> _Paragraph:
         return _Paragraph(p, self.styles)
 
-    def _cell(self, tc: BaseOxmlElement) -> _Cell:
-        return _Cell(tc, self.styles)
-
-    # one piece at a time
-
-    def _spot(self, spot: Spot) -> int:
-        self.spots.append(spot)
-        return len(self.spots) - 1
-
-    def _passage(self, text: str) -> None:
-        if _LETTERS.search(text):
-            self.pieces.append(Piece(" ".join(text.split()), cell=self.in_row))
-
-    def _blank(self, spot: Spot, label: str, **more: object) -> None:
-        self.pieces.append(
-            Piece(" ".join(label.split()), blank=self._spot(spot), **more)  # type: ignore[arg-type]
-        )
-
-    # blocks
-
     def _blocks(self, element: BaseOxmlElement) -> None:
-        paragraphs: list[BaseOxmlElement] = []
+        paragraphs: list[Paragraph] = []
         for child in element.iterchildren():
             if child.tag == qn("w:p"):
-                paragraphs.append(child)
+                paragraphs.append(self._read(child))
                 continue
             self._paragraphs(paragraphs)
             paragraphs = []
             if child.tag == qn("w:tbl"):
-                self._table(child)
+                self._table([self._read_row(tr) for tr in _children(child, "w:tr")])
             elif (content := child.find(qn("w:sdtContent"))) is not None:
                 self._blocks(content)
         self._paragraphs(paragraphs)
 
-    def _paragraphs(self, elements: Sequence[BaseOxmlElement], cell: bool = False) -> None:
-        read = [self._read(p) for p in elements]
-        shown = [i for i, p in enumerate(read) if p.text.strip()]
-        stacked = cell and _stacked([read[i].text for i in shown])
-        for order, i in enumerate(shown):
-            paragraph = read[i]
-            following = read[shown[order + 1]].text if order + 1 < len(shown) else ""
-            if _TELLS.match(paragraph.text) and i + 1 < len(read) and i + 1 not in shown:
-                self._blank(_Below(read[i + 1].p), paragraph.text)
-            else:
-                self._paragraph(paragraph, following, stacked)
-            for box in paragraph.p.iter(qn("w:txbxContent")):
-                if not any(a.tag.endswith("}Fallback") for a in box.iterancestors()):
-                    self._blocks(box)
+    def _more(self, paragraph: Paragraph) -> None:
+        """The text boxes a paragraph holds."""
+        assert isinstance(paragraph, _Paragraph)
+        for box in paragraph.p.iter(qn("w:txbxContent")):
+            if not any(a.tag.endswith("}Fallback") for a in box.iterancestors()):
+                self._blocks(box)
 
-    def _paragraph(self, paragraph: _Paragraph, following: str, stacked: bool) -> None:
-        if _SUMMARY.search(paragraph.text) and not paragraph.text.lstrip().startswith("."):
-            return  # a line of the table of contents
-        start = 0
-        for line in paragraph.text.split("\n"):
-            self._line(paragraph, start, line, following if "\n" not in paragraph.text else "")
-            start += len(line) + 1
-        text = paragraph.text.strip()
-        if stacked and not _TOKEN.search(text):
-            self.pieces.pop()
-            self._blank(_After(paragraph), text)
+    def _nested(self, cell: CellPlace) -> bool:
+        assert isinstance(cell, _CellOf)
+        if cell.tc.find(qn("w:tbl")) is None:
+            return False
+        self._blocks(cell.tc)
+        return True
 
-    def _line(self, paragraph: _Paragraph, offset: int, line: str, following: str) -> None:
-        tokens = list(_TOKEN.finditer(line))
-        if not tokens:
-            self._passage(line)
-            label = line.strip()
-            if label.endswith(":") and "\n" not in paragraph.text and not _only_dots(following):
-                self._blank(_After(paragraph), label, weak=True)
-            return
-        first = line[: tokens[0].start()]
-        if _is_box(tokens[0][0]):
-            self._passage(first)
-        for i, token in enumerate(tokens):
-            until = tokens[i + 1].start() if i + 1 < len(tokens) else len(line)
-            after = line[token.end() : until]
-            if _is_box(token[0]):
-                spot = _Box(paragraph, offset + token.start(), offset + token.end())
-                self.pieces.append(Piece(" ".join(after.split()), box=self._spot(spot)))
-                if token is tokens[-1] and after.rstrip().endswith(":"):
-                    self._blank(_After(paragraph), after, weak=True)
-                continue
-            before = line[tokens[i - 1].end() if i else 0 : token.start()]
-            if not _LETTERS.search(before) and i == 0:
-                last = self.pieces[-1] if self.pieces else Piece()
-                if last.blank is not None:  # the dots go on, on a second line
-                    continue
-                before = last.text
-            spot_ = _Dots(paragraph, offset + token.start(), offset + token.end())
-            self._blank(spot_, before, right=after.strip())
-
-    # tables
-
-    def _read_row(self, tr: BaseOxmlElement) -> list[_CellRead]:
+    def _read_row(self, tr: BaseOxmlElement) -> list[CellRead]:
         cells, column = [], 0
         for tc in _children(tr, "w:tc"):
             start, column = column, column + _span(tc)
@@ -545,163 +460,22 @@ class ActReader:
             nested = tc.find(f".//{qn('w:tbl')}") is not None
             texts = [self._read(p).text for p in tc.iter(qn("w:p"))]
             text = " ".join(" ".join(texts).split())
-            bare = "".join(c for c in text if c != BOX and c not in _BOX_CHARS).strip()
+            bare = "".join(c for c in text if c != BOX and c not in BOX_CHARS).strip()
             picture = any(True for _ in tc.iter(qn("w:drawing"), qn("w:pict")))
-            has_box = text != bare and (BOX in text or any(c in text for c in _BOX_CHARS))
+            has_box = text != bare and (BOX in text or any(c in text for c in BOX_CHARS))
             empty = (
                 not nested
                 and not has_box
                 and not picture
-                and bool(_UNIT.match(_LEADER.sub("", bare)))
+                and bool(UNIT.match(LEADER.sub("", bare)))
             )
             box = has_box and not bare
-            cells.append(_CellRead(tc, start, bare, empty, box, box and picture))
-        return cells
-
-    def _table(self, tbl: BaseOxmlElement) -> None:
-        self.tables += 1
-        number = self.tables
-        titles: dict[int, str] = {}  # the row of titles above, by column
-        above_filled = False
-        rows = [self._read_row(tr) for tr in _children(tbl, "w:tr")]
-        ticked = {c.column for row in rows for c in row if c.box}  # the columns of real boxes
-        for index, row in enumerate(rows):
-            if not row:
-                continue
-            blanks = [c for c in row if c.empty]
-            if not any(c.said or c.box for c in row):
-                if above_filled:  # an empty line under a row of titles
-                    for cell in blanks:
-                        if title := titles.get(cell.column):
-                            self._blank(self._cell(cell.tc), title, table=number, row=index)
-                above_filled = False
-                continue
-            self.in_row = len(row) > 1
-            self._row(row, (number, index, titles), ticked)
-            self.in_row = False
-            titled = [c for c in row if c is not row[0] or not c.empty]  # an empty corner is fine
-            above_filled = len(titled) > 1 and all(c.said for c in titled)
-            if above_filled:
-                titles = {c.column: c.text for c in row}
-
-    def _row(
-        self, row: list[_CellRead], where: tuple[int, int, dict[int, str]], ticked: set[int]
-    ) -> None:
-        label: _CellRead | None = None
-        chosen = False  # the words that follow a box are a choice, not a label
-        i = 0
-        while i < len(row):
-            cell = row[i]
-            if cell.picture and len([c for c in row if c.said]) != 1:
-                pass  # an icon beside « Mode de passation | Procédure adaptée »
-            elif cell.box:
-                paragraph = next(
-                    q for q in (self._read(p) for p in cell.tc.iter(qn("w:p"))) if _find_box(q) >= 0
-                )
-                spot = _Box(paragraph, _find_box(paragraph))
-                self.pieces.append(Piece(_words_after(row, i), box=self._spot(spot)))
-                label, chosen = None, True
-            elif cell.empty:
-                before = len(self.pieces)
-                i = self._empty(row, i, None if chosen else label, where, ticked)
-                chosen = any(p.box is not None for p in self.pieces[before:])
-                continue
-            else:
-                self._inside(cell, i + 1 < len(row) and row[i + 1].empty and not chosen)
-                label = cell
-            i += 1
-
-    def _empty(
-        self,
-        row: list[_CellRead],
-        i: int,
-        label: _CellRead | None,
-        where: tuple[int, int, dict[int, str]],
-        ticked: set[int],
-    ) -> int:
-        """An empty cell (or a run of them) after ``label``; gives back the next index."""
-        table, index, titles = where
-        end = i
-        while end < len(row) and row[end].empty:
-            end += 1
-        cells = row[i:end]
-        if label is None or not _asks(label.text):
-            # an empty cell before « Signant pour le compte de la société »: a box, maybe
-            choices = not any(c.box for c in row) and all(
-                after.said or after.empty for c, after in pairwise(row) if c.empty
+            cells.append(
+                CellRead(_CellOf(tc, self.styles), start, bare, empty, box, box and picture)
             )
-            if choices and not row[-1].empty and cells[-1].column not in ticked:
-                spot = self._spot(self._cell(cells[-1].tc))
-                self.pieces.append(Piece(row[end].text, box=spot, weak=True))
-            return end
-        if len(cells) >= 9:
-            grid = _Grid([c.tc for c in cells])
-            self._blank(grid, label.text, table=table, row=index)
-            return end
-        titled = len(cells) > 1 and any(titles.get(c.column) for c in cells)
-        for c in cells if titled else cells[:1]:
-            column = titles.get(c.column, "")
-            self._blank(self._cell(c.tc), label.text, column=column, table=table, row=index)
-        return end
-
-    def _inside(self, cell: _CellRead, next_empty: bool) -> None:
-        if cell.tc.find(qn("w:tbl")) is not None:
-            self._blocks(cell.tc)
-            return
-        paragraphs = list(_children(cell.tc, "w:p"))
-        if next_empty and not any(_TOKEN.search(self._read(p).text) for p in paragraphs):
-            return  # the label of the empty cell, which says it
-        self._paragraphs(paragraphs, cell=True)
+        return cells
 
     def to_bytes(self) -> bytes:
         out = io.BytesIO()
         self.doc.save(out)
         return out.getvalue()
-
-
-def _find_box(paragraph: _Paragraph) -> int:
-    return next((i for i, c in enumerate(paragraph.text) if c == BOX or c in _BOX_CHARS), -1)
-
-
-def _is_box(token: str) -> bool:
-    return token[0] in BOX + _BOX_CHARS + "["
-
-
-def _words_after(row: Sequence[_CellRead], i: int) -> str:
-    """The words of the row after a box, up to the next box or the next empty cell."""
-    said: list[str] = []
-    for cell in row[i + 1 :]:
-        if cell.said:
-            said.append(cell.text)
-        elif said or cell.box:
-            break
-    return " ".join(said)
-
-
-def _only_dots(text: str) -> bool:
-    return bool(_LEADER.search(text)) and not _LETTERS.search(text)
-
-
-def _asks(text: str) -> bool:
-    """A cell that asks something: « Le candidat | ☐ | Accepte » only introduces two boxes."""
-    return bool(words(text)) and words(text) not in ("le candidat", "ou", "et", "x")
-
-
-def _stacked(texts: Sequence[str]) -> bool:
-    """« Nom commercial… / Adresse… / Téléphone / Numéro SIRET » in one cell: each line is a label
-    followed by nothing."""
-    bare = [t.strip() for t in texts if not t.strip().endswith(":")]
-    return len([t for t in bare if len(t) < 120 and fields_of(t) not in ((), ("sign",))]) >= 3
-
-
-def fill_act(
-    reader: ActReader, texts: Mapping[int, tuple[str, bool]], ticks: Collection[int]
-) -> bytes:
-    """Writes ``texts`` (the words and whether they are to complete) and ticks ``ticks``, the last
-    places first: what is written in a paragraph never moves the places before it."""
-    for number in sorted({*texts, *ticks}, reverse=True):
-        if number in texts:
-            reader.spots[number].write(*texts[number])
-        else:
-            reader.spots[number].tick()
-    return reader.to_bytes()

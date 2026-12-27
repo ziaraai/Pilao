@@ -362,3 +362,35 @@ def test_the_text_of_the_buyer_never_changes() -> None:
     assert all(word in after for word in before)
     assert set(plan.left) == {"bank", "sign"}
     assert filled.paragraphs[-1].text == "IBAN : …………………… Fait à …………, le …………"
+
+
+def test_the_unit_of_the_next_cell_says_which_amount_is_asked() -> None:
+    doc = Document()
+    doc.add_paragraph("MONTANT DE LA PROPOSITION")
+    table = doc.add_table(rows=3, cols=4)
+    rows = [
+        ("MONTANT :", "", "", "€ HT"),
+        ("TVA :", "………%", "", "€"),
+        ("MONTANT :", "", "", "€ TTC"),
+    ]
+    for row, texts in zip(table.rows, rows, strict=True):
+        for cell, text in zip(row.cells, texts, strict=True):
+            cell.text = text
+    _, filled = _fill(_bytes(doc))
+    assert _rows(filled.tables[0]) == [
+        ["MONTANT :", "12 000,00 €", "", "€ HT"],
+        ["TVA :", "20 %%", "2 400,00 €", "€"],  # the unit said twice leaves with ``fit``
+        ["MONTANT :", "14 400,00 €", "", "€ TTC"],
+    ]
+
+
+def test_the_status_of_the_company_is_answered_beside_yes_or_no() -> None:
+    doc = Document()
+    doc.add_paragraph("IDENTIFICATION DU CANDIDAT")
+    table = doc.add_table(rows=2, cols=3)
+    for cell, text in zip(table.rows[0].cells, ("RAISON SOCIALE :", "", ""), strict=True):
+        cell.text = text
+    for cell, text in zip(table.rows[1].cells, ("STATUT DE PME :", "OUI - NON", ""), strict=True):
+        cell.text = text
+    _, filled = _fill(_bytes(doc), sme="Oui")
+    assert _rows(filled.tables[0])[1] == ["STATUT DE PME :", "OUI - NON", "Oui"]

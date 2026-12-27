@@ -128,7 +128,7 @@ export default function BidsPage() {
               label="Créer et lire les documents"
               title="Glissez ici les documents reçus du client"
               hint="Fiche d'intervention, DPGF, bordereau, CCTP, plans… en PDF, Word, Excel, images ou ZIP. Pilao remplit la fiche (client, adresses, contact, référence) et trouve le fichier de prix."
-              accept=".zip,.pdf,.docx,.doc,.odt,.xlsx,.xls,.ods,.png,.jpg,.jpeg"
+              accept=".zip,.pdf,.docx,.doc,.odt,.rtf,.xlsx,.xls,.ods,.png,.jpg,.jpeg"
               multiple
               busy={create.busy || upload.busy}
               onFiles={onDocuments}

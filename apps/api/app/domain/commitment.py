@@ -184,11 +184,14 @@ _WEAK_ALONE = re.compile(r"^(l |le )?(titulaire|candidat|prestataire|contractant
 _CELL_OPENS: frozenset[Region] = frozenset({"alone", "group", "person", "company"})
 
 
+_NUMBERED = re.compile(r"^(?:article |chapitre |titre |partie )?(?:\d{1,2} )+")  # « ARTICLE 2. »
+
+
 def region_of(text: str) -> Region | None:
     """The part of the act a title opens; None for a clause, or a title that says nothing."""
     if len(text) > HEADING_MAX:
         return None
-    said = words(text).replace("groupement d interet economique", "")
+    said = _NUMBERED.sub("", words(text).replace("groupement d interet economique", ""))
     for region, pattern in _REGIONS:
         if pattern.search(said):
             return region
@@ -212,10 +215,11 @@ _FIELDS: tuple[tuple[str, str], ...] = (
         "signer",
         (
             rf"\brepresentant legal\b|\bnoms? (et )?prenoms?\b|^({_PEOPLE})( |$)|\bsoussignee?\b"
-            r"|^signataire\b"
+            r"|^signataire\b|\brepresentee? par\b"
         ),
     ),
-    ("role", r"\bqualite\b|\bfonction\b"),
+    ("role", r"\bqualite\b|\bfonction\b|(?<=representee )par\b|(?<=represente )par\b"),
+    ("sme", r"\bpme\b"),
     (
         "name",
         (
@@ -235,7 +239,7 @@ _FIELDS: tuple[tuple[str, str], ...] = (
     ("siret", r"\bsiret\b"),
     ("siren", r"\bsiren\b|\binsee\b"),
     ("naf", r"\bnaf\b|\bape\b"),
-    ("vat", r"\btva\b.*\bintracommunautaire\b|\bintracommunautaire\b"),
+    ("vat", r"\bintracommunautaire\b|\b(n|no|numero)( de)? tva\b"),
     ("registry", r"\bregistre du commerce\b|\brcs\b"),
     ("lot", r"\blots?( n)?$|\blots? soumissionnes?$"),
 )
@@ -265,20 +269,33 @@ def fields_of(label: str) -> tuple[str, ...]:
 
 _TELLS = re.compile(r"^(remplissez|cochez|completez|joindre|nota|nb)\b")
 _WORDS = re.compile(r"\blettres\b")
+_VAT_NUMBER = re.compile(r"\bintracommunautaire\b|\b(n|no|numero)( de)? tva\b")
+_AFTER = re.compile(
+    r"^\s*(?:%|(?:€|euros?)?\s*(?:h\.?\s?t\b|t\.?\s?t\.?\s?c\b|hors tax\w+|toutes taxes)?)",
+    re.IGNORECASE,
+)
+
+
+def unit_after(right: str) -> str:
+    """« % », « € HT », « € TTC » just after a blank: what the blank holds."""
+    found = _AFTER.match(right)
+    return found[0].strip() if found else ""
 
 
 def amount_field(label: str, column: str = "") -> str | None:
-    """HT, rate, tax, TTC, in figures or in words: the part of the price a blank asks."""
+    """HT, rate, tax, TTC, in figures or in words: the part of the price a blank asks.
+    ``column``: the title of its column, or the unit after it."""
     own, said = words(label), words(f"{label} {column}")
-    if "intracommunautaire" in said or not re.search(
+    if _VAT_NUMBER.search(said) or not re.search(
         r"\b(montant|prix|total|offre|tva|ttc|ht|taxe)\b", said
     ):
         return None
     ttc = re.search(r"\bttc\b|\btoutes taxes\b|\btva (comprise|incluse)\b", said)
     ht = re.search(r"\bht\b|\bhors (tva|taxes?)\b", said)
     if _WORDS.search(said):
-        return "ht_words" if ht and not ttc else "ttc_words" if ttc else None
-    if re.search(r"\btaux\b", said) and "tva" in said:
+        tax = "vat_words" if re.search(r"\btva\b", said) else None
+        return "ht_words" if ht and not ttc else "ttc_words" if ttc else tax
+    if "tva" in said and (column.strip() == "%" or re.search(r"\btaux\b", said)):
         return "vat_rate"
     if ttc and not (ht and ht[0] in own):
         return "ttc"
@@ -323,7 +340,10 @@ _ASKS: frozenset[Region] = frozenset({"alone", "sign", "price", "advance", "term
 _OTHERS = re.compile(r"\bgroupee?s?\b|\bgroupement|\bmandataire|\bsous ?trait|\bco ?traitant")
 _SPLIT = re.compile(r"\b(tranche|option\w*|pse|variante?s?|phase)\b")
 _YEARLY = re.compile(r"\bannuels?\b|\bannuelle\b|\bpar an\b|\bmensuels?\b|\bpar mois\b")
-_AMOUNTS = {"ht", "vat_rate", "vat_amount", "ttc", "ht_words", "ttc_words"}
+
+
+def _amount_of(piece: Piece) -> str | None:
+    return amount_field(piece.text, piece.column or unit_after(piece.right))
 
 
 def _question(label: str, right: str, title: str | None) -> str | None:
@@ -406,7 +426,7 @@ class _Reader:
         label_region = region_of(piece.text)
         if label_region in ("person", "company"):
             self.region = label_region
-        amount = amount_field(piece.text, piece.column)
+        amount = _amount_of(piece)
         if amount and self.region not in ("buyer", "bank", "subcontract", "contact"):
             if not piece.weak or amount == "vat_rate":
                 self.amounts.append((piece, amount))
@@ -530,7 +550,7 @@ class _Reader:
             elif piece.blank is not None:
                 self._blank(index, piece)
                 yearly = yearly or bool(
-                    amount_field(piece.text, piece.column)
+                    _amount_of(piece)
                     and _YEARLY.search(words(" ".join([*self.recent, piece.text, piece.column])))
                 )
             elif piece.text not in self.options:

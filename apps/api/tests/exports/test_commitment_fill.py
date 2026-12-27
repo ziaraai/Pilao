@@ -7,29 +7,10 @@ import pytest
 from app.domain.commitment import ADVANCE, ALONE, ALONE_OPTIONS
 from app.domain.form_lines import ADDRESS, AMOUNT, CAPITAL, LEGAL_FORM, SIGNATORY
 from app.domain.memoir_checks import marker_key
-from app.exports.commitment_fill import Facts, Price, fill, split_name
+from app.exports.commitment_fill import Facts, fill, split_name
 from app.exports.docx_builder import Line
-from tests.acts import act_docx, lines_of
+from tests.acts import FACTS, act_docx, lines_of
 
-FACTS = Facts(
-    name="NET EXEMPLE",
-    siret="123 456 789 00012",
-    siren="123 456 789",
-    legal_form="SARL",
-    address_line="4 rue des Lilas",
-    postal_code="44000",
-    city="Nantes",
-    phone="02 40 00 00 00",
-    email="contact@net-exemple.fr",
-    naf="81.21Z",
-    vat_number="FR12 123456789",
-    capital="10 000 €",
-    registry="RCS Nantes 123 456 789",
-    signatory_name="Camille MARTIN",
-    signatory_role="Gérante",
-    vat_bp=2000,
-    price=Price(4_825_050, "DPGF.xlsx"),
-)
 SEUL = {marker_key(ALONE): ALONE_OPTIONS[0]}
 
 

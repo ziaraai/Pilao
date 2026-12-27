@@ -40,6 +40,7 @@ from app.domain.commitment import (
         ("Représentant légal (NOM, Prénom)", ("signer",)),
         ("Nom, prénom et qualité du signataire (*)", ("signer", "role")),
         ("Agissant en qualité de", ("role",)),
+        ("REPRESENTÉ PAR** :", ("signer", "role")),
         ("Prénom :", ("first_name",)),
         ("Au capital de", ("capital",)),
         ("Adresse du siège social :", ("address",)),
@@ -56,6 +57,8 @@ from app.domain.commitment import (
         ("Code d'activité  économique principale NAF (1) :", ("naf",)),
         ("SIRET / APE", ("siret", "naf")),
         ("Numéro de TVA intracommunautaire", ("vat",)),
+        ("Numéro de TVA", ("vat",)),
+        ("N° TVA :", ("vat",)),
         ("Numéro d'inscription au registre du commerce (1) (2) :", ("registry",)),
         ("Lot n°", ("lot",)),
     ],
@@ -138,6 +141,8 @@ def test_an_unknown_label_is_not_guessed() -> None:
         ("7 - Avance", "advance"),
         ("4 - Prix", "price"),
         ("2 - Identification du co-contractant", "alone"),
+        ("ARTICLE 2. CONTRACTANT", "alone"),
+        ("2ème contractant", "group"),
         ("Représentant du titulaire durant l’exécution du marché", "contact"),
         ("Un long paragraphe " + "qui parle du groupement et de son mandataire " * 5, None),
         ("Nomenclature communautaire pertinente", None),
@@ -637,3 +642,30 @@ def test_which_file_is_the_act() -> None:
     assert not is_act("AE.docx", "cctp", "filename", True)  # a person said what it is
     assert is_act("piece 3.pdf", "ae", "none", True)
     assert not is_act("AE.xlsx", "ae", "filename", False)
+
+
+def test_the_unit_after_a_blank_says_which_amount_it_is() -> None:
+    pieces = [
+        Piece("Montant de la proposition"),
+        Piece("MONTANT :", blank=0, right="€ HT"),
+        Piece("TVA :", blank=1, right="% €"),
+        Piece("TVA :", blank=2, right="€"),
+        Piece("MONTANT :", blank=3, right="€ TTC"),
+        Piece("Montant TVA (en lettres) :", blank=4),
+    ]
+    assert [p.fields for p in place(pieces, individual=False).places] == [
+        ("ht",),
+        ("vat_rate",),
+        ("vat_amount",),
+        ("ttc",),
+        ("vat_words",),
+    ]
+
+
+def test_yes_or_no_beside_an_empty_cell_is_the_question_of_the_line() -> None:
+    pieces = [
+        Piece("IDENTIFICATION DU CANDIDAT"),
+        Piece("RAISON SOCIALE :", blank=0),
+        Piece("A LE STATUT DE PME : OUI - NON", blank=1),
+    ]
+    assert [p.fields for p in place(pieces, individual=False).places] == [("name",), ("sme",)]

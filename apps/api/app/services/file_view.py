@@ -148,13 +148,13 @@ def word_as_pdf(record: File, storage: ObjectStorage) -> bytes:
     return made
 
 
-def as_docx(record: File, storage: ObjectStorage) -> bytes:
-    """The Word file itself, or the one LibreOffice makes of an older one, to write in (the
-    buyer's act, ADR-098)."""
+def as_writable(record: File, storage: ObjectStorage) -> bytes:
+    """The PDF or the Word file itself, or the one LibreOffice makes of an older Word, to write in
+    (the buyer's act, ADR-098)."""
     kind = WORDS.get(record.mime)
-    if kind is None:
-        raise ApiError(409, "not_a_document", "Ce fichier n'est pas un document Word.")
-    if kind == DOCX:
+    if kind is None and record.mime != PDF.mime:
+        raise ApiError(409, "not_a_document", "Ce fichier n'est ni un PDF ni un document Word.")
+    if kind is None or kind == DOCX:
         with storage.get(record.storage_key) as fileobj:
             return fileobj.read()
     key = (str(record.id), "docx")

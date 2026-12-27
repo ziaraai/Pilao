@@ -47,7 +47,9 @@ from app.domain.form_lines import (
     rate_bp,
 )
 from app.domain.memoir_checks import marker_key
-from app.exports.commitment_docx import ActReader, fill_act
+from app.exports.commitment_docx import ActReader
+from app.exports.commitment_pdf import PdfActReader
+from app.exports.commitment_read import NothingToFill, PieceReader, fill_act
 from app.exports.docx_builder import Line, todo
 
 NBSP = "\u00a0"
@@ -70,7 +72,7 @@ _SIMPLE = {  # field → (what is asked, its label)
     "registry": (REGISTRY, "Registre du commerce (RCS)"),
     "lot": (LOT, "Lot visé"),
 }
-_AMOUNTS = {"ht", "vat_rate", "vat_amount", "ttc", "ht_words", "ttc_words"}
+_AMOUNTS = {"ht", "vat_rate", "vat_amount", "vat_words", "ttc", "ht_words", "ttc_words"}
 _ADDRESS_PARTS = {
     "street": ("address_line", "rue du siège social", "Rue du siège"),
     "postal_code": ("postal_code", "code postal du siège social", "Code postal du siège"),
@@ -109,10 +111,6 @@ class Facts:
     price: Price | None = None
     individual: bool = False
     answers: Mapping[str, str] = field(default_factory=dict)
-
-
-class NothingToFill(Exception):
-    """No blank of the company was recognised: the act is filled by hand."""
 
 
 @dataclass
@@ -182,7 +180,7 @@ def fit(value: str, piece: Piece) -> str:
 
 
 class _Filler:
-    def __init__(self, reader: ActReader, plan: Plan, facts: Facts) -> None:
+    def __init__(self, reader: PieceReader, plan: Plan, facts: Facts) -> None:
         self.reader, self.plan, self.facts = reader, plan, facts
         self.lines: dict[str, Line] = {}
         self.labels = {p.blank: p for p in reader.pieces if p.blank is not None}
@@ -267,8 +265,8 @@ class _Filler:
         if self.ht is None:
             return None, AMOUNT
         tax = int((Decimal(self.ht * self.vat) / 10_000).quantize(Decimal(1), ROUND_HALF_UP))
-        if wanted == "vat_amount":
-            return money(tax), AMOUNT
+        if wanted in ("vat_amount", "vat_words"):
+            return money(tax) if wanted == "vat_amount" else euros_in_words(tax), AMOUNT
         total = self.ht + tax
         return money(total) if wanted == "ttc" else euros_in_words(total), AMOUNT
 
@@ -279,6 +277,9 @@ class _Filler:
             return self._address(name)
         if name in _AMOUNTS:
             return self._amount(name)
+        if name == "sme":
+            label, options = _QUESTIONS[SME]
+            return self.line(SME, label, options=options), SME
         asked, label = _SIMPLE[name]
         known = self.facts.vat_number if name == "vat" else getattr(self.facts, name)
         return self.line(asked, label, known), asked
@@ -329,15 +330,19 @@ class _Filler:
         )
 
 
+def is_pdf(data: bytes) -> bool:
+    return data.lstrip()[:5] == b"%PDF-"
+
+
 def fill(data: bytes, facts: Facts) -> FilledAct:
-    """``data``: the act in Word. In a group, the act is given back as it is: Pilao does not fill
+    """``data``: the act, in Word or in PDF, given back in the same format. In a group, the act is given back as it is: Pilao does not fill
     the part of its leader and of its members."""
     alone = facts.answers.get(marker_key(ALONE))
     if alone == ALONE_OPTIONS[1]:
         label, options = _QUESTIONS[ALONE]
         said = Line(marker_key(ALONE), ALONE, label, alone, None, True, options)
         return FilledAct(content=data, lines=[said], group=True)
-    reader = ActReader(data)
+    reader = PdfActReader(data) if is_pdf(data) else ActReader(data)
     plan = place(reader.pieces, facts.individual)
     if not any(p.fields for p in plan.places):
         raise NothingToFill

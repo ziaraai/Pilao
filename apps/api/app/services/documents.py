@@ -34,6 +34,7 @@ from app.storage.objects import ObjectStorage
 
 logger = logging.getLogger("pilao.documents")
 PARIS = ZoneInfo("Europe/Paris")
+PDF_MIME = "application/pdf"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 KEEP_PER_KIND = 3  # older files of the same kind are deleted (storage quota)
 

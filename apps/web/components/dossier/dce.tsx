@@ -270,7 +270,7 @@ export function DceSection({
                 ? "Déposer les documents"
                 : "Déposer le DCE"
         }
-        accept=".zip,.pdf,.docx,.doc,.odt,.xlsx,.xls,.ods,.png,.jpg,.jpeg"
+        accept=".zip,.pdf,.docx,.doc,.odt,.rtf,.xlsx,.xls,.ods,.png,.jpg,.jpeg"
         multiple
         busy={deposit.busy || checking || busy}
         onFiles={onFiles}

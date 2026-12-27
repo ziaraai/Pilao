@@ -364,7 +364,7 @@ def _bundle(
     notes += acts.notes
     if acts.priced:  # the ZIP holds the amount of the offer: kept from who does not see it
         doc.meta = {**doc.meta, "priced": True}
-    labels = [lbl for lbl, _ in FORMS.values()] + [name[: -len(".docx")] for name, _ in acts.files]
+    labels = [lbl for lbl, _ in FORMS.values()] + [name.rsplit(".", 1)[0] for name, _ in acts.files]
     contents.append("02 - Pièces administratives : " + ", ".join(labels))
     usable = usable_documents(db, org, today_paris())
     for proof in usable:

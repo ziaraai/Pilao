@@ -45,7 +45,7 @@ class Agreement:
 
 
 @lru_cache
-def _fonts() -> tuple[str, str]:
+def fonts() -> tuple[str, str]:
     """Liberation Sans, as the rest of the quote; else the PDF's own Helvetica."""
     try:
         for name, file in (("Pilao", "Regular"), ("Pilao-Bold", "Bold")):
@@ -124,7 +124,7 @@ def _shorter(text: str, font: str, size: float, width: float) -> str:
 
 def _stamp(box: _Box, width: float, height: float, a: Agreement) -> bytes:
     """The signature and its words, on an empty page of the same size."""
-    regular, bold = _fonts()
+    regular, bold = fonts()
     out = io.BytesIO()
     c = Canvas(out, pagesize=(width, height))
     high = box.bottom - box.top
@@ -144,7 +144,7 @@ def _stamp(box: _Box, width: float, height: float, a: Agreement) -> bytes:
 
 
 def _agreement_page(a: Agreement, with_quote: bool) -> bytes:
-    regular, bold = _fonts()
+    regular, bold = fonts()
     out = io.BytesIO()
     c = Canvas(out, pagesize=A4)
     c.setTitle(f"Accord du client, devis {a.number}")
