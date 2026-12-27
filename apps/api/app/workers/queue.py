@@ -64,6 +64,7 @@ class JobQueue(Protocol):
     def enqueue_restyle_quotes(self, org_id: uuid.UUID) -> None: ...
     def enqueue_quote_answer(self, link_id: uuid.UUID) -> None: ...
     def enqueue_quote_question(self, question_id: uuid.UUID) -> None: ...
+    def enqueue_read_request(self, request_id: uuid.UUID) -> None: ...
 
 
 class RqJobQueue:
@@ -215,6 +216,16 @@ class RqJobQueue:
             "app.workers.jobs.import_quote_job",
             str(import_id),
             job_timeout=600,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_read_request(self, request_id: uuid.UUID) -> None:
+        # A client waits before the page (ADR-095): one model call.
+        self._q.enqueue(
+            "app.workers.jobs.read_request_job",
+            str(request_id),
+            job_timeout=300,
             result_ttl=3600,
             failure_ttl=7 * 24 * 3600,
         )

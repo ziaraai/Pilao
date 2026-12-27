@@ -28,6 +28,8 @@ TASK_MODELS = {
     "quote_draft": "llm_model_generation",  # a quote's « Prestations comprises » (ADR-052)
     "assistant": "llm_model_generation",  # the written questions to the assistant (ADR-069)
     "web_search": "search_model",  # what is looked for on the Internet (ADR-088)
+    "request_read": "llm_model_vision",  # a client's request, with its photos (ADR-095)
+    "request_match": "llm_model_extraction",  # a company's own prices for it (ADR-095)
 }
 # The screen's labels of the tasks (not the AI costs' labels, admin_watch.TASK_LABELS)
 MODEL_LABELS = {
@@ -46,6 +48,8 @@ MODEL_LABELS = {
     "quote_draft": "Prestations des devis",
     "assistant": "Assistant (questions écrites)",
     "web_search": "Recherche sur Internet",
+    "request_read": "Lecture des demandes de clients",
+    "request_match": "Devis préparé pour une demande",
 }
 
 Kind = Literal["model", "secret", "bool", "int", "email", "voice", "smtp"]
@@ -122,6 +126,12 @@ SETTINGS: tuple[SettingDef, ...] = (
     SettingDef("livekit.enabled", "Conversation par LiveKit", "bool", lambda s: False),
     SettingDef("livekit.server", "LiveKit : projet", "voice", lambda s: None),
     SettingDef("livekit.secret", "LiveKit : secret", "secret", lambda s: ""),
+    # The marketplace (ADR-095): the page of the requests open to everyone, private people
+    # included or not. Closed, it opens from the administration's private address only.
+    SettingDef("requests.open", "Demandes de clients : page publique", "bool", lambda s: False),
+    SettingDef(
+        "requests.individuals", "Demandes de clients : particuliers", "bool", lambda s: False
+    ),
 )
 BY_NAME: dict[str, SettingDef] = {s.name: s for s in SETTINGS}
 ASSISTANT_FAST = "assistant.fast"  # it reasons less before it answers (ADR-079)
@@ -146,3 +156,5 @@ LIVE_SETUP = "live.setup"
 LIVEKIT = "livekit.enabled"
 LIVEKIT_SERVER = "livekit.server"
 LIVEKIT_SECRET = "livekit.secret"
+REQUESTS = "requests.open"
+REQUESTS_INDIVIDUALS = "requests.individuals"

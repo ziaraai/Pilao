@@ -24,6 +24,7 @@ from app.routers import (
     assistant,
     auth,
     bids,
+    client_requests,
     companies,
     credits,
     crm_clients,
@@ -131,6 +132,7 @@ app.include_router(crm_orders.router)
 app.include_router(crm_picks.router)
 app.include_router(agent_link.router)
 app.include_router(quote_page.router)
+app.include_router(client_requests.router)
 app.include_router(organization.router)
 app.include_router(members.router)
 app.include_router(feedback.router)

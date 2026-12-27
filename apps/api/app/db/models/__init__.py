@@ -12,6 +12,12 @@ from app.db.models.audit_log import AuditLog
 from app.db.models.auth import AuthToken, LoginAttempt, UserSession
 from app.db.models.bid import Bid, DceFile, DcePage, DceVersion
 from app.db.models.billing import CREDIT_KINDS, CreditEntry, CreditPrice, Plan
+from app.db.models.client_request import (
+    ClientRequest,
+    ClientRequestFile,
+    RequestOffer,
+    RequestSettings,
+)
 from app.db.models.consultation_read import ConsultationRead
 from app.db.models.crm import CrmClient, CrmContact, CrmContract, CrmNote, CrmSite
 from app.db.models.crm_billing import (
@@ -104,6 +110,8 @@ __all__ = [
     "AuthToken",
     "Bid",
     "Certification",
+    "ClientRequest",
+    "ClientRequestFile",
     "CompanyProfile",
     "CompanyReference",
     "ComplianceDocument",
@@ -174,6 +182,8 @@ __all__ = [
     "QuoteImport",
     "QuoteLink",
     "QuoteQuestion",
+    "RequestOffer",
+    "RequestSettings",
     "Requirement",
     "SurfaceRead",
     "Tender",

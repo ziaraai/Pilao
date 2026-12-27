@@ -208,7 +208,7 @@ def _rules_kept(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def complete[T: BaseModel](
     db: Session,
     *,
-    org_id: uuid.UUID,
+    org_id: uuid.UUID | None,
     task: str,
     messages: list[dict[str, Any]],
     response_model: type[T],
@@ -219,10 +219,12 @@ def complete[T: BaseModel](
     again: bool = False,
 ) -> LlmResult[T]:
     """``effort``: how much the model reasons first, when it can be told. ``again``: the same
-    rules (the first message, nothing of the company in it) are sent again within minutes."""
+    rules (the first message, nothing of the company in it) are sent again within minutes.
+    ``org_id`` None: a question of the platform (a client's request); its caller sets the limit."""
     model = model_for(task)
     wanted: dict[str, Any] = {"effort": effort} if effort else {}
-    ensure_budget(db, org_id)
+    if org_id is not None:
+        ensure_budget(db, org_id)
 
     conversation = list(messages)
     in_tokens = out_tokens = 0

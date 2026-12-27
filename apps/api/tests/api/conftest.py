@@ -9,7 +9,7 @@ import pytest
 def _fresh_limiters() -> Iterator[None]:
     """The limiters are module-level, and every test comes from the same address: isolate each."""
     from app.routers import auth as client_auth
-    from app.routers import quote_page
+    from app.routers import client_requests, quote_page
     from app.routers.admin import auth as admin_auth
 
     limiters = (
@@ -17,6 +17,9 @@ def _fresh_limiters() -> Iterator[None]:
         client_auth._password_limiter,
         quote_page._reads,
         quote_page._answers,
+        client_requests._reads,
+        client_requests._writes,
+        client_requests._starts,
     )
     for limiter in limiters:
         limiter._hits.clear()

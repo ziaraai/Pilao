@@ -61,6 +61,8 @@ TASK_LABELS = {
     "web_search_check": "Essai de la recherche sur Internet",
     "quote_draft": "Prestations d'un devis",
     "quote_import": "Lecture d'un devis importé",
+    "request_read": "Lecture d'une demande de client",
+    "request_match": "Devis préparé pour une demande",
     "embedding": "Indexation",
 }
 

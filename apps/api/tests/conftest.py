@@ -233,6 +233,7 @@ class FakeQueue:
         self.pending_quotes: list[tuple[uuid.UUID, bool]] = []
         self.pending_restyles: list[uuid.UUID] = []
         self.pending_answers: list[tuple[str, uuid.UUID]] = []
+        self.pending_request_reads: list[uuid.UUID] = []
         self.pending_invoice_files: list[uuid.UUID] = []
         self.pending_order_files: list[uuid.UUID] = []
         self.pending_imports: list[str] = []
@@ -504,6 +505,19 @@ class FakeQueue:
             org_id = self.pending_restyles.pop(0)
             with _new_session(self._conn) as session:
                 restyle_quotes(session, org_id, self._storage, converter)
+
+    def enqueue_read_request(self, request_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_request_reads.append(request_id)
+
+    def drain_request_reads(self) -> None:
+        from app.services.requests.reading import run_read_request
+
+        while self.pending_request_reads:
+            request_id = self.pending_request_reads.pop(0)
+            with _new_session(self._conn) as session:
+                run_read_request(session, request_id, self._storage)
 
     def enqueue_quote_answer(self, link_id: uuid.UUID) -> None:
         if self.down:

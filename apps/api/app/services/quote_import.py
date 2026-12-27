@@ -7,7 +7,6 @@ client is found again or created, the quote takes its own number and date, the o
 stays with it. Never saved, an import goes with its file after ``KEPT``.
 """
 
-import base64
 import io
 import logging
 import uuid
@@ -16,8 +15,6 @@ from dataclasses import asdict
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, BinaryIO
 
-import pdfplumber
-from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -38,9 +35,8 @@ from app.db.models import (
     QuoteImport,
     User,
 )
-from app.documents.pages import extract_pages
 from app.domain.crm import normalize_name
-from app.domain.filetypes import DOC, DOCX, JPEG, ODS, ODT, PDF, PNG, XLS, XLSX, detect
+from app.domain.filetypes import DOC, DOCX, ODS, ODT, PDF, XLS, XLSX, detect
 from app.domain.quote_import import Company, Known, QuoteReadOut, check, same_client
 from app.schemas.crm import ClientIn, CrmQuoteOut
 from app.schemas.quote_import import (
@@ -55,6 +51,7 @@ from app.services.assistant import follow
 from app.services.documents import PARIS
 from app.services.file_view import VIEWED
 from app.services.jobs import set_job_status
+from app.services.paper import IMAGES, MAX_PHOTOS, content_of, open_image
 from app.storage.antivirus import VirusScanner
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
@@ -66,12 +63,8 @@ ACTION = TASK = "quote_import"
 PROMPT = "lecture_devis"
 STALE_AFTER = timedelta(minutes=15)  # past the queue's timeout (600 s): the reading is dead
 KEPT = timedelta(days=30)
-IMAGES = frozenset({PNG.mime, JPEG.mime})
 ALLOWED_MIMES = IMAGES | {t.mime for t in (PDF, DOCX, XLSX, ODT, ODS, DOC, XLS)}
-MAX_PHOTOS = 6
-IMAGE_SIDE = 2000  # pixels: a page read well, a request that stays light
 MAX_TEXT_CHARS = 40_000
-MIN_TEXT_CHARS = 60  # below this a PDF is a scan: its pages are sent as images
 MAX_OUTPUT_TOKENS = 8_000
 
 NOT_FOUND = "Import introuvable."
@@ -91,17 +84,6 @@ FUTURE = "La date du devis est dans le futur."
 # ---------- the deposit --------------------------------------------------------------------
 
 
-def _open_image(fileobj: BinaryIO) -> Image.Image:
-    """The photo upright (the phone writes how it was held), at the size it is read."""
-    fileobj.seek(0)
-    try:
-        image = ImageOps.exif_transpose(Image.open(fileobj)).convert("RGB")
-    except Exception as exc:
-        raise ApiError(422, "unreadable_image", "Photo illisible : reprenez-la.") from exc
-    image.thumbnail((IMAGE_SIDE, IMAGE_SIDE))
-    return image
-
-
 def one_paper(photos: list[BinaryIO]) -> BinaryIO:
     """The pages of one paper, in one PDF."""
     if len(photos) > MAX_PHOTOS:
@@ -110,7 +92,7 @@ def one_paper(photos: list[BinaryIO]) -> BinaryIO:
         kind = detect(photo)
         if kind is None or kind.mime not in IMAGES:
             raise ApiError(422, "only_photos", ONLY_PHOTOS)
-    pages = [_open_image(photo) for photo in photos]
+    pages = [open_image(photo) for photo in photos]
     out = io.BytesIO()
     pages[0].save(out, "PDF", save_all=True, append_images=pages[1:], resolution=150)
     out.seek(0)
@@ -201,33 +183,6 @@ def close_stale(db: Session, item: QuoteImport) -> None:
 # ---------- the reading --------------------------------------------------------------------
 
 
-def _data_uri(image: Image.Image) -> dict[str, Any]:
-    out = io.BytesIO()
-    image.convert("RGB").save(out, "JPEG", quality=85)
-    content = base64.b64encode(out.getvalue()).decode()
-    return {"type": "image_url", "image_url": {"url": f"data:{JPEG.mime};base64,{content}"}}
-
-
-def _content(fileobj: BinaryIO, mime: str) -> tuple[str | None, list[dict[str, Any]]]:
-    """The text of the file, or the images of its pages when it has none."""
-    if mime in IMAGES:
-        return None, [_data_uri(_open_image(fileobj))]
-    pages = extract_pages(fileobj, mime, None).pages
-    text = "\n\n".join(f"[p.{p.page}]\n{p.text}" for p in pages if p.text and p.text.strip())
-    if mime != PDF.mime or len(text) >= MIN_TEXT_CHARS:
-        return text or None, []
-    fileobj.seek(0)
-    try:
-        with pdfplumber.open(fileobj) as pdf:  # type: ignore[arg-type]
-            images = [p.to_image(resolution=150).original for p in pdf.pages[:MAX_PHOTOS]]
-    except Exception:  # noqa: BLE001 - corrupt or locked: a photo, or typed by hand
-        logger.info("quote import: a PDF that does not open")
-        return None, []
-    for image in images:
-        image.thumbnail((IMAGE_SIDE, IMAGE_SIDE))
-    return None, [_data_uri(image) for image in images]
-
-
 def run_import_quote(db: Session, import_id: uuid.UUID, storage: ObjectStorage) -> None:
     item = db.get(QuoteImport, import_id)
     if item is None or item.status != "reading":
@@ -240,7 +195,7 @@ def run_import_quote(db: Session, import_id: uuid.UUID, storage: ObjectStorage) 
     try:
         fileobj = storage.get(record.storage_key)
         try:
-            text, images = _content(io.BytesIO(fileobj.read()), record.mime)
+            text, images = content_of(io.BytesIO(fileobj.read()), record.mime)
         finally:
             fileobj.close()
         item.text = None if record.mime in VIEWED else (text or "")[:MAX_TEXT_CHARS] or None

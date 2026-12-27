@@ -40,6 +40,7 @@ from app.services.pricing import run_read_prices
 from app.services.profile_prefill import run_profile_prefill
 from app.services.quote_import import run_import_quote
 from app.services.quotes import run_draft_quote
+from app.services.requests.reading import run_read_request
 from app.services.stale_works import sweep_stale_works
 from app.services.surfaces import run_read_surfaces
 from app.services.tender_import import ALL_READERS, Source, run_import
@@ -249,6 +250,11 @@ def import_quote_job(import_id: str) -> None:
         run_import_quote(db, uuid.UUID(import_id), get_storage())
         # given to the assistant (ADR-081): it goes on with what was asked of it
         resume(db, uuid.UUID(import_id), _means())
+
+
+def read_request_job(request_id: str) -> None:
+    with get_sessionmaker()() as db:
+        run_read_request(db, uuid.UUID(request_id), get_storage())
 
 
 def read_consultation_job(read_id: str) -> None:
