@@ -337,6 +337,11 @@ def test_who_won_the_contract_before(
     assert again["ok"] and again["open"].startswith(followed["open"].split("?")[0]), again
     assert len(reader.asked) == 1
     assert not use(c, "who_won", what="piscine")["ok"]
+    # a notice set aside: its card leads to the list that holds it
+    assert "statut" not in out["cards"][0]["href"]
+    use(c, "follow_notice", what="écoles", step="dismiss")
+    aside = use(c, "who_won", what="écoles")
+    assert "statut=dismissed" in aside["cards"][0]["href"], aside
 
 
 def test_nothing_found_is_said_with_what_was_not_read(

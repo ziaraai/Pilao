@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 
 from sqlalchemy import select
 
-from app.db.models import Bid, DceVersion, Memoir, MemoirSection, Tender
+from app.db.models import Bid, DceVersion, Memoir, MemoirSection, Tender, TenderMatch
 from app.domain.assistant import euros, long_day, said_words
 from app.domain.crm import matches, normalize_name
 from app.domain.crm_billing import round_cents
@@ -331,7 +331,9 @@ def rewrite_chapter(ask: Asker, args: arg.ChapterRewrite) -> ToolOut:
 # ---------- the notices --------------------------------------------------------------------
 
 
-def _notice_of(ask: Asker, what: str, states: Sequence[str]) -> Tender | ToolOut:
+def _notice_of(
+    ask: Asker, what: str, states: Sequence[str]
+) -> tuple[TenderMatch, Tender] | ToolOut:
     """The notice these words name, or the question to ask."""
     rows = [
         row
@@ -359,14 +361,15 @@ def _notice_of(ask: Asker, what: str, states: Sequence[str]) -> Tender | ToolOut
                 ],
             ),
         )
-    return found[0][1]
+    return found[0]
 
 
 def follow_notice(ask: Asker, args: arg.NoticeStep) -> ToolOut:
     states = {"follow": ("new", "dismissed"), "dismiss": ("new",), "restore": ("dismissed",)}
-    tender = _notice_of(ask, args.what, states[args.step])
-    if isinstance(tender, ToolOut):
-        return tender
+    named = _notice_of(ask, args.what, states[args.step])
+    if isinstance(named, ToolOut):
+        return named
+    _, tender = named
     if args.step == "follow":
         with_bid = has_module(ask.org, "reponse")
         bid = tenders.track(ask.db, ask.user, tender.id, create_bid=with_bid)
@@ -414,10 +417,12 @@ def who_won(ask: Asker, args: arg.WhoWon) -> ToolOut:
         watched = "veille" in ask.org.modules
         if named is not None and (not watched or "plusieurs" in named.facts):
             return named
-        notice = _notice_of(ask, args.what, ("new", "tracked", "dismissed"))
-        if isinstance(notice, ToolOut):
-            return notice
-        where = "/annonces?" + urlencode({"q": notice.title[:80]})
+        one = _notice_of(ask, args.what, ("new", "tracked", "dismissed"))
+        if isinstance(one, ToolOut):
+            return one
+        match, notice = one
+        tab = {} if match.status == "new" else {"statut": match.status}
+        where = "/annonces?" + urlencode({"q": notice.title[:80]} | tab)
         cards = [_notice_card(notice, where)]
         found = searches.for_tender(ask.db, notice, ask.queue)
         found = _waited(ask, found, lambda: searches.for_tender(ask.db, notice, ask.queue))

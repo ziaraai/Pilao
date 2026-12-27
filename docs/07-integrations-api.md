@@ -73,7 +73,7 @@ Légende : **Vérifié** = confirmé sur la documentation officielle (novembre 2
 
 **Avis d'attribution du BOAMP** : même API qu'au §1, `nature = "ATTRIBUTION"`, cherchés par le nom de l'acheteur ou son SIRET, et des mots de l'objet (`app/integrations/boamp_awards.py`). Trois formes : l'ancien formulaire européen (jusqu'en 2023), eForms, et le texte des formulaires nationaux, montré tel quel. Le titulaire est donné dans 91 à 94 % des avis de 2021 à 2023, 1 % en 2024, 86 à 88 % en 2025 et 2026.
 
-**Le numéro de l'acheteur** : dans l'avis BOAMP (`CODE_IDENT_NATIONAL`, ou l'organisation eForms), sinon dans ses derniers avis, sinon `GET /search?q={nom}&departement=…` de l'API Recherche d'entreprises, accepté seulement sans doute possible (`app/domain/public_buyer.py`).
+**Le numéro de l'acheteur** : dans l'avis BOAMP (`CODE_IDENT_NATIONAL`, ou l'organisation eForms), sinon dans ses derniers avis, sinon `GET /search?q={nom}&departement=…` de l'API Recherche d'entreprises, accepté seulement sans doute possible (`app/domain/public_buyer.py`). Une entreprise dont l'annuaire cache le nom (`[NON-DIFFUSIBLE]`) est montrée par son SIRET.
 
 **Mesure** : 100 annonces de nettoyage ouvertes, acheteur reconnu 100 fois, marché d'avant trouvé 79 fois, environ 2 s par recherche.
 

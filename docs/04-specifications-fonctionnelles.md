@@ -96,7 +96,7 @@ Je reçois chaque matin un e-mail avec les nouvelles annonces au-dessus de mon s
 **US-2.6 Qui a gagné avant (ADR-096)**
 Sur une annonce ou dans un dossier, je vois qui tient le marché aujourd'hui, à quel montant et jusqu'à quand.
 - CA1 : « Qui a gagné avant ? » sur chaque annonce, et une partie repliée dans le dossier d'un appel d'offres (jamais dans une consultation). La recherche part au clic, sans crédit ; « Pilao cherche dans les marchés publiés… » jusqu'au résultat.
-- CA2 : « Sans doute le marché d'avant » : pour chaque lot, l'entreprise, le montant HT (« Jusqu'à » pour un accord-cadre) et par an quand le contrat dépasse un an, la date de signature, la fin (« Finit bientôt » dans les 13 mois), le nombre d'offres reçues, et un lien vers la source publique.
+- CA2 : « Sans doute le marché d'avant » : pour chaque lot, l'entreprise, le montant HT (« Jusqu'à » pour un accord-cadre) et par an quand le contrat dépasse un an, la date de signature (« Avis publié le » quand elle n'est pas donnée), la fin (« Finit bientôt » dans les 13 mois), le nombre d'offres reçues, et un lien vers la source publique.
 - CA3 : « Autres marchés de cet acheteur » : trois, puis tous au clic.
 - CA4 : ce qui n'est pas publié est dit « non publié » ; un résultat écrit en phrases est montré tel quel ; une entreprise sans nom connu est donnée par son SIRET.
 - CA5 : rien trouvé, acheteur pas reconnu avec certitude, une source qui n'a pas répondu, aucune réponse (« Réessayer »), acheteur absent du dossier : chaque cas est dit en une phrase.

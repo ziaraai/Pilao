@@ -181,7 +181,7 @@ tender_past_awards (                      -- « Qui a gagné avant » d'une anno
   status text check (status in ('searching','ready','error')),
   asked_at timestamptz,                   -- gardé 7 jours ; 1 heure si une liste n'a pas répondu
   question jsonb,                         -- objet, acheteur, codes : changés, la recherche repart
-  result jsonb null,                      -- acheteur reconnu, marchés d'avant, autres marchés, listes sans réponse
+  result jsonb,                           -- {} pendant la recherche ; acheteur reconnu, marchés d'avant, autres marchés, listes sans réponse
   created_at, updated_at
 )
 
