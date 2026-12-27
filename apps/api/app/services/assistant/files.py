@@ -21,7 +21,7 @@ from app.db.models import (
 from app.domain.assistant import kind_said, signed_said, this_one, unsigned, written_day
 from app.domain.dce import normalize
 from app.domain.page_search import stems
-from app.exports.dc_forms import PROOF_LABELS
+from app.exports.dc_forms import proof_label
 from app.schemas.assistant import ToolOut
 from app.schemas.crm_search import SearchItemOut, SearchKind
 from app.services.assistant import arguments as arg
@@ -266,19 +266,14 @@ def _paper(ask: Asker, words: str) -> ToolOut | None:
     found = [
         (paper, file)
         for paper, file in rows
-        if wanted
-        and all(
-            w in normalize(f"{PROOF_LABELS.get(paper.kind, '')} {file.filename}") for w in wanted
-        )
+        if wanted and all(w in normalize(f"{proof_label(paper)} {file.filename}") for w in wanted)
     ]
     if not found:
         return None
-    paper, file = found[0]
-    if len({p.kind for p, _ in found}) > 1:
-        choices = [PROOF_LABELS.get(p.kind, f.filename) for p, f in found]
-        return _ask_which("Plusieurs papiers correspondent : demandez lequel.", choices)
-    name = PROOF_LABELS.get(paper.kind, file.filename)
-    return ToolOut(ok=True, facts={"fichier_ouvert": name}, open=page_of(file.id))
+    names = [proof_label(p) for p, _ in found]
+    if len(set(names)) > 1:
+        return _ask_which("Plusieurs papiers correspondent : demandez lequel.", names)
+    return ToolOut(ok=True, facts={"fichier_ouvert": names[0]}, open=page_of(found[0][1].id))
 
 
 def open_file(ask: Asker, args: arg.FileToOpen) -> ToolOut:

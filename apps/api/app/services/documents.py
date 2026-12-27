@@ -27,6 +27,7 @@ from app.db.models import (
     User,
 )
 from app.domain.company import vat_number
+from app.domain.vault import PERSON
 from app.exports import dc_forms
 from app.services.files import discard_object, store_generated
 from app.services.vault import usable_documents
@@ -170,7 +171,9 @@ def form_data(
             )
             for r in db.scalars(ref_query)
         ],
-        proofs=[(d.kind, d.valid_until) for d in usable_documents(db, org, today)],
+        proofs=[
+            (d.kind, d.valid_until) for d in usable_documents(db, org, today) if d.kind != PERSON
+        ],
         trades=list(profile.trades) if profile else [],
         brand_color=org.brand_color,
         logo=load_logo(db, org, storage),

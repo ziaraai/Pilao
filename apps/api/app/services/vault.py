@@ -34,17 +34,21 @@ def _now() -> datetime:
 # ---------- presentation ------------------------------------------------------------------
 
 
+def _siren_ok(doc: ComplianceDocument, org: Organization) -> bool:
+    return doc.kind == rules.PERSON or rules.siren_matches(doc.siren_on_document, org.siren)
+
+
 def _status(doc: ComplianceDocument, org: Organization, today: date) -> rules.StatusInfo:
     return rules.effective_status(
         confirmed=doc.confirmed_at is not None,
-        siren_ok=rules.siren_matches(doc.siren_on_document, org.siren),
+        siren_ok=_siren_ok(doc, org),
         valid_until=doc.valid_until,
         today=today,
     )
 
 
 def to_out(doc: ComplianceDocument, org: Organization, today: date) -> ComplianceDocOut:
-    siren_ok = rules.siren_matches(doc.siren_on_document, org.siren)
+    siren_ok = _siren_ok(doc, org)
     info = _status(doc, org, today)
     alerts: list[str] = []
     if not siren_ok:
@@ -124,6 +128,7 @@ def confirm(
         doc.validity_rule = "written" if data.valid_until else None
     doc.kind, doc.issuer = data.kind, data.issuer
     doc.siren_on_document = data.siren_on_document
+    doc.person_name, doc.training = data.person_name, data.training
     doc.issued_at, doc.valid_until = data.issued_at, data.valid_until
     doc.confirmed_by, doc.confirmed_at = user.id, _now()
     doc.status = _status(doc, org, rules.paris_today()).status
@@ -203,6 +208,9 @@ def run_read_document(
         if data.valid_until is not None and data.validity_rule is not None:
             rule = data.validity_rule  # e.g. the model applied the Kbis 3-month rule itself
         doc.issuer, doc.siren_on_document = data.issuer, data.siren_on_document
+        if doc.kind == rules.PERSON:
+            doc.person_name = data.person_name or data.holder_name
+            doc.training = data.training
         doc.issued_at, doc.valid_until = data.issued_at, valid_until
         doc.validity_rule = rule
     doc.reading_status = "done"

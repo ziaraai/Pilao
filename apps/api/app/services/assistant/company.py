@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.db.models import CompanyReference
 from app.domain.assistant import euros, long_day
-from app.exports.dc_forms import PROOF_LABELS
+from app.exports.dc_forms import proof_label
 from app.schemas.assistant import CardOut, ToolOut
 from app.services import credits, dce_share, tenders
 from app.services import profile as profile_svc
@@ -89,7 +89,7 @@ def _papers(ask: Asker) -> dict[str, Any]:
     return said(il_manque=[m.label for m in summary.missing]) | {
         "documents": [
             said(
-                document=PROOF_LABELS.get(d.kind, d.kind),
+                document=proof_label(d),
                 etat=_STATES.get(d.status, d.status),
                 valable_jusqu_au=long_day(d.valid_until),
                 jours_restants=d.days_left,

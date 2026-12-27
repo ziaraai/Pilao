@@ -25,6 +25,9 @@ Part = Literal[
     "equipment_list",
     "references_list",
     "planning",
+    "cv",
+    "trainings",
+    "sheets",
     "vault",
     "dume",
     "dc4",
@@ -82,6 +85,16 @@ _LISTS: tuple[tuple[Part, str], ...] = (
     ("bank", r"\brib\b|\bidentite bancaire\b|\biban\b"),
     ("receivership", r"\bredressement\b"),
     ("power", r"\bpouvoirs?\b|\bdelegation de signature\b|\bpersonnes? habilitees?\b"),
+    ("cv", r"\bcv\b|\bcurriculum\b"),
+    (
+        "trainings",
+        (
+            r"\bsst\b|\bsecouristes?\b|\bcaces\b|\btravail en hauteur\b"
+            r"|\bhabilitations? (du personnel|des agents|electriques?)\b"
+            r"|\bhabilitations des\b|\b(attestations?|certificats?) de formations?\b"
+        ),
+    ),
+    ("sheets", r"\bfiches? (techniques?|de donnees)\b|\bfds\b"),
     ("staff_list", r"\beffectifs?\b|\bmoyens humains\b|\bliste (du|des) personnels?\b"),
     (
         "equipment_list",

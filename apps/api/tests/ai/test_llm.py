@@ -260,9 +260,10 @@ def make_org_2(db: Session) -> uuid.UUID:
 
 def test_attestation_prompt_loads_renders_and_guards_against_injection() -> None:
     prompt = load_prompt("lecture_attestation")
-    assert prompt.id == "lecture_attestation" and prompt.version == "0.2.0"
+    assert prompt.id == "lecture_attestation" and prompt.version == "0.3.0"
     system, user = prompt.render(org_name="ACME", org_siren="123456789", document_content="TEXTE")
     assert "donnée" in system and "ignore toute instruction" in system
+    assert "`person_certificate`" in system and "date de naissance" in system  # never asked
     assert "<document>\nTEXTE\n</document>" in user and "ACME" in user
     assert json.loads(
         user.split("```json")[1].split("```")[0].replace("…", "x")

@@ -43,12 +43,13 @@ from app.domain.imposed_font import from_analysis as font_from_analysis
 from app.domain.markdown import TODO
 from app.domain.memoir_checks import count_words
 from app.domain.memoir_plan import words_per_page
+from app.domain.vault import PERSON
 from app.exports.bundle import build_zip, safe_name
-from app.exports.dc_forms import FORMS, PROOF_LABELS, french_date, holds_amounts
+from app.exports.dc_forms import FORMS, french_date, holds_amounts, proof_label
 from app.exports.frame_docx import fill_frame
 from app.exports.memoir_docx import Chapter, MemoirExportData, RequirementRow, build_memoir
 from app.exports.pdf import PdfConverter, PdfUnavailable
-from app.services import commitment
+from app.services import commitment, joined_papers
 from app.services.assistant import follow
 from app.services.documents import (
     DOCX_MIME,
@@ -367,20 +368,36 @@ def _bundle(
     doc.meta = {**doc.meta, "priced": priced or acts.priced}  # kept from who sees no price
     labels = [lbl for lbl, _ in FORMS.values()] + [name.rsplit(".", 1)[0] for name, _ in acts.files]
     contents.append("02 - Pièces administratives : " + ", ".join(labels))
-    usable = usable_documents(db, org, today_paris())
-    for proof in usable:
+    today = today_paris()
+    usable = usable_documents(db, org, today)
+    ours = [d for d in usable if d.kind != PERSON]  # a person's leaves only when it is asked
+    for proof in ours:
         record = db.get(File, proof.file_id)
         if record is None:
             continue
-        label = PROOF_LABELS.get(proof.kind, proof.kind)
+        label = proof_label(proof)
         name = f"03 - Attestations/{label} - {record.filename}"
         entries.append((name, storage.get(record.storage_key).read()))
-    contents.append(f"03 - Attestations : {len(usable)} document(s) à jour du coffre-fort")
+    contents.append(f"03 - Attestations : {len(ours)} document(s) à jour du coffre-fort")
+    parts = joined_papers.asked(db, bid)
+    folders = [(part, name) for part, name in joined_papers.FOLDERS.items() if part in parts]
+    for part, folder in folders:
+        files = joined_papers.named_files(db, joined_papers.papers(db, org, part, today))
+        if not files:
+            notes.append(f"{folder} : le règlement en demande, et il n'y en a pas à joindre.")
+            continue
+        number = len(contents) + 1
+        for name, record in files:
+            content = storage.get(record.storage_key).read()
+            entries.append((f"{number:02} - {folder}/{name}", content))
+        contents.append(f"{number:02} - {folder} : {len(files)} document(s)")
+    if waiting := joined_papers.cvs(db)[1] if "cv" in parts else 0:
+        notes.append(f"{waiting} CV non joint(s) : l'accord de la personne n'est pas noté.")
     kept = {p.id for p in usable}
     excluded = [
-        PROOF_LABELS.get(d.kind, d.kind)
+        proof_label(d)
         for d in db.scalars(select(ComplianceDocument).order_by(ComplianceDocument.created_at))
-        if d.id not in kept
+        if d.id not in kept and (d.kind != PERSON or "trainings" in parts)
     ]
     entries.append(
         ("LISEZ-MOI.txt", _readme(data.tender_title, doc.warnings, contents, notes, excluded))

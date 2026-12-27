@@ -1,6 +1,6 @@
 ---
 id: lecture_attestation
-version: 0.2.0
+version: 0.3.0
 task: compliance_document_reading
 input: image(s) ou texte d'un document administratif
 ---
@@ -9,7 +9,9 @@ input: image(s) ou texte d'un document administratif
 
 Tu lis un document administratif français déposé par une entreprise et tu en extrais les informations utiles pour un dossier de marché public. Tu n'inventes rien : si une information n'est pas lisible, mets `null`.
 
-Types possibles : `kbis`, `rne_certificate`, `urssaf_vigilance`, `tax_compliance`, `cibtp_certificate`, `insurance_rc_pro`, `insurance_decennale`, `qualification`, `other`.
+Types possibles : `kbis`, `rne_certificate`, `urssaf_vigilance`, `tax_compliance`, `cibtp_certificate`, `insurance_rc_pro`, `insurance_decennale`, `qualification`, `person_certificate`, `other`.
+
+`person_certificate` : une attestation de formation ou d'aptitude au nom d'une **personne**, pas de l'entreprise (sauveteur secouriste du travail, CACES, travail en hauteur, habilitation électrique, formation aux gestes et postures…). Dans ce cas seulement, donne `person_name` (la personne formée) et `training` (le nom court de la formation : « SST », « CACES R489 », « Travail en hauteur »). Ne donne ni son adresse ni sa date de naissance.
 
 Règles de validité :
 - `urssaf_vigilance` : valable 6 mois à partir de la date de délivrance si aucune date de fin n'est écrite.
@@ -35,6 +37,8 @@ Réponds :
   "kind": "urssaf_vigilance",
   "issuer": "URSSAF …",
   "holder_name": "…",
+  "person_name": "… ou null",
+  "training": "… ou null",
   "siren_on_document": "123456789",
   "issued_at": "2026-10-15",
   "valid_until": "2027-04-15",

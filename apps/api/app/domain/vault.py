@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+# of a person of the company (SST, CACES, work at height), not of the company (ADR-099)
+PERSON = "person_certificate"
 KINDS = (
     "kbis",
     "rne_certificate",
@@ -18,13 +20,14 @@ KINDS = (
     "insurance_rc_pro",
     "insurance_decennale",
     "qualification",
+    PERSON,
     "other",
 )
 STATUSES = ("pending_review", "valid", "expiring", "expired", "mismatch")
 EXPIRING_DAYS = 30
 ALERT_DAYS = (30, 7)  # e-mail alerts (P3-05)
-# Kinds for which an expiry date is mandatory to confirm (everything but "other").
-DATE_REQUIRED = frozenset(KINDS) - {"other"}
+# Kinds for which an expiry date is mandatory to confirm: a training may never end.
+DATE_REQUIRED = frozenset(KINDS) - {"other", PERSON}
 VALIDITY_RULES = ("written", "urssaf_6_months", "kbis_3_months")
 
 # Commonly requested documents; "either of" groups satisfy one need.

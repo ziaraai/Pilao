@@ -13,7 +13,9 @@ version in force.
 
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Protocol
 
+from app.domain.vault import PERSON
 from app.exports.docx_builder import DocBuilder, todo
 
 MONTHS = [
@@ -46,8 +48,25 @@ PROOF_LABELS = {
     "insurance_rc_pro": "Attestation d'assurance responsabilité civile professionnelle",
     "insurance_decennale": "Attestation d'assurance décennale",
     "qualification": "Qualification / certification",
+    "person_certificate": "Attestation d'une personne",
     "other": "Autre document",
 }
+
+
+class Paper(Protocol):
+    @property
+    def kind(self) -> str: ...
+    @property
+    def training(self) -> str | None: ...
+    @property
+    def person_name(self) -> str | None: ...
+
+
+def proof_label(paper: Paper) -> str:
+    """« Attestation de vigilance URSSAF », « SST (Ana Silva) »."""
+    if paper.kind == PERSON and paper.training:
+        return f"{paper.training} ({paper.person_name})" if paper.person_name else paper.training
+    return PROOF_LABELS.get(paper.kind, paper.kind)
 
 
 @dataclass(frozen=True)

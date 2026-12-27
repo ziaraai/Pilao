@@ -13,8 +13,17 @@ from app.db.models import Bid, DceFile, GeneratedDocument, Organization, PriceSh
 from app.domain.go_no_go import DocumentCheck
 from app.domain.memoir_checks import marker_key
 from app.domain.required_pieces import Part, State, buyer_file, parts_of, worst
+from app.domain.vault import paris_today
 from app.exports.dc_forms import FORMS
-from app.services import commitment, dce_analysis, document_answers, exports, missing, pricing
+from app.services import (
+    commitment,
+    dce_analysis,
+    document_answers,
+    exports,
+    joined_papers,
+    missing,
+    pricing,
+)
 from app.services.documents import latest_analysis
 
 SIGNING = marker_key("lieu et date de signature")  # never asked: it is said by hand, signing
@@ -57,6 +66,11 @@ NO_ACT = (
 NO_PRICES = "Le DCE n'a pas de fichier de prix : joignez votre offre de prix."
 BY_ANOTHER = "Il se remplit avec un compte qui voit les prix."
 BY_HAND = "Un modèle de l'acheteur, que Pilao ne remplit pas : ouvrez-le et remplissez-le."
+_NOT_GIVEN: dict[Part, str] = {
+    "cv": "Ajoutez les CV à votre encadrement, dans le profil : Pilao les joindra.",
+    "trainings": "Déposez les attestations de vos agents dans le coffre-fort : Pilao les joindra.",
+    "sheets": "Ajoutez les fiches à vos produits, dans le profil ou le stock : Pilao les joindra.",
+}
 _VAULT: dict[str, State] = {"available": "ready", "missing": "join"}  # else: to check
 _TO_SIGN: dict[str, str] = {
     "commitment": "Il vous reste à le relire, à le dater et à le signer.",
@@ -96,8 +110,8 @@ def _left(doc: GeneratedDocument, sees_prices: bool) -> int:
 class _Reader:
     """Each part of a list of pieces; what several of them need is read once."""
 
-    def __init__(self, db: Session, bid: Bid, sees_prices: bool) -> None:
-        self.db, self.bid, self.sees_prices = db, bid, sees_prices
+    def __init__(self, db: Session, org: Organization, bid: Bid, sees_prices: bool) -> None:
+        self.db, self.org, self.bid, self.sees_prices = db, org, bid, sees_prices
 
     def of(self, part: Part, name: str, check: DocumentCheck) -> list[PartState]:
         if part in FORMS:
@@ -108,6 +122,8 @@ class _Reader:
             return self._price_files(part)
         if part == "memoir":
             return [self._memoir]
+        if part in joined_papers.FOLDERS:
+            return [self._joined(part)]
         if part == "vault":
             return [PartState(part, name, _VAULT.get(check.status, "check"), detail=check.detail)]
         return [self._theirs(part, name)]
@@ -212,6 +228,24 @@ class _Reader:
             return PartState("memoir", label, "complete", left)
         return PartState("memoir", label, "ready", detail="Relisez-le avant de l'envoyer.")
 
+    def _joined(self, part: Part) -> PartState:
+        """The CVs, the trainings, the sheets: they leave in the ZIP by themselves."""
+        name = joined_papers.FOLDERS[part]
+        found = joined_papers.papers(self.db, self.org, part, paris_today())
+        limit = self.bid.deadline_at.date() if self.bid.deadline_at else None
+        late = [p for p in found if limit and p.until and p.until < limit]
+        waiting = joined_papers.cvs(self.db)[1] if part == "cv" else 0
+        if late:
+            said = f"{late[0].title} expire avant la date limite."
+            return PartState(part, name, "check", len(late), said)
+        if waiting:
+            said = "Notez l'accord de la personne dans votre profil : son CV partira dans le ZIP."
+            return PartState(part, name, "complete", waiting, said)
+        if not found:
+            return PartState(part, name, "join", detail=_NOT_GIVEN[part])
+        one = "1 document part" if len(found) == 1 else f"{len(found)} documents partent"
+        return PartState(part, name, "ready", detail=f"{one} dans le ZIP.")
+
     def _theirs(self, part: Part, name: str) -> PartState:
         path = buyer_file(name, self._files)
         given = self._files[path].file_id if path else None
@@ -230,7 +264,7 @@ def pieces_of(db: Session, org: Organization, bid: Bid, sees_prices: bool) -> li
     data = (analysis.data if analysis else None) or {}
     if not data.get("required_documents"):
         return []
-    reader = _Reader(db, bid, sees_prices)
+    reader = _Reader(db, org, bid, sees_prices)
     return [
         Piece(c.name, c.phase, [p for part in parts for p in reader.of(part, c.name, c)])
         for c in dce_analysis.review(db, org, bid, data)[0]

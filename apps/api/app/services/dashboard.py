@@ -25,7 +25,7 @@ from app.db.models import (
     Quote,
 )
 from app.domain import dashboard as rules
-from app.exports.dc_forms import PROOF_LABELS
+from app.exports.dc_forms import proof_label
 from app.services import profile as profile_svc
 from app.services import vault as vault_svc
 from app.services.documents import today_paris
@@ -121,10 +121,7 @@ def build(db: Session, org: Organization) -> Board:
         for b in bids
     ]
     vault = vault_svc.summary(db, org, today)
-    docs = [
-        rules.DocFacts(PROOF_LABELS.get(d.kind, d.kind), d.status, d.valid_until)
-        for d in vault.attention
-    ]
+    docs = [rules.DocFacts(proof_label(d), d.status, d.valid_until) for d in vault.attention]
     profile = profile_svc.get_or_create_profile(db, org)
     pct = profile_svc.compute_completeness(db, org, profile).pct
     knowledge = db.scalar(select(func.count()).select_from(KnowledgeDocument)) or 0

@@ -16,7 +16,7 @@ from app.db.models import (
 from app.domain.assistant import long_day
 from app.domain.numbering import Series, YearStyle
 from app.exports.commercial_docx import Template
-from app.exports.dc_forms import PROOF_LABELS
+from app.exports.dc_forms import proof_label
 from app.schemas.assistant import ToolOut
 from app.schemas.crm_billing import BillingSettingsIn, VatRegime
 from app.schemas.document_settings import SERIES_FR, DocumentSettingsIn
@@ -75,7 +75,7 @@ KNOWLEDGE = {
 
 def _papers(ask: Asker) -> list[tuple[ComplianceDocument | KnowledgeDocument, str]]:
     rows: list[tuple[ComplianceDocument | KnowledgeDocument, str]] = [
-        (doc, f"{PROOF_LABELS.get(doc.kind, doc.kind)} ({name})")
+        (doc, f"{proof_label(doc)} ({name})")
         for doc, name in ask.db.execute(
             select(ComplianceDocument, File.filename)
             .join(File, File.id == ComplianceDocument.file_id)

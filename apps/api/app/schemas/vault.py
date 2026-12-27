@@ -13,7 +13,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.domain.vault import DATE_REQUIRED, VALIDITY_RULES
+from app.domain.vault import DATE_REQUIRED, PERSON, VALIDITY_RULES
 
 Kind = Literal[
     "kbis",
@@ -24,6 +24,7 @@ Kind = Literal[
     "insurance_rc_pro",
     "insurance_decennale",
     "qualification",
+    "person_certificate",
     "other",
 ]
 Status = Literal["pending_review", "valid", "expiring", "expired", "mismatch"]
@@ -47,6 +48,8 @@ class ReadingOut(BaseModel):
     kind: Kind = "other"
     issuer: str | None = None
     holder_name: str | None = None
+    person_name: str | None = None  # of a person's certificate
+    training: str | None = None  # « SST », « CACES R489 »
     siren_on_document: str | None = None
     issued_at: date | None = None
     valid_until: date | None = None
@@ -60,7 +63,9 @@ class ReadingOut(BaseModel):
         digits = re.sub(r"\D", "", str(v)) if v is not None else ""
         return digits if len(digits) == 9 else (digits[:9] if len(digits) == 14 else None)
 
-    @field_validator("issuer", "holder_name", "verification_code", mode="before")
+    @field_validator(
+        "issuer", "holder_name", "person_name", "training", "verification_code", mode="before"
+    )
     @classmethod
     def _text(cls, v: object) -> str | None:
         return str(v).strip()[:300] or None if v is not None else None
@@ -105,6 +110,18 @@ class ConfirmIn(BaseModel):
     siren_on_document: Siren | None = None
     issued_at: date | None = None
     valid_until: date | None = None
+    person_name: Short | None = None
+    training: Short | None = None
+
+    @model_validator(mode="after")
+    def _of_a_person(self) -> "ConfirmIn":
+        if self.kind != PERSON:
+            self.person_name = self.training = None
+        elif not self.person_name or not self.training:
+            raise ValueError("le nom de la personne et la formation sont obligatoires")
+        else:
+            self.siren_on_document = None  # a person's paper says nothing of the company
+        return self
 
     @model_validator(mode="after")
     def _dates(self) -> "ConfirmIn":
@@ -123,6 +140,8 @@ class ComplianceDocOut(BaseModel):
     kind: Kind
     issuer: str | None
     holder_name: str | None
+    person_name: str | None
+    training: str | None
     siren_on_document: str | None
     issued_at: date | None
     valid_until: date | None

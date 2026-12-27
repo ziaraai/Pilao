@@ -383,3 +383,32 @@ def test_tenancy_isolation(
     assert a.post(f"/vault/{doc_id}/reread").status_code == 404
     assert a.delete(f"/vault/{doc_id}").status_code == 404
     assert b.get(f"/vault/{doc_id}").json()["status"] == "valid" and storage.objects
+
+
+def test_a_certificate_of_a_person_has_its_holder_and_no_siren(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, reader: FakeReader
+) -> None:
+    """SST, CACES, work at height (ADR-099): of a person, not of the company."""
+    c = signed_in_client(make_client, outbox)
+    doc_id = read_doc(
+        c, queue, reader, kind="person_certificate", issuer="Croix-Rouge", holder_name="Ana Silva",
+        person_name="Ana Silva", training="SST", siren_on_document="999999999",
+        valid_until=TODAY + timedelta(days=20),
+    )  # fmt: skip
+    doc = c.get(f"/vault/{doc_id}").json()
+    assert (doc["person_name"], doc["training"], doc["alerts"]) == ("Ana Silva", "SST", [])
+    body = {"kind": "person_certificate", "valid_until": day(20)}
+    refused = c.put(f"/vault/{doc_id}/confirm", json=body)
+    assert refused.status_code == 422 and "personne" in refused.text
+    body |= {"person_name": "Ana Silva", "training": "SST"}
+    done = c.put(f"/vault/{doc_id}/confirm", json=body).json()
+    assert done["status"] == "expiring" and done["alerts"] == [
+        "Ce document expire dans 20 jour(s)."
+    ]
+    assert (
+        c.put(f"/vault/{doc_id}/confirm", json={**body, "valid_until": None}).json()["status"]
+        == "valid"
+    )  # some never end
+    # an ordinary paper has no holder, even when one is sent
+    other = c.put(f"/vault/{doc_id}/confirm", json={**body, "kind": "other"}).json()
+    assert other["person_name"] is None and other["training"] is None

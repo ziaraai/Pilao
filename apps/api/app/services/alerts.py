@@ -24,7 +24,7 @@ from app.db.models import (
     Tender,
     TenderMatch,
 )
-from app.exports.dc_forms import PROOF_LABELS, french_date
+from app.exports.dc_forms import french_date, proof_label
 from app.modules import has_module
 from app.services.org_data import purge_due
 from app.services.retention import RetentionReport, purge_expired
@@ -137,7 +137,7 @@ def send_expiry_alerts(db: Session, mailer: Mailer, today: date) -> int:
         if days > 30 or days < -EXPIRED_ALERT_DAYS:
             continue  # too early, or expired long before (no e-mail about old history)
         threshold = "expired" if days < 0 else "7" if days <= 7 else "30"
-        label = PROOF_LABELS.get(doc.kind, doc.kind)
+        label = proof_label(doc)
         when = french_date(doc.valid_until)
         subject = (
             f"Attestation expirée : {label}"
