@@ -25,6 +25,12 @@ Pilao trouve l'acte d'engagement (AE) dans le DCE et remplit **le document de l'
 7. **Un compte sans « Voit les prix »** n'ouvre pas un AE qui porte un montant (ADR-066) ; le ZIP de ce compte ne le contient pas.
 8. **Même mécanique que DC1 et DC2** (ADR-078) : lignes, « Compléter ici », réponses gardées dans le dossier, profil quand c'est possible.
 
+## Changé en construisant
+
+- Le **PDF** est rempli aussi, par-dessus la page ; le **RTF** est accepté.
+- Restent à l'entreprise : un PDF à champs de formulaire, scanné, ou de plus de 60 pages.
+- « Attestations fiscales et sociales » compte pour deux papiers du coffre-fort.
+
 ## Hors de ce lot
 
 Répondre en groupement (Pilao le dit et laisse ces parties vides), la signature électronique, le dépôt.

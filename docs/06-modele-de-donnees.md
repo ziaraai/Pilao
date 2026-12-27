@@ -294,7 +294,8 @@ conformity_items (
 
 generated_documents (
   id, org_id, bid_id, memoir_id uuid null,
-  kind text,  -- dc1, dc2, staff_list, equipment_list, references_list, planning, memoir_docx, memoir_pdf, bundle_zip
+  kind text,  -- dc1, dc2, staff_list, equipment_list, references_list, planning, commitment, memoir_docx, memoir_pdf, bundle_zip
+  dce_file_id uuid null,  -- commitment (ADR-098) : l'acte d'engagement du DCE qui a été rempli
   status text check (status in ('pending','ready','error')), error text,
   file_id uuid null, to_complete jsonb,  -- les [À COMPLÉTER] du document
   warnings jsonb,                        -- avertissements acceptés avant l'export (US-4.6 CA4)

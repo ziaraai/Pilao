@@ -313,6 +313,18 @@ En tant qu'entreprise de nettoyage, je veux que Pilao relève les surfaces et le
 
 ---
 
+**US-4.12 L'acte d'engagement et l'état de chaque pièce** (ADR-098)
+En tant que chef d'entreprise, je vois ce que l'acheteur demande, où en est chaque pièce, et Pilao remplit son acte d'engagement.
+- CA1 En haut de l'étape Documents, « Pièces demandées par le règlement » : une ligne par pièce, avec son état (Pilao peut le remplir, à compléter, à remplir à la main, à joindre, en cours, à relire et à signer, selon votre cas, prête, à vérifier) et un bouton pour continuer. « Remplir les N documents » fait d'un coup tout ce que Pilao peut écrire. L'analyse montre les mêmes états.
+- CA2 Pilao trouve l'acte d'engagement dans le DCE (Word, RTF ou PDF) et remplit **le document de l'acheteur**, sans changer son texte : identité, signataire, lot, montant. « Voir l'original » reste à côté.
+- CA3 Le montant est celui du fichier de prix, une fois toutes les lignes chiffrées. Un écart est affiché en rouge, avec « Reprendre le montant du fichier de prix ».
+- CA4 Coordonnées bancaires, date, lieu et signature ne sont jamais écrits : ils sont listés dans « Il vous reste à faire ». Une case n'est cochée que sur une réponse. Un intitulé inconnu devient une question.
+- CA5 Un acte par lot : seuls ceux des lots du dossier sont montrés, les autres au clic.
+- CA6 Un PDF à champs, scanné ou de plus de 60 pages est laissé à l'entreprise, et c'est dit.
+- CA7 Sans « Voit les prix », l'acte qui porte un montant ne s'ouvre pas et n'est pas dans le ZIP.
+- CA8 « Attestations fiscales et sociales » demande deux papiers du coffre-fort : la pièce n'est prête qu'avec les deux.
+- CA9 L'assistant remplit l'acte, dit ce qui manque et l'ouvre.
+
 ## Module 5 — Coffre-fort et tableau de bord
 
 **US-5.1 Dépôt d'une attestation**

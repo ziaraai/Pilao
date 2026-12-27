@@ -86,7 +86,7 @@ export function RequiredPieces({
           >
             <p className="font-medium text-slate-900">
               {piece.name}
-              <span className="block text-xs font-normal text-slate-500">
+              <span className="block text-xs font-normal text-slate-500 first-letter:uppercase">
                 {piece.phase}
               </span>
             </p>

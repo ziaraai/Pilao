@@ -367,7 +367,7 @@ function fakeMicrophone() {
     .getByRole("heading", { name: "Lancer l'analyse du DCE" })
     .waitFor({ timeout: 60000 });
   const dceCall = page.getByRole("region", { name: "Analyse du DCE" });
-  await dceCall.getByText("Le DCE est lu : 4 pièces.").waitFor();
+  await dceCall.getByText("Le DCE est lu : 5 pièces.").waitFor();
   if (!(await page.getByLabel(/Des pièces oubliées/).isChecked()))
     throw new Error("an addition must complete the current version by default");
   await page.setInputFiles("#dce-upload", `${S}/DCE_mairie.zip`);
@@ -380,9 +380,9 @@ function fakeMicrophone() {
     .waitFor({ timeout: 60000 });
   if ((await page.getByText(/^Version \d/).allTextContents()).length !== 1)
     throw new Error("forgotten pieces made a new version");
-  await dceCall.getByText("Le DCE est lu : 4 pièces.").waitFor();
+  await dceCall.getByText("Le DCE est lu : 5 pièces.").waitFor();
   await dceCall
-    .getByRole("button", { name: /^Lancer l'analyse \(4 pièces\)/ })
+    .getByRole("button", { name: /^Lancer l'analyse \(5 pièces\)/ })
     .click();
   step("DCE completed piece by piece, analysis launched on the go");
   // The top of the page once analysed: four key facts, the next step and its reminders
@@ -463,7 +463,7 @@ function fakeMicrophone() {
   const urssaf = await pieces
     .locator("tr", { hasText: "Attestation de vigilance URSSAF" })
     .textContent();
-  if (!kbis.includes("Manquant") || !urssaf.includes("Disponible"))
+  if (!kbis.includes("À joindre") || !urssaf.includes("Prête"))
     throw new Error(`vault check wrong: ${kbis} / ${urssaf}`);
   step(
     "analysis shown: Go/No-Go, requirements, vault cross-check (URSSAF available, Kbis missing)",
@@ -888,7 +888,7 @@ function fakeMicrophone() {
   // 6e. Pre-filled DC1 (P2-06)
   await page.getByRole("tab", { name: "Documents" }).click();
   const docsCard = page.locator("section", {
-    has: page.getByRole("heading", { name: "Documents pré-remplis" }),
+    has: page.getByRole("heading", { name: "Documents remplis par Pilao" }),
   });
   const dc1Row = docsCard.locator("li", {
     hasText: "DC1 — Lettre de candidature",
@@ -939,6 +939,65 @@ function fakeMicrophone() {
       throw new Error(`the answer is not in ${doc}`);
   }
   step("what DC1 and DC2 lack answered in the dossier, written in both files");
+
+  // 6e bis 2. The pieces the RC asks for, and the buyer's own « acte d'engagement » (ADR-098)
+  const askedPieces = page.getByRole("list", { name: "Pièces demandées" });
+  const askedRow = (name) => askedPieces.locator("> li", { hasText: name });
+  await askedRow("Extrait Kbis")
+    .getByText("À joindre", { exact: true })
+    .waitFor();
+  await askedRow("Détail quantitatif estimatif")
+    .getByText("Prête", { exact: true })
+    .waitFor();
+  await askedRow("Acte d'engagement")
+    .getByRole("button", { name: "Remplir : AE.docx" })
+    .click();
+  const actRow = docsCard.locator("li", {
+    hasText: "Acte d'engagement : AE.docx",
+  });
+  await actRow
+    .getByText(/comme dans votre fichier de prix \(DQE\.xlsx\)/)
+    .waitFor();
+  await actRow.getByText(/IBAN/).first().waitFor(); // left to the company, and said
+  await page.screenshot({ path: `${S}/pieces-et-acte.png`, fullPage: true });
+  const actLacks = lacks("Acte d'engagement");
+  await actLacks.getByLabel("Réponse : Capital social").fill("10 000 €");
+  await actRow
+    .getByRole("button", { name: "Écrire ma réponse dans les documents" })
+    .click();
+  await actLacks
+    .getByLabel("Réponse : Capital social")
+    .waitFor({ state: "detached" });
+  // an amount typed by hand that is not the one of the price file is said, then taken back
+  await actRow.getByText(/^Corriger une ligne déjà remplie/).click();
+  await actRow.getByRole("button", { name: /^Corriger : Montant.*HT/ }).click();
+  await actRow.getByLabel(/^Réponse : Montant.*HT/).fill("1 000,00");
+  await actRow.getByRole("button", { name: "Enregistrer" }).click();
+  await askedRow("Acte d'engagement")
+    .getByText(/^À vérifier/)
+    .waitFor();
+  await actRow
+    .getByRole("button", { name: "Reprendre le montant du fichier de prix" })
+    .click();
+  await actRow.getByText(/comme dans votre fichier de prix/).waitFor();
+  const [actDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    actRow.getByRole("button", { name: /^Télécharger/ }).click(),
+  ]);
+  if (actDownload.suggestedFilename() !== "AE - rempli.docx")
+    throw new Error("name of the act: " + actDownload.suggestedFilename());
+  await actDownload.saveAs(`${S}/ae-rempli.docx`);
+  const actText = docxText(`${S}/ae-rempli.docx`);
+  for (const words of [
+    "Pouvoir adjudicateur : Hôpital Exemple", // the buyer's text, as it was
+    "10 000 €",
+    "IBAN : ……", // never written
+  ])
+    if (!actText.includes(words))
+      throw new Error(`the filled act lacks « ${words} »: ${actText}`);
+  step(
+    "the pieces the RC asks for with their state, the buyer's act filled, its amount checked against the price file",
+  );
 
   // 6e ter. A passage of the memoir touched, corrected in place, then put back (ADR-078)
   await page.getByRole("tab", { name: "Mémoire" }).click();

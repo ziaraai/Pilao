@@ -2,6 +2,7 @@
 import io, sys, zipfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "api"))
+from tests.acts import act_docx
 from tests.documents_helpers import make_pdf, make_docx
 from openpyxl import Workbook
 from PIL import Image, ImageDraw
@@ -27,6 +28,7 @@ buf = io.BytesIO()
 with zipfile.ZipFile(buf, "w") as zf:
     zf.writestr("DCE/RC.pdf", rc); zf.writestr("DCE/CCTP.pdf", cctp)
     zf.writestr("DCE/DQE.xlsx", dqe_buf.getvalue())
+    zf.writestr("DCE/AE.docx", act_docx())  # ADR-098: the buyer's « acte d'engagement »
     # ADR-051: the buyer's memoir frame, its boxes to fill
     import docx as _docx
     frame = _docx.Document()

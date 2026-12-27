@@ -6,6 +6,7 @@ import {
   answersHere,
   chaptersLabel,
   dialogIntro,
+  documentsLabel,
   fillMessage,
   gapMessages,
   isCompanyKind,
@@ -185,5 +186,14 @@ describe("the example of an answer", () => {
     );
     for (const text of ["nombre d'agents", "planning des interventions"])
       expect(ex(text).startsWith("ex. ")).toBe(true); // never mistaken for an answer
+  });
+
+  it("names the documents as the « Documents » step does", () => {
+    expect(documentsLabel(["dc1", "dc2", "commitment"])).toBe(
+      "dans DC1, DC2, l'acte d'engagement",
+    );
+    expect(documentsLabel(["staff_list"])).toBe(
+      "dans la liste des moyens humains",
+    );
   });
 });

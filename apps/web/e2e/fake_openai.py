@@ -23,6 +23,10 @@ ANSWER = {
     "required_documents": [
         {"name": "Attestation de vigilance URSSAF", "phase": "candidature", "source": {"file": RC, "page": 2}},
         {"name": "Extrait Kbis", "phase": "candidature", "source": {"file": RC, "page": 2}},
+        {"name": "Formulaires DC1 et DC2", "phase": "candidature", "source": {"file": RC, "page": 2}},
+        {"name": "Acte d'engagement complété", "phase": "offre", "source": {"file": RC, "page": 2}},
+        {"name": "Détail quantitatif estimatif", "phase": "offre", "source": {"file": RC, "page": 2}},
+        {"name": "Mémoire technique", "phase": "offre", "source": {"file": RC, "page": 2}},
     ],
     "requirements": [
         {"ref": "CCTP-1", "text": "Nettoyage quotidien des bureaux avant 8h", "category": "schedule", "importance": "mandatory", "source": {"file": CCTP, "page": 1}},

@@ -12,6 +12,7 @@ import {
   answerExample,
   answersHere,
   chaptersLabel,
+  documentsLabel,
   fillMessage,
   gapMessages,
   isCompanyKind,
@@ -179,8 +180,7 @@ function MissingRow({
             </a>
           )}
           {inChapters && item.documents.length > 0 && " · "}
-          {item.documents.length > 0 &&
-            `dans ${item.documents.map((d) => d.toUpperCase()).join(", ")}`}
+          {item.documents.length > 0 && documentsLabel(item.documents)}
         </p>
         {message && <p className="mt-1 text-xs text-amber-800">{message}</p>}
         {act.error && (

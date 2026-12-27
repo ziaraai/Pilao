@@ -63,6 +63,8 @@ Reste à faire :
 - [x] P2-05 Éditeur + régénération d'un chapitre + versions (US-4.4)
 - [x] P2-06 DC1/DC2, listes de moyens et de références, trame de planning (US-4.5)
 - [x] P2-06 bis Répondre à ce qui manque dans les documents, depuis le dossier ou l'assistant (US-4.5, ADR-078)
+- [x] P2-06 ter L'acte d'engagement de l'acheteur rempli (Word, RTF, PDF), l'état de chaque pièce demandée par le règlement (US-4.12, ADR-098). Premier lot des « informations réutilisables »
+- [ ] P2-06 quater Suite des « informations réutilisables » : profil complété et relié au CRM ; étape « À remplir » avec « Garder pour les prochains dossiers ? » ; remplissage par photo, fiche de sécurité, CV ou Word à faire remplir
 - [x] P2-05 bis Dire quoi changer dans un passage du mémoire, l'IA le corrige sur place (US-4.4 bis, ADR-078)
 - [x] P2-07 Export Word avec mise en page de l'entreprise, PDF, ZIP (US-4.6)
 

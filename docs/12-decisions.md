@@ -1261,3 +1261,19 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : un outil général « appelle cette page » (le modèle choisirait lui-même quoi écrire, sans question ni contrôle propres à l'action) ; donner les arguments de tous les outils à chaque question (réponse plus lente et plus chère).
 - **Limites** : un outil rare demande un tour de plus. Le choix du bon outil dépend du modèle : à essayer avec le vrai modèle.
 - **Statut** : fait.
+
+## ADR-098 — L'acte d'engagement de l'acheteur rempli, et l'état de chaque pièce demandée
+
+- **Date** : 2026-12-27
+- **Contexte** : premier lot de « Informations réutilisables pour chaque appel d'offres ». L'entreprise recopie à la main son identité, son lot et son prix dans l'acte d'engagement, et ne sait pas d'un coup d'œil ce qui est prêt. Conception : `docs/superpowers/specs/2026-12-27-acte-engagement-design.md`, écrite après la lecture de vrais actes publics.
+- **Décision** :
+  - **Le document de l'acheteur est rempli, jamais réécrit.** Word et RTF : les valeurs vont dans les cases vides, à la place des points, dans les champs. PDF : elles sont écrites par-dessus la page. Rien d'autre ne bouge.
+  - **Des règles, pas d'IA** (`app/domain/commitment.py`) : l'intitulé et la partie du document disent ce qui est demandé. Un intitulé inconnu devient une question (ADR-078). Seules les parties de l'entreprise sont remplies : ni groupement, ni sous-traitants, ni acheteur, ni nantissement.
+  - **Restent à l'entreprise** : RIB, lieu, date, signature. Pilao les liste, ne les demande pas, ne les écrit pas. Une case ne se coche que sur une réponse.
+  - **Le montant est celui du fichier de prix** du même lot, une fois toutes les lignes chiffrées ; un écart est signalé et se corrige d'un clic.
+  - **Un acte par lot**, gardé comme document du dossier (`commitment`, `dce_file_id`, migration 0065), refait quand une réponse change, mis dans le ZIP. Il suit les droits des fichiers de prix (ADR-066).
+  - **L'état de chaque pièce** (`app/domain/required_pieces.py`, `app/services/required_pieces.py`, `GET /bids/{id}/pieces`) est calculé à la lecture, depuis le profil, le coffre-fort, le fichier de prix et les documents. Une pièce que Pilao ne reconnaît pas est « à joindre », jamais « prête ». L'étape Documents, l'analyse et l'assistant disent la même chose.
+- **Vérifié** sur 36 vrais actes Word publics, et sur leurs versions PDF. Ces fichiers ne sont pas dans le dépôt ; les tests ont des actes inventés de la même forme.
+- **Alternatives écartées** : un acte d'engagement écrit par Pilao (l'acheteur attend le sien) ; demander à l'IA de désigner les blancs (payant, erreurs invisibles) ; écrire l'IBAN (une erreur envoie l'argent ailleurs : l'entreprise le fait elle-même).
+- **Limites** : PDF à champs de formulaire, scanné ou de plus de 60 pages laissé à l'entreprise ; réponse en groupement non remplie ; sur certains formulaires ATTRI1 en PDF, le signataire reste à écrire.
+- **Statut** : fait.

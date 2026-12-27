@@ -193,6 +193,20 @@ export function chaptersLabel(n: number): string {
   return `dans ${n} chapitre${n > 1 ? "s" : ""}`;
 }
 
+const DOCUMENT_NAMES: Record<string, string> = {
+  dc1: "DC1",
+  dc2: "DC2",
+  staff_list: "la liste des moyens humains",
+  equipment_list: "la liste des moyens matériels",
+  references_list: "la liste des références",
+  planning: "la trame de planning",
+  commitment: "l'acte d'engagement",
+};
+
+export function documentsLabel(kinds: string[]): string {
+  return `dans ${kinds.map((k) => DOCUMENT_NAMES[k] ?? k).join(", ")}`;
+}
+
 export const NOT_ENOUGH =
   "La donnée ajoutée ne suffit pas pour cette phrase : précisez-la ou répondez directement.";
 
