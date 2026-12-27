@@ -149,7 +149,7 @@ function Found({
 
 function Awards({ awards }: { awards: PastAward[] }) {
   return (
-    <ul className="divide-y divide-slate-200 rounded-md border border-slate-300 bg-white">
+    <ul className="@container divide-y divide-slate-200 rounded-md border border-slate-300 bg-white">
       {awards.map((a, i) => (
         <Award key={`${a.url}-${a.lot}-${i}`} award={a} />
       ))}
@@ -196,7 +196,7 @@ function Award({ award: a }: { award: PastAward }) {
         </p>
       </div>
       {amount.total && (
-        <p className="text-right text-sm">
+        <p className="text-sm @lg:text-right">
           <span className="block font-semibold text-slate-900">
             {amount.total}
           </span>
