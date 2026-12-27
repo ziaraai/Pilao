@@ -131,8 +131,9 @@ def _lines(
         if change.remove:
             del lines[at]
             continue
-        if change.price_euros is not None and ask.told(change.price_euros) is not None:
-            prices[at] = round_cents(change.price_euros * 100)
+        if change.price_euros is not None:  # one nobody said is asked, never kept in silence
+            known = ask.told(change.price_euros) is not None
+            prices[at] = round_cents(change.price_euros * 100) if known else None
         if change.quantity is not None:
             counts[at] = str(change.quantity)
     asked = [f"« {x.label} » : quel prix HT ?" for n, x in lines.items() if prices[n] is None]

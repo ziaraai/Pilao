@@ -201,7 +201,9 @@ def test_the_people_of_the_company(
     people = use(c, "members", step="list")["facts"]["utilisateurs"]
     assert len(people) == 2 and "invit" in str(people)
     sure(c, db, "members", step="change", who="Sophie", prices=True)
-    sure(c, db, "members", step="change", who="Sophie", role="org_admin")
+    both = use(c, "members", step="change", who="Sophie", role="org_admin", prices=False)
+    assert not both["ok"] and "voit toujours les prix" in both["facts"]["probleme"], both
+    sure(c, db, "members", step="change", who="Sophie", role="org_admin", prices=True)
     sophie = next(m for m in get(c, "/organization/members") if not m["is_me"])
     assert (sophie["role"], sophie["sees_prices"]) == ("org_admin", True)
     sure(c, db, "members", step="remove", who="Sophie")

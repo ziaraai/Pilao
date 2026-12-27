@@ -221,16 +221,23 @@ def manage_members(ask: Asker, args: Members) -> ToolOut:
         return write_done(f"{who} n'a plus accès à Pilao.", PEOPLE)
     if args.role is None and args.prices is None:
         return ask_for(f"Que faut-il changer pour {who} : son rôle, ou « Voit les prix » ?")
+    prices = args.prices
+    if (args.role or one.role) == "org_admin" and prices is not None:
+        if not prices:
+            return refused("Un administrateur voit toujours les prix.")
+        prices = None  # they come with the role
+        if args.role is None:
+            return refused(f"{who} est administrateur : les prix sont déjà visibles.")
     parts = [_ROLES[args.role]] if args.role else []
-    parts += [_PRICES[args.prices]] if args.prices is not None else []
+    parts += [_PRICES[prices]] if prices is not None else []
     text = ", ".join(parts)
     waits = consent.first(ask, f"{who} devient : {text} ?", "member", one.id, text)
     if waits is not None:
         return waits
     if args.role is not None:
         members.change_role(ask.db, ask.user, one.id, args.role)
-    if args.prices is not None:
-        members.set_sees_prices(ask.db, ask.user, one.id, args.prices)
+    if prices is not None:
+        members.set_sees_prices(ask.db, ask.user, one.id, prices)
     return write_done(f"C'est fait : {who}, {text}.", PEOPLE)
 
 

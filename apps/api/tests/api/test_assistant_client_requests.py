@@ -81,6 +81,22 @@ def test_a_request_is_answered_after_the_yes(c: TestClient, db: Session, queue: 
     assert not again["ok"] and "déjà" in str(again["facts"])
 
 
+def test_a_price_nobody_said_is_asked(c: TestClient, db: Session) -> None:
+    conversation = talk(c)
+    says(db, conversation, "Envoie-le, baisse un peu les vitres, on commence le 1er mars")
+    lines = [{"service": "vitres", "price_euros": 170}]
+    out = use(
+        c,
+        "client_requests",
+        conversation,
+        step="send",
+        what="école",
+        day="2027-03-01",
+        lines=lines,
+    )
+    assert not out["ok"] and "quel prix HT" in str(out["facts"]["a_demander"]), out
+
+
 def test_a_request_is_declined_and_the_settings_change(c: TestClient, db: Session) -> None:
     sure(c, db, "client_requests", step="decline", what="école")
     assert the_offer(c)["status"] == "declined"

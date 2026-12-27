@@ -1163,7 +1163,8 @@ TOOLS: dict[str, Tool] = {
     "tender_details": Tool(
         "Un dossier : le résultat et le classement, le lot, le contact ; choisir entre deux "
         "dates limites ; l'adresse de la consultation ; le type d'une pièce ; les zones à "
-        "nettoyer ; le contrat d'un dossier gagné ; supprimer le dossier.",
+        "nettoyer ; le contrat d'un dossier gagné ; relire les documents d'une consultation ; "
+        "supprimer le dossier.",
         tender_details.TenderDetails,
         tender_details.tender_details,
         _bids_open,
