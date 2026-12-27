@@ -182,8 +182,7 @@ def set_kind(file_id: uuid.UUID, data: DceKindIn, db: ScopedDb) -> DceFileOut:
     row = db.get(DceFile, file_id)
     if row is None:
         raise ApiError(404, "not_found", "Fichier introuvable.")
-    row.detected_kind, row.kind_source, row.kind_confirmed = data.kind, "user", True
-    db.commit()
+    dce_svc.set_kind(db, row, data.kind)
     return DceFileOut.model_validate(row)
 
 

@@ -232,6 +232,7 @@ def test_each_tool_needs_its_module(make_client: Factory, outbox: Outbox, db: Se
         "fill_missing",
     }
     tenders |= {"place_files", "read_file", "who_won"}
+    tenders |= {"tender_details", "memoir_plan", "dce_mail"}  # the rarer ones (ADR-097)
     everyone = {"remind", "change_reminder", "remember"}  # the person's own (ADR-087)
     assert offered(bids) == {"find", "list", "read", "open_page", "to_do"} | everyone | tenders
     assert use(bids, "planning")["ok"] is False

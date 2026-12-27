@@ -619,6 +619,12 @@ def _key(path: str) -> str:
     return normalize(path)
 
 
+def set_kind(db: Session, file: DceFile, kind: str) -> None:
+    """The user corrects the automatic typing of a piece (US-3.1 CA2)."""
+    file.detected_kind, file.kind_source, file.kind_confirmed = kind, "user", True
+    db.commit()
+
+
 def compute_diff(db: Session, version: DceVersion) -> tuple[dict[str, Any] | None, str | None]:
     previous = db.scalars(
         select(DceVersion)

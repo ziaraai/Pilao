@@ -59,6 +59,7 @@ from app.services.assistant import (
     sending,
     supplies,
     tender_acts,
+    tender_details,
     visits,
     web,
 )
@@ -1061,6 +1062,31 @@ TOOLS: dict[str, Tool] = {
         arg.ChapterRewrite,
         tender_acts.rewrite_chapter,
         _bids_open,
+    ),
+    "tender_details": Tool(
+        "Un dossier : le résultat et le classement, le lot, le contact ; choisir entre deux "
+        "dates limites ; l'adresse de la consultation ; le type d'une pièce ; les zones à "
+        "nettoyer ; le contrat d'un dossier gagné ; supprimer le dossier.",
+        tender_details.TenderDetails,
+        tender_details.tender_details,
+        _bids_open,
+        rare=True,
+    ),
+    "memoir_plan": Tool(
+        "Le plan du mémoire (chapitres, longueur, références citées), la vérification des "
+        "exigences, les versions d'un chapitre.",
+        tender_details.MemoirPlan,
+        tender_details.memoir_plan,
+        _bids_open,
+        rare=True,
+    ),
+    "dce_mail": Tool(
+        "L'adresse e-mail des DCE et les e-mails à classer : les ranger dans un dossier, en "
+        "faire un dossier, les écarter.",
+        tender_details.DceMail,
+        tender_details.dce_mail,
+        _bids_open,
+        rare=True,
     ),
     "fill_missing": Tool(
         "Écrire ce que la personne répond à ce qui manque dans les documents (DC1, DC2, listes, "
