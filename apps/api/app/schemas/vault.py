@@ -118,7 +118,7 @@ class ConfirmIn(BaseModel):
         if self.kind != PERSON:
             self.person_name = self.training = None
         elif not self.person_name or not self.training:
-            raise ValueError("le nom de la personne et la formation sont obligatoires")
+            raise ValueError("Indiquez la personne et la formation.")
         else:
             self.siren_on_document = None  # a person's paper says nothing of the company
         return self

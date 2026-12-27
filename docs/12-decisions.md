@@ -1277,3 +1277,20 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : un acte d'engagement écrit par Pilao (l'acheteur attend le sien) ; demander à l'IA de désigner les blancs (payant, erreurs invisibles) ; écrire l'IBAN (une erreur envoie l'argent ailleurs : l'entreprise le fait elle-même).
 - **Limites** : PDF à champs de formulaire, scanné ou de plus de 60 pages laissé à l'entreprise ; réponse en groupement non remplie ; sur certains formulaires ATTRI1 en PDF, le signataire reste à écrire.
 - **Statut** : fait.
+
+## ADR-099 — Une information donnée une fois : le profil complété, relié au CRM
+
+- **Date** : 2026-12-27
+- **Contexte** : deuxième lot de « Informations réutilisables pour chaque appel d'offres ». Les cadres de mémoire demandent toujours les mêmes choses (qui dirige le chantier, quelles machines, quels produits, quels délais) ; l'entreprise les retapait dans chaque dossier, alors que son CRM en connaît une partie. Conception : `docs/superpowers/specs/2026-12-27-profil-relie-au-crm-design.md`.
+- **Décision** :
+  - **Chaque information a une place** : encadrement, produits, engagements, références, chiffre d'affaires dans le Profil ; attestations d'une personne dans le Coffre-fort ; stock, équipe, contrats et chantiers dans le CRM quand l'entreprise l'a.
+  - **Le profil reste la seule table lue** par le mémoire, les listes et les formulaires. Une ligne venue du CRM garde un lien, dit son origine, suit chaque changement du CRM et ne se corrige que là. Sans le module, elle redevient modifiable dans le profil.
+  - **Rien n'entre sans un clic** : le CRM propose, l'entreprise coche ; « Ne pas reprendre » est retenu. Une ligne du même nom est reliée, pas doublée. Le stock peut reprendre le profil de la même façon.
+  - **Les huit informations les plus demandées** sont en haut du profil, dans l'ordre utile ; la carte se replie.
+  - **Un engagement du profil est déjà accepté** : le mémoire l'écrit tel quel et ne le redemande pas (`app/domain/promises.py`).
+  - **Les personnes** : nommées, et leur CV joint, seulement avec leur accord ; les formations sont données en nombres, depuis les attestations valides ; ces pièces ne partent que si le règlement les demande.
+  - **« Voit les prix »** (change l'ADR-066) : le chiffre d'affaires et les montants des références sont cachés aussi, ainsi que le DC2, la liste des références et le ZIP qui les contiennent. Le texte du mémoire reste lisible : c'est le travail de la personne qui le rédige.
+- **Données** : migration 0066 (quatre tables, colonnes ajoutées, toutes avec `org_id`).
+- **Alternatives écartées** : faire lire le CRM directement par le mémoire (deux sources à comparer, et rien pour une entreprise sans CRM) ; copier sans lien (les deux finissent par se contredire) ; tout reprendre d'office (un sac poubelle n'a rien à faire dans un mémoire).
+- **Limites** : le choix entre produit et consommable reste à l'entreprise ; une fiche de sécurité ou un CV est joint, pas encore lu (lot 4) ; ce qu'on tape dans un dossier ne revient pas encore au profil (lot 3).
+- **Statut** : fait.

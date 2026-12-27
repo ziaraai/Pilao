@@ -62,7 +62,19 @@ En tant que gérant, je donne un compte à une personne du bureau ou à un chef 
 - CA3 : clients, contrats, chantiers, planning, équipe, heures et stock restent ouverts, sans aucun montant ; un agent ou un article modifié garde son coût.
 - CA4 : le dossier d'appel d'offres n'a pas d'étape « Prix » ; la dernière étape dit si le bordereau n'est pas rempli. Une consultation montre les documents reçus.
 - CA5 : c'est le serveur qui décide : appelée à la main, l'API ne donne ni montant ni fichier de prix.
-- CA6 : restent visibles les montants publiés par un acheteur et ceux que l'entreprise déclare aux acheteurs (références, chiffre d'affaires du DC2) ; l'écran « Utilisateurs » le dit.
+- CA6 : le chiffre d'affaires et les montants des références sont cachés eux aussi, avec les fichiers qui les contiennent (DC2, liste des références, ADR-099) ; restent visibles les montants publiés par un acheteur et le texte des mémoires. L'écran « Utilisateurs » le dit.
+
+**US-1.8 Une information donnée une seule fois** (ADR-099)
+En tant que chef d'entreprise, je donne une information une fois, à un seul endroit, et Pilao la reprend dans mes mémoires, mes listes et mes formulaires.
+- CA1 : en haut du profil, « Ces 8 informations servent dans presque tous les appels d'offres » : ce qui est rempli, ce qui manque, un lien vers l'endroit à remplir ; « Plus tard » replie la carte.
+- CA2 : onglet Moyens : « Encadrement » (responsable, suppléant, chef d'équipe : expérience, diplômes, chantiers, CV), moyens humains avec leur statut, matériel (marque, modèle, bruit, dernière vérification, propriété ou location), « Produits d'entretien » (marque, référence, usage, norme, fiche de sécurité). Onglet « Engagements » : cinq engagements habituels, d'autres au choix, puis « Autres informations ».
+- CA3 : une référence porte aussi la surface, le secteur, un contact et l'accord du client pour être cité ; le chiffre d'affaires porte la part de l'activité, demandée par le DC2.
+- CA4 : coffre-fort : « Attestation d'une personne » (SST, CACES, travail en hauteur…) avec son nom et sa formation ; expirée, elle n'est plus comptée et l'entreprise est prévenue.
+- CA5 : avec le CRM, « Déjà dans votre CRM » propose les machines, les produits, l'équipe, les contrats et les chantiers qui manquent au profil ; rien n'y entre sans un clic, « Ne pas reprendre » s'en souvient. Une ligne reprise dit d'où elle vient, suit le CRM et ne se change que là.
+- CA6 : dans l'autre sens, le stock propose de reprendre les machines et les produits du profil qu'il n'a pas.
+- CA7 : sans CRM, tout se saisit dans le profil, et les mêmes documents se remplissent.
+- CA8 : une personne n'est nommée, et son CV joint, qu'avec son accord ; un client qui refuse d'être cité ne l'est nulle part.
+- CA9 : un document déjà fait ne change pas ; le suivant prend les nouvelles valeurs. Ce qui manque reste `[À COMPLÉTER : …]`.
 
 **US-1.6 Mot de passe oublié**
 Un utilisateur qui a oublié son mot de passe le change seul.

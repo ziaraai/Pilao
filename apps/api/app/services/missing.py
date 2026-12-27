@@ -12,7 +12,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
-from sqlalchemy import exists, literal, select
+from sqlalchemy import ColumnElement, exists, literal, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -171,8 +171,9 @@ def _has(
     db: Session,
     model: type[HumanResource] | type[Equipment] | type[CompanyReference],
     org_id: uuid.UUID,
+    *rules: ColumnElement[bool],
 ) -> bool:
-    return bool(db.scalar(select(exists().where(model.org_id == org_id))))
+    return bool(db.scalar(select(exists().where(model.org_id == org_id, *rules))))
 
 
 def missing_for_bid(db: Session, bid: Bid) -> MissingOut:
@@ -198,7 +199,7 @@ def missing_for_bid(db: Session, bid: Bid) -> MissingOut:
         memoir_busy=memoir_busy(db, memoir),
         items=items,
         profile_gaps=ProfileGapsOut(
-            staff=not _has(db, HumanResource, bid.org_id),
+            staff=not _has(db, HumanResource, bid.org_id, HumanResource.count > 0),
             equipment=not _has(db, Equipment, bid.org_id),
             references=not _has(db, CompanyReference, bid.org_id),
         ),

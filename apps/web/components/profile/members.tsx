@@ -247,10 +247,10 @@ export function Members() {
         </p>
         <p className="text-xs text-slate-500">
           Sans « Voit les prix », un collaborateur ne voit ni prix, ni coût, ni
-          marge : devis, factures, commandes et statistiques lui sont fermés, le
-          reste du travail lui reste ouvert. Il voit toujours les montants
-          publiés par un acheteur dans un DCE, et ceux que vous déclarez aux
-          acheteurs (références, chiffre d&apos;affaires du DC2).
+          marge, ni chiffre d&apos;affaires, ni montant de vos références :
+          devis, factures, commandes et statistiques lui sont fermés, le reste
+          du travail lui reste ouvert. Il voit toujours les montants publiés par
+          un acheteur dans un DCE, et le texte des mémoires.
         </p>
         {notice && <Alert tone="ok">{notice}</Alert>}
         {(inviting.error || acting.error || members.error) && (

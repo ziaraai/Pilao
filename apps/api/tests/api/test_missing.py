@@ -191,6 +191,9 @@ def test_profile_gaps_and_no_memoir(make_client: Factory, outbox: Outbox) -> Non
     added = c.post("/profile/equipment", json={"name": "Autolaveuse", "quantity": 2})
     assert added.status_code == 201, added.text
     assert missing(c, bid)["profile_gaps"]["equipment"] is False
+    # nobody left in the only qualification: the staff is still to be given
+    c.post("/profile/human-resources", json={"qualification": "Agent", "count": 0})
+    assert missing(c, bid)["profile_gaps"]["staff"] is True
 
 
 def test_what_only_the_documents_lack_stays_in_their_step(

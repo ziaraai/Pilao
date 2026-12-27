@@ -71,18 +71,34 @@ company_profiles (                      -- 1 ligne par org
   departments text[], max_distance_km int null,
   min_amount_cents bigint null, max_amount_cents bigint null,
   revenue_y1_cents bigint, revenue_y2_cents bigint, revenue_y3_cents bigint,
+  activity_y1_cents bigint null, activity_y2_cents bigint null, activity_y3_cents bigint null,  -- la part de l'activité (DC2)
+  essentials_hidden_at timestamptz null,  -- « Plus tard » sur la carte des 8 informations
   min_score_alert int default 60, completeness_pct int default 0
 )
 
-human_resources ( id, org_id, qualification text, count int, description text )
-equipment       ( id, org_id, name text, category text, quantity int, spec_file_id uuid null )
+human_resources ( id, org_id, qualification text, count int, description text,
+  status text null, crm_qualification text null )   -- le métier de l'Équipe dont la ligne vient (ADR-099)
+equipment       ( id, org_id, name text, category text, quantity int, spec_file_id uuid null,
+  brand, model, noise_db, last_check_on, ownership null check (in ('owned','rented')),
+  crm_product_id null -> crm_products )             -- l'article du stock dont la ligne vient
+company_people  ( id, org_id, role check (in ('site_manager','deputy','team_leader','other')), name,
+  job_title null, years_total null, years_company null, diplomas null, worksites null,
+  cv_file_id null -> files, agreed bool default false )  -- sans accord : ni nom, ni CV dans un dossier
+company_products ( id, org_id, name, brand null, model null, usage null, standard null,
+  sheet_file_id null -> files, sheet_date null, crm_product_id null -> crm_products )
+company_facts   ( id, org_id, kind check (in ('commitment','other')), key null, label, value )
+-- key : un des cinq engagements habituels (app/domain/essentials.py), une seule fois par entreprise
+profile_source_dismissals ( id, org_id, source unique par entreprise )  -- « Ne pas reprendre » : 'product:…', 'contract:…'
 certifications  ( id, org_id, name text, number text, valid_until date, file_id uuid null )
 
 company_references (                    -- "references" est un mot réservé SQL
   id, org_id, client_name text, client_type text check (client_type in ('public','private')),
   title text, location text, department char(3), amount_cents bigint,
   year int, duration_months int, description text, cpv_codes text[],
-  photo_file_ids uuid[], embedding vector(?)  -- dimension selon le modèle choisi
+  photo_file_ids uuid[], embedding vector(?),  -- dimension selon le modèle choisi
+  surface_m2 int null, sector text null, contact text null,
+  citation text null check (in ('yes','no')),  -- le client accepte d'être cité ; 'no' : cité nulle part
+  crm_contract_id null -> crm_contracts, crm_project_id null -> crm_projects
 )
 
 profile_suggestions (                   -- US-1.6 : lignes proposées depuis les documents
@@ -535,6 +551,7 @@ bids.client_id null          -- le client du CRM relié au dossier (dossier gagn
 crm_contracts.every_weeks int default 1 check (1..52)          -- le rythme : toutes les N semaines
 crm_contracts.holidays text default 'skip' check (in ('skip','keep'))
 crm_agents (id, org_id, name, phone null, qualification null, hourly_cost_cents null,
+  contract_type null check (in ('cdi','cdd','temp','apprentice')),
   archived_at null, link_token_hash unique null, link_created_at null)  -- seule l'empreinte du lien
 crm_products (id, org_id, name, unit, cost_cents default 0, archived_at null)
 crm_slots (id, org_id, contract_id, position, weekday 0..6, start_time, duration_minutes 15..1440,
@@ -613,6 +630,7 @@ crm_suppliers (id, org_id, name, contact_name null, email null, phone null,
   delay_days int null check (0..365), note null, archived_at null)   -- 200 au plus ; archivé, jamais supprimé s'il a des commandes
 crm_products.kind text default 'product' check (in ('product','equipment'))  -- le matériel n'est jamais décompté
 crm_products.supplier_id null -> crm_suppliers set null, crm_products.supplier_ref null
+crm_products.brand, model, usage, standard, sheet_file_id, sheet_date, category, noise_db, last_check_on, ownership null  -- « Pour vos appels d'offres » (ADR-099)
 crm_products.storage null                         -- rangement en texte libre, trié dans l'ordre naturel (A1, A2, A10)
 crm_products.stock_qty numeric(10,2) default 0    -- au dépôt ; peut passer sous zéro (« à compter »)
 crm_products.alert_qty numeric(10,2) null, crm_products.reorder_qty numeric(10,2) null  -- produits seulement
@@ -647,8 +665,9 @@ crm_pick_loads (id, org_id, visit_id -> cascade, product_id, quantity > 0, agent
 ```sql
 compliance_documents (
   id, org_id, file_id,
-  kind text,          -- kbis, rne_certificate, urssaf_vigilance, tax_compliance, cibtp_certificate, insurance_rc_pro, insurance_decennale, qualification, other
+  kind text,          -- kbis, rne_certificate, urssaf_vigilance, tax_compliance, cibtp_certificate, insurance_rc_pro, insurance_decennale, qualification, person_certificate, other
   issuer text, siren_on_document char(9) null,
+  person_name text null, training text null,   -- person_certificate : qui, et quelle formation
   issued_at date null, valid_until date null,
   status text check (status in ('pending_review','valid','expiring','expired','mismatch')),
   extracted jsonb, confirmed_by uuid null, confirmed_at timestamptz null

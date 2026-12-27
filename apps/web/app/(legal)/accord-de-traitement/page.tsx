@@ -39,7 +39,8 @@ export default function ProcessingAgreement() {
         <List>
           <li>
             Salariés et dirigeants du client : nom, qualification, expérience,
-            CV éventuels, signataire des formulaires.
+            diplômes, attestations de formation, CV éventuels, signataire des
+            formulaires.
           </li>
           <li>
             Contacts présents dans les documents déposés : interlocuteurs des

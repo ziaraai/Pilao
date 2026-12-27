@@ -27,9 +27,36 @@
         "properties": {
           "qualification": { "type": "string" },
           "count": { "type": "integer" },
-          "description": { "type": ["string", "null"] }
+          "status": { "type": "string", "description": "Ex. : « 5 CDI, 1 CDD »" },
+          "description": { "type": "string" }
         },
         "required": ["qualification", "count"]
+      }
+    },
+    "management": {
+      "type": "array",
+      "description": "L'encadrement. Le nom n'est donné qu'avec l'accord de la personne (ADR-099).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": { "type": "string" },
+          "name": { "type": "string" },
+          "job_title": { "type": "string" },
+          "years_total": { "type": "integer" },
+          "years_company": { "type": "integer" },
+          "diplomas": { "type": "string" },
+          "worksites": { "type": "string" }
+        },
+        "required": ["role"]
+      }
+    },
+    "trainings": {
+      "type": "array",
+      "description": "Comptées sur les attestations valides du coffre-fort, sans aucun nom.",
+      "items": {
+        "type": "object",
+        "properties": { "training": { "type": "string" }, "people": { "type": "integer" } },
+        "required": ["training", "people"]
       }
     },
     "equipment": {
@@ -38,8 +65,13 @@
         "type": "object",
         "properties": {
           "name": { "type": "string" },
-          "category": { "type": ["string", "null"] },
-          "quantity": { "type": ["integer", "null"] }
+          "category": { "type": "string" },
+          "brand": { "type": "string" },
+          "model": { "type": "string" },
+          "quantity": { "type": "integer" },
+          "noise_db": { "type": "integer" },
+          "last_check_on": { "type": "string" },
+          "ownership": { "enum": ["en propriété", "en location"] }
         },
         "required": ["name"]
       }
@@ -55,7 +87,38 @@
         "required": ["name"]
       }
     },
-    "products_and_labels": { "type": "array", "items": { "type": "string" } }
+    "products": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "brand": { "type": "string" },
+          "reference": { "type": "string" },
+          "usage": { "type": "string" },
+          "standard": { "type": "string", "description": "Norme ou écolabel" },
+          "safety_sheet_date": { "type": "string" }
+        },
+        "required": ["name"]
+      }
+    },
+    "commitments": {
+      "type": "array",
+      "description": "Engagements déjà pris par l'entreprise : écrits tels quels, jamais redemandés.",
+      "items": {
+        "type": "object",
+        "properties": { "label": { "type": "string" }, "value": { "type": "string" } },
+        "required": ["label", "value"]
+      }
+    },
+    "other_facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": { "label": { "type": "string" }, "value": { "type": "string" } },
+        "required": ["label", "value"]
+      }
+    }
   },
   "required": ["identity", "trades"]
 }

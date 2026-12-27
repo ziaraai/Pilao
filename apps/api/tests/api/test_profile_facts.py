@@ -239,3 +239,32 @@ def test_the_eight_pieces_of_information(make_client: Factory, outbox: Outbox, d
     assert c.put("/profile/essentials", json={"hidden": True}).json()["hidden"] is True
     assert c.get("/profile/essentials").json()["hidden"] is True
     assert c.put("/profile/essentials", json={"hidden": False}).json()["hidden"] is False
+
+
+def test_the_eight_are_counted_in_one_company_only(make_client: Factory, outbox: Outbox) -> None:
+    """What another company holds is never « Rempli » here."""
+    rich = signed_in_client(make_client, outbox)
+    rich.post("/profile/people", json={"role": "site_manager", "name": "Ana Silva"})
+    rich.post("/profile/people", json={"role": "deputy", "name": "Luc Roy"})
+    rich.post("/profile/human-resources", json={"qualification": "Agent", "count": 4})
+    for n in range(3):
+        rich.post(
+            "/profile/references",
+            json={
+                "client_name": f"Ville {n}",
+                "client_type": "public",
+                "title": "Écoles",
+                "contact": "Mme Roy",
+            },
+        )
+    rich.post(
+        "/profile/equipment", json={"name": "Autolaveuse", "brand": "Nilfisk", "noise_db": 66}
+    )
+    rich.put("/profile/commitments/rework", json={"value": "24 heures"})
+    rich.put("/profile/commitments/replacement", json={"value": "4 heures"})
+    held = {i["key"] for i in rich.get("/profile/essentials").json()["items"] if i["done"]}
+    assert {"people", "staff", "references"} <= held
+
+    bare = signed_in_client(make_client, outbox, 2)
+    items = bare.get("/profile/essentials").json()["items"]
+    assert not any(i["done"] or i["detail"] for i in items), items

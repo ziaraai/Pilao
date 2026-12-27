@@ -371,13 +371,16 @@ function fakeMicrophone() {
   await page.getByLabel("Type de document").selectOption("person_certificate");
   await page.setInputFiles("#vault-upload", `${S}/attestation_urssaf.pdf`);
   await page.getByRole("button", { name: "Déposer", exact: true }).click();
-  await page
+  const ofAna = page.locator("section", {
+    has: page.getByRole("heading", { name: /^Attestation d'une personne/ }),
+  });
+  await ofAna
     .getByText("n'a pas pu être lu automatiquement", { exact: false })
     .waitFor({ timeout: 30000 });
-  await page.getByLabel("Personne", { exact: true }).fill("Ana Silva");
-  await page.getByLabel("Formation", { exact: true }).fill("SST");
-  await page.getByLabel("Valable jusqu'au").fill(until);
-  await page.getByRole("button", { name: "Confirmer", exact: true }).click();
+  await ofAna.getByLabel("Personne", { exact: true }).fill("Ana Silva");
+  await ofAna.getByLabel("Formation", { exact: true }).fill("SST");
+  await ofAna.getByLabel("Valable jusqu'au").fill(until);
+  await ofAna.getByRole("button", { name: "Confirmer", exact: true }).click();
   await page.getByRole("heading", { name: "SST (Ana Silva)" }).waitFor();
   step(
     "vault: manual confirmation after unavailable AI reading; a person's certificate",
