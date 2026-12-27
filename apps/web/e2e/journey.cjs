@@ -3164,7 +3164,10 @@ function fakeMicrophone() {
   await askWindow.getByText("1 réponse est enregistrée.").waitFor();
   await askWindow.getByRole("button", { name: "Fermer" }).click();
   await page.goto(`${WEB}/profil?onglet=engagements`);
-  await page.getByText("70 dB(A)").first().waitFor();
+  await page
+    .getByLabel("Niveau de bruit à ne pas dépasser")
+    .and(page.locator('[value="70 dB(A)"]'))
+    .waitFor();
   step(
     "filled without typing: a machine from its plate, a person completed from a CV, an article from a safety sheet, a Word filled by someone and given back",
   );

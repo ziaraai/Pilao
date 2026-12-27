@@ -113,10 +113,7 @@ for name, lines in {
     "CV Ana Silva": ("Ana Silva", "Responsable de chantier depuis 2014", "12 rue des Lilas, 69003 Lyon, 06 12 34 56 78",
                      "CQP chef d'équipe", "Écoles de Lyon 3e, depuis 2021"),
 }.items():
-    sheet = Document()
-    for line in lines:
-        sheet.add_paragraph(line)
-    sheet.save(f"{out}/{name}.docx")
+    Path(out, f"{name}.docx").write_bytes(make_docx([("Normal", line) for line in lines]))
 # Lot 4: in the local database of the journey, « Pilote » (100 credits a month) is the plan
 # of a new sign-up, so the steps written before the credits have what they use.
 import os
