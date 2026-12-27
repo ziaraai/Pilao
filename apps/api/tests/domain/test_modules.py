@@ -6,7 +6,8 @@ from app.modules import BY_KEY, DEFAULT_MODULES, MODULES, active_modules, has_mo
 
 def test_registry() -> None:
     keys = [m.key for m in MODULES]
-    assert keys == ["veille", "reponse", "crm", "assistant"] and len(set(keys)) == len(keys)
+    assert keys == ["veille", "reponse", "crm", "demandes", "assistant"]
+    assert len(set(keys)) == len(keys)
     assert DEFAULT_MODULES == ("veille", "reponse")
     assert BY_KEY["veille"].name == "Veille des annonces"
     assert BY_KEY["reponse"].name == "Réponse aux appels d'offres"

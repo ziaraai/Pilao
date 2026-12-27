@@ -1967,6 +1967,7 @@ export type CrmDashboard = {
       | "quote_accepted"
       | "quote_refused"
       | "quote_question"
+      | "client_request"
       | "contract_notice"
       | "won_without_contract"
       | "visit_not_clocked"
@@ -2631,4 +2632,162 @@ export type CrmSearchItem = {
 export type CrmSearchResult = {
   items: CrmSearchItem[];
   more: SearchKind[]; // the kinds with other records than those listed
+};
+
+// ---------- the clients' requests (marketplace, ADR-095) ----------
+
+export type RequestPriority =
+  "price" | "experience" | "date" | "distance" | "papers";
+export type RequestKind = "company" | "public" | "individual";
+
+export type RequestAccess = {
+  open: boolean;
+  individuals: boolean;
+  trades: { code: string; label: string }[];
+};
+export type Town = { postal_code: string; name: string };
+
+export type RequestService = {
+  label: string;
+  times: number;
+  per: "week" | "month" | "year" | "once";
+};
+export type RequestNeed = {
+  trade: string | null;
+  title: string;
+  postal_code: string | null;
+  city: string | null;
+  surface_m2: number | null;
+  details: string[];
+  schedule: string | null;
+  starts_on: string | null;
+  services: RequestService[];
+  question: { text: string; choices: string[] } | null;
+  answer: string | null;
+};
+export type RequestFile = { id: string; name: string; image: boolean };
+
+export type ReceivedOffer = {
+  id: string;
+  company: string;
+  state: "open" | "updating" | "accepted" | "refused" | "over";
+  url: string | null;
+  total_ht_cents: number;
+  total_ttc_cents: number;
+  monthly_ht_cents: number | null;
+  starts_on: string | null;
+  km: number | null;
+  message: string | null;
+  is_new: boolean;
+  sent_at: string;
+  reason: string;
+  scores: { key: RequestPriority; label: string; score: number }[];
+};
+
+/** The client's own page, opened by its address. */
+export type ClientRequest = {
+  status: "reading" | "draft" | "open" | "chosen" | "closed";
+  error: string | null;
+  text: string;
+  need: RequestNeed | null;
+  files: RequestFile[];
+  priorities: RequestPriority[];
+  kind: RequestKind | null;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  address_line: string | null;
+  code_sent: boolean;
+  individuals: boolean;
+  closes_on: string | null;
+  end_reason: "client" | "expired" | "admin" | null;
+  offers: ReceivedOffer[];
+  asked: number;
+  waiting: number;
+};
+
+export type RequestOfferStatus =
+  | "invited"
+  | "sending"
+  | "sent"
+  | "declined"
+  | "expired"
+  | "refused"
+  | "chosen"
+  | "not_chosen"
+  | "ended";
+
+export type CompanyRequestItem = {
+  id: string;
+  title: string;
+  city: string | null;
+  km: number | null;
+  status: RequestOfferStatus;
+  received_at: string;
+  answer_by: string;
+  total_ht_cents: number | null;
+};
+export type CompanyRequests = { items: CompanyRequestItem[]; waiting: number };
+
+export type PreparedLine = {
+  label: string;
+  unit: string;
+  quantity: string;
+  price_cents: number | null;
+  source: string | null;
+  to_check: boolean;
+};
+export type CompanyRequest = CompanyRequestItem & {
+  trade: string | null;
+  client_name: string | null;
+  kind: RequestKind | null;
+  postal_code: string | null;
+  text: string;
+  need: RequestNeed;
+  files: RequestFile[];
+  reasons: string[];
+  prepared: boolean;
+  lines: PreparedLine[];
+  starts_on: string | null;
+  message: string | null;
+  vat_bp: number;
+  quote_id: string | null;
+  quote_number: string | null;
+  quote_error: string | null;
+  contact: {
+    name: string | null;
+    email: string | null;
+    phone: string | null;
+    address: string | null;
+  } | null;
+  places: { key: string; label: string; place: number; among: number }[] | null;
+};
+export type RequestSettings = {
+  radius_km: number;
+  paused: boolean;
+  town: string | null;
+  trades: string[];
+  has_prices: boolean;
+};
+
+export type AdminRequest = {
+  id: string;
+  title: string;
+  trade: string | null;
+  city: string | null;
+  kind: RequestKind | null;
+  status: ClientRequest["status"];
+  end_reason: ClientRequest["end_reason"];
+  trial: boolean;
+  opened_at: string;
+  companies: { name: string; status: RequestOfferStatus }[];
+  quotes: number;
+};
+export type AdminRequests = {
+  open: boolean;
+  individuals: boolean;
+  trial_url: string;
+  companies: number;
+  drafts: number;
+  items: AdminRequest[];
 };

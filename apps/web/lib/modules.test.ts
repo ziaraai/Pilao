@@ -76,6 +76,18 @@ describe("modules", () => {
     expect(labels([])).toEqual(["Tableau de bord", "Profil"]);
   });
 
+  it("puts the clients' requests in the CRM menu, for those who see the prices", () => {
+    const modules = ["crm", "demandes"];
+    expect(labels(modules)).toContain("Demandes");
+    expect(labels(["crm"])).not.toContain("Demandes");
+    expect(MODULE_KEYS).toContain("demandes"); // offered in a plan, never ticked at first
+    expect(moduleName("demandes")).toBe("Demandes de clients");
+    expect(visibleNav(modules, false).map((n) => n.label)).not.toContain(
+      "Demandes",
+    );
+    expect(workspaceOfPath("/crm/demandes")).toBe("crm");
+  });
+
   it("names the CRM", () => {
     expect(moduleName("crm")).toBe("CRM");
     expect(moduleName("assistant")).toBe("Assistant");

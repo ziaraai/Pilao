@@ -15,6 +15,7 @@ export type IconName =
   | "settings"
   | "clients"
   | "quotes"
+  | "requests"
   | "contracts"
   | "planning"
   | "projects"
@@ -128,6 +129,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M6.5 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15.5l-2.5-1.5-2.5 1.5-2.5-1.5-2.5 1.5-2.5-1.5V5a1.5 1.5 0 0 1 1.5-1.5Z" />
       <path d="M9 8h6M9 11.5h6M9 15h3.5" />
+    </>
+  ),
+  requests: (
+    <>
+      <path d="M3 5.5h18v11h-8l-5 4v-4H3z" />
+      <path d="M7.5 9.5h9M7.5 12.5h5.5" />
     </>
   ),
   contracts: (

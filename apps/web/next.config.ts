@@ -12,14 +12,15 @@ const nextConfig: NextConfig = {
         { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
       ],
     },
-    // the quote a client signs (ADR-093): never shown inside another site
-    {
-      source: "/d/:path*",
+    // the quote a client signs (ADR-093) and a client's request (ADR-095): never shown inside
+    // another site
+    ...["/d/:path*", "/demande/:path*"].map((source) => ({
+      source,
       headers: [
         { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         { key: "X-Robots-Tag", value: "noindex" },
       ],
-    },
+    })),
   ],
   partialPrefetching: true,
   turbopack: {

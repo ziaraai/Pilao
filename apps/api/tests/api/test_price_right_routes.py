@@ -91,6 +91,12 @@ CLOSED = {
     "/crm/contracts/{contract_id}/invoices",
     "/crm/projects/{project_id}/time",
     "/crm/projects/{project_id}/invoices",
+    "/crm/requests",  # ADR-095: a request comes with its quote
+    "/crm/requests/settings",
+    "/crm/requests/{offer_id}",
+    "/crm/requests/{offer_id}/files/{file_id}",
+    "/crm/requests/{offer_id}/send",
+    "/crm/requests/{offer_id}/decline",
     "/crm/suppliers",
     "/crm/suppliers/{supplier_id}",
     "/crm/orders",
@@ -299,7 +305,7 @@ def company(
     storage: MemoryStorage,
     reader: PriceModel,  # noqa: F811
 ) -> Company:
-    c = crm_company(make_client, outbox, db, modules=(*ALL, "assistant"))
+    c = crm_company(make_client, outbox, db, modules=(*ALL, "demandes", "assistant"))
     return Company(c, db, queue, make_client, outbox)
 
 
@@ -316,7 +322,14 @@ def routes() -> list[tuple[str, str]]:
 
 
 # the State's register of companies: nothing of the company in it
-OUTSIDE = {"/crm/companies/search", "/companies/lookup", "/companies/search"}
+OUTSIDE = {
+    "/crm/companies/search",
+    "/companies/lookup",
+    "/companies/search",
+    # a client's own page (ADR-095): its address is the key, no account is read there
+    "/client-requests/towns",
+    "/client-requests/{token}",
+}
 # the query of the routes that need one
 QUERY = {
     "/crm/payroll": f"?month={paris_today():%Y-%m}",

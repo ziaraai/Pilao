@@ -6,7 +6,7 @@
  */
 import type { IconName } from "@/components/icon";
 
-export type ModuleKey = "veille" | "reponse" | "crm" | "assistant";
+export type ModuleKey = "veille" | "reponse" | "crm" | "demandes" | "assistant";
 export type WorkspaceKey = "appels-offres" | "crm";
 
 export type NavItem = {
@@ -60,6 +60,14 @@ export const NAV: NavItem[] = [
     icon: "dashboard",
     module: "crm",
     workspace: "crm",
+  },
+  {
+    href: "/crm/demandes",
+    label: "Demandes",
+    icon: "requests",
+    module: "demandes",
+    workspace: "crm",
+    prices: true,
   },
   {
     href: "/crm/planning",
@@ -175,14 +183,24 @@ const WORKSPACES: Record<
 export const DEFAULT_MODULES: string[] = ["veille", "reponse"];
 
 /** The modules of the registry, in its order (lot 4: plan form). */
-export const MODULE_KEYS: string[] = ["veille", "reponse", "crm", "assistant"];
-/** What a new plan has at first: the assistant is ticked on purpose (ADR-069). */
-export const NEW_PLAN_MODULES = MODULE_KEYS.filter((k) => k !== "assistant");
+export const MODULE_KEYS: string[] = [
+  "veille",
+  "reponse",
+  "crm",
+  "demandes",
+  "assistant",
+];
+/** What a new plan has at first: the clients' requests (ADR-095) and the assistant (ADR-069)
+ * are ticked on purpose. */
+export const NEW_PLAN_MODULES = MODULE_KEYS.filter(
+  (k) => k !== "assistant" && k !== "demandes",
+);
 
 const MODULE_NAMES: Record<string, string> = {
   veille: "Veille des annonces",
   reponse: "Réponse aux appels d'offres",
   crm: "CRM",
+  demandes: "Demandes de clients",
   assistant: "Assistant",
 };
 

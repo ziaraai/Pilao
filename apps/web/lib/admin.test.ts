@@ -48,7 +48,7 @@ describe("administration", () => {
     ).toBe("/admin/technique");
   });
 
-  it("has eleven screens, the overview first, the settings last", () => {
+  it("has twelve screens, the overview first, the settings last", () => {
     expect(ADMIN_NAV.map((n) => n.href)).toEqual([
       "/admin",
       "/admin/entreprises",
@@ -56,6 +56,7 @@ describe("administration", () => {
       "/admin/technique",
       "/admin/plateformes",
       "/admin/dce",
+      "/admin/demandes",
       "/admin/avis",
       "/admin/journal",
       "/admin/modules",
@@ -64,9 +65,10 @@ describe("administration", () => {
     ]);
     expect(ADMIN_NAV[4].label).toBe("Plateformes des DCE");
     expect(ADMIN_NAV[5].label).toBe("Tous les DCE");
-    expect(ADMIN_NAV[8].label).toBe("Modules");
-    expect(ADMIN_NAV[9].label).toBe("Formules");
-    expect(ADMIN_NAV[10].label).toBe("Réglages");
+    expect(ADMIN_NAV[6].label).toBe("Demandes de clients");
+    expect(ADMIN_NAV[9].label).toBe("Modules");
+    expect(ADMIN_NAV[10].label).toBe("Formules");
+    expect(ADMIN_NAV[11].label).toBe("Réglages");
   });
 
   it("names the journal's actions in French", () => {

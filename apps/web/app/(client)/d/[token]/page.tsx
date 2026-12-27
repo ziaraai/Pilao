@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -29,6 +29,7 @@ const COPY_TRIES = 20; // the signed copy is made in a few seconds
 
 function ClientQuote() {
   const { token } = useParams<{ token: string }>();
+  const request = useSearchParams().get("retour"); // opened from a request (ADR-095)
   const [quote, setQuote] = useState<QuotePage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<"accept" | "refuse" | "ask" | null>(null);
@@ -96,6 +97,14 @@ function ClientQuote() {
 
   return (
     <div className={`space-y-5 ${open && !form ? "pb-44 sm:pb-32" : "pb-10"}`}>
+      {request && /^[\w-]{20,100}$/.test(request) && (
+        <a
+          href={`/demande/${request}`}
+          className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-navy underline"
+        >
+          ← Mes devis
+        </a>
+      )}
       <Heading quote={quote} token={token} />
       <StateNote quote={quote} token={token} />
       {asked && (

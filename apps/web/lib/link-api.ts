@@ -1,15 +1,19 @@
 /**
  * The pages opened by a personal link, without account (the agent's, ADR-059; a client's quote,
- * ADR-093) call their own public routes: no session, no cookie (`credentials: "omit"`), nothing
- * cached. The token in the address is the only key.
+ * ADR-093; a client's request, ADR-095) call their own public routes: no session, no cookie
+ * (`credentials: "omit"`), nothing cached. The token in the address is the only key.
  */
 import { API_URL, ApiError, validationMessage } from "@/lib/api";
 
 export async function linkApi<T>(
   path: string,
-  options: { method?: string; json?: unknown } = {},
+  options: { method?: string; json?: unknown; form?: FormData } = {},
 ): Promise<T> {
-  const { json, method = json !== undefined ? "POST" : "GET" } = options;
+  const {
+    json,
+    form,
+    method = json !== undefined || form ? "POST" : "GET",
+  } = options;
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -18,7 +22,7 @@ export async function linkApi<T>(
       cache: "no-store",
       headers:
         json !== undefined ? { "Content-Type": "application/json" } : undefined,
-      body: json !== undefined ? JSON.stringify(json) : undefined,
+      body: json !== undefined ? JSON.stringify(json) : form,
     });
   } catch {
     throw noNetwork();
@@ -39,7 +43,8 @@ export async function linkApi<T>(
       "Une erreur est survenue. Réessayez dans un instant.",
     );
   }
-  if (data === null) throw noNetwork(); // cut on the way: every answer has a body
+  if (res.status === 204) return undefined as T;
+  if (data === null) throw noNetwork(); // cut on the way: every other answer has a body
   return data as T;
 }
 

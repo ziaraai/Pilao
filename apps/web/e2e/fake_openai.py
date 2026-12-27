@@ -225,6 +225,30 @@ def old_quote(asked):
                       {"label": "Vitrerie des communs", "unit": "h", "quantity": "4", "unit_price": "32.5", "total": "130"}]}
 
 
+def client_request(asked):
+    """A client's request read (ADR-095): its town not written, a question about what it says."""
+    text = asked if isinstance(asked, str) else asked[0]["text"]
+    return {"covered": True, "trade": "nettoyage_locaux", "title": "Nettoyage d'une école", "postal_code": None,
+            "city": "Saint-Étienne" if "Saint-Étienne" in text else None, "surface": "1 200",
+            "details": ["12 classes", "3 blocs sanitaires"], "schedule": "le soir après 18 h, du lundi au vendredi",
+            "starts_on": None,
+            "services": [{"label": "Entretien des classes et des sanitaires", "times": 5, "per": "week"},
+                         {"label": "Nettoyage des vitres", "times": 2, "per": "year"}],
+            "question": {"text": "Qui fournit les produits et le papier ?", "choices": ["L'entreprise", "Nous"]}}
+
+
+def own_prices(prompt):
+    """What a company already has for each line of a request: its cadence, its service."""
+    listed = lambda tag: re.search(rf"<{tag}>\n(.*?)\n?</{tag}>", prompt, re.S).group(1).splitlines()
+    first = lambda tag, word: next((ln.split(" ·")[0].strip() for ln in listed(tag) if word in ln), None)
+    lines = []
+    for ln in listed("lines"):
+        windows = "vitres" in ln
+        lines.append({"id": ln.split(" ·")[0].strip(), "cadence": None if windows else first("cadences", "classe"),
+                      "service": first("services", "Vitrerie") if windows else None, "past": None})
+    return {"lines": lines}
+
+
 def matrix(prompt):
     sections = re.findall(r'<section id="([^"]+)" title="[^"]*">\n(.*?)\n</section>', prompt, re.S)
     items = []
@@ -374,6 +398,8 @@ class H(BaseHTTPRequestHandler):
         talk = request.get("messages", [])
         answer = (assistant(talk) if len(talk) > 1 and "<question>" in str(talk[1]["content"])
                   else old_quote(prompt) if "devis qu'elle a fait avant" in system
+                  else client_request(prompt) if "sur le site de Pilao" in system
+                  else own_prices(prompt) if "<cadences>" in prompt
                   else ["illisible"] if "document administratif français" in system  # typed by hand
                   else {"ok": True} if '{"ok": true}' in system  # lot 5: a model's trial
                   else review(prompt) if "<commentaire>" in prompt

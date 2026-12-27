@@ -256,6 +256,9 @@ export type AddedRow = {
   keep: boolean;
   /** CRM: the unit cost, for the margin (never on the document). */
   cost?: string;
+  /** Where a proposed price comes from (ADR-095), and whether it needs a look. */
+  note?: string;
+  check?: boolean;
 };
 
 export type AddedLineIn = AddedLine & { keep: boolean };
@@ -288,6 +291,7 @@ export function addedErrors(rows: AddedRow[]): Record<number, string> {
   rows.forEach((r, i) => {
     if (blankRow(r)) return;
     if (!r.label.trim()) errors[i] = "Désignation manquante.";
+    else if (!r.price.trim()) errors[i] = "Donnez votre prix.";
     else if (parseLinePrice(r.price) === null)
       errors[i] = "Prix invalide (ex. : 1 200 ou 1,50).";
     else if (isDiscount(r) && r.keep)

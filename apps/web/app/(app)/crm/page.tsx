@@ -24,6 +24,7 @@ const TODO_LABELS: Record<
   quote_accepted: { label: "Devis signé", tone: "ok" },
   quote_refused: { label: "Devis refusé", tone: "danger" },
   quote_question: { label: "Question du client", tone: "warning" },
+  client_request: { label: "Demande d'un client", tone: "ok" },
   won_without_contract: { label: "Marché gagné", tone: "info" },
   visit_not_clocked: { label: "Passage non pointé", tone: "danger" },
   visit_without_agent: { label: "Passage sans agent", tone: "warning" },

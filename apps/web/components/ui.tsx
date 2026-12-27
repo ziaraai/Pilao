@@ -1,7 +1,6 @@
 import type {
   ButtonHTMLAttributes,
   ComponentProps,
-  InputHTMLAttributes,
   ReactNode,
   SelectHTMLAttributes,
 } from "react";
@@ -127,7 +126,7 @@ export function controlClass(extra = ""): string {
   return `${controlBase} ${sized ? "" : "w-full"} ${extra}`.trim();
 }
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+export function Input(props: ComponentProps<"input">) {
   return <input {...props} className={controlClass(props.className)} />;
 }
 

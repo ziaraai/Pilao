@@ -276,6 +276,7 @@ const BRIEF_ICONS: Record<string, IconName> = {
   quote_accepted: "quotes",
   quote_refused: "quotes",
   quote_question: "quotes",
+  client_request: "requests",
   contract_notice: "contracts",
   won_without_contract: "contracts",
   order_late: "orders",
