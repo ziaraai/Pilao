@@ -256,7 +256,8 @@ def _shown(used: list[tuple[str, ToolOut]]) -> list[CardOut]:
 
 def _screen(used: list[tuple[str, ToolOut]], wanted: bool) -> str | None:
     for name, out in reversed(used):
-        if out.ok and out.open and (name not in _LOOKS or wanted):
+        half = "fait" in out.facts  # written, and shown while the next step waits for a yes
+        if (out.ok or half) and out.open and (name not in _LOOKS or wanted):
             return out.open
     return None
 
@@ -377,8 +378,8 @@ def _steps(
 
     if allowed is not None and allowed.tool:  # « oui »: done at once, then told by the model
         # « ce devis » is the one shown under the question, whatever screen is open since
-        deed = Call(tool=allowed.tool, args=dict(allowed.args or {}))
-        asked = run([deed], replace(ask, page=None))
+        tool, args = consent.deed(allowed)
+        asked = run([Call(tool=tool, args=args)], replace(ask, page=None))
         if asked is not None:
             return asked, False, used
     while True:

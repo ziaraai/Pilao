@@ -13,6 +13,7 @@ from app.domain.assistant import duration, euros, long_day, percent
 from app.schemas.crm import ContractOut, CrmQuoteOut
 from app.schemas.crm_billing import InvoiceOut
 from app.schemas.crm_execution import VisitOut
+from app.schemas.crm_logistics import SupplierOut
 from app.schemas.crm_search import SearchItemOut, SearchKind
 from app.schemas.quote_page import ClientAnswerOut
 from app.services import (
@@ -24,6 +25,7 @@ from app.services import (
     crm_orders,
     crm_projects,
     crm_quotes,
+    crm_suppliers,
     crm_visits,
 )
 from app.services.assistant.asker import PRICED, Asker
@@ -273,6 +275,23 @@ def _product(ask: Asker, item: SearchItemOut) -> Facts:
     )
 
 
+def supplier_facts(s: SupplierOut) -> Facts:
+    return said(
+        nom=s.name,
+        contact=s.contact_name,
+        telephone=s.phone,
+        email=s.email,
+        delai_de_livraison=f"{s.delay_days} jours" if s.delay_days is not None else None,
+        note=s.note,
+        commandes=s.orders or None,
+    )
+
+
+def _supplier(ask: Asker, item: SearchItemOut) -> Facts:
+    supplier = crm_suppliers.get_supplier(ask.db, item.id)
+    return supplier_facts(crm_suppliers.one_supplier(ask.db, supplier))
+
+
 def _read_quote(ask: Asker, item: SearchItemOut) -> Facts:
     return quote_facts(crm_quotes.one_quote(ask.db, item.id))
 
@@ -295,6 +314,7 @@ _READ: dict[SearchKind, Callable[[Asker, SearchItemOut], Facts]] = {
     "bid": _bid,
     "agent": _agent,
     "product": _product,
+    "supplier": _supplier,
 }
 
 

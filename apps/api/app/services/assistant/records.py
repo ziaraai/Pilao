@@ -42,6 +42,7 @@ NAMES: dict[SearchKind, str] = {
     "bid": "dossier",
     "agent": "agent",
     "product": "article",
+    "supplier": "fournisseur",
 }
 
 

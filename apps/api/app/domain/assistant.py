@@ -159,6 +159,8 @@ _FILLER = frozenset(
         "contrats",
         "commande",
         "commandes",
+        "fournisseur",
+        "fournisseurs",
         "dossier",
         "dossiers",
         "consultation",
@@ -238,6 +240,7 @@ _KINDS = {
     "bid": ("dossier", "dossiers", "consultation", "appel d offres", "appel d offre"),
     "agent": ("agent", "agents", "salarie"),
     "product": ("article", "articles", "produit", "produits"),
+    "supplier": ("fournisseur", "fournisseurs"),
 }
 
 

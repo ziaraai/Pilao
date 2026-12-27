@@ -41,6 +41,10 @@ def orders(c: TestClient) -> list[dict[str, Any]]:
     return list(c.get("/crm/orders").json())
 
 
+def counts(order: dict[str, Any], what: str = "quantity") -> list[Decimal]:
+    return [Decimal(str(x[what])) for x in order["lines"]]
+
+
 # ---------- the suppliers ------------------------------------------------------------------
 
 
@@ -128,16 +132,14 @@ def test_an_order_is_written_then_placed_after_the_yes(
     out = use(c, "write_order", conversation, **said)
     (order,) = orders(c)
     assert order["status"] == "draft" and order["total_ht_cents"] == 20 * 450 + 3 * 650
-    lines = [(x["label"], x["product_id"], x["supplier_ref"], x["quantity"]) for x in order["lines"]]
-    assert lines == [("Sac poubelle 90 l", bags, "SP90", "20"), ("Gants nitrile", None, None, "3")]
+    lines = [(x["label"], x["product_id"], x["supplier_ref"]) for x in order["lines"]]
+    assert lines == [("Sac poubelle 90 l", bags, "SP90"), ("Gants nitrile", None, None)]
+    assert counts(order) == [20, 3]
     # written, shown on the screen, and one question: is it placed?
     assert "brouillon" in out["facts"]["fait"] and out["open"] == f"/crm/commandes/{order['id']}"
     assert out["facts"]["a_demander"] == "Je passe la commande à Hygiène Pro (109,50 € HT) ?"
-    says(db, conversation)
-    placed = c.post(
-        "/assistant/messages", json={"text": "oui", "conversation_id": conversation}
-    )
-    assert placed.status_code in (200, 503)  # the deed is done before the model says a word
+    # the yes places it before the model says a word
+    c.post("/assistant/messages", json={"text": "oui", "conversation_id": conversation})
     (order,) = orders(c)
     assert order["status"] == "ordered" and order["number"].startswith("BC-")
 
@@ -210,6 +212,7 @@ def test_an_unknown_supplier_is_created_with_the_order_after_the_yes(
         "lines": [{"article": "Ramette A4", "quantity": 5, "price_euros": 4}],
     }
     conversation = talk(c)
+    says(db, conversation, "Commande 5 ramettes A4 à 4 euros chez Papeterie du Rhône")
     asked = use(c, "write_order", conversation, **said)
     assert "Papeterie du Rhône" in asked["facts"]["a_demander"]
     assert asked["facts"]["a_demander"].endswith("?")
@@ -273,10 +276,8 @@ def test_a_draft_is_corrected(c: TestClient) -> None:
         ],
     )
     (order,) = orders(c)
-    assert [(x["label"], x["quantity"]) for x in order["lines"]] == [
-        ("Sac poubelle 90 l", "30"),
-        ("Éponge", "6"),
-    ]
+    assert [x["label"] for x in order["lines"]] == ["Sac poubelle 90 l", "Éponge"]
+    assert counts(order) == [30, 6]
     assert out["facts"]["a_demander"] == "Je passe la commande à Hygiène Pro (141,00 € HT) ?"
 
 
@@ -308,7 +309,7 @@ def test_a_delivery_in_part_then_the_rest_never_comes(c: TestClient, db: Session
     assert "12" in question and "Sac poubelle" in question
     (order,) = orders(c)
     assert order["status"] == "partial"
-    assert [x["received_qty"] for x in order["lines"]] == ["12", "0"]
+    assert counts(order, "received_qty") == [12, 0]
     assert Decimal(str(product(c, bags)["stock_qty"])) == 12
     over = use(
         c,
@@ -334,7 +335,7 @@ def test_a_reception_is_corrected(c: TestClient, db: Session) -> None:
         lines=[{"article": "sac", "quantity": 18}],
     )
     assert out["ok"], out
-    assert orders(c)[0]["lines"][0]["received_qty"] == "18"
+    assert counts(orders(c)[0], "received_qty") == [18]
     assert Decimal(str(product(c, bags)["stock_qty"])) == 18
 
 

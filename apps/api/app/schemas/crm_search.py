@@ -13,7 +13,16 @@ From = Annotated[date | None, Query(alias="from")]
 To = Annotated[date | None, Query(alias="to")]
 
 SearchKind = Literal[
-    "client", "contract", "project", "quote", "invoice", "order", "bid", "agent", "product"
+    "client",
+    "contract",
+    "project",
+    "quote",
+    "invoice",
+    "order",
+    "bid",
+    "agent",
+    "product",
+    "supplier",
 ]
 
 

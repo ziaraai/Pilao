@@ -28,6 +28,7 @@ from app.services import (
     crm_quotes,
     crm_stats,
     crm_stock,
+    crm_suppliers,
     crm_visits,
     dashboard,
     pricing,
@@ -53,6 +54,7 @@ from app.services.assistant import (
     quote_files,
     reminders,
     sending,
+    supplies,
     tender_acts,
     visits,
     web,
@@ -63,6 +65,7 @@ from app.services.assistant.facts import (
     facts_of,
     quantity,
     said,
+    supplier_facts,
     unit_price,
     visit_facts,
 )
@@ -76,7 +79,7 @@ from app.services.assistant.records import (
     refused,
 )
 from app.services.crm_clients import BID_NAMES, CONTRACT_NAMES, STAGE_NAMES
-from app.services.crm_search import CLIENT_KINDS, ORDER_NAMES, PROJECT_NAMES
+from app.services.crm_search import CLIENT_KINDS, ORDER_NAMES, PROJECT_NAMES, by_kind
 from app.services.documents import PARIS
 
 logger = logging.getLogger("pilao.assistant")
@@ -194,8 +197,8 @@ _LISTS: dict[str, _List] = {
             "individual": ("particuliers", "particulier"),
         },
     ),
-    # the dossiers' page keeps no filter in its address
     "bid": _List("/dossiers", {k: ("", name) for k, name in BID_NAMES.items()}),
+    "supplier": _List(supplies.SCREEN, {}),
 }
 
 
@@ -361,6 +364,14 @@ def _bids(ask: Asker, a: arg.Listing, q: str | None) -> tuple[list[_Row], dict[s
     return rows, {}
 
 
+def _suppliers(ask: Asker, _: arg.Listing, q: str | None) -> tuple[list[_Row], dict[str, Any]]:
+    known = {s.id: s for s in crm_suppliers.list_suppliers(ask.db, False)}
+    return [
+        _Row(card(i), said(ref=f"r-{i.id.hex[:8]}", **supplier_facts(known[i.id])))
+        for i in by_kind(ask.db, "supplier", q or "")
+    ], {}
+
+
 _ROWS: dict[str, Callable[..., tuple[list[_Row], dict[str, Any]]]] = {
     "quote": _quotes,
     "invoice": _invoices,
@@ -369,7 +380,9 @@ _ROWS: dict[str, Callable[..., tuple[list[_Row], dict[str, Any]]]] = {
     "order": _orders,
     "client": _clients,
     "bid": _bids,
+    "supplier": _suppliers,
 }
+_WHOLE = frozenset({"bid", "supplier"})  # their page keeps no filter in its address
 # the lists whose rows have a date: the others would give everything for « ce mois-ci »
 _DATED = frozenset({"quote", "invoice", "project", "order", "bid"})
 
@@ -388,7 +401,7 @@ def list_records(ask: Asker, args: arg.Listing) -> ToolOut:
     words = said_words(args.words) if args.words else None
     rows, totals = _ROWS[args.kind](ask, args, words)
     shown = rows[:ROWS]
-    if args.kind == "bid":
+    if args.kind in _WHOLE:
         href = known.path
     else:
         href = _address(
@@ -873,9 +886,23 @@ TOOLS: dict[str, Tool] = {
         crm_acts.change_invoice,
         _money,
     ),
+    "change_supplier": Tool(
+        "Un fournisseur : créer sa fiche, la compléter ou la corriger, l'archiver.",
+        arg.SupplierChange,
+        supplies.change_supplier,
+        _money,
+    ),
+    "write_order": Tool(
+        "Écrire un bon de commande à un fournisseur, tout en un appel : ses articles, quantités "
+        "et prix (ceux du stock sont connus) ; ou corriger un brouillon. Pilao demande lui-même "
+        "s'il faut créer le fournisseur, puis s'il faut passer la commande.",
+        arg.NewOrder,
+        supplies.write_order,
+        _money,
+    ),
     "change_order": Tool(
-        "Les commandes aux fournisseurs : préparer ce qui manque au stock, passer une commande, "
-        "la noter reçue, l'annuler, supprimer un brouillon.",
+        "Faire avancer une commande : préparer ce qui manque au stock, la passer, noter ce qui "
+        "est arrivé, la clore, l'annuler, changer sa date, supprimer un brouillon.",
         arg.OrderStep,
         crm_acts.change_order,
         _money,

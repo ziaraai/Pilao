@@ -4,6 +4,7 @@ question: the model cannot answer it in their place."""
 
 import hashlib
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 
@@ -15,6 +16,7 @@ from app.services.assistant.asker import Asker
 _FRESH = timedelta(minutes=15)  # a yes said later is about something else
 AGAIN = "La personne dit oui : rappelez cet outil avec les mêmes informations."
 _KEY = "accord"  # in the facts of the question: what the yes is for
+_DEED = "a_lancer"  # the tool that yes runs, when it is not the one that asked
 
 
 def _code(key: tuple[object, ...]) -> str:
@@ -65,6 +67,23 @@ def first(ask: Asker, wording: str, *deed: object, **more: object) -> ToolOut | 
         ask.db.flush()
         return None
     return ToolOut(ok=False, facts={"a_demander": wording, "si_oui": AGAIN, **more, _KEY: code})
+
+
+def hand_over(out: ToolOut, tool: str, **args: object) -> ToolOut:
+    """A question whose yes runs another tool: an order is written, then it is placed."""
+    if question(out) is None:
+        return out
+    again = f"La personne dit oui : appelez {tool} avec {args}."
+    facts = out.facts | {"si_oui": again, _DEED: {"tool": tool, "args": args}}
+    return out.model_copy(update={"facts": facts})
+
+
+def deed(asked: AssistantEntry) -> tuple[str, dict[str, Any]]:
+    """What the yes to this question runs."""
+    other = (asked.facts or {}).get(_DEED)
+    if other:
+        return str(other["tool"]), dict(other["args"])
+    return asked.tool or "", dict(asked.args or {})
 
 
 def question(out: ToolOut) -> str | None:

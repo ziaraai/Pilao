@@ -44,7 +44,7 @@ def _ask(asked: str | list[str], **more: Any) -> ToolOut:
     return ToolOut(ok=False, facts={"a_demander": asked, **more})
 
 
-def _mark(ask: Asker, entity: str, entity_id: uuid.UUID, title: str) -> None:
+def mark(ask: Asker, entity: str, entity_id: uuid.UUID, title: str) -> None:
     """The company's own journal keeps who asked for it, after the conversation is erased."""
     ask.db.add(
         AuditLog(
@@ -215,7 +215,7 @@ def draft_quote(ask: Asker, args: DraftQuote) -> ToolOut:
     title = args.title or ", ".join(dict.fromkeys(x.label for x in lines))
     data = CrmQuoteIn(client_id=picked.one.id, title=title[:300], lines=lines)
     made = crm_quotes.create_quote(ask.db, ask.user, data, ask.queue, by_assistant=True)
-    _mark(ask, "quote", made.id, title[:300])
+    mark(ask, "quote", made.id, title[:300])
     ask.db.commit()
     return _quote_made(made, checks)
 
@@ -255,7 +255,7 @@ def _invoice_card(ask: Asker, invoice: CrmInvoice, already: bool = False) -> Too
 
 def _made(ask: Asker, invoice: CrmInvoice) -> ToolOut:
     invoice.by_assistant = True
-    _mark(ask, "crm_invoice", invoice.id, invoice.title)
+    mark(ask, "crm_invoice", invoice.id, invoice.title)
     ask.db.commit()
     return _invoice_card(ask, invoice)
 

@@ -29,7 +29,7 @@ def _go_on(_: Next) -> None:
 
 
 # made of prices, a quote given as a file included
-PRICED: frozenset[str] = frozenset({"quote", "invoice", "order", "import"})
+PRICED: frozenset[str] = frozenset({"quote", "invoice", "order", "import", "share", "supplier"})
 
 
 @dataclass(frozen=True)
@@ -108,4 +108,6 @@ class Asker:
             out.append("bid")
         if self.crm:
             out += ["agent", "product"]
+            if self.prices:
+                out.append("supplier")
         return out

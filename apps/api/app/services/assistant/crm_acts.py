@@ -3,24 +3,35 @@ with their refusals. What can be undone is done at once and told; what is final 
 a credit note, a deletion) waits for their « oui »."""
 
 import uuid
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any
 
 from app.core.errors import ApiError
 from app.db.models import CrmClient
-from app.domain.assistant import euros, long_day, number_said
-from app.domain.crm import normalize_name
+from app.domain.assistant import euros, long_day, number_said, said_words
+from app.domain.crm import matches, normalize_name
 from app.domain.crm_billing import round_cents
+from app.domain.page_search import stems
 from app.schemas.assistant import CardOut, ToolOut
 from app.schemas.crm import ContractIn, QuoteCopyIn, StageIn
 from app.schemas.crm_billing import MarkSentIn, PaymentIn
 from app.schemas.crm_execution import AgentIn, ProductIn, ProjectIn
-from app.schemas.crm_logistics import AdjustIn, CountIn, ReceiveIn, ReceiveLineIn
+from app.schemas.crm_logistics import (
+    AdjustIn,
+    CountIn,
+    OrderOut,
+    OrderTermsIn,
+    ReceivedIn,
+    ReceiveIn,
+    ReceiveLineIn,
+)
 from app.schemas.crm_search import SearchItemOut, SearchKind
 from app.services import (
     crm_contracts,
     crm_invoice_mail,
     crm_invoices,
+    crm_order_files,
     crm_orders,
     crm_projects,
     crm_quotes,
@@ -239,6 +250,84 @@ def _prepared(ask: Asker) -> ToolOut:
     )
 
 
+def _counted(
+    ask: Asker, order: OrderOut, args: arg.OrderStep
+) -> dict[uuid.UUID, Decimal] | ToolOut:
+    """The lines of the order named, with the quantity said for each."""
+    counts: dict[uuid.UUID, Decimal] = {}
+    for given in args.lines:
+        at = line_named([x.label for x in order.lines], given.article)
+        if at is None:
+            names = ", ".join(x.label for x in order.lines[:10])
+            return asks(f"« {given.article} » : quelle ligne de la commande ? {names}")
+        if args.step == "correct" and not _heard(ask, given.quantity):
+            return asks(f"« {order.lines[at].label} » : combien ?")
+        counts[order.lines[at].id] = given.quantity
+    if args.step == "correct" and not counts:
+        return asks("Quel article corriger, et combien en avez-vous reçu ?")
+    return counts
+
+
+def _arrived(
+    ask: Asker,
+    item: SearchItemOut,
+    named: str,
+    order: OrderOut,
+    counts: dict[uuid.UUID, Decimal],
+) -> ToolOut:
+    """A delivery in part: only what came, never more than what was still to come."""
+    told = []
+    for line in order.lines:
+        came = counts.get(line.id)
+        if not came:
+            continue
+        left = Decimal(line.quantity) - Decimal(line.received_qty)
+        if came > left:
+            return asks(
+                f"« {line.label} » : il en reste {quantity(left)} à recevoir. Combien ?", item
+            )
+        told.append(f"{line.label} × {quantity(came)}")
+    if not told:
+        return asks("Qu'est-ce qui est arrivé, et combien ?", item)
+    question = f"Arrivé pour {named} : {', '.join(told)}. Je le note ?"
+    waits = _sure(ask, item, question, "received", *told)
+    if waits is not None:
+        return waits
+    lines = [ReceiveLineIn(line_id=k, quantity=q) for k, q in counts.items() if q > 0]
+    now = crm_orders.receive(ask.db, ask.user, item.id, ReceiveIn(lines=lines))
+    text = "Réception notée : le stock est à jour."
+    still = [
+        f"{x.label} × {quantity(Decimal(x.quantity) - Decimal(x.received_qty))}"
+        for x in now.lines
+        if Decimal(x.received_qty) < Decimal(x.quantity)
+    ]
+    return done(ask, "order", item.id, text, encore_attendu=still or None)
+
+
+def _corrected(ask: Asker, item: SearchItemOut, counts: dict[uuid.UUID, Decimal]) -> ToolOut:
+    for line_id, number in counts.items():
+        data = ReceivedIn(received_qty=number)
+        crm_orders.correct_received(ask.db, ask.user, item.id, line_id, data)
+    return done(ask, "order", item.id, "Réception corrigée : le stock aussi.")
+
+
+def _terms(ask: Asker, item: SearchItemOut, order: OrderOut, args: arg.OrderStep) -> ToolOut:
+    if args.day is None and args.note is None:
+        return asks("Quelle nouvelle date de livraison, ou quelle note ?", item)
+    data = OrderTermsIn(expected_on=args.day or order.expected_on, note=args.note or order.note)
+    crm_orders.set_terms(ask.db, ask.user, item.id, data, ask.queue)
+    when = long_day(data.expected_on)
+    return done(ask, "order", item.id, "C'est écrit sur la commande.", attendue_le=when)
+
+
+def line_named(labels: Sequence[str], words: str) -> int | None:
+    """The line of an order the words name; None for none, or for several."""
+    exact = [n for n, x in enumerate(labels) if normalize_name(x) == normalize_name(words)]
+    wanted = " ".join(stems(said_words(words) or words))
+    found = exact or [n for n, x in enumerate(labels) if wanted and matches(wanted, [x])]
+    return found[0] if len(found) == 1 else None
+
+
 def change_order(ask: Asker, args: arg.OrderStep) -> ToolOut:
     if args.step == "prepare":
         return _prepared(ask)
@@ -250,9 +339,22 @@ def change_order(ask: Asker, args: arg.OrderStep) -> ToolOut:
     order = crm_orders.one_order(ask.db, item.id)
     named = f"la commande {order.number or ''} à {order.supplier.name}".replace("  ", " ")
     amount = f"{euros(order.total_ht_cents)} HT"
+    if args.step == "edit":
+        return _terms(ask, item, order, args)
+    if args.step == "sent":
+        crm_order_files.ordered_other(ask.db, ask.user, item.id)
+        return done(ask, "order", item.id, "Notée comme commandée autrement que par Pilao.")
+    counts = _counted(ask, order, args)
+    if isinstance(counts, ToolOut):
+        return counts.model_copy(update={"cards": [card(item)]})
+    if args.step == "correct":
+        return _corrected(ask, item, counts)
+    if args.step == "received" and counts:
+        return _arrived(ask, item, named, order, counts)
     deeds = {
         "place": f"Je passe {named} ({amount}) ?",
         "received": f"Tout est arrivé pour {named} : j'ajoute le reste au stock ?",
+        "close": f"Je clos {named} : le reste ne viendra pas ?",
         "cancel": f"J'annule {named} ({amount}) ?",
         "delete": f"Je supprime ce brouillon : {named} ({amount}) ?",
     }
@@ -270,6 +372,9 @@ def change_order(ask: Asker, args: arg.OrderStep) -> ToolOut:
             raise ApiError(409, "nothing_left", "Il ne reste rien à recevoir sur cette commande.")
         crm_orders.receive(ask.db, ask.user, item.id, ReceiveIn(lines=lines))
         return done(ask, "order", item.id, "Commande reçue en entier : le stock est à jour.")
+    if args.step == "close":
+        crm_orders.close(ask.db, ask.user, item.id)
+        return done(ask, "order", item.id, "Commande close : le reste n'est plus attendu.")
     if args.step == "cancel":
         crm_orders.cancel(ask.db, ask.user, item.id)
         return done(ask, "order", item.id, "Commande annulée.")

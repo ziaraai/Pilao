@@ -318,6 +318,18 @@ def new_draft(db: Session, user: User, data: OrderNewIn) -> OrderOut:
     return order_out(db, order, today)
 
 
+def write_draft(db: Session, user: User, data: OrderIn) -> OrderOut:
+    """A draft with its lines, at once; the address and the date proposed when none is given."""
+    supplier = usable_supplier(db, data.supplier_id)
+    project = _check_project(db, data.destination, data.project_id)
+    order = _draft_row(db, user, supplier, project, paris_today())
+    proposed = {
+        "delivery_address": data.delivery_address or order.delivery_address,
+        "expected_on": data.expected_on or order.expected_on,
+    }
+    return update_draft(db, user, order.id, data.model_copy(update=proposed))
+
+
 def _draft_only(order: CrmOrder) -> None:
     if order.status != "draft":
         raise ApiError(409, "order_placed", ORDER_PLACED)

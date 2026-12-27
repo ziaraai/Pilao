@@ -19,7 +19,7 @@ from app.schemas.crm_search import SearchKind
 from app.schemas.vault import Kind as PaperKind
 
 Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-ListKind = Literal["quote", "invoice", "contract", "project", "order", "client", "bid"]
+ListKind = Literal["quote", "invoice", "contract", "project", "order", "client", "bid", "supplier"]
 Day = Annotated[date, Field(description="AAAA-MM-JJ")]
 WHAT = (
     "Les mots de l'utilisateur (« Dupont »), un numéro, la référence courte r-… d'une fiche, ou "
@@ -687,12 +687,83 @@ class InvoiceStep(Arguments):
         return _number(value)
 
 
+class ArticleCount(Arguments):
+    article: Words
+    quantity: Decimal = Field(ge=0, le=Decimal(10**6))
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+
 class OrderStep(Arguments):
-    step: Literal["prepare", "place", "received", "cancel", "delete"] = Field(
+    step: Literal[
+        "prepare", "place", "received", "correct", "close", "sent", "edit", "cancel", "delete"
+    ] = Field(
         description="prepare : préparer les commandes de ce qui manque au stock ; place : la "
-        "passer ; received : tout est arrivé ; cancel ; delete : supprimer un brouillon."
+        "passer ; received : arrivée, en entier ou les lines données ; correct : corriger ce qui "
+        "est noté reçu ; close : le reste ne viendra pas ; sent : commandée autrement que par "
+        "Pilao ; edit : sa date ou sa note ; cancel ; delete : supprimer un brouillon."
     )
     what: Words | None = Field(default=None, description="La commande. " + WHAT)
+    lines: Annotated[list[ArticleCount], Field(max_length=50)] = []
+    day: Day | None = Field(default=None, description="edit : la livraison souhaitée.")
+    note: Text | None = None
+
+    @field_validator("lines", mode="before")
+    @classmethod
+    def _none(cls, value: object) -> object:
+        return [] if value is None else value
+
+
+class OrderItem(Arguments):
+    article: Words = Field(description="L'article, avec les mots de la personne.")
+    quantity: Decimal | None = Field(default=None, gt=0, le=Decimal(10**6))
+    unit: Words | None = Field(default=None, description="rouleau, bidon, boîte… si c'est dit.")
+    price_euros: Decimal | None = Field(
+        default=None,
+        ge=0,
+        le=Decimal(10**5),
+        description="Le prix HT, seulement s'il est dicté ; 0 si la personne ne le connaît pas.",
+    )
+    remove: Yes = Field(default=False, description="true : retirer cette ligne du brouillon.")
+
+    @field_validator("quantity", "price_euros", mode="before")
+    @classmethod
+    def _comma(cls, value: object) -> object:
+        return _number(value)
+
+
+class NewOrder(Arguments):
+    supplier: Words | None = Field(default=None, description="Le fournisseur, s'il est dit.")
+    lines: Annotated[list[OrderItem], Field(max_length=50)] = []
+    order: Words | None = Field(
+        default=None, description="Un bon en brouillon à corriger, au lieu d'un nouveau."
+    )
+    project: Words | None = Field(
+        default=None, description="Le chantier où livrer, si c'est dit ; sinon au dépôt."
+    )
+    day: Day | None = Field(default=None, description="La livraison souhaitée.")
+    note: Text | None = None
+
+    @field_validator("lines", mode="before")
+    @classmethod
+    def _none(cls, value: object) -> object:
+        return [] if value is None else value
+
+
+class SupplierChange(Arguments):
+    step: Literal["create", "edit", "archive"]
+    what: Words = Field(description="Le fournisseur ; create : le nom à lui donner.")
+    name: Words | None = Field(default=None, description="edit : son nouveau nom.")
+    contact_name: Words | None = None
+    phone: Words | None = None
+    email: Words | None = None
+    delay_days: int | None = Field(
+        default=None, ge=0, le=365, description="Son délai de livraison, en jours."
+    )
+    note: Text | None = None
 
 
 class StockChange(Arguments):

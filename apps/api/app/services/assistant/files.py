@@ -150,16 +150,16 @@ def signed_quote(ask: Asker, what: str) -> ToolOut:
         known = " ".join(x for x in (why, out.facts.get("a_savoir")) if x)
         return out.model_copy(update={"facts": out.facts | {"a_savoir": known}})
     when = link.answered_at.astimezone(PARIS).date() if link.answered_at else None
-    why = None
+    note: str | None = None
     if link.signed_file_id is None:
-        why = "La copie signée se prépare : voici la page du devis."
+        note = "La copie signée se prépare : voici la page du devis."
     elif link.file_id != quote.file_id:
-        why = "Le devis a changé depuis : c'est la version que le client a signée."
+        note = "Le devis a changé depuis : c'est la version que le client a signée."
     facts = said(
         fichier_ouvert=f"le devis signé « {item.title} »",
         detail=item.detail,
         signature=f"signé par {link.signer_name}" + (f" le {written_day(when)}" if when else ""),
-        a_savoir=why,
+        a_savoir=note,
     )
     where = page_of(link.signed_file_id) if link.signed_file_id else item.href
     return ToolOut(ok=True, facts=facts, open=where, cards=[card(item)])

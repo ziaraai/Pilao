@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Quote
 from app.domain import assistant
 from tests.api.crm_helpers import Factory, crm_company, new_client, public_client
-from tests.api.test_assistant_tools import ALL, talk, use
+from tests.api.test_assistant_tools import ALL, use
 from tests.api.test_crm_quotes import lump, new_quote, stage
 from tests.api.test_price_right import colleague_of
 from tests.api.test_quote_page import CLIENT, YES, RealPdf, mailed

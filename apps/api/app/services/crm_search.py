@@ -143,6 +143,14 @@ def _products(db: Session, q: str) -> Iterator[SearchItemOut]:
             yield _item("product", p.id, p.name, _line("Article", p.storage), href)
 
 
+def _suppliers(db: Session, q: str) -> Iterator[SearchItemOut]:
+    rows = db.scalars(select(CrmSupplier).where(CrmSupplier.archived_at.is_(None))).all()
+    for s in sorted(rows, key=lambda s: normalize_name(s.name)):
+        if matches(q, [s.name, s.contact_name]):
+            href = f"/crm/commandes?onglet=fournisseurs&fournisseur={s.id}"
+            yield _item("supplier", s.id, s.name, _line("Fournisseur", s.contact_name), href)
+
+
 def by_kind(db: Session, kind: SearchKind, q: str) -> Iterator[SearchItemOut]:
     """The records of one kind holding every word of ``q`` (all of them for an empty ``q``)."""
     if kind in ("contract", "project", "quote", "invoice"):
@@ -160,13 +168,14 @@ def by_kind(db: Session, kind: SearchKind, q: str) -> Iterator[SearchItemOut]:
         "bid": _bids,
         "agent": _agents,
         "product": _products,
+        "supplier": _suppliers,
     }
     return plain[kind](db, q)
 
 
 def search(db: Session, org: Organization, user: User, q: str | None, limit: int) -> SearchOut:
     """The records holding every word of ``q``, ``limit`` of each kind at most, in the order a
-    person looks for them. Without the prices: neither quote, invoice nor order."""
+    person looks for them. Without the prices: neither quote, invoice, order nor supplier."""
     if not normalize_name(q or ""):
         return SearchOut(items=[], more=[])
     assert q is not None
@@ -176,6 +185,8 @@ def search(db: Session, org: Organization, user: User, q: str | None, limit: int
     if has_module(org, "reponse"):
         kinds.append("bid")
     kinds += ["agent", "product"]
+    if user.can_see_prices:
+        kinds.append("supplier")
     items: list[SearchItemOut] = []
     more: list[SearchKind] = []
     for kind in kinds:
