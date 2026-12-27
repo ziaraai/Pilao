@@ -20,7 +20,7 @@ from app.domain.assistant import storable
 from app.domain.form_lines import AMOUNT, VAT_RATE, euro_cents, hint, profile_change, rate_bp
 from app.domain.memoir_checks import marker_key
 from app.exports.commitment_fill import money, percent
-from app.exports.dc_forms import FORMS
+from app.exports.dc_forms import FORMS, is_turnover
 from app.exports.docx_builder import Line
 from app.schemas.profile import CompanyIn
 from app.services import missing
@@ -55,9 +55,13 @@ def lines_of(doc: GeneratedDocument) -> list[Line]:
     return [Line(**{**line, "options": tuple(line["options"])}) for line in stored]
 
 
+def is_amount(key: str) -> bool:
+    """The amount of the offer, or the turnover: not for an account without the prices."""
+    return key == AMOUNT_KEY or is_turnover(key)
+
+
 def shown_lines(doc: GeneratedDocument, sees_prices: bool) -> list[Line]:
-    """Without the amount of the offer for an account that does not see the prices (ADR-066)."""
-    return [line for line in lines_of(doc) if sees_prices or line.key != AMOUNT_KEY]
+    return [line for line in lines_of(doc) if sees_prices or not is_amount(line.key)]
 
 
 def all_lines(
@@ -114,7 +118,7 @@ def _file_in_profile(
     billing = {k: str(v) for k, v in change.items() if k in ("capital", "registry")}
     if billing:
         save_identity(db, user, billing)
-    revenues = {k: v for k, v in change.items() if k.startswith("revenue_")}
+    revenues = {k: v for k, v in change.items() if k.startswith(("revenue_", "activity_"))}
     if revenues:
         profile = get_or_create_profile(db, org)
         for field, cents in revenues.items():
@@ -149,7 +153,7 @@ def fill(
     for doc, asked in asked_in:
         if doc.kind not in FORMS:  # the buyer's act: what it asks is known once it is filled
             lines = asked | lines
-    if AMOUNT_KEY in {s.key for s in said} and not user.can_see_prices:
+    if any(is_amount(s.key) for s in said) and not user.can_see_prices:
         raise prices_hidden()
     if any(s.key not in lines for s in said):
         raise ApiError(404, "unknown_line", GONE)

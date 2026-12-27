@@ -16,6 +16,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     Text,
     Time,
     UniqueConstraint,
@@ -35,11 +36,18 @@ class CrmAgent(IdMixin, TimestampMixin, OrgScoped, Base):
     """A person of the team; its personal link opens its visits on a phone, without account."""
 
     __tablename__ = "crm_agents"
-    __table_args__ = (CheckConstraint("hourly_cost_cents > 0", name="hourly_cost"),)
+    __table_args__ = (
+        CheckConstraint("hourly_cost_cents > 0", name="hourly_cost"),
+        CheckConstraint(
+            "contract_type is null or contract_type in ('cdi','cdd','temp','apprentice')",
+            name="contract_type",
+        ),
+    )
 
     name: Mapped[str] = mapped_column(Text, nullable=False)
     phone: Mapped[str | None] = mapped_column(Text)
     qualification: Mapped[str | None] = mapped_column(Text)
+    contract_type: Mapped[str | None] = mapped_column(Text)  # counted in the profile (ADR-099)
     hourly_cost_cents: Mapped[int | None] = mapped_column(Integer)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # only the hash of the link's token is kept (like the password links)
@@ -57,6 +65,7 @@ class CrmProduct(IdMixin, TimestampMixin, OrgScoped, Base):
         CheckConstraint("kind in ('product','equipment')", name="kind"),
         CheckConstraint("alert_qty is null or alert_qty >= 0", name="alert_qty"),
         CheckConstraint("reorder_qty is null or reorder_qty > 0", name="reorder_qty"),
+        CheckConstraint("ownership is null or ownership in ('owned','rented')", name="ownership"),
     )
 
     name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -78,6 +87,19 @@ class CrmProduct(IdMixin, TimestampMixin, OrgScoped, Base):
     )
     alert_qty: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     reorder_qty: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    # what a buyer asks about it (ADR-099): the profile takes it from here
+    brand: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    usage: Mapped[str | None] = mapped_column(Text)
+    standard: Mapped[str | None] = mapped_column(Text)
+    sheet_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("files.id", ondelete="SET NULL")
+    )
+    sheet_date: Mapped[date | None] = mapped_column(Date)
+    category: Mapped[str | None] = mapped_column(Text)  # « autolaveuse »
+    noise_db: Mapped[int | None] = mapped_column(SmallInteger)
+    last_check_on: Mapped[date | None] = mapped_column(Date)
+    ownership: Mapped[str | None] = mapped_column(Text)
 
 
 class CrmSlot(IdMixin, TimestampMixin, OrgScoped, Base):

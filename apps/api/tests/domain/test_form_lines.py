@@ -122,3 +122,11 @@ def test_what_an_answer_changes_in_the_profile() -> None:
     assert change("lieu et date de signature", "Lyon, demain") is None
     assert goes_to_profile(marker_key("forme juridique"))
     assert not goes_to_profile(marker_key("nom de l'acheteur"))
+
+
+def test_the_part_of_the_activity_is_kept_in_euros_only() -> None:
+    """The DC2 asks it for three years (ADR-099); a percentage stays in the dossier."""
+    key = marker_key("part du chiffre d'affaires N-2 pour ce type de prestations")
+    assert goes_to_profile(key)
+    assert profile_change(key, "600 000 €") == {"activity_y2_cents": 60_000_000}
+    assert profile_change(key, "90 %") is None

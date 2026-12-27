@@ -22,6 +22,10 @@ DOCUMENT_KINDS = (
 )
 
 
+# the turnover, the amounts of the references, and the ZIP that holds both
+WITH_AMOUNTS = ("dc2", "references_list", "bundle_zip")
+
+
 class GeneratedDocument(IdMixin, TimestampMixin, OrgScoped, Base):
     """A document Pilao produced for a bid (US-4.5 pre-filled forms, US-4.6 exports)."""
 
@@ -57,3 +61,10 @@ class GeneratedDocument(IdMixin, TimestampMixin, OrgScoped, Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
+
+    @property
+    def priced(self) -> bool:
+        """It holds amounts of the company (ADR-066, ADR-099): not for an account without the
+        prices. One made before this was noted holds them until it is made again."""
+        said = self.meta.get("priced")
+        return self.kind in WITH_AMOUNTS if said is None else bool(said)

@@ -47,7 +47,7 @@ from app.db.models.crm_logistics import (
 from app.db.models.data_request import DataRequest, PurgeLog
 from app.db.models.dce_fetch import DceFetch
 from app.db.models.dce_upload import DceUpload
-from app.db.models.document import DOCUMENT_KINDS, GeneratedDocument
+from app.db.models.document import DOCUMENT_KINDS, WITH_AMOUNTS, GeneratedDocument
 from app.db.models.feedback import Feedback
 from app.db.models.file import File
 from app.db.models.inbound_mail import InboundMail
@@ -75,10 +75,14 @@ from app.db.models.pricing import (
 )
 from app.db.models.profile import (
     Certification,
+    CompanyFact,
+    CompanyPerson,
+    CompanyProduct,
     CompanyProfile,
     CompanyReference,
     Equipment,
     HumanResource,
+    ProfileSourceDismissal,
 )
 from app.db.models.profile_suggestion import ProfileSuggestion
 from app.db.models.quote import Quote
@@ -99,6 +103,7 @@ __all__ = [
     "CREDIT_KINDS",
     "DOCUMENT_KINDS",
     "NOTICE_TYPES",
+    "WITH_AMOUNTS",
     "AiCall",
     "AnalysisComment",
     "AssistantCall",
@@ -114,6 +119,9 @@ __all__ = [
     "Certification",
     "ClientRequest",
     "ClientRequestFile",
+    "CompanyFact",
+    "CompanyPerson",
+    "CompanyProduct",
     "CompanyProfile",
     "CompanyReference",
     "ComplianceDocument",
@@ -178,6 +186,7 @@ __all__ = [
     "PriceSheet",
     "PricingRates",
     "ProductivityRate",
+    "ProfileSourceDismissal",
     "ProfileSuggestion",
     "PurgeLog",
     "Quote",

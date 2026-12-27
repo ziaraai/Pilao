@@ -16,7 +16,8 @@ class ComplianceDocument(IdMixin, TimestampMixin, OrgScoped, Base):
     __table_args__ = (
         CheckConstraint(
             "kind in ('kbis','rne_certificate','urssaf_vigilance','tax_compliance',"
-            "'cibtp_certificate','insurance_rc_pro','insurance_decennale','qualification','other')",
+            "'cibtp_certificate','insurance_rc_pro','insurance_decennale','qualification',"
+            "'person_certificate','other')",
             name="kind",
         ),
         CheckConstraint(
@@ -34,6 +35,9 @@ class ComplianceDocument(IdMixin, TimestampMixin, OrgScoped, Base):
     kind: Mapped[str] = mapped_column(Text, nullable=False, default="other")
     issuer: Mapped[str | None] = mapped_column(Text)
     holder_name: Mapped[str | None] = mapped_column(Text)
+    # « Attestation d'une personne » (ADR-099): whose, and what for (« SST », « CACES R489 »)
+    person_name: Mapped[str | None] = mapped_column(Text)
+    training: Mapped[str | None] = mapped_column(Text)
     siren_on_document: Mapped[str | None] = mapped_column(CHAR(9))
     verification_code: Mapped[str | None] = mapped_column(Text)
     issued_at: Mapped[date | None] = mapped_column(Date)

@@ -6,12 +6,13 @@ import unicodedata
 import uuid
 from typing import BinaryIO
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.db.models import (
+    WITH_AMOUNTS,
     AssistantFile,
     AuditLog,
     CrmInvoice,
@@ -52,12 +53,19 @@ def price_file_ids(db: Session) -> set[uuid.UUID]:
     ):
         for row in db.execute(select(*columns)):
             ids.update(value for value in row if value is not None)
-    # an act that holds the amount of the offer, and the ZIP that holds such an act (ADR-098)
+    # an act that holds the amount of the offer (ADR-098), a DC2 with the turnover, the amounts
+    # of the references (ADR-099), and the ZIP that holds such a document
     ids.update(
         file_id
         for file_id in db.scalars(
             select(GeneratedDocument.file_id).where(
-                GeneratedDocument.meta["priced"].as_boolean().is_(True)
+                or_(
+                    GeneratedDocument.meta["priced"].as_boolean().is_(True),
+                    and_(  # made before it was noted (GeneratedDocument.priced)
+                        GeneratedDocument.kind.in_(WITH_AMOUNTS),
+                        GeneratedDocument.meta["priced"].is_(None),
+                    ),
+                )
             )
         )
         if file_id is not None

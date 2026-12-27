@@ -188,7 +188,7 @@ def _generated(ask: Asker, bid: Bid, piece: str) -> tuple[bool, ToolOut | None]:
         )
         .order_by(GeneratedDocument.created_at.desc())
     ).all()
-    made = [d for d in made if ask.prices or not d.meta.get("priced")]  # it holds the amount
+    made = [d for d in made if ask.prices or not d.priced]  # it holds the amount
     if not made:
         return True, None
     best = min(made, key=lambda d: kinds.index(d.kind))

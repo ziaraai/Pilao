@@ -20,6 +20,7 @@ from tests.api.test_exports import FakeConverter, content, exported
 from tests.api.test_memoir import Factory
 from tests.api.test_memoir_drafting import WriterModel, model  # noqa: F401
 from tests.api.test_missing import drafted_bid
+from tests.api.test_price_right import colleague_of
 from tests.conftest import FakeQueue, MemoryStorage, Outbox
 
 ADDRESS = marker_key("adresse du siège social")
@@ -263,3 +264,37 @@ def test_an_answer_in_the_memoir_goes_into_the_documents(
     assert res.status_code == 200 and ADDRESS not in {i["key"] for i in res.json()["items"]}
     dc1 = c.get(f"/bids/{bid}/documents").json()[0]["latest"]
     assert "Adresse du siège : Lyon 3e" in text_of(storage, db, dc1["file_id"])
+
+
+def test_the_turnover_never_reaches_an_account_without_the_prices(
+    make_client: Factory, outbox: Outbox, storage: MemoryStorage, db: Session
+) -> None:
+    """The DC2 and the list of the references hold the company's own amounts (ADR-099)."""
+    c = signed_in_client(make_client, outbox)
+    bid = new_bid(c)
+    turnover = marker_key("chiffre d'affaires N-1")
+    empty = generate(c, bid, "dc2")
+    office = colleague_of(c, make_client, outbox, sees_prices=False)
+    seen = {d["kind"]: d["latest"] for d in office.get(f"/bids/{bid}/documents").json()}
+    assert seen["dc2"]["file_id"] == empty["file_id"]  # no amount in it: like the others
+    assert turnover in {ln["key"] for ln in empty["lines"]}
+    assert turnover not in {ln["key"] for ln in seen["dc2"]["lines"]}
+    refused = put(office, bid, {"key": turnover, "answer": "850 000 €"})
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "prices_hidden"
+
+    dc2 = answer(c, bid, turnover, "850 000 €")["dc2"]  # for this dossier only
+    ref = {"client_name": "Ville", "client_type": "public", "title": "Écoles"}
+    c.post("/profile/references", json={**ref, "amount_cents": 8_500_000})
+    listed = generate(c, bid, "references_list")
+    page = office.get(f"/bids/{bid}/documents")
+    assert "850 000" not in page.text
+    for doc in (d["latest"] for d in page.json() if d["kind"] in ("dc2", "references_list")):
+        assert doc["prices_hidden"] is True and doc["file_id"] is None
+    for doc in (dc2, listed):
+        res = office.get(f"/files/{doc['file_id']}/view")
+        assert res.status_code == 403 and res.json()["error"]["code"] == "prices_hidden"
+    # a document made before this rule holds them until it is made again
+    row = db.get_one(GeneratedDocument, uuid.UUID(listed["id"]))
+    row.meta = {k: v for k, v in row.meta.items() if k != "priced"}
+    db.commit()
+    assert office.get(f"/files/{listed['file_id']}/view").status_code == 403

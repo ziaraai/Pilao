@@ -44,7 +44,7 @@ from app.domain.markdown import TODO
 from app.domain.memoir_checks import count_words
 from app.domain.memoir_plan import words_per_page
 from app.exports.bundle import build_zip, safe_name
-from app.exports.dc_forms import FORMS, PROOF_LABELS, french_date
+from app.exports.dc_forms import FORMS, PROOF_LABELS, french_date, holds_amounts
 from app.exports.frame_docx import fill_frame
 from app.exports.memoir_docx import Chapter, MemoirExportData, RequirementRow, build_memoir
 from app.exports.pdf import PdfConverter, PdfUnavailable
@@ -353,8 +353,10 @@ def _bundle(
         notes.append(f"PDF non joint ({exc}) : exportez-le depuis Word.")
     creator = db.get(User, doc.created_by) if doc.created_by else None
     forms = form_data(db, org, creator.email if creator else None, bid, storage)
-    for label, build in FORMS.values():
+    priced = False  # the turnover, the references' amounts or the offer's are in the ZIP
+    for kind, (label, build) in FORMS.items():
         builder = build(forms)
+        priced = priced or holds_amounts(kind, forms, builder)
         entries.append((f"02 - Pièces administratives/{label}.docx", builder.to_bytes()))
         if builder.to_complete:
             notes.append(f"{label} : {len(builder.to_complete)} point(s) à compléter.")
@@ -362,8 +364,7 @@ def _bundle(
     for name, act in acts.files:
         entries.append((f"02 - Pièces administratives/{name}", act))
     notes += acts.notes
-    if acts.priced:  # the ZIP holds the amount of the offer: kept from who does not see it
-        doc.meta = {**doc.meta, "priced": True}
+    doc.meta = {**doc.meta, "priced": priced or acts.priced}  # kept from who sees no price
     labels = [lbl for lbl, _ in FORMS.values()] + [name.rsplit(".", 1)[0] for name, _ in acts.files]
     contents.append("02 - Pièces administratives : " + ", ".join(labels))
     usable = usable_documents(db, org, today_paris())

@@ -444,7 +444,7 @@ def _company(db: Session, data: dict[str, Any]) -> tuple[Organization, User]:
     db.add(user)
     db.flush()
     get_or_create_profile(db, org)
-    update_profile(db, org, user.id, ProfileIn.model_validate(data.get("profile") or {}))
+    update_profile(db, org, user, ProfileIn.model_validate(data.get("profile") or {}))
     for model, schema, key in ITEMS:
         for item in data.get(key) or []:
             db.add(model(org_id=org.id, **schema.model_validate(item).model_dump()))

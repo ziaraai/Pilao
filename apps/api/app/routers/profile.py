@@ -8,21 +8,41 @@ from sqlalchemy import select
 from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.core.errors import ApiError
 from app.db.base import Base
-from app.db.models import Certification, CompanyReference, Equipment, HumanResource
+from app.db.models import (
+    Certification,
+    CompanyFact,
+    CompanyPerson,
+    CompanyProduct,
+    CompanyReference,
+    Equipment,
+    HumanResource,
+)
 from app.domain.company import vat_number
 from app.domain.trades import TRADES
+from app.domain.vault import paris_today
+from app.routers.files import Storage
 from app.schemas.profile import (
     CertificationIn,
     CertificationOut,
+    CommitmentIn,
+    CommitmentOut,
     CompanyIn,
     CompanyOut,
+    CompanyProductIn,
+    CompanyProductOut,
     CompletenessOut,
     EquipmentIn,
     EquipmentOut,
+    EssentialsIn,
+    EssentialsOut,
+    FactIn,
+    FactOut,
     HumanResourceIn,
     HumanResourceOut,
     ImportErrorOut,
     ImportReportOut,
+    PersonIn,
+    PersonOut,
     ProfileIn,
     ProfileOut,
     ReferenceIn,
@@ -30,6 +50,7 @@ from app.schemas.profile import (
     TradeOut,
 )
 from app.schemas.profile_prefill import AcceptIn, AcceptOut, ReadJobOut, SuggestionsOut
+from app.services import company_facts as facts
 from app.services import means_import as means
 from app.services import profile as svc
 from app.services import profile_prefill as prefill
@@ -63,7 +84,7 @@ def put_profile(
     db: ScopedDb,
     queue: Annotated[JobQueue, Depends(get_job_queue)],
 ) -> ProfileOut:
-    profile, result = svc.update_profile(db, ctx.org, ctx.user.id, data, queue)
+    profile, result = svc.update_profile(db, ctx.org, ctx.user, data, queue)
     return _profile_out(profile, result)
 
 
@@ -107,6 +128,7 @@ def add_crud(
     model: type[Base],
     body_in: type[BaseModel],
     body_out: type[BaseModel],
+    listed: Any = None,  # which rows the list holds; all by default
 ) -> None:
     """Register list/create/get/update/delete for an org-owned entity under /profile/{path}.
 
@@ -121,25 +143,34 @@ def add_crud(
 
     @router.get(f"/{path}", response_model=list[body_out], name=f"list_{path}")  # type: ignore[valid-type]
     def list_items(db: ScopedDb) -> Any:
-        return db.scalars(select(model).order_by(model.created_at)).all()  # type: ignore[attr-defined]
+        query = select(model).order_by(model.created_at)  # type: ignore[attr-defined]
+        return db.scalars(query if listed is None else query.where(listed)).all()
 
     @router.post(f"/{path}", status_code=201, response_model=body_out, name=f"create_{path}")
     def create_item(data: body_in, db: ScopedDb, ctx: CurrentAuth) -> Any:  # type: ignore[valid-type]
-        return svc.add_item(db, ctx.org, ctx.user.id, model, data)
+        return svc.add_item(db, ctx.org, ctx.user, model, data)
 
     @router.get(f"/{path}/{{item_id}}", response_model=body_out, name=f"get_{path}")
     def read_item(item_id: uuid.UUID, db: ScopedDb) -> Any:
         return get_or_404(db, item_id)
 
     @router.put(f"/{path}/{{item_id}}", response_model=body_out, name=f"update_{path}")
-    def update_item(item_id: uuid.UUID, data: body_in, db: ScopedDb, ctx: CurrentAuth) -> Any:  # type: ignore[valid-type]
+    def update_item(
+        item_id: uuid.UUID,
+        data: body_in,  # type: ignore[valid-type]
+        db: ScopedDb,
+        ctx: CurrentAuth,
+        storage: Storage,
+    ) -> Any:
         item = get_or_404(db, item_id)
-        svc.change_item(db, ctx.org, ctx.user.id, item, data)
+        svc.change_item(db, ctx.org, ctx.user, item, data, storage)
         return item
 
     @router.delete(f"/{path}/{{item_id}}", status_code=204, name=f"delete_{path}")
-    def delete_item(item_id: uuid.UUID, db: ScopedDb, ctx: CurrentAuth) -> Response:
-        svc.delete_item(db, ctx.org, ctx.user.id, get_or_404(db, item_id))
+    def delete_item(
+        item_id: uuid.UUID, db: ScopedDb, ctx: CurrentAuth, storage: Storage
+    ) -> Response:
+        svc.delete_item(db, ctx.org, ctx.user, get_or_404(db, item_id), storage)
         return Response(status_code=204)
 
 
@@ -288,3 +319,32 @@ def import_references(
 
 
 add_crud("references", CompanyReference, ReferenceIn, ReferenceOut)
+add_crud("people", CompanyPerson, PersonIn, PersonOut)
+add_crud("products", CompanyProduct, CompanyProductIn, CompanyProductOut)
+# the usual promises have their own routes below
+add_crud("facts", CompanyFact, FactIn, FactOut, listed=CompanyFact.key.is_(None))
+
+
+@router.get("/commitments")
+def list_commitments(_: CurrentAuth, db: ScopedDb) -> list[CommitmentOut]:
+    """The promises most buyers ask, with what the company accepts to keep (ADR-099)."""
+    return facts.commitments(db)
+
+
+@router.put("/commitments/{key}")
+def put_commitment(
+    key: str, data: CommitmentIn, ctx: CurrentAuth, db: ScopedDb
+) -> list[CommitmentOut]:
+    return facts.commit_to(db, ctx.user, key, data.value)
+
+
+@router.get("/essentials")
+def get_essentials(ctx: CurrentAuth, db: ScopedDb) -> EssentialsOut:
+    """The 8 pieces of information almost every tender asks, and which are given."""
+    return facts.essentials_of(db, ctx.org, paris_today())
+
+
+@router.put("/essentials")
+def put_essentials(data: EssentialsIn, ctx: CurrentAuth, db: ScopedDb) -> EssentialsOut:
+    facts.hide_essentials(db, ctx.org, data.hidden)
+    return facts.essentials_of(db, ctx.org, paris_today())

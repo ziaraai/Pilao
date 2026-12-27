@@ -311,7 +311,7 @@ def _forms(ask: Asker, bid: Bid, one: str | None, lot: str | None) -> ToolOut:
         montant=amount,
         reste_a_l_entreprise=notes or None,
     )
-    hidden = made[0].meta.get("priced") and not ask.prices
+    hidden = made[0].priced and not ask.prices
     if len(made) == 1 and made[0].file_id is not None and not hidden:
         return out.model_copy(update={"open": f"/fichier/{made[0].file_id}"})
     return out

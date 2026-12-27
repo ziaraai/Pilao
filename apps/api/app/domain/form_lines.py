@@ -29,6 +29,10 @@ class Hint:
     example: str | None = None
 
 
+def _activity(year: int) -> str:
+    return f"part du {_revenue(year)} pour ce type de prestations"
+
+
 def _revenue(year: int) -> str:
     return f"chiffre d'affaires N-{year}"
 
@@ -163,10 +167,10 @@ _HINTS: dict[str, Hint] = {
         for n in _WHEN
     },
     **{
-        f"part du {_revenue(n)} pour ce type de prestations": Hint(
+        _activity(n): Hint(
             f"Dans le chiffre d'affaires {_WHEN[n]}, la part faite avec ce métier (le nettoyage, "
             "par exemple), en euros ou en pourcentage. Votre comptable peut vous la donner.",
-            "ex. 90 %",
+            "ex. 765 000 €",
         )
         for n in _WHEN
     },
@@ -193,6 +197,7 @@ _KEPT = {
         (CAPITAL, "capital"),
         (REGISTRY, "registry"),
         *((_revenue(n), f"revenue_y{n}_cents") for n in _WHEN),
+        *((_activity(n), f"activity_y{n}_cents") for n in _WHEN),
     )
 }
 _ADDRESS = re.compile(r"^(?P<line>.+?)[\s,;–-]+(?P<code>\d{5})[\s,]+(?P<city>\D.*)$", re.DOTALL)
@@ -251,7 +256,7 @@ def profile_change(key: str, answer: str) -> dict[str, str | int] | None:
     if field == "naf_code":
         naf = _NAF.match(text)
         return {field: f"{naf[1]}.{naf[2]}{naf[3].upper()}"} if naf else None
-    if field.startswith("revenue_"):
+    if field.startswith(("revenue_", "activity_")):
         cents = euro_cents(text)
         return None if cents is None else {field: cents}
     return {field: text}

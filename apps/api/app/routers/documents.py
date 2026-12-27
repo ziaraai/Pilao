@@ -72,7 +72,7 @@ def line_out(line: Line) -> DocumentLineOut:
 
 
 def document_out(db: ScopedDb, doc: GeneratedDocument, sees_prices: bool) -> GeneratedDocumentOut:
-    hidden = bool(doc.meta.get("priced")) and not sees_prices
+    hidden = doc.priced and not sees_prices
     record = db.get(File, doc.file_id) if doc.file_id and not hidden else None
     return GeneratedDocumentOut(
         id=doc.id,

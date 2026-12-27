@@ -96,6 +96,7 @@ class FormData:
     duration: Sourced = field(default_factory=lambda: Sourced(None))
     site_visit: Sourced = field(default_factory=lambda: Sourced(None))
     revenues_cents: list[int | None] = field(default_factory=list)  # N-1, N-2, N-3
+    activity_cents: list[int | None] = field(default_factory=list)  # the part of this trade
     staff: list[tuple[str, int, str | None]] = field(default_factory=list)
     equipment: list[tuple[str, str | None, int | None]] = field(default_factory=list)
     certifications: list[tuple[str, str | None, date | None]] = field(default_factory=list)
@@ -220,13 +221,15 @@ def dc2(data: FormData) -> DocBuilder:
     b.choice(RECEIVERSHIP, "Redressement judiciaire", ("Oui (joindre la copie du jugement)", "Non"))
     b.heading("Capacité économique et financière")
     revenues = (data.revenues_cents + [None, None, None])[:3]
+    activity = (data.activity_cents + [None, None, None])[:3]
     b.table(
         ["Exercice", "Chiffre d'affaires global HT", "Part concernant l'objet du marché"],
         [
             [
                 f"N-{i + 1} (du … au …)",
                 eur(cents) or todo(f"chiffre d'affaires N-{i + 1}"),
-                todo(f"part du chiffre d'affaires N-{i + 1} pour ce type de prestations"),
+                eur(activity[i])
+                or todo(f"part du chiffre d'affaires N-{i + 1} pour ce type de prestations"),
             ]
             for i, cents in enumerate(revenues)
         ],
@@ -430,3 +433,18 @@ FORMS = {
     "references_list": ("Liste des références", references_list),
     "planning": ("Trame de planning", planning),
 }
+
+
+def is_turnover(line_key: str) -> bool:
+    """A line of a document that asks the turnover: the company's own figure (ADR-099)."""
+    return "chiffre d affaires" in line_key
+
+
+def holds_amounts(kind: str, data: FormData, made: DocBuilder) -> bool:
+    """The document says the turnover, or the amount of a reference."""
+    if kind == "references_list":
+        return any(r.amount_cents is not None for r in data.references)
+    if kind != "dc2":
+        return False
+    said = any(line.value for key, line in made.lines.items() if is_turnover(key))
+    return said or any(c is not None for c in (*data.revenues_cents, *data.activity_cents))

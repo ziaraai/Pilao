@@ -12,17 +12,21 @@ from app.db.base import Base
 from app.db.models import (
     AuditLog,
     Certification,
+    CompanyPerson,
     CompanyProfile,
     CompanyReference,
     Equipment,
     File,
     HumanResource,
     Organization,
+    User,
 )
 from app.domain import completeness
 from app.domain.trades import defaults_for
 from app.modules import has_module
 from app.schemas.profile import CompanyIn, ProfileIn
+from app.services import files as files_svc
+from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
 
 logger = logging.getLogger("pilao.profile")
@@ -34,6 +38,10 @@ _COUNTED = {
     "certifications": Certification,
     "references": CompanyReference,
 }
+
+# Only an account that sees the prices reads and writes them (ADR-066, ADR-099)
+_TURNOVER = frozenset(f"{what}_y{n}_cents" for what in ("revenue", "activity") for n in (1, 2, 3))
+_AMOUNTS: dict[type[Base], frozenset[str]] = {CompanyReference: frozenset({"amount_cents"})}
 
 
 def get_or_create_profile(db: Session, org: Organization) -> CompanyProfile:
@@ -97,7 +105,7 @@ def refresh_completeness(db: Session, org: Organization) -> completeness.Complet
 def update_profile(
     db: Session,
     org: Organization,
-    user_id: uuid.UUID,
+    user: User,
     data: ProfileIn,
     queue: JobQueue | None = None,
 ) -> tuple[CompanyProfile, completeness.Completeness]:
@@ -110,9 +118,12 @@ def update_profile(
         excluded = {k.lower() for k in values["keywords_exclude"]}
         keywords = [k for k in keywords if k.lower() not in excluded]
         values["keywords_include"] = list(dict.fromkeys([*values["keywords_include"], *keywords]))
+    # the turnover changes only when it is sent, by an account that sees it
+    kept = _TURNOVER - data.model_fields_set if user.can_see_prices else _TURNOVER
     for key, value in values.items():
-        setattr(profile, key, value)
-    audit(db, user_id, "update", "company_profile", profile.id)
+        if key not in kept:
+            setattr(profile, key, value)
+    audit(db, user.id, "update", "company_profile", profile.id)
     result = refresh_completeness(db, org)
     db.commit()
     if queue is not None:  # US-1.2 CA4: open notices are filtered and scored again
@@ -134,45 +145,74 @@ def ensure_files_belong_to_org(db: Session, *file_ids: uuid.UUID | None) -> None
 
 
 def _files_of(data: BaseModel) -> list[uuid.UUID | None]:
-    one = [getattr(data, field, None) for field in ("spec_file_id", "file_id")]
-    return [*one, *getattr(data, "photo_file_ids", [])]
+    fields = ("spec_file_id", "file_id", "cv_file_id", "sheet_file_id")
+    return [
+        *(getattr(data, field, None) for field in fields),
+        *getattr(data, "photo_file_ids", []),
+    ]
 
 
-def _save_item(
-    db: Session, org: Organization, user_id: uuid.UUID, item: Any, data: BaseModel, action: str
-) -> None:
-    ensure_files_belong_to_org(db, *_files_of(data))
-    # An update changes only the fields it carries: « Modifier » sends the columns of the
-    # table, and must keep the attached file, the photos and the rest as they were.
-    for key, value in data.model_dump(exclude_unset=action == "update").items():
-        setattr(item, key, value)
-    db.add(item)
+def _write(user: User, item: Any, values: dict[str, Any]) -> None:
+    unseen = frozenset() if user.can_see_prices else _AMOUNTS.get(type(item), frozenset())
+    for key, value in values.items():
+        if key not in unseen:
+            setattr(item, key, value)
+
+
+def _saved(db: Session, org: Organization, user: User, item: Any, action: str) -> None:
     db.flush()
-    audit(db, user_id, action, item.__tablename__, item.id)
+    audit(db, user.id, action, item.__tablename__, item.id)
     refresh_completeness(db, org)
     db.commit()
 
 
-def add_item(
-    db: Session, org: Organization, user_id: uuid.UUID, model: type[Base], data: BaseModel
-) -> Any:
+def _drop_cv(
+    db: Session, user: User, file_id: uuid.UUID | None, storage: ObjectStorage | None
+) -> None:
+    """A CV is kept only while its person holds it."""
+    record = db.get(File, file_id) if file_id else None
+    if record is not None and storage is not None:
+        files_svc.delete_file(db, user, record, storage)
+
+
+def add_item(db: Session, org: Organization, user: User, model: type[Base], data: BaseModel) -> Any:
+    ensure_files_belong_to_org(db, *_files_of(data))
     item = model()
-    _save_item(db, org, user_id, item, data, "create")
+    _write(user, item, data.model_dump())
+    db.add(item)
+    _saved(db, org, user, item, "create")
     return item
 
 
 def change_item(
-    db: Session, org: Organization, user_id: uuid.UUID, item: Any, data: BaseModel
+    db: Session,
+    org: Organization,
+    user: User,
+    item: Any,
+    data: BaseModel,
+    storage: ObjectStorage | None = None,
 ) -> None:
-    _save_item(db, org, user_id, item, data, "update")
+    """Changes only the fields ``data`` carries: « Modifier » sends the columns of the table,
+    and must keep the attached file, the photos and the rest as they were."""
+    ensure_files_belong_to_org(db, *_files_of(data))
+    cv = item.cv_file_id if isinstance(item, CompanyPerson) else None
+    _write(user, item, data.model_dump(exclude_unset=True))
+    _saved(db, org, user, item, "update")
+    if cv is not None and cv != item.cv_file_id:
+        _drop_cv(db, user, cv, storage)
 
 
-def delete_item(db: Session, org: Organization, user_id: uuid.UUID, item: Any) -> None:
+def delete_item(
+    db: Session,
+    org: Organization,
+    user: User,
+    item: Any,
+    storage: ObjectStorage | None = None,
+) -> None:
+    cv = item.cv_file_id if isinstance(item, CompanyPerson) else None
     db.delete(item)
-    audit(db, user_id, "delete", item.__tablename__, item.id)
-    db.flush()
-    refresh_completeness(db, org)
-    db.commit()
+    _saved(db, org, user, item, "delete")
+    _drop_cv(db, user, cv, storage)
 
 
 # ---------- the company ----------------------------------------------------------------------

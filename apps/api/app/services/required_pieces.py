@@ -159,7 +159,7 @@ class _Reader:
 
         if doc is None:
             return said("fill", None, None, act.file_id)
-        seen = self.sees_prices or not doc.meta.get("priced")
+        seen = self.sees_prices or not doc.priced
         file_id = doc.file_id if seen else None
         amount = commitment.amount_of(self.db, self.bid, act, doc) if self.sees_prices else None
         left = _left(doc, self.sees_prices)

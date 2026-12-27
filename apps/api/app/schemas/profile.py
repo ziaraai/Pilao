@@ -1,7 +1,7 @@
 import re
 import uuid
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     AfterValidator,
@@ -57,6 +57,10 @@ class ProfileIn(BaseModel):
     revenue_y1_cents: Cents | None = None
     revenue_y2_cents: Cents | None = None
     revenue_y3_cents: Cents | None = None
+    # the part made with the company's trade, asked by the DC2 (ADR-099)
+    activity_y1_cents: Cents | None = None
+    activity_y2_cents: Cents | None = None
+    activity_y3_cents: Cents | None = None
     min_score_alert: int = Field(default=60, ge=0, le=100)
     # When true, CPV codes and keywords of the selected trades are merged in (US-1.2 CA1).
     apply_trade_defaults: bool = False
@@ -107,6 +111,9 @@ class ProfileOut(BaseModel):
     revenue_y1_cents: int | None
     revenue_y2_cents: int | None
     revenue_y3_cents: int | None
+    activity_y1_cents: int | None
+    activity_y2_cents: int | None
+    activity_y3_cents: int | None
     min_score_alert: int
     completeness: CompletenessOut
 
@@ -122,27 +129,134 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]
 
 
+# Where a line of the profile comes from (ADR-099); null: typed in the profile
+Origin = Literal["team", "stock", "contract", "project"]
+Years = Annotated[int, Field(ge=0, le=70)]
+NoiseDb = Annotated[int, Field(ge=0, le=140)]
+Ownership = Literal["owned", "rented"]
+
+
+class _Lenient(BaseModel):
+    """An emptied field of a form is a missing value."""
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _blank_is_none(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
+
+
+class PersonIn(_Lenient):
+    """Someone who leads the work: neither address nor birth date."""
+
+    role: Literal["site_manager", "deputy", "team_leader", "other"]
+    name: Text
+    job_title: Text | None = None
+    years_total: Years | None = None
+    years_company: Years | None = None
+    diplomas: LongText | None = None
+    worksites: LongText | None = None
+    cv_file_id: uuid.UUID | None = None
+    agreed: bool = False
+
+
+class PersonOut(PersonIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+
+
 class HumanResourceIn(BaseModel):
     qualification: Text
     count: int = Field(ge=0, le=100000)
+    status: Text | None = None  # « 8 CDI, 2 CDD »
     description: LongText | None = None
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _blank_is_none(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
 
 
 class HumanResourceOut(HumanResourceIn):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
+    origin: Origin | None
 
 
-class EquipmentIn(BaseModel):
+class EquipmentIn(_Lenient):
     name: Text
     category: Text | None = None
     quantity: int | None = Field(default=None, ge=0, le=1000000)
     spec_file_id: uuid.UUID | None = None
+    brand: Text | None = None
+    model: Text | None = None
+    noise_db: NoiseDb | None = None
+    last_check_on: date | None = None
+    ownership: Ownership | None = None
 
 
 class EquipmentOut(EquipmentIn):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
+    origin: Origin | None
+
+
+class CompanyProductIn(_Lenient):
+    name: Text
+    brand: Text | None = None
+    model: Text | None = None
+    usage: Text | None = None
+    standard: Text | None = None
+    sheet_file_id: uuid.UUID | None = None
+    sheet_date: date | None = None
+
+
+class CompanyProductOut(CompanyProductIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    origin: Origin | None
+
+
+class FactIn(BaseModel):
+    kind: Literal["commitment", "other"]
+    label: Text
+    value: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class FactOut(FactIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+
+
+class CommitmentIn(BaseModel):
+    value: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None
+
+
+class CommitmentOut(BaseModel):
+    """One of the promises most buyers ask, with what the company accepts to keep."""
+
+    key: str
+    label: str
+    example: str
+    value: str | None
+
+
+class EssentialOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    key: str
+    label: str
+    done: bool
+    detail: str | None
+    where: str
+
+
+class EssentialsOut(BaseModel):
+    hidden: bool
+    items: list[EssentialOut]
+
+
+class EssentialsIn(BaseModel):
+    hidden: bool
 
 
 class CertificationIn(BaseModel):
@@ -169,6 +283,16 @@ class ReferenceIn(BaseModel):
     description: LongText | None = None
     cpv_codes: list[Cpv] = Field(default_factory=list, max_length=50)
     photo_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    surface_m2: int | None = Field(default=None, ge=0, le=100_000_000)
+    sector: Text | None = None
+    contact: Text | None = None
+    # the client agrees to be cited; null: not asked yet, « no »: never proposed (ADR-099)
+    citation: Literal["yes", "no"] | None = None
+
+    @field_validator("sector", "contact", "citation", mode="before")
+    @classmethod
+    def _blank_is_none(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
 
     @field_validator("client_type")
     @classmethod
@@ -186,6 +310,7 @@ class ReferenceIn(BaseModel):
 class ReferenceOut(ReferenceIn):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
+    origin: Origin | None
 
 
 class ImportErrorOut(BaseModel):

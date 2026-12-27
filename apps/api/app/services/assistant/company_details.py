@@ -174,7 +174,7 @@ def change_search(ask: Asker, args: SearchChange) -> ToolOut:
         data = ProfileIn(**values, apply_trade_defaults=bool(args.add_trades))
     except ValidationError as exc:
         return misspelled(exc)
-    profile.update_profile(ask.db, ask.org, ask.user.id, data, ask.queue)
+    profile.update_profile(ask.db, ask.org, ask.user, data, ask.queue)
     return write_done(
         "Recherche mise à jour : les annonces sont notées de nouveau.",
         f"{PROFILE}?onglet=veille",
@@ -293,7 +293,7 @@ def profile_line(ask: Asker, args: ProfileLine) -> ToolOut:
             data = form(**given)
         except ValidationError as exc:
             return misspelled(exc)
-        made = profile.add_item(ask.db, ask.org, ask.user.id, model, data)
+        made = profile.add_item(ask.db, ask.org, ask.user, model, data)
         return write_done(f"Ajouté {where} : {_label(made)}.", screen)
     row = choose(rows, args.what or args.name, _label, f"Quelle ligne {where} ?")
     if isinstance(row, ToolOut):
@@ -303,7 +303,7 @@ def profile_line(ask: Asker, args: ProfileLine) -> ToolOut:
         waits = consent.first(ask, f"J'enlève « {label} » {where} ?", "profile", row.id)  # type: ignore[attr-defined]
         if waits is not None:
             return waits
-        profile.delete_item(ask.db, ask.org, ask.user.id, row)
+        profile.delete_item(ask.db, ask.org, ask.user, row)
         return write_done(f"« {label} » n'est plus {where}.", screen)
     if args.what is None:  # its name only said which one
         given.pop(names["name"], None)
@@ -314,7 +314,7 @@ def profile_line(ask: Asker, args: ProfileLine) -> ToolOut:
         data = form(**kept | given)
     except ValidationError as exc:
         return misspelled(exc)
-    profile.change_item(ask.db, ask.org, ask.user.id, row, data)
+    profile.change_item(ask.db, ask.org, ask.user, row, data)
     return write_done(f"Ligne corrigée {where} : {_label(row)}.", screen)
 
 

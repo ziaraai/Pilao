@@ -10,8 +10,7 @@ def test_every_amount_and_rate_leaves_empty_at_any_depth() -> None:
             "annual_price_cents": 120_000,
             "vat_bp": 2000,
             "items": [{"cost_cents": 1, "quantity": "2"}, [{"margin_bp": 12}]],
-        },
-        "/crm/contracts",
+        }
     )
     assert out == {
         "title": "Entretien",
@@ -21,13 +20,12 @@ def test_every_amount_and_rate_leaves_empty_at_any_depth() -> None:
     }
 
 
-def test_the_amounts_a_buyer_published_or_the_company_declares_stay() -> None:
-    notice = {"estimated_amount_cents": 5_000_000}
-    assert mask(notice, "/tenders") == notice and mask(notice, "/dashboard") == notice
-    declared = {"revenue_y1_cents": 1, "min_amount_cents": 2, "max_amount_cents": 3}
-    assert mask(declared, "/profile") == declared
-    reference = {"amount_cents": 4}
-    assert mask(reference, "/profile/references") == reference
-    assert mask(reference, "/profile/references/12") == reference
-    assert mask(reference, "/bids/12/memoir") == reference
-    assert mask(reference, "/crm/invoices") == {"amount_cents": None}
+def test_the_amounts_a_buyer_published_and_the_range_of_the_watch_stay() -> None:
+    shown = {"estimated_amount_cents": 5, "min_amount_cents": 2, "max_amount_cents": 3}
+    assert mask(shown) == shown
+
+
+def test_the_turnover_and_the_amount_of_a_reference_leave_empty() -> None:
+    """The company's own figures (ADR-099)."""
+    own = {"revenue_y1_cents": 1, "activity_y1_cents": 1, "amount_cents": 4}
+    assert mask(own) == dict.fromkeys(own)

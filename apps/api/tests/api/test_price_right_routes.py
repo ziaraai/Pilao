@@ -195,6 +195,16 @@ class Company:
         assert c.put("/profile/rates", json=rates).status_code == 200
         listed = [{"name": "Remise en état", "unit": "forfait", "price_cents": LUMP}]
         assert c.put("/profile/services", json={"services": listed}).status_code == 200
+        # what the company declares to the buyers is hidden too (ADR-099)
+        turnover = {f"revenue_y{n}_cents": YEARLY for n in (1, 2, 3)}
+        assert c.put("/profile", json=turnover).status_code == 200
+        done = {
+            "client_name": "Ville de Lyon",
+            "client_type": "public",
+            "title": "Écoles",
+            "amount_cents": YEARLY,
+        }
+        assert c.post("/profile/references", json=done).status_code == 201
         self.agent = new_agent(c, "Karim", hourly_cost_cents=AGENT_COST)
         self.product = new_product(
             c, "Détergent", "litre", cost_cents=ARTICLE_COST, price_cents=ARTICLE_PRICE
@@ -337,14 +347,11 @@ QUERY = {
     "/crm/visits": f"?from={paris_today()}&to={paris_today()}",
     "/crm/picks": f"?day={paris_today()}",
 }
-# amounts a buyer published, or the company declares to the buyers in its documents
+# amounts a buyer published, or the range of the watch
 DECLARED = {
     "estimated_amount_cents",
     "published_amount_cents",
     "published_yearly_cents",
-    "revenue_y1_cents",
-    "revenue_y2_cents",
-    "revenue_y3_cents",
     "min_amount_cents",
     "max_amount_cents",
 }
@@ -374,7 +381,7 @@ def test_an_account_without_the_prices_gets_no_amount_anywhere(company: Company)
     # the answers this company has nothing for: none of them is about the CRM or a price
     assert not [p for p in empty if p.startswith("/crm")]
     # (« content » and « workbook » of a price file: closed too, tests/api/test_file_view.py)
-    assert len(empty) <= 25, sorted(empty)
+    assert len(empty) <= 28, sorted(empty)
     # what stays forbidden is the administrators' part, never the prices
     assert {p for _, p, _ in unread} <= {"/organization/data-requests"}
 

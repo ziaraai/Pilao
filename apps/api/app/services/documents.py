@@ -140,6 +140,11 @@ def form_data(
             if profile
             else []
         ),
+        activity_cents=(
+            [profile.activity_y1_cents, profile.activity_y2_cents, profile.activity_y3_cents]
+            if profile
+            else []
+        ),
         staff=[
             (h.qualification, h.count, h.description)
             for h in db.scalars(select(HumanResource).order_by(HumanResource.created_at))
@@ -228,7 +233,8 @@ def generate_form(
     if kind not in dc_forms.FORMS:
         raise ApiError(404, "unknown_document", "Document inconnu.")
     label, build = dc_forms.FORMS[kind]
-    builder = build(form_data(db, org, user.email, bid, storage))
+    data = form_data(db, org, user.email, bid, storage)
+    builder = build(data)
     doc = GeneratedDocument(
         id=uuid.uuid4(),
         org_id=org.id,
@@ -236,7 +242,10 @@ def generate_form(
         kind=kind,
         status="pending",
         to_complete=builder.to_complete,
-        meta={"lines": [asdict(line) for line in builder.lines.values()]},
+        meta={
+            "lines": [asdict(line) for line in builder.lines.values()],
+            "priced": dc_forms.holds_amounts(kind, data, builder),
+        },
         created_by=user.id,
     )
     db.add(doc)
