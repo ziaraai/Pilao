@@ -201,6 +201,15 @@ tender_past_awards (                      -- « Qui a gagné avant » d'une anno
   created_at, updated_at
 )
 
+bid_answers (                             -- étape « À remplir » : une réponse par question et par dossier (ADR-100, migration 0067)
+  id uuid pk, org_id uuid not null, bid_id uuid not null,  -- on delete cascade
+  key text not null,                      -- « deputy », « commitment:rework », « marker:… », « line:… », « promise:… » ; unique avec bid_id
+  theme text not null, label text not null, value text not null,
+  kept boolean,                           -- « Garder pour les prochains dossiers ? » ; null : pas encore répondu
+  written jsonb default '{}',             -- {chapitre: nombre de fois} où la réponse a été écrite : ce que « Changer » remplace
+  created_at, updated_at
+)
+
 bid_past_awards (                         -- la même recherche pour un dossier créé sans annonce
   id, org_id, bid_id unique references bids(id) on delete cascade,
   status, asked_at, question, result, created_at, updated_at

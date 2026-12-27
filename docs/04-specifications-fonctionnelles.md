@@ -261,7 +261,7 @@ DC1, DC2 (ou données DUME), liste des moyens humains et matériels, liste des r
 - CA4 : avertissement avant export si des `[À COMPLÉTER]` ou des exigences `missing` restent.
 - CA5 : la police et la taille imposées par le RC (« Times New Roman, taille 11 ») s'appliquent au Word et au PDF du mémoire ; le nombre de pages estimé et le nombre de mots par chapitre en tiennent compte (ADR-046).
 
-**US-4.7 Ce qu'il manque** (ADR-048)
+**US-4.7 Ce qu'il manque** (ADR-048 ; depuis l'ADR-100, ces lignes sont dans l'étape « À remplir », US-4.13, et non plus dans l'onglet Mémoire ; CA7 est remplacé par cette étape)
 - CA1 : dans l'onglet Mémoire, un bloc « Ce qu'il manque » regroupe les repères `[À COMPLÉTER : …]` du mémoire et les manques des documents pré-remplis que le profil peut combler ; un même manque présent dans plusieurs chapitres n'apparaît qu'une fois (« dans N chapitres ») ; l'Aperçu affiche « N informations à compléter », qui mène au bloc.
 - CA2 : chaque manque a son tiroir (moyens humains, matériel, certifications, références, identité, ou détail de l'appel d'offres), donné par l'IA à la rédaction, des mots-clés en secours.
 - CA3 : donnée de l'entreprise : une fenêtre ouvre le formulaire du profil sans quitter le dossier ; l'ajout est enregistré dans le profil, puis l'IA complète **seulement la phrase** concernée dans chaque chapitre (le serveur recolle la phrase, le reste du texte ne bouge pas) ; une phrase qui garde le repère ou contient un nombre ou un nom absent des données est refusée ; un chapitre modifié pendant ce temps n'est pas touché.
@@ -336,6 +336,19 @@ En tant que chef d'entreprise, je vois ce que l'acheteur demande, où en est cha
 - CA7 Sans « Voit les prix », l'acte qui porte un montant ne s'ouvre pas et n'est pas dans le ZIP.
 - CA8 « Attestations fiscales et sociales » demande deux papiers du coffre-fort : la pièce n'est prête qu'avec les deux.
 - CA9 L'assistant remplit l'acte, dit ce qui manque et l'ouvre.
+
+**US-4.13 L'étape « À remplir »** (ADR-100)
+En tant que chef d'entreprise, je réponds une seule fois, au même endroit, à tout ce que le dossier demande, et je n'y reviens pas au dossier suivant.
+- CA1 Une étape entre « Analyse » et « Mémoire » montre un seul tableau, par thème : équipe, attestations, références, produits et matériel, engagements, entreprise, ce marché. En haut, trois nombres qui filtrent : « Déjà rempli », « À compléter », « À confirmer ».
+- CA2 « Déjà rempli » : la valeur, son origine (profil, stock, équipe, coffre-fort, ce dossier) et « Changer ».
+- CA3 « À compléter » : une case jaune, une phrase d'aide, un exemple en gris ; quand le DCE le demande, sa phrase et sa page. Une attestation expirée n'est pas proposée : la ligne le dit, avec la date.
+- CA4 « À confirmer » : chaque promesse chiffrée du mémoire, avec « J'accepte » ou un autre texte ; « J'accepte les N engagements » quand il y en a plusieurs. Une promesse acceptée ne revient plus.
+- CA5 Après une réponse : « Garder pour les prochains dossiers ? ». Oui : elle va dans le profil, au bon endroit. Non : ce dossier seulement. La question n'est pas posée pour ce qui ne vaut que pour ce marché. Pour une personne, Pilao demande aussi si elle accepte d'être nommée.
+- CA6 Une réponse gardée apparaît dans le dossier suivant sans être redemandée.
+- CA7 La réponse est écrite dans le mémoire et dans les documents qui la demandent ; le reste du texte ne bouge pas. Un chapitre retouché à la main n'est pas changé : Pilao le nomme.
+- CA8 On peut passer : « Rédiger le mémoire sans attendre ». Ce qui manque reste `[À COMPLÉTER : …]`, et l'étape redevient la prochaine à faire après la rédaction.
+- CA9 Sans « Voit les prix », ni le chiffre d'affaires, ni son nombre dans les compteurs.
+- CA10 L'assistant lit ce tableau et le remplit ; il n'accepte une promesse qu'après un « oui ».
 
 ## Module 5 — Coffre-fort et tableau de bord
 

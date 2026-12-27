@@ -1,4 +1,4 @@
-"""Answering in the step « À remplir » (US-4.8, ADR-100), without the AI.
+"""Answering in the step « À remplir » (US-4.13, ADR-100), without the AI.
 
 An answer is kept with the dossier (``bid_answers``), written where the memoir asks it and in the
 documents that ask the same thing, then kept in the profile only on a click. Changed, it is

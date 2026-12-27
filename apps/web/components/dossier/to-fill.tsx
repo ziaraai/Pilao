@@ -306,6 +306,7 @@ function Row({
   else if (row.state === "ask")
     side = (
       <Proposal
+        key={row.value} // the profile changed meanwhile: its new words are proposed
         row={row}
         busy={act.busy}
         waits={memoirBusy && !isPromise(row)}

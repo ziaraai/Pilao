@@ -1,4 +1,4 @@
-"""The step « À remplir » (US-4.8, ADR-100): one table of what the company has, what is missing
+"""The step « À remplir » (US-4.13, ADR-100): one table of what the company has, what is missing
 and what is to confirm, computed when read, without the AI.
 
 Its rows are what almost every tender asks, what this DCE asks (the requirements of its

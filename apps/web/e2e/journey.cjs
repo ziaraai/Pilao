@@ -789,7 +789,10 @@ function fakeMicrophone() {
   // for this market only: no question about the next ones
   await agentsRow.getByRole("textbox").fill("4 agents affectés au site");
   await agentsRow.getByRole("button", { name: "Enregistrer" }).click();
-  await agentsRow.getByText("Ce dossier seulement").waitFor({ timeout: 30000 });
+  await agentsRow
+    .getByText("Ce dossier seulement", { exact: true }) // not the help's words
+    .waitFor({ timeout: 30000 });
+  await fillTable.getByRole("button", { name: /^0\s*À compléter$/ }).waitFor();
   // the memoir's promise, accepted once for its two chapters
   await fillTable.getByRole("button", { name: /À confirmer$/ }).click();
   const promiseRow = fillTable
@@ -1446,7 +1449,7 @@ function fakeMicrophone() {
   await page.getByText("1 ligne ajoutée au profil.").waitFor();
   const panel = page.getByRole("tabpanel");
   await panel.getByText("Autolaveuse Tennant T5").waitFor();
-  await panel.getByText("Chef d'équipe").waitFor();
+  await panel.getByText("Chef d'équipe", { exact: true }).waitFor();
   await page.screenshot({
     path: `${S}/07b-pre-remplissage.png`,
     fullPage: true,

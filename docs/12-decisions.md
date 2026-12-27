@@ -1294,3 +1294,19 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : faire lire le CRM directement par le mémoire (deux sources à comparer, et rien pour une entreprise sans CRM) ; copier sans lien (les deux finissent par se contredire) ; tout reprendre d'office (un sac poubelle n'a rien à faire dans un mémoire).
 - **Limites** : le choix entre produit et consommable reste à l'entreprise ; une fiche de sécurité ou un CV est joint, pas encore lu (lot 4) ; ce qu'on tape dans un dossier ne revient pas encore au profil (lot 3).
 - **Statut** : fait.
+
+## ADR-100 — L'étape « À remplir » : répondre une fois, garder ou non
+
+- **Date** : 2026-12-27
+- **Contexte** : troisième lot de « Informations réutilisables pour chaque appel d'offres ». Ce qui manquait à un dossier était demandé à plusieurs endroits (mémoire, documents, profil), souvent après la rédaction, et une réponse donnée dans un dossier se perdait. Conception : `docs/superpowers/specs/2026-12-27-etape-a-remplir-design.md`, maquette validée par l'utilisateur.
+- **Décision** :
+  - **Un seul tableau, dans une étape à part**, entre l'analyse et le mémoire : ce que Pilao a, ce qui manque, ce qui est à confirmer. Le bloc « Ce qu'il manque » de l'onglet Mémoire et la carte « Avant la rédaction » (ADR-048) disparaissent.
+  - **Des règles, pas d'IA** (`app/domain/to_fill.py`) : ce qui revient dans presque tous les dossiers, plus ce que ce DCE demande, reconnu dans les exigences de l'analyse. Aucun crédit.
+  - **Jamais deux fois la même question** : un `[À COMPLÉTER]` du mémoire et une ligne d'un document qui parlent d'une même chose se rangent sur la même ligne.
+  - **L'état est calculé à la lecture** (`app/services/to_fill.py`) ; seules les réponses sont gardées (`bid_answers`, migration 0067). Une réponse du dossier l'emporte sur le profil pour ce marché, et la rédaction la reçoit (`dossier_answers`).
+  - **« Garder pour les prochains dossiers ? »** est toujours demandé, jamais supposé. Oui écrit dans le profil (encadrement, engagements, autres informations) ou sur la ligne d'origine (contact d'une référence, bruit d'une machine). Une personne n'est nommée ailleurs qu'avec son accord.
+  - **Une promesse chiffrée du mémoire est acceptée ici**, par l'entreprise. Le texte accepté ne revient plus ; changé, il remplace l'ancien.
+  - **Rien ne bloque** : on peut rédiger sans attendre.
+- **Alternatives écartées** : demander à l'IA les questions du DCE (payant, et des questions différentes d'une fois à l'autre) ; écrire d'office chaque réponse dans le profil (« 6 agents le matin » n'est vrai que pour un marché) ; bloquer la rédaction tant que tout n'est pas rempli.
+- **Limites** : une demande rare du DCE n'est vue que si le mémoire la laisse `[À COMPLÉTER]` ; ce que DC1 et DC2 demandent d'autre (cases, dates) reste dans l'étape Documents ; un chapitre retouché à la main garde l'ancienne réponse, et Pilao le nomme.
+- **Statut** : fait.
