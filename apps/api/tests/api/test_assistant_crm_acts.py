@@ -45,7 +45,7 @@ def c(make_client: Factory, outbox: Outbox, db: Session) -> TestClient:
     return ready
 
 
-def sure(c: TestClient, db: Session, name: str, **args: object) -> Any:
+def sure(c: TestClient, db: Session, name: str, /, **args: object) -> Any:
     """Asked once, then done after the person's « oui »."""
     conversation = talk(c)
     asked = use(c, name, conversation, **args)

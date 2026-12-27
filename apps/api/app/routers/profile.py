@@ -107,7 +107,6 @@ def add_crud(
     model: type[Base],
     body_in: type[BaseModel],
     body_out: type[BaseModel],
-    file_fields: tuple[str, ...] = (),
 ) -> None:
     """Register list/create/get/update/delete for an org-owned entity under /profile/{path}.
 
@@ -120,33 +119,13 @@ def add_crud(
             raise ApiError(404, "not_found", "Élément introuvable.")
         return item
 
-    entity = model.__tablename__
-
-    def apply(db: ScopedDb, ctx: CurrentAuth, item: Any, data: BaseModel, action: str) -> None:
-        ids: list[Any] = []
-        for f in file_fields:
-            value = getattr(data, f)
-            ids.extend(value if isinstance(value, list) else [value])
-        svc.ensure_files_belong_to_org(db, *ids)
-        # An update changes only the fields it carries: « Modifier » sends the columns of the
-        # table, and must keep the attached file, the photos and the rest as they were.
-        for key, value in data.model_dump(exclude_unset=action == "update").items():
-            setattr(item, key, value)
-        db.add(item)
-        db.flush()
-        svc.audit(db, ctx.user.id, action, entity, item.id)
-        svc.refresh_completeness(db, ctx.org)
-        db.commit()
-
     @router.get(f"/{path}", response_model=list[body_out], name=f"list_{path}")  # type: ignore[valid-type]
     def list_items(db: ScopedDb) -> Any:
         return db.scalars(select(model).order_by(model.created_at)).all()  # type: ignore[attr-defined]
 
     @router.post(f"/{path}", status_code=201, response_model=body_out, name=f"create_{path}")
     def create_item(data: body_in, db: ScopedDb, ctx: CurrentAuth) -> Any:  # type: ignore[valid-type]
-        item = model()
-        apply(db, ctx, item, data, "create")
-        return item
+        return svc.add_item(db, ctx.org, ctx.user.id, model, data)
 
     @router.get(f"/{path}/{{item_id}}", response_model=body_out, name=f"get_{path}")
     def read_item(item_id: uuid.UUID, db: ScopedDb) -> Any:
@@ -155,16 +134,12 @@ def add_crud(
     @router.put(f"/{path}/{{item_id}}", response_model=body_out, name=f"update_{path}")
     def update_item(item_id: uuid.UUID, data: body_in, db: ScopedDb, ctx: CurrentAuth) -> Any:  # type: ignore[valid-type]
         item = get_or_404(db, item_id)
-        apply(db, ctx, item, data, "update")
+        svc.change_item(db, ctx.org, ctx.user.id, item, data)
         return item
 
     @router.delete(f"/{path}/{{item_id}}", status_code=204, name=f"delete_{path}")
     def delete_item(item_id: uuid.UUID, db: ScopedDb, ctx: CurrentAuth) -> Response:
-        db.delete(get_or_404(db, item_id))
-        svc.audit(db, ctx.user.id, "delete", entity, item_id)
-        db.flush()
-        svc.refresh_completeness(db, ctx.org)
-        db.commit()
+        svc.delete_item(db, ctx.org, ctx.user.id, get_or_404(db, item_id))
         return Response(status_code=204)
 
 
@@ -268,10 +243,8 @@ _means_routes(
     "equipment", Equipment, means.EQUIPMENT, "name", "equipment", "modele-materiel-pilao.xlsx"
 )
 add_crud("human-resources", HumanResource, HumanResourceIn, HumanResourceOut)
-add_crud("equipment", Equipment, EquipmentIn, EquipmentOut, file_fields=("spec_file_id",))
-add_crud(
-    "certifications", Certification, CertificationIn, CertificationOut, file_fields=("file_id",)
-)
+add_crud("equipment", Equipment, EquipmentIn, EquipmentOut)
+add_crud("certifications", Certification, CertificationIn, CertificationOut)
 
 
 # Declared before the generic CRUD so "/references/template.xlsx" is not read as an item id.
@@ -314,4 +287,4 @@ def import_references(
     )
 
 
-add_crud("references", CompanyReference, ReferenceIn, ReferenceOut, file_fields=("photo_file_ids",))
+add_crud("references", CompanyReference, ReferenceIn, ReferenceOut)

@@ -40,6 +40,8 @@ from app.services.assistant import (
     clients,
     comments,
     company,
+    company_admin,
+    company_details,
     crm_acts,
     crm_details,
     dossier,
@@ -651,6 +653,15 @@ def _bids_open(ask: Asker) -> bool:
     return ask.bids
 
 
+def _tenders(ask: Asker) -> bool:
+    return ask.bids or has_module(ask.org, "veille")
+
+
+def _own_prices(ask: Asker) -> bool:
+    """The rates, the price list, the look of the quotes: the consultations use them too."""
+    return ask.prices and (ask.bids or ask.crm)
+
+
 # ---------- the registry -------------------------------------------------------------------
 
 
@@ -763,6 +774,83 @@ TOOLS: dict[str, Tool] = {
         arg.Nothing,
         to_do,
         lambda ask: ask.bids or ask.crm,
+    ),
+    "change_company": Tool(
+        "L'identité de l'entreprise : nom, adresse, téléphone, e-mail, qui signe les offres.",
+        company_details.CompanyChange,
+        company_details.change_company,
+        lambda _: True,
+        rare=True,
+    ),
+    "change_search": Tool(
+        "Ce que la veille cherche : métiers, mots à garder ou à écarter, départements, montants ; "
+        "le chiffre d'affaires.",
+        company_details.SearchChange,
+        company_details.change_search,
+        _tenders,
+        rare=True,
+    ),
+    "profile_line": Tool(
+        "Une ligne du profil : l'équipe par métier, le matériel, une certification, une "
+        "référence ; l'ajouter, la corriger, l'enlever.",
+        company_details.ProfileLine,
+        company_details.profile_line,
+        _tenders,
+        rare=True,
+    ),
+    "profile_proposals": Tool(
+        "Remplir le profil avec les anciens mémoires : les relire, accepter ou écarter ce qu'ils "
+        "proposent.",
+        company_details.Proposals,
+        company_details.profile_proposals,
+        _bids_open,
+        rare=True,
+    ),
+    "change_prices": Tool(
+        "« Ma liste de prix », « Mes cadences », le taux horaire et ses majorations.",
+        company_details.PriceChanges,
+        company_details.change_prices,
+        _own_prices,
+        rare=True,
+    ),
+    "manage_paper": Tool(
+        "Un document du coffre-fort ou un ancien mémoire : le valider avec ses dates, le relire, "
+        "changer son type, le supprimer.",
+        company_admin.PaperStep,
+        company_admin.manage_paper,
+        _bids_open,
+        rare=True,
+    ),
+    "members": Tool(
+        "Les utilisateurs de Pilao dans l'entreprise : les lister, inviter, renvoyer "
+        "l'invitation, changer le rôle ou « Voit les prix », retirer un accès.",
+        company_admin.Members,
+        company_admin.manage_members,
+        lambda _: True,
+        rare=True,
+    ),
+    "document_settings": Tool(
+        "Les réglages des devis et factures : modèle, préfixe et prochain numéro, validité, "
+        "TVA, acompte, mentions.",
+        company_admin.DocumentSettingsStep,
+        company_admin.change_document_settings,
+        _own_prices,
+        rare=True,
+    ),
+    "billing_settings": Tool(
+        "Les réglages de la facturation : IBAN, numéro de TVA, délai de paiement, assurance, "
+        "médiateur, mentions.",
+        company_admin.BillingSettingsStep,
+        company_admin.change_billing_settings,
+        _money,
+        rare=True,
+    ),
+    "dce_robot": Tool(
+        "Comment Pilao récupère les DCE : au nom de l'entreprise ou anonymement, et le contact.",
+        company_admin.RobotStep,
+        company_admin.dce_robot,
+        _bids_open,
+        rare=True,
     ),
     "remind": Tool(
         "Rappeler quelque chose à la personne au moment qu'elle dit, une seule fois, dans Pilao "
@@ -1206,17 +1294,23 @@ def _wrong(exc: ValidationError) -> str:
     return ", ".join(sorted({".".join(str(p) for p in e["loc"]) for e in exc.errors()}))
 
 
+def _what_it_takes(ask: Asker, name: str, **more: Any) -> ToolOut:
+    fields = _fields(_narrowed(ask, name, arg.declared(TOOLS[name].takes)))
+    return ToolOut(ok=False, facts={"a_lui_donner": fields} | more)
+
+
 def run(ask: Asker, name: str, args: dict[str, Any]) -> ToolOut:
     """What a tool gives. Never an exception: the model is told what is wrong, in French."""
     tool = TOOLS.get(name)
     if tool is None or not tool.allowed(ask):
         return refused("Cet outil n'existe pas pour ce compte.")
+    if tool.rare and not args:  # asked what it takes
+        return _what_it_takes(ask, name)
     try:
         taken = tool.takes.model_validate(args)
     except ValidationError as exc:
         if tool.rare:
-            fields = _fields(_narrowed(ask, name, arg.declared(tool.takes)))
-            return ToolOut(ok=False, facts={"a_lui_donner": fields})
+            return _what_it_takes(ask, name, mal_ecrit=_wrong(exc))
         return refused("Il manque une information, ou elle est mal écrite.", champs=_wrong(exc))
     try:
         return tool.run(ask, taken)

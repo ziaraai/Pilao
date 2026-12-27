@@ -2,11 +2,13 @@ import logging
 import uuid
 from typing import Any
 
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
+from app.db.base import Base
 from app.db.models import (
     AuditLog,
     Certification,
@@ -126,6 +128,54 @@ def ensure_files_belong_to_org(db: Session, *file_ids: uuid.UUID | None) -> None
     for file_id in file_ids:
         if file_id is not None and db.get(File, file_id) is None:
             raise ApiError(422, "unknown_file", "Fichier introuvable.")
+
+
+# ---------- a line of the profile: staff, equipment, certificate, reference ------------------
+
+
+def _files_of(data: BaseModel) -> list[uuid.UUID | None]:
+    one = [getattr(data, field, None) for field in ("spec_file_id", "file_id")]
+    return [*one, *getattr(data, "photo_file_ids", [])]
+
+
+def _save_item(
+    db: Session, org: Organization, user_id: uuid.UUID, item: Any, data: BaseModel, action: str
+) -> None:
+    ensure_files_belong_to_org(db, *_files_of(data))
+    # An update changes only the fields it carries: « Modifier » sends the columns of the
+    # table, and must keep the attached file, the photos and the rest as they were.
+    for key, value in data.model_dump(exclude_unset=action == "update").items():
+        setattr(item, key, value)
+    db.add(item)
+    db.flush()
+    audit(db, user_id, action, item.__tablename__, item.id)
+    refresh_completeness(db, org)
+    db.commit()
+
+
+def add_item(
+    db: Session, org: Organization, user_id: uuid.UUID, model: type[Base], data: BaseModel
+) -> Any:
+    item = model()
+    _save_item(db, org, user_id, item, data, "create")
+    return item
+
+
+def change_item(
+    db: Session, org: Organization, user_id: uuid.UUID, item: Any, data: BaseModel
+) -> None:
+    _save_item(db, org, user_id, item, data, "update")
+
+
+def delete_item(db: Session, org: Organization, user_id: uuid.UUID, item: Any) -> None:
+    db.delete(item)
+    audit(db, user_id, "delete", item.__tablename__, item.id)
+    db.flush()
+    refresh_completeness(db, org)
+    db.commit()
+
+
+# ---------- the company ----------------------------------------------------------------------
 
 
 def update_company(db: Session, org: Organization, user_id: uuid.UUID, data: CompanyIn) -> None:

@@ -77,7 +77,20 @@ def to_check(ask: Asker, given: dict[str, str | None]) -> list[str] | None:
 
 def misspelled(exc: ValidationError) -> ToolOut:
     fields = {str(e["loc"][0]) for e in exc.errors() if e["loc"]}
-    names = {"email": "l'adresse e-mail", "siret": "le SIRET", "vat_number": "le numéro de TVA"}
+    if not fields:  # the form as a whole: its own sentence
+        return ask_for(str(exc.errors()[0]["msg"]).removeprefix("Value error, "))
+    names = {
+        "email": "l'adresse e-mail",
+        "contact_email": "l'adresse e-mail",
+        "siret": "le SIRET",
+        "vat_number": "le numéro de TVA",
+        "phone": "le téléphone",
+        "postal_code": "le code postal",
+        "department": "le département",
+        "departments": "le département (« 69 »)",
+        "iban": "l'IBAN",
+        "bic": "le BIC",
+    }
     wrong = ", ".join(names.get(f, f) for f in sorted(fields))
     return ask_for(f"C'est mal écrit : {wrong}. Pouvez-vous le redire ?")
 

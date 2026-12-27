@@ -17,6 +17,7 @@ from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.tenancy import scope_session
 from app.db.models import (
+    AuditLog,
     DocumentChunk,
     File,
     Job,
@@ -126,6 +127,15 @@ def reindex_document(db: Session, doc: KnowledgeDocument, queue: JobQueue) -> No
     if doc.status in ("pending", "processing") and not stale:
         raise ApiError(409, "already_running", "L'indexation est déjà en cours.")
     _enqueue(db, doc, queue)
+
+
+def change_kind(db: Session, user: User, doc: KnowledgeDocument, kind: str) -> None:
+    """« Modifier le type »: nothing is read again."""
+    doc.kind = kind
+    db.add(
+        AuditLog(user_id=user.id, action="update", entity="knowledge_document", entity_id=doc.id)
+    )
+    db.commit()
 
 
 def delete_document(

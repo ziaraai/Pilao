@@ -107,9 +107,11 @@ def test_the_rarer_tools_are_told_in_one_line() -> None:
     assert rare and all(f"- {name} : " in rarer for name in rare)
     assert not any(f"- {name} : " in everyday for name in rare)
     assert "\n    " in everyday and "\n    " not in rarer
-    out = run(ask, rare[0], {})
-    assert not out.ok and list(out.facts) == ["a_lui_donner"]
-    assert any("what*" in line or "step*" in line for line in out.facts["a_lui_donner"])
+    for name in rare:
+        out = run(ask, name, {})
+        assert not out.ok and list(out.facts) == ["a_lui_donner"], name
+    lines = run(ask, "tender_details", {}).facts["a_lui_donner"]
+    assert any("what*" in line or "step*" in line for line in lines)
 
 
 def test_every_argument_of_every_tool_is_told_to_the_model() -> None:

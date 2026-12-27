@@ -8,7 +8,7 @@ from app.ai.embeddings import Embedder, EmbeddingError, get_embedder
 from app.ai.llm import LlmBudgetExceeded
 from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.core.errors import ApiError
-from app.db.models import AuditLog, KnowledgeDocument
+from app.db.models import KnowledgeDocument
 from app.routers.files import Storage, _scanner
 from app.schemas.knowledge import (
     DocumentKind,
@@ -97,13 +97,7 @@ def change_kind(
 ) -> KnowledgeDocumentOut:
     """A document sent with the wrong type (« Ancien mémoire » for the « Plan type »)."""
     doc = _get(db, doc_id)
-    doc.kind = data.kind
-    db.add(
-        AuditLog(
-            user_id=ctx.user.id, action="update", entity="knowledge_document", entity_id=doc.id
-        )
-    )
-    db.commit()
+    svc.change_kind(db, ctx.user, doc, data.kind)
     return KnowledgeDocumentOut.model_validate(doc)
 
 
