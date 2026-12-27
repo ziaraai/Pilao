@@ -71,6 +71,12 @@ def test_products_promises_and_other_facts(c: TestClient, db: Session) -> None:
     question, _ = sure(c, db, "profile_line", kind="promise", step="remove", what="reprise")
     assert "reprise" in question and get(c, "/profile/commitments")[0]["value"] is None
 
+    # « reprise du personnel » is another subject: never written over the time to do again
+    line(c, "promise", name="délai de reprise", details="24 heures")
+    assert line(c, "promise", name="Reprise du personnel", details="Convention collective")["ok"]
+    assert get(c, "/profile/commitments")[0]["value"] == "24 heures"
+    assert "Reprise du personnel" in [f["label"] for f in get(c, "/profile/facts")]
+
     ref = line(c, "reference", name="Ville de Bron", title="Écoles", client_type="public",
                surface_m2=4200, sector="Scolaire", contact="M. Roux", may_be_cited="yes")  # fmt: skip
     assert ref["ok"], ref

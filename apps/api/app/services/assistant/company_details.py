@@ -3,7 +3,6 @@ of its profile, its prices and cadences, its papers, its people, its settings. T
 line for each tool. Passwords, the closing of the account and the data exports stay on the screen.
 """
 
-import re
 from collections.abc import Callable, Sequence
 from decimal import Decimal
 from typing import Any, Literal
@@ -22,8 +21,7 @@ from app.db.models import (
     HumanResource,
 )
 from app.domain.crm import normalize_name
-from app.domain.essentials import USUAL_COMMITMENTS
-from app.domain.memoir_checks import marker_key
+from app.domain.essentials import USUAL_COMMITMENTS, usual_commitment
 from app.domain.trades import TRADES
 from app.schemas.assistant import ToolOut
 from app.schemas.pricing import PriceUnit, RatesIn, ServiceIn, ServicesIn
@@ -386,14 +384,6 @@ def _label(row: Any) -> str:
     return str(row.qualification if isinstance(row, HumanResource) else row.name)
 
 
-def _usual_promise(args: ProfileLine) -> str | None:
-    """« délai de reprise »: one of the promises most buyers ask."""
-    words = marker_key(args.what or args.name or "")
-    return next(
-        (k for k, usual in USUAL_COMMITMENTS.items() if re.search(usual.about, words)), None
-    )
-
-
 def _promise(ask: Asker, args: ProfileLine, key: str, screen: str) -> ToolOut:
     label = USUAL_COMMITMENTS[key].label
     if args.step == "remove":
@@ -425,7 +415,7 @@ def profile_line(ask: Asker, args: ProfileLine) -> ToolOut:
         given["kind"] = _FACTS[args.kind]
         rows = [r for r in rows if r.kind == given["kind"]]  # type: ignore[attr-defined]
     if args.kind == "promise":
-        key = _usual_promise(args)
+        key = usual_commitment(args.what or args.name or "")
         if key is not None:
             return _promise(ask, args, key, screen)
         rows = [r for r in rows if r.key is None]  # type: ignore[attr-defined]

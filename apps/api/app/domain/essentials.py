@@ -1,7 +1,10 @@
 """What almost every tender asks (US-1.8, ADR-099): the usual promises of a company, and the
 8 pieces of information shown first in its profile. Pure rules."""
 
+import re
 from dataclasses import dataclass
+
+from app.domain.memoir_checks import marker_key
 
 
 @dataclass(frozen=True)
@@ -9,6 +12,7 @@ class Usual:
     label: str
     example: str
     about: str  # how a sentence speaks of it (app.domain.promises)
+    also: str = ""  # the other words people use for it, beside those of its label
 
 
 # The promises most buyers ask; the value is always the company's own.
@@ -17,12 +21,35 @@ USUAL_COMMITMENTS: dict[str, Usual] = {
         "Délai de reprise d'une prestation mal faite",
         "24 heures",
         r"\b(repris|repren|refai|refon|corrig)",
+        "travail defaut conforme",
     ),
-    "replacement": Usual("Délai de remplacement d'un agent absent", "4 heures", r"\bremplac"),
+    "replacement": Usual(
+        "Délai de remplacement d'un agent absent",
+        "4 heures",
+        r"\bremplac",
+        "personne salarie absence",
+    ),
     "reinforcement": Usual("Délai pour envoyer du renfort", "48 heures", r"\brenfort"),
-    "waste": Usual("Déchets triés ou valorisés", "80 % des déchets", r"\bdechet"),
+    "waste": Usual(
+        "Déchets triés ou valorisés",
+        "80 % des déchets",
+        r"\bdechet",
+        "valorisation recyclage recycles",
+    ),
     "noise": Usual("Niveau de bruit à ne pas dépasser", "70 dB(A)", r"\b(bruit|sonore|db)\b"),
 }
+
+
+def usual_commitment(said: str) -> str | None:
+    """« délai de reprise »: a usual promise. Every word counts: « reprise du personnel » is
+    another promise, which the company writes itself."""
+    words = [w for w in marker_key(said).split() if len(w) > 3 and w != "delai"]
+    for key, usual in USUAL_COMMITMENTS.items():
+        own = {w[:4] for w in marker_key(f"{usual.label} {usual.also}").split()}
+        known = all(w[:4] in own or re.search(usual.about, w) for w in words)
+        if known and re.search(usual.about, " ".join(words)):
+            return key
+    return None
 
 
 @dataclass(frozen=True)
