@@ -15,8 +15,9 @@ from app.core.errors import ApiError
 from app.core.security import hash_token, new_token
 from app.db.models import AuditLog, CrmAgent, CrmProduct, CrmSlot, CrmVisit, CrmVisitAgent, User
 from app.schemas.crm_execution import AgentIn, AgentLinkOut, AgentOut, ProductIn, ProductOut
-from app.services import crm_stock
+from app.services import crm_stock, profile_sources
 from app.services.documents import PARIS
+from app.services.profile import ensure_files_belong_to_org
 
 MAX_AGENTS = 500
 MAX_PRODUCTS = 500
@@ -60,6 +61,7 @@ def agent_out(agent: CrmAgent) -> AgentOut:
         name=agent.name,
         phone=agent.phone,
         qualification=agent.qualification,
+        contract_type=agent.contract_type,
         hourly_cost_cents=agent.hourly_cost_cents,
         archived=agent.archived_at is not None,
         has_link=agent.link_token_hash is not None,
@@ -98,6 +100,7 @@ def create_agent(db: Session, user: User, data: AgentIn) -> AgentOut:
     db.add(agent)
     db.flush()
     _audit(db, user, "create", "crm_agent", agent)
+    profile_sources.sync_team(db)
     db.commit()
     return agent_out(agent)
 
@@ -107,6 +110,7 @@ def update_agent(db: Session, user: User, agent_id: uuid.UUID, data: AgentIn) ->
     for key, value in _seen(user, data.model_dump(), AGENT_AMOUNTS).items():
         setattr(agent, key, value)
     _audit(db, user, "update", "crm_agent", agent)
+    profile_sources.sync_team(db)
     db.commit()
     return agent_out(agent)
 
@@ -137,6 +141,7 @@ def remove_agent(db: Session, user: User, agent_id: uuid.UUID, today: date) -> N
     agent = get_agent(db, agent_id)
     archive_agent(db, agent, today)
     _audit(db, user, "archive", "crm_agent", agent)
+    profile_sources.sync_team(db)
     db.commit()
 
 
@@ -189,6 +194,7 @@ def create_product(db: Session, user: User, data: ProductIn) -> ProductOut:
     if count >= MAX_PRODUCTS:
         raise ApiError(422, "products_full", f"{MAX_PRODUCTS} produits au plus.")
     crm_stock.check_supplier(db, data.supplier_id)
+    ensure_files_belong_to_org(db, data.sheet_file_id)
     values = _seen(user, data.model_dump(exclude={"stock_qty"}), PRODUCT_AMOUNTS)
     product = CrmProduct(org_id=user.org_id, **values)
     db.add(product)
@@ -205,9 +211,11 @@ def update_product(db: Session, user: User, product_id: uuid.UUID, data: Product
     product = get_product(db, product_id)
     if data.supplier_id != product.supplier_id:
         crm_stock.check_supplier(db, data.supplier_id)
+    ensure_files_belong_to_org(db, data.sheet_file_id)
     values = _seen(user, data.model_dump(exclude={"stock_qty"}), PRODUCT_AMOUNTS)
     for key, value in values.items():
         setattr(product, key, value)
+    profile_sources.sync_product(db, product)
     _audit(db, user, "update", "crm_product", product)
     db.commit()
     return crm_stock.one_product_out(db, product)
@@ -217,5 +225,6 @@ def remove_product(db: Session, user: User, product_id: uuid.UUID) -> None:
     """Archived, never deleted: the quantities already noted keep their product."""
     product = get_product(db, product_id)
     product.archived_at = product.archived_at or _now()
+    profile_sources.sync_product(db, product)
     _audit(db, user, "archive", "crm_product", product)
     db.commit()

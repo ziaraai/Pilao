@@ -37,7 +37,7 @@ from app.schemas.crm import (
     SiteOut,
 )
 from app.schemas.profile import ImportErrorOut, ImportReportOut
-from app.services import crm_invoices
+from app.services import crm_invoices, profile_sources
 from app.services import sheet_import as sheets
 from app.services.crm_billing_settings import paris_today
 from app.services.sheet_import import RowResult, Sheet, present, text
@@ -110,8 +110,10 @@ def create_client(db: Session, user: User, data: ClientIn) -> ClientOut:
 def update_client(db: Session, user: User, client_id: uuid.UUID, data: ClientIn) -> ClientOut:
     client = get_client(db, client_id)
     _same_siret(db, client.org_id, data.siret, but=client.id)
+    watched = profile_sources.watch_references(db, client=client)
     for key, value in data.model_dump().items():
         setattr(client, key, value)
+    profile_sources.follow_references(db, watched)
     _audit(db, user, "update", "crm_client", client.id)
     db.commit()
     return client_out(db, client)

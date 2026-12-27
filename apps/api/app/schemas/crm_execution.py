@@ -17,10 +17,14 @@ from pydantic import (
 
 from app.domain.crm_schedule import VisitState
 from app.schemas.crm import Long, _blank_to_none
+from app.schemas.profile import NoiseDb, Ownership, Text
 
 AgentName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Small = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
 Unit = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
+
+
+ContractType = Literal["cdi", "cdd", "temp", "apprentice"]
 
 
 # ---------- team ---------------------------------------------------------------------------
@@ -30,9 +34,10 @@ class AgentIn(BaseModel):
     name: AgentName
     phone: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] | None = None
     qualification: Small | None = None
+    contract_type: ContractType | None = None  # counted in the profile (ADR-099)
     hourly_cost_cents: Annotated[int, Field(ge=1, le=100_000)] | None = None
 
-    @field_validator("phone", "qualification", mode="before")
+    @field_validator("phone", "qualification", "contract_type", mode="before")
     @classmethod
     def _empty(cls, value: object) -> object:
         return _blank_to_none(value)
@@ -45,6 +50,7 @@ class AgentOut(BaseModel):
     name: str
     phone: str | None
     qualification: str | None
+    contract_type: ContractType | None
     hourly_cost_cents: int | None
     archived: bool
     has_link: bool
@@ -80,8 +86,22 @@ class ProductIn(BaseModel):
     alert_qty: StockQty | None = None
     reorder_qty: Quantity | None = None
     stock_qty: StockQty | None = None  # at creation only (a count); ignored on an update
+    # what a buyer asks about it: the profile takes it from here (ADR-099)
+    brand: Text | None = None
+    model: Text | None = None
+    usage: Text | None = None
+    standard: Text | None = None
+    sheet_file_id: uuid.UUID | None = None
+    sheet_date: date | None = None
+    category: Text | None = None
+    noise_db: NoiseDb | None = None
+    last_check_on: date | None = None
+    ownership: Ownership | None = None
 
-    @field_validator("supplier_ref", "storage", mode="before")
+    @field_validator(
+        "supplier_ref", "storage", "brand", "model", "usage", "standard", "sheet_file_id",
+        "sheet_date", "category", "noise_db", "last_check_on", "ownership", mode="before",
+    )  # fmt: skip
     @classmethod
     def _empty(cls, value: object) -> object:
         return _blank_to_none(value)
@@ -108,6 +128,16 @@ class ProductOut(BaseModel):
     stock_qty: str
     alert_qty: str | None
     reorder_qty: str | None
+    brand: str | None
+    model: str | None
+    usage: str | None
+    standard: str | None
+    sheet_file_id: uuid.UUID | None
+    sheet_date: date | None
+    category: str | None
+    noise_db: int | None
+    last_check_on: date | None
+    ownership: Ownership | None
 
 
 # ---------- rhythm and visits --------------------------------------------------------------

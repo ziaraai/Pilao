@@ -13,18 +13,20 @@ from app.db.models import (
     AuditLog,
     Certification,
     CompanyPerson,
+    CompanyProduct,
     CompanyProfile,
     CompanyReference,
     Equipment,
     File,
     HumanResource,
     Organization,
+    ProfileSourceDismissal,
     User,
 )
 from app.domain import completeness
 from app.domain.trades import defaults_for
 from app.modules import has_module
-from app.schemas.profile import CompanyIn, ProfileIn
+from app.schemas.profile import CompanyIn, CompanyProductIn, EquipmentIn, ProfileIn
 from app.services import files as files_svc
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
@@ -39,6 +41,8 @@ _COUNTED = {
     "references": CompanyReference,
 }
 
+STOCK_LINE = "Cette ligne vient de votre stock : changez-la dans le CRM, page Stock."
+TEAM_LINE = "Ces personnes sont comptées dans votre équipe : changez-les dans le CRM, page Équipe."
 # Only an account that sees the prices reads and writes them (ADR-066, ADR-099)
 _TURNOVER = frozenset(f"{what}_y{n}_cents" for what in ("revenue", "activity") for n in (1, 2, 3))
 _AMOUNTS: dict[type[Base], frozenset[str]] = {CompanyReference: frozenset({"amount_cents"})}
@@ -159,6 +163,50 @@ def _write(user: User, item: Any, values: dict[str, Any]) -> None:
             setattr(item, key, value)
 
 
+# What the CRM holds of a line taken from it (ADR-099): changed there, never here.
+_HELD: dict[type[Base], tuple[frozenset[str], str]] = {
+    HumanResource: (frozenset({"qualification", "count", "status"}), TEAM_LINE),
+    Equipment: (frozenset(EquipmentIn.model_fields), STOCK_LINE),
+    CompanyProduct: (frozenset(CompanyProductIn.model_fields), STOCK_LINE),
+}
+
+
+def _keep_source(org: Organization, item: Any, values: dict[str, Any]) -> None:
+    """A line of the CRM is not changed here; without the module, it is the profile's again."""
+    held = _HELD.get(type(item))
+    if held is None or item.origin is None:
+        return
+    fields, where = held
+    if all(values[f] == getattr(item, f) for f in fields & values.keys()):
+        return
+    if has_module(org, "crm"):
+        raise ApiError(409, "from_crm", where)
+    if isinstance(item, HumanResource):
+        item.crm_qualification = None
+    else:
+        item.crm_product_id = None
+
+
+def _source_of(item: Any) -> str | None:
+    if isinstance(item, HumanResource):
+        return f"team:{item.crm_qualification}" if item.crm_qualification else None
+    if isinstance(item, Equipment | CompanyProduct):
+        return f"product:{item.crm_product_id}" if item.crm_product_id else None
+    if isinstance(item, CompanyReference):
+        if item.crm_contract_id:
+            return f"contract:{item.crm_contract_id}"
+        return f"project:{item.crm_project_id}" if item.crm_project_id else None
+    return None
+
+
+def dismiss_source(db: Session, source: str) -> None:
+    """The profile no longer proposes it. Caller commits."""
+    if db.scalar(select(ProfileSourceDismissal).where(ProfileSourceDismissal.source == source)):
+        return
+    db.add(ProfileSourceDismissal(source=source))
+    db.flush()
+
+
 def _saved(db: Session, org: Organization, user: User, item: Any, action: str) -> None:
     db.flush()
     audit(db, user.id, action, item.__tablename__, item.id)
@@ -196,7 +244,9 @@ def change_item(
     and must keep the attached file, the photos and the rest as they were."""
     ensure_files_belong_to_org(db, *_files_of(data))
     cv = item.cv_file_id if isinstance(item, CompanyPerson) else None
-    _write(user, item, data.model_dump(exclude_unset=True))
+    values = data.model_dump(exclude_unset=True)
+    _keep_source(org, item, values)
+    _write(user, item, values)
     _saved(db, org, user, item, "update")
     if cv is not None and cv != item.cv_file_id:
         _drop_cv(db, user, cv, storage)
@@ -210,6 +260,8 @@ def delete_item(
     storage: ObjectStorage | None = None,
 ) -> None:
     cv = item.cv_file_id if isinstance(item, CompanyPerson) else None
+    if source := _source_of(item):  # taken out of the profile: not proposed again
+        dismiss_source(db, source)
     db.delete(item)
     _saved(db, org, user, item, "delete")
     _drop_cv(db, user, cv, storage)

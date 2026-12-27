@@ -16,7 +16,9 @@ from app.schemas.crm_logistics import (
     StockFilter,
     StockOut,
 )
+from app.schemas.profile import ProfileLineOut, ProfileLinesIn
 from app.services import crm_stock as svc
+from app.services import stock_from_profile
 from app.services.crm_billing_settings import paris_today
 
 router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_module("crm"))])
@@ -42,6 +44,19 @@ def moves(
 @router.get("/stock")
 def stock(_: CurrentAuth, db: ScopedDb, filter: StockFilter = "all") -> StockOut:
     return svc.stock_list(db, filter, paris_today())
+
+
+@router.get("/stock/profile-lines")
+def profile_lines(_: CurrentAuth, db: ScopedDb) -> list[ProfileLineOut]:
+    """The machines and the products of the profile the stock does not have (ADR-099)."""
+    return stock_from_profile.profile_lines(db)
+
+
+@router.post("/stock/profile-lines")
+def take_profile_lines(
+    data: ProfileLinesIn, ctx: CurrentAuth, db: ScopedDb
+) -> list[ProfileLineOut]:
+    return stock_from_profile.take_lines(db, ctx.org, ctx.user, data.ids)
 
 
 @router.post("/stock/inventory")

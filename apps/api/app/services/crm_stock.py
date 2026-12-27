@@ -34,6 +34,7 @@ from app.schemas.crm_logistics import (
     StockOut,
     StockRowOut,
 )
+from app.services import profile_sources
 
 PRODUCT_NOT_FOUND = "Produit introuvable."
 UNKNOWN_SUPPLIER = "Fournisseur inconnu."
@@ -66,6 +67,16 @@ def product_out(product: CrmProduct, supplier_name: str | None = None) -> Produc
         stock_qty=qty(product.stock_qty),
         alert_qty=qty(product.alert_qty) if product.alert_qty is not None else None,
         reorder_qty=qty(product.reorder_qty) if product.reorder_qty is not None else None,
+        brand=product.brand,
+        model=product.model,
+        usage=product.usage,
+        standard=product.standard,
+        sheet_file_id=product.sheet_file_id,
+        sheet_date=product.sheet_date,
+        category=product.category,
+        noise_db=product.noise_db,
+        last_check_on=product.last_check_on,
+        ownership=product.ownership,
     )
 
 
@@ -128,6 +139,8 @@ def move(
     )
     db.add(row)
     db.flush()
+    if product.kind == "equipment":  # how many the profile says (ADR-099)
+        profile_sources.sync_product(db, locked)
     return row
 
 

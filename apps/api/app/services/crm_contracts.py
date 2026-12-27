@@ -13,7 +13,7 @@ from app.db.lookup import by_id
 from app.db.models import AuditLog, Bid, CrmClient, CrmContract, CrmSite, CrmVisit, Quote, User
 from app.domain.crm import contract_flags, matches, normalize_name, notice_deadline, term_end
 from app.schemas.crm import ContractIn, ContractOut, ContractsOut, ContractStatsOut
-from app.services import credits, crm_invoices, crm_quotes, crm_visits, numbers
+from app.services import credits, crm_invoices, crm_quotes, crm_visits, numbers, profile_sources
 from app.services.crm_billing_settings import settings_row
 from app.services.crm_clients import ensure_bid_client
 from app.services.documents import PARIS
@@ -259,6 +259,7 @@ def update_contract(
 ) -> ContractOut:
     credits.lock_org(db, user.org_id)
     contract = get_contract(db, contract_id)
+    watched = profile_sources.watch_references(db, work=contract)
     client = crm_quotes.client_for(db, data.client_id, keep=contract.client_id)
     contract.site_id = crm_quotes.site_for(db, client, data.site_id)
     contract.client_id = client.id
@@ -268,6 +269,7 @@ def update_contract(
     _set_number(db, contract, data.number)
     if _planned_by(contract) != before:  # paused, stopped, restarted, other dates (lot 2)
         crm_visits.replan(db, contract, _today())
+    profile_sources.follow_references(db, watched)
     _audit(db, user, "update", contract)
     db.commit()
     return one_contract(db, contract.id)

@@ -31,6 +31,7 @@ from app.schemas.profile import (
     CompanyProductIn,
     CompanyProductOut,
     CompletenessOut,
+    CrmProposalsOut,
     EquipmentIn,
     EquipmentOut,
     EssentialsIn,
@@ -47,6 +48,7 @@ from app.schemas.profile import (
     ProfileOut,
     ReferenceIn,
     ReferenceOut,
+    SourcesIn,
     TradeOut,
 )
 from app.schemas.profile_prefill import AcceptIn, AcceptOut, ReadJobOut, SuggestionsOut
@@ -54,6 +56,7 @@ from app.services import company_facts as facts
 from app.services import means_import as means
 from app.services import profile as svc
 from app.services import profile_prefill as prefill
+from app.services import profile_sources as sources
 from app.services import reference_import as xl
 from app.services import sheet_import as sheets
 from app.workers.queue import JobQueue, get_job_queue
@@ -336,6 +339,30 @@ def put_commitment(
     key: str, data: CommitmentIn, ctx: CurrentAuth, db: ScopedDb
 ) -> list[CommitmentOut]:
     return facts.commit_to(db, ctx.user, key, data.value)
+
+
+CRM = Depends(require_module("crm"))
+
+
+@router.get("/crm-proposals", dependencies=[CRM])
+def crm_proposals(_: CurrentAuth, db: ScopedDb) -> CrmProposalsOut:
+    """What the stock, the team, the contracts and the works can give the profile (ADR-099)."""
+    return sources.proposals(db)
+
+
+@router.post("/crm-proposals/accept", dependencies=[CRM])
+def accept_proposals(data: SourcesIn, ctx: CurrentAuth, db: ScopedDb) -> CrmProposalsOut:
+    return sources.accept(db, ctx.org, ctx.user, data.sources)
+
+
+@router.post("/crm-proposals/dismiss", dependencies=[CRM])
+def dismiss_proposals(data: SourcesIn, ctx: CurrentAuth, db: ScopedDb) -> CrmProposalsOut:
+    return sources.dismiss(db, ctx.user, data.sources)
+
+
+@router.post("/crm-proposals/again", dependencies=[CRM])
+def propose_again(_: CurrentAuth, db: ScopedDb) -> CrmProposalsOut:
+    return sources.propose_again(db)
 
 
 @router.get("/essentials")

@@ -29,7 +29,7 @@ from app.schemas.crm_execution import (
     VisitIn,
     VisitOut,
 )
-from app.services import credits, crm_quotes, crm_visits
+from app.services import credits, crm_quotes, crm_visits, profile_sources
 from app.services.crm_clients import ensure_bid_client
 from app.services.documents import PARIS
 
@@ -174,11 +174,13 @@ def create_project(db: Session, user: User, data: ProjectIn) -> ProjectOut:
 
 def update_project(db: Session, user: User, project_id: uuid.UUID, data: ProjectIn) -> ProjectOut:
     project = get_project(db, project_id)
+    watched = profile_sources.watch_references(db, work=project)
     client = crm_quotes.client_for(db, data.client_id, keep=project.client_id)
     project.site_id = crm_quotes.site_for(db, client, data.site_id)
     project.client_id = client.id
     project.title = data.title
     project.notes = data.notes
+    profile_sources.follow_references(db, watched)
     _audit(db, user, "update", project)
     db.commit()
     return one_project(db, project.id)

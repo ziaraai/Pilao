@@ -240,6 +240,42 @@ class CommitmentOut(BaseModel):
     value: str | None
 
 
+class CrmProposalOut(BaseModel):
+    """Something of the CRM the profile can take (ADR-099)."""
+
+    source: str  # « product:<id> », « team:agent de proprete »
+    kind: Literal["staff", "equipment", "product", "reference"]
+    title: str
+    detail: str | None
+    amount_cents: int | None = None  # a contract's, for the accounts that see the prices
+    existing: str | None = None  # the line of the profile it will be linked to
+
+
+class CrmProposalsOut(BaseModel):
+    items: list[CrmProposalOut]
+    dismissed: int  # refused before: « Les proposer de nouveau »
+    agents_without_qualification: int  # the team cannot count them
+
+
+class SourcesIn(BaseModel):
+    sources: list[Annotated[str, StringConstraints(max_length=400)]] = Field(
+        min_length=1, max_length=500
+    )
+
+
+class ProfileLineOut(BaseModel):
+    """A machine or a product of the profile the CRM's stock does not have."""
+
+    id: uuid.UUID
+    kind: Literal["equipment", "product"]
+    name: str
+    detail: str | None
+
+
+class ProfileLinesIn(BaseModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+
+
 class EssentialOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
