@@ -251,6 +251,7 @@ const ICONS: Record<string, IconName> = {
   bid: "bids",
   agent: "team",
   product: "stock",
+  supplier: "orders",
   notice: "tenders",
   import: "quotes",
   web: "web",
@@ -337,6 +338,8 @@ export function removal(
     return { path: `/crm/quotes/${card.id}`, list: "/crm/devis" };
   if (card.kind === "invoice")
     return { path: `/crm/invoices/${card.id}`, list: "/crm/factures" };
+  if (card.kind === "order")
+    return { path: `/crm/orders/${card.id}`, list: "/crm/commandes" };
   return null;
 }
 

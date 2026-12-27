@@ -105,7 +105,7 @@ def _link(ask: Asker, item: SearchItemOut) -> ToolOut:
         detail=quote.number,
         href=item.href,
     )
-    text = "Le message est prêt, avec le lien du devis : touchez « SMS » ou « WhatsApp »."
+    text = "Le message est prêt : touchez « Envoyer par SMS ou WhatsApp »."
     return ToolOut(ok=True, facts={"fait": text, "devis": item.title}, cards=[share])
 
 

@@ -15,6 +15,7 @@ from app.db.models import (
     AssistantConversation,
     AssistantEntry,
     CrmInvoice,
+    CrmOrder,
     Quote,
     QuoteImport,
     User,
@@ -160,6 +161,9 @@ def _as_it_is(db: Session, card: CardOut) -> CardOut | None:
     if card.kind == "quote":
         quote = db.get(Quote, card.id)
         state = quote.stage if quote is not None else None
+    elif card.kind == "order":
+        order = db.get(CrmOrder, card.id)
+        state = order.status if order is not None else None
     else:
         invoice = db.get(CrmInvoice, card.id)
         state = invoice.status if invoice is not None else None

@@ -201,12 +201,17 @@ describe("a draft", () => {
       list: "/crm/devis",
     });
     expect(removal(card("invoice", true))?.list).toBe("/crm/factures");
+    expect(removal(card("order", true))).toEqual({
+      path: `/crm/orders/${card("order").id}`,
+      list: "/crm/commandes",
+    });
     expect(removal(card("quote"))).toBeNull(); // no longer a draft
     expect(removal(card("client", true))).toBeNull();
   });
 
   it("has the icon of its kind", () => {
     expect(kindIcon("quote")).toBe("quotes");
+    expect(kindIcon("supplier")).toBe("orders");
     expect(kindIcon("autre")).toBe("documents");
   });
 });

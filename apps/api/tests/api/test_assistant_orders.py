@@ -138,6 +138,7 @@ def test_an_order_is_written_then_placed_after_the_yes(
     # written, shown on the screen, and one question: is it placed?
     assert "brouillon" in out["facts"]["fait"] and out["open"] == f"/crm/commandes/{order['id']}"
     assert out["facts"]["a_demander"] == "Je passe la commande à Hygiène Pro (109,50 € HT) ?"
+    assert out["cards"][0]["draft"] is True  # « Relire », « Supprimer »
     # the yes places it before the model says a word
     c.post("/assistant/messages", json={"text": "oui", "conversation_id": conversation})
     (order,) = orders(c)

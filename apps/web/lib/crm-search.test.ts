@@ -15,5 +15,8 @@ describe("the search of the CRM", () => {
     expect(SEARCH_KINDS.quote.one).toBe("Devis");
     expect(moreHref("bid", "école")).toBe("/dossiers");
     expect(moreHref("agent", "karim")).toBe("/crm/equipe");
+    expect(moreHref("supplier", "hygiene")).toBe(
+      "/crm/commandes?onglet=fournisseurs",
+    );
   });
 });

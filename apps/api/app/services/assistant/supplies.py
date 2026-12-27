@@ -244,7 +244,11 @@ def _proposed(ask: Asker, order: OrderOut) -> ToolOut:
         lignes_sans_prix=unpriced or None,
     )
     return asked.model_copy(
-        update={"facts": known | asked.facts, "open": f"/crm/commandes/{order.id}"}
+        update={
+            "facts": known | asked.facts,
+            "open": f"/crm/commandes/{order.id}",
+            "cards": [c.model_copy(update={"draft": True}) for c in asked.cards],
+        }
     )
 
 

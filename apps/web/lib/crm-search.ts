@@ -55,6 +55,12 @@ export const SEARCH_KINDS: Record<
     list: "/crm/stock",
     filters: true,
   },
+  supplier: {
+    one: "Fournisseur",
+    all: "les fournisseurs",
+    list: "/crm/commandes?onglet=fournisseurs",
+    filters: false,
+  },
 };
 
 /** The list of a kind, with the same words when it can take them. */

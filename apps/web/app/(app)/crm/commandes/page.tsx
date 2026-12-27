@@ -78,7 +78,11 @@ function Orders() {
           </button>
         ))}
       </div>
-      {tab === "orders" ? <OrderList /> : <Suppliers />}
+      {tab === "orders" ? (
+        <OrderList />
+      ) : (
+        <Suppliers shown={params.get("fournisseur")} />
+      )}
     </div>
   );
 }
@@ -236,7 +240,12 @@ function OrderList() {
   );
 }
 
-function Suppliers() {
+/** Runs once, when the row comes on the page. */
+const bringIntoView = (row: HTMLElement | null) =>
+  row?.scrollIntoView({ block: "center" });
+
+/** ``shown``: the one the search or the assistant opened. */
+function Suppliers({ shown }: { shown: string | null }) {
   const suppliers = useApi<CrmSupplier[]>("/crm/suppliers");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -299,7 +308,11 @@ function Suppliers() {
           </div>
           <ul>
             {active.map((s) => (
-              <li key={s.id} className={tableRow}>
+              <li
+                key={s.id}
+                ref={s.id === shown ? bringIntoView : undefined}
+                className={`${tableRow} ${s.id === shown ? "bg-emerald-50" : ""}`}
+              >
                 <div
                   className={`grid gap-x-4 gap-y-1 px-5 py-3 @5xl/page:items-center ${SUPPLIER_GRID}`}
                 >

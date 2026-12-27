@@ -6,8 +6,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icon";
 import type { Reading } from "@/components/assistant/use-reader";
 import type { Phase } from "@/components/assistant/use-voice";
+import { QuoteLinkButtons } from "@/components/crm/quote-link";
 import { Spinner } from "@/components/ui";
-import { ApiError, apiDone, errorMessage } from "@/lib/api";
+import { ApiError, api, apiDone, errorMessage } from "@/lib/api";
 import {
   doingWords,
   inApp,
@@ -20,7 +21,9 @@ import {
   type Turn,
 } from "@/lib/assistant";
 import { unbroken } from "@/lib/format";
+import { useAction } from "@/lib/hooks";
 import { BARS, clock, LONGEST } from "@/lib/voice";
+import { announceWritten } from "@/lib/written";
 
 const PILL =
   "inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:opacity-50";
@@ -126,7 +129,8 @@ export function Said({
       </div>
     );
   const drafts = turn.cards.filter((c) => removal(c));
-  const records = turn.cards.filter((c) => !removal(c));
+  const shares = turn.cards.filter((c) => c.kind === "share");
+  const records = turn.cards.filter((c) => !removal(c) && c.kind !== "share");
   const follow = inApp(turn.open ?? null); // what it told by itself: seen in one touch
   return (
     <div className="space-y-2">
@@ -140,6 +144,9 @@ export function Said({
           onOpen={onOpen}
           onRemoved={onRemoved}
         />
+      ))}
+      {shares.map((card) => (
+        <Share key={card.id} card={card} onOpen={onOpen} />
       ))}
       {records.length > 0 && (
         <ul className="overflow-hidden rounded-2xl border border-slate-200">
@@ -263,7 +270,56 @@ function Record({ card, onOpen }: { card: AssistantCard; onOpen: () => void }) {
   );
 }
 
-/** A quote or an invoice the assistant wrote. Sending or issuing it stays on its own page. */
+/** A quote for the client by SMS or WhatsApp: its address is made when the person asks for it
+ * here, and the message leaves from their own phone. */
+function Share({ card, onOpen }: { card: AssistantCard; onOpen: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const making = useAction();
+
+  async function make() {
+    const made = await making.run(() =>
+      api<{ url: string }>(`/crm/quotes/${card.id}/link`, { method: "POST" }),
+    );
+    if (!made) return;
+    setUrl(made.url);
+    announceWritten(); // the quote open beside is now « Envoyé »
+  }
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
+      <p className="text-[15px] font-semibold text-slate-900">{card.title}</p>
+      {making.error && (
+        <p role="alert" className="text-sm text-red-700">
+          {making.error}
+        </p>
+      )}
+      {url ? (
+        <QuoteLinkButtons number={card.detail} url={url} />
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={make}
+            disabled={making.busy}
+            className={PILL_MAIN}
+          >
+            {making.busy && <Spinner />}
+            Envoyer par SMS ou WhatsApp
+          </button>
+          <Link
+            href={inApp(card.href) ?? "/crm/devis"}
+            onClick={onOpen}
+            className={PILL_PLAIN}
+          >
+            Voir le devis
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A quote, an invoice or an order the assistant wrote. Sending or issuing it stays on its own page. */
 function Draft({
   card,
   onOpen,

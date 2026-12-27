@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { QuoteLinkButtons } from "@/components/crm/quote-link";
 import { Alert, Button, buttonClass } from "@/components/ui";
 import { api } from "@/lib/api";
-import { smsHref, whatsappHref } from "@/lib/crm-execution";
 import { formatDateTime } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
-import { clientMessage } from "@/lib/quote-page";
 import type { ClientAnswer, CrmQuote } from "@/lib/types";
 
 /** Signed by the client as it is now (ADR-093): changed only once taken back. */
@@ -80,7 +79,6 @@ export function QuoteClientPanel({
   onChanged: (quote?: CrmQuote) => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const action = useAction();
   const client = quote.client;
   const waiting = quote.stage === "sent";
@@ -95,7 +93,6 @@ export function QuoteClientPanel({
     );
     if (!made) return;
     setUrl(made.url);
-    setCopied(false);
     onChanged();
   }
 
@@ -108,7 +105,6 @@ export function QuoteClientPanel({
     if (next) onChanged(next);
   }
 
-  const message = url ? clientMessage(quote.number, url) : "";
   return (
     <div className="space-y-3">
       {client && <Answer client={client} quote={quote} />}
@@ -161,33 +157,7 @@ export function QuoteClientPanel({
           <p className="break-all rounded bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-300">
             {url}
           </p>
-          <div className="flex flex-wrap gap-2">
-            <a
-              href={smsHref(null, message)}
-              className={buttonClass("secondary")}
-            >
-              Envoyer par SMS
-            </a>
-            <a
-              href={whatsappHref(message)}
-              target="_blank"
-              rel="noreferrer"
-              className={buttonClass("secondary")}
-            >
-              Envoyer par WhatsApp
-            </a>
-            <Button
-              variant="secondary"
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(url)
-                  .then(() => setCopied(true))
-                  .catch(() => setCopied(false))
-              }
-            >
-              {copied ? "Copié" : "Copier le lien"}
-            </Button>
-          </div>
+          <QuoteLinkButtons number={quote.number} url={url} />
         </div>
       ) : (
         linkable && (

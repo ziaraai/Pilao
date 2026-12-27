@@ -2647,7 +2647,8 @@ export type SearchKind =
   | "order"
   | "bid"
   | "agent"
-  | "product";
+  | "product"
+  | "supplier";
 
 export type CrmSearchItem = {
   kind: SearchKind;
