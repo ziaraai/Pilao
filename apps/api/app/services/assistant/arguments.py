@@ -208,7 +208,8 @@ class Notices(Arguments):
 class Company(Arguments):
     part: Literal["papers", "profile"] = Field(
         description="papers : les attestations du coffre-fort et leurs dates ; profile : identité, "
-        "équipe, matériel, certifications, références, crédits."
+        "équipe, encadrement, matériel, produits, engagements, certifications, références, ce qui "
+        "manque, crédits."
     )
 
 

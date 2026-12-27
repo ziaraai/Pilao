@@ -8,15 +8,20 @@ from dataclasses import dataclass
 class Usual:
     label: str
     example: str
+    about: str  # how a sentence speaks of it (app.domain.promises)
 
 
 # The promises most buyers ask; the value is always the company's own.
 USUAL_COMMITMENTS: dict[str, Usual] = {
-    "rework": Usual("Délai de reprise d'une prestation mal faite", "24 heures"),
-    "replacement": Usual("Délai de remplacement d'un agent absent", "4 heures"),
-    "reinforcement": Usual("Délai pour envoyer du renfort", "48 heures"),
-    "waste": Usual("Déchets triés ou valorisés", "80 % des déchets"),
-    "noise": Usual("Niveau de bruit à ne pas dépasser", "70 dB(A)"),
+    "rework": Usual(
+        "Délai de reprise d'une prestation mal faite",
+        "24 heures",
+        r"\b(repris|repren|refai|refon|corrig)",
+    ),
+    "replacement": Usual("Délai de remplacement d'un agent absent", "4 heures", r"\bremplac"),
+    "reinforcement": Usual("Délai pour envoyer du renfort", "48 heures", r"\brenfort"),
+    "waste": Usual("Déchets triés ou valorisés", "80 % des déchets", r"\bdechet"),
+    "noise": Usual("Niveau de bruit à ne pas dépasser", "70 dB(A)", r"\b(bruit|sonore|db)\b"),
 }
 
 

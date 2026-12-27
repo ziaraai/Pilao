@@ -11,6 +11,7 @@ from datetime import date, datetime
 from app.domain.dce import normalize as _norm
 from app.domain.framework_amounts import FrameworkAmounts, describe
 from app.domain.vault import KINDS as VAULT_KINDS
+from app.domain.vault import PERSON
 
 DISCLAIMER = (
     "Avis indicatif calculé à partir du DCE et de votre profil : la décision vous appartient."
@@ -31,7 +32,7 @@ _DOC_PATTERNS: tuple[tuple[str, str], ...] = (
 
 def compliance_kind_for(name: str, declared: str | None) -> str | None:
     """Vault kind matching a required document, from the model's hint or the document name."""
-    if declared in VAULT_KINDS and declared != "other":
+    if declared in VAULT_KINDS and declared not in ("other", PERSON):  # of a person: many papers
         return declared
     normalized = _norm(name)
     for kind, pattern in _DOC_PATTERNS:

@@ -304,6 +304,11 @@ def import_references(
     content = file.file.read(xl.MAX_BYTES + 1)
     results, ignored = xl.parse_workbook(content)
     valid = [r for r in results if r.data is not None]
+    if not ctx.user.sees_prices and any(r.data.amount_cents for r in valid if r.data):
+        ignored = [*ignored, xl.AMOUNT]  # an account without the prices writes no amount
+        for r in valid:
+            assert r.data is not None
+            r.data.amount_cents = None
     if not dry_run and valid:
         for r in valid:
             assert r.data is not None

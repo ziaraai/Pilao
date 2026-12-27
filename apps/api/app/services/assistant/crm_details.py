@@ -139,6 +139,9 @@ class AgentChange(Arguments):
     name: Words | None = None
     phone: Words | None = None
     role: Words | None = Field(default=None, description="« Agent d'entretien »…")
+    contract: Literal["cdi", "cdd", "temp", "apprentice"] | None = Field(
+        default=None, description="Son contrat ; temp : intérimaire."
+    )
     hourly_cost_euros: Figure | None = Field(
         default=None, gt=0, le=1000, description="Son coût horaire chargé, s'il est dicté."
     )
@@ -178,6 +181,7 @@ def change_agent(ask: Asker, args: AgentChange) -> ToolOut:
         "name": args.name,
         "phone": args.phone,
         "qualification": args.role,
+        "contract_type": args.contract,
     }
     if ask.prices and args.hourly_cost_euros is not None:
         if ask.told(args.hourly_cost_euros) is None:
@@ -209,6 +213,15 @@ class ProductChange(Arguments):
     equipment: Maybe = Field(
         default=None, description="true : du matériel, jamais décompté ; false : un produit."
     )
+    brand: Words | None = None
+    model: Words | None = Field(default=None, description="Son modèle ou sa référence.")
+    category: Words | None = Field(default=None, description="Matériel : « Autolaveuse ».")
+    noise_db: int | None = Field(default=None, ge=0, le=200, description="Matériel : son bruit.")
+    checked_on: Day | None = Field(default=None, description="Matériel : dernière vérification.")
+    owned: Literal["owned", "rented"] | None = None
+    usage: Words | None = Field(default=None, description="Produit : à quoi il sert.")
+    standard: Words | None = Field(default=None, description="Produit : sa norme, son écolabel.")
+    sheet_date: Day | None = Field(default=None, description="La date de sa fiche de sécurité.")
 
 
 def change_product(ask: Asker, args: ProductChange) -> ToolOut:
@@ -230,6 +243,15 @@ def change_product(ask: Asker, args: ProductChange) -> ToolOut:
         "storage": args.storage,
         "alert_qty": args.alert,
         "reorder_qty": args.reorder,
+        "brand": args.brand,
+        "model": args.model,
+        "category": args.category,
+        "noise_db": args.noise_db,
+        "last_check_on": args.checked_on,
+        "ownership": args.owned,
+        "usage": args.usage,
+        "standard": args.standard,
+        "sheet_date": args.sheet_date,
         "kind": None if args.equipment is None else "equipment" if args.equipment else "product",
     }
     if ask.prices:

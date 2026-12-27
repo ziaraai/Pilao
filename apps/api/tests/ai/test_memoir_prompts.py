@@ -25,7 +25,7 @@ CHAPTER_VARS = {
 
 def test_chapter_prompt_renders_with_its_guards() -> None:
     prompt = load_prompt("generation_memoire_chapitre")
-    assert prompt.version == "0.8.0"
+    assert prompt.version == "0.9.0"
     system, user = prompt.render(**CHAPTER_VARS)
     assert "N'invente aucune information sur l'entreprise" in system
     assert "Ne demande jamais par un `[À COMPLÉTER]` une information qui figure" in system
@@ -39,6 +39,9 @@ def test_chapter_prompt_renders_with_its_guards() -> None:
     assert '"markdown": "## 2. Méthodologie' in user
     assert "<company_comments>\nC1 · Lot : « nous répondons au lot 2 »\n" in user  # ADR-075
     assert "Ne cite jamais ces commentaires" in system
+    for told in ("`management`", "`trainings`", "`products`", "`commitments`", "`other_facts`"):
+        assert told in system  # ADR-099
+    assert "sans demander son nom" in system and "ne se promet pas" in system
     assert "{{" not in system + user  # every variable substituted
 
 

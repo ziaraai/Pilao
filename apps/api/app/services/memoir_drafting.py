@@ -20,14 +20,9 @@ from app.core.tenancy import scope_session
 from app.db.models import (
     AuditLog,
     Bid,
-    Certification,
-    CompanyProfile,
-    CompanyReference,
     ConformityItem,
     DceAnalysis,
     DceFile,
-    Equipment,
-    HumanResource,
     Job,
     Memoir,
     MemoirSection,
@@ -37,10 +32,10 @@ from app.db.models import (
 )
 from app.domain import framework_amounts
 from app.domain.memoir_checks import check_chapter, flag_dicts, force_title, marker_key
-from app.domain.trades import TRADES
 from app.schemas.drafting import ChapterOut, MatrixOut
 from app.services import company_word, credits
 from app.services.assistant import follow
+from app.services.company_data import cited_references, company_data
 from app.services.jobs import set_job_status
 from app.services.knowledge import search_chunks
 from app.services.memoir_editing import add_revision
@@ -79,59 +74,6 @@ def company_data_for_bid(db: Session, org: Organization, bid: Bid) -> dict[str, 
     if hours is not None:
         data["dossier_hours"] = hours
     return data
-
-
-def company_data(db: Session, org: Organization) -> dict[str, Any]:
-    """Structured facts in the shape of schemas/company_profile.schema.json."""
-    profile = db.scalar(select(CompanyProfile))
-    address = " ".join(x for x in (org.address_line, org.postal_code, org.city) if x) or None
-    revenues = (
-        [profile.revenue_y1_cents, profile.revenue_y2_cents, profile.revenue_y3_cents]
-        if profile
-        else []
-    )
-    return {
-        "identity": {
-            "name": org.name,
-            "siret": org.siret,
-            "legal_form": org.legal_form,
-            "address": address,
-        },
-        "trades": [TRADES[t].label for t in (profile.trades if profile else []) if t in TRADES],
-        "departments": profile.departments if profile else [],
-        "revenue_last_3_years_eur": [None if r is None else r / 100 for r in revenues],
-        "human_resources": [
-            {"qualification": h.qualification, "count": h.count, "description": h.description}
-            for h in db.scalars(select(HumanResource).order_by(HumanResource.created_at))
-        ],
-        "equipment": [
-            {"name": e.name, "category": e.category, "quantity": e.quantity}
-            for e in db.scalars(select(Equipment).order_by(Equipment.created_at))
-        ],
-        "certifications": [
-            {"name": c.name, "valid_until": c.valid_until.isoformat() if c.valid_until else None}
-            for c in db.scalars(select(Certification).order_by(Certification.created_at))
-        ],
-    }
-
-
-def _references(db: Session, memoir: Memoir) -> list[dict[str, Any]]:
-    if not memoir.reference_ids:
-        return []
-    refs = db.scalars(select(CompanyReference).where(CompanyReference.id.in_(memoir.reference_ids)))
-    return [
-        {
-            "client": r.client_name,
-            "client_type": "public" if r.client_type == "public" else "privé",
-            "objet": r.title,
-            "lieu": r.location,
-            "année": r.year,
-            "montant_eur_ht": None if r.amount_cents is None else r.amount_cents / 100,
-            "durée_mois": r.duration_months,
-            "description": r.description,
-        }
-        for r in refs
-    ]
 
 
 def _requirements(
@@ -353,7 +295,7 @@ def run_draft_section(
         or "(aucun extrait : la base documentaire est vide ou rien n'y correspond)"
     )
     company = company_data_for_bid(db, org, bid)
-    references = _references(db, memoir)
+    references = cited_references(db, memoir.reference_ids)
     instruction = ""
     if section.instruction or section.content_md:
         instruction = (

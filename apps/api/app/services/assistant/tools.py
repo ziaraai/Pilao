@@ -792,11 +792,20 @@ TOOLS: dict[str, Tool] = {
         rare=True,
     ),
     "profile_line": Tool(
-        "Une ligne du profil : l'équipe par métier, le matériel, une certification, une "
-        "référence ; l'ajouter, la corriger, l'enlever.",
+        "Une ligne du profil : l'équipe par métier, qui encadre, le matériel, un produit, une "
+        "certification, une référence, un engagement (délai de reprise…), une autre information ; "
+        "l'ajouter, la corriger, l'enlever.",
         company_details.ProfileLine,
         company_details.profile_line,
         _tenders,
+        rare=True,
+    ),
+    "profile_and_crm": Tool(
+        "Reprendre dans le profil ce que le CRM a déjà (équipe, stock, chantiers), ou mettre dans "
+        "le stock les machines et produits du profil.",
+        company_details.ProfileAndCrm,
+        company_details.profile_and_crm,
+        _crm,
         rare=True,
     ),
     "profile_proposals": Tool(
@@ -1060,14 +1069,15 @@ TOOLS: dict[str, Tool] = {
         rare=True,
     ),
     "change_agent": Tool(
-        "Un agent de l'équipe : corriger sa fiche, lui envoyer ou couper son lien, l'archiver.",
+        "Un agent de l'équipe : corriger sa fiche, son contrat, lui envoyer ou couper son lien, l'archiver.",
         crm_details.AgentChange,
         crm_details.change_agent,
         _crm,
         rare=True,
     ),
     "change_product": Tool(
-        "Un article du stock : prix, fournisseur, rangement, seuil d'alerte ; l'archiver.",
+        "Un article du stock : prix, fournisseur, rangement, seuil d'alerte, marque, bruit, norme, "
+        "vérification ; l'archiver.",
         crm_details.ProductChange,
         crm_details.change_product,
         _crm,

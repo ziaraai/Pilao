@@ -15,13 +15,13 @@ from app.db.models import (
     AuditLog,
     Bid,
     Certification,
+    CompanyProduct,
     CompanyProfile,
     CompanyReference,
     DceAnalysis,
     Equipment,
     File,
     GeneratedDocument,
-    HumanResource,
     Memoir,
     Organization,
     User,
@@ -29,6 +29,7 @@ from app.db.models import (
 from app.domain.company import vat_number
 from app.domain.vault import PERSON
 from app.exports import dc_forms
+from app.services import company_data as facts
 from app.services.files import discard_object, store_generated
 from app.services.vault import usable_documents
 from app.storage.objects import ObjectStorage
@@ -100,8 +101,10 @@ def form_data(
     memoir = db.scalars(
         select(Memoir).where(Memoir.bid_id == bid.id).order_by(Memoir.version.desc())
     ).first()
-    ref_query = select(CompanyReference).order_by(
-        CompanyReference.year.desc().nulls_last(), CompanyReference.created_at
+    ref_query = (
+        select(CompanyReference)
+        .where(facts.CITABLE)
+        .order_by(CompanyReference.year.desc().nulls_last(), CompanyReference.created_at)
     )
     if memoir is not None and memoir.reference_ids:
         ref_query = ref_query.where(CompanyReference.id.in_(memoir.reference_ids))
@@ -146,13 +149,39 @@ def form_data(
             if profile
             else []
         ),
-        staff=[
-            (h.qualification, h.count, h.description)
-            for h in db.scalars(select(HumanResource).order_by(HumanResource.created_at))
+        leaders=[
+            dc_forms.LeaderRow(
+                role=facts.PERSON_ROLES[p.role],
+                name=p.name if p.agreed else None,
+                job_title=p.job_title,
+                years_total=p.years_total,
+                years_company=p.years_company,
+                diplomas=p.diplomas,
+                worksites=p.worksites,
+            )
+            for p in facts.people(db)
         ],
+        staff=[
+            dc_forms.StaffRow(h.qualification, h.count, h.status, h.description)
+            for h in facts.staff(db)
+        ],
+        trainings=facts.trainings(db, org, today),
         equipment=[
-            (e.name, e.category, e.quantity)
+            dc_forms.MachineRow(
+                name=e.name,
+                category=e.category,
+                quantity=e.quantity,
+                brand=e.brand,
+                model=e.model,
+                noise_db=e.noise_db,
+                last_check_on=e.last_check_on,
+                ownership=facts.OWNERSHIP.get(e.ownership or "", "").capitalize() or None,
+            )
             for e in db.scalars(select(Equipment).order_by(Equipment.created_at))
+        ],
+        products=[
+            dc_forms.ProductRow(p.name, p.brand, p.model, p.usage, p.standard, p.sheet_date)
+            for p in db.scalars(select(CompanyProduct).order_by(CompanyProduct.created_at))
         ],
         certifications=[
             (c.name, c.number, c.valid_until)
@@ -168,6 +197,9 @@ def form_data(
                 amount_cents=r.amount_cents,
                 duration_months=r.duration_months,
                 description=r.description,
+                surface_m2=r.surface_m2,
+                sector=r.sector,
+                contact=facts.contact_of(r),
             )
             for r in db.scalars(ref_query)
         ],

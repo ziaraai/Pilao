@@ -16,8 +16,9 @@ from tests.conftest import Outbox
 
 Factory = Callable[[], TestClient]
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-STAFF = ["Qualification", "Nombre", "Précisions"]
-EQUIPMENT = ["Matériel", "Type de matériel", "Quantité"]
+STAFF = ["Qualification", "Nombre", "Précisions", "Contrats"]
+EQUIPMENT = ["Matériel", "Type de matériel", "Quantité", "Marque", "Modèle", "Bruit (dB)",
+             "Dernière vérification", "Propriété ou location"]  # fmt: skip
 
 
 def workbook(header: list[str], rows: list[list[Any]]) -> bytes:

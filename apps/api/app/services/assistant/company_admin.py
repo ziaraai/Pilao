@@ -57,6 +57,10 @@ class PaperStep(Arguments):
     valid_until: Day | None = None
     issued_at: Day | None = None
     issuer: Words | None = Field(default=None, description="Qui l'a délivrée.")
+    person: Words | None = Field(
+        default=None, description="L'attestation d'une personne (SST, CACES…) : qui."
+    )
+    training: Words | None = Field(default=None, description="… et sa formation : « SST ».")
     kind: DocumentKind | None = Field(
         default=None,
         description="memoir_template : le plan type ; past_memoir : un ancien mémoire ; "
@@ -93,6 +97,8 @@ def _confirm(ask: Asker, doc: ComplianceDocument, name: str, args: PaperStep) ->
         valid_until=args.valid_until,
         issued_at=args.issued_at,
         issuer=args.issuer,
+        person_name=args.person,
+        training=args.training,
     )
     kept = {f: getattr(doc, f) for f in ConfirmIn.model_fields}
     try:

@@ -11,6 +11,7 @@ import unicodedata
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -110,6 +111,23 @@ def integer(value: Any, label: str) -> int | None:
     if number != number.to_integral_value():
         raise ValueError(f"{label} doit être un nombre entier")
     return int(number)
+
+
+def day(value: Any, label: str) -> date | None:
+    """A date cell, or « 04/05/2026 », « 2026-05-04 »."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    for shape in ("%d/%m/%Y", "%d/%m/%y", "%d.%m.%Y", "%d-%m-%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(raw, shape).date()
+        except ValueError:
+            continue
+    raise ValueError(f"{label} : écrivez une date comme 04/05/2026")
 
 
 def present(**values: Any) -> dict[str, Any]:

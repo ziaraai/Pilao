@@ -3,6 +3,8 @@ of its profile, its prices and cadences, its papers, its people, its settings. T
 line for each tool. Passwords, the closing of the account and the data exports stay on the screen.
 """
 
+import re
+from collections.abc import Callable, Sequence
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -12,32 +14,43 @@ from sqlalchemy import select
 from app.db.base import Base
 from app.db.models import (
     Certification,
+    CompanyFact,
+    CompanyPerson,
+    CompanyProduct,
     CompanyReference,
     Equipment,
     HumanResource,
 )
 from app.domain.crm import normalize_name
+from app.domain.essentials import USUAL_COMMITMENTS
+from app.domain.memoir_checks import marker_key
 from app.domain.trades import TRADES
 from app.schemas.assistant import ToolOut
 from app.schemas.pricing import PriceUnit, RatesIn, ServiceIn, ServicesIn
 from app.schemas.profile import (
     CertificationIn,
     CompanyIn,
+    CompanyProductIn,
     EquipmentIn,
+    FactIn,
     HumanResourceIn,
+    PersonIn,
     ProfileIn,
     ReferenceIn,
 )
 from app.schemas.profile_prefill import AcceptItem, SuggestionOut
 from app.schemas.surfaces import CadenceIn, CadencesIn
 from app.services import (
+    company_facts,
     pricing,
     profile,
     profile_prefill,
+    profile_sources,
+    stock_from_profile,
     surface_estimates,
 )
 from app.services.assistant import consent
-from app.services.assistant.arguments import Arguments, Day, Figure, Text, Words, Yes
+from app.services.assistant.arguments import Arguments, Day, Figure, Maybe, Text, Words, Yes
 from app.services.assistant.asker import Asker
 from app.services.assistant.clients import misspelled
 from app.services.assistant.facts import said, unit_price
@@ -193,18 +206,52 @@ def cents_of(amount: Decimal | None) -> int | None:
 
 
 class ProfileLine(Arguments):
-    kind: Literal["staff", "equipment", "certificate", "reference"] = Field(
-        description="staff : l'équipe, par métier ; equipment : le matériel ; certificate : une "
-        "certification ; reference : un marché déjà fait."
+    kind: Literal[
+        "staff", "person", "equipment", "product", "certificate", "reference", "promise", "fact"
+    ] = Field(
+        description="staff : l'équipe, par métier ; person : qui encadre (responsable, "
+        "suppléant, chef d'équipe) ; equipment : le matériel ; product : un produit d'entretien ; "
+        "certificate : une certification ; reference : un marché déjà fait ; promise : un délai "
+        "ou un niveau tenu sur tous les marchés (reprise, remplacement, renfort, déchets, bruit, "
+        "ou un autre) ; fact : toute autre information."
     )
     step: Literal["add", "edit", "remove"]
     what: Words | None = Field(default=None, description="edit, remove : la ligne.")
     name: Words | None = Field(
-        default=None, description="Le métier, le matériel, la certification, le client."
+        default=None, description="Le métier, la personne, le matériel, le client, le sujet…"
     )
     count: int | None = Field(default=None, ge=0, le=100_000, description="Combien.")
     category: Words | None = Field(default=None, description="Du matériel.")
-    details: Text | None = None
+    details: Text | None = Field(
+        default=None, description="promise, fact : ce qui est dit (« 24 heures »)."
+    )
+    contracts: Words | None = Field(default=None, description="staff : « 8 CDI, 2 CDD ».")
+    role: Literal["site_manager", "deputy", "team_leader", "other"] | None = Field(
+        default=None,
+        description="person : site_manager : responsable de chantier ; deputy : suppléant ; "
+        "team_leader : chef d'équipe.",
+    )
+    job_title: Words | None = None
+    years_total: int | None = Field(default=None, ge=0, le=70, description="Son expérience.")
+    years_company: int | None = Field(default=None, ge=0, le=70, description="Dont ici.")
+    diplomas: Text | None = None
+    worksites: Text | None = Field(default=None, description="Ses chantiers.")
+    agreed: Maybe = Field(
+        default=None, description="true : cette personne accepte d'être nommée à un acheteur."
+    )
+    brand: Words | None = None
+    model: Words | None = Field(default=None, description="Le modèle, ou la référence du produit.")
+    noise_db: int | None = Field(default=None, ge=0, le=200)
+    checked_on: Day | None = Field(default=None, description="La dernière vérification.")
+    owned: Literal["owned", "rented"] | None = None
+    usage: Words | None = Field(default=None, description="À quoi sert le produit.")
+    standard: Words | None = Field(default=None, description="Sa norme, son écolabel.")
+    surface_m2: int | None = Field(default=None, ge=0, le=10**8)
+    sector: Words | None = Field(default=None, description="« Scolaire », « Bureaux »…")
+    contact: Words | None = Field(default=None, description="Qui appeler chez le client.")
+    may_be_cited: Literal["yes", "no"] | None = Field(
+        default=None, description="Le client accepte d'être cité, ou refuse ; seulement si dit."
+    )
     number: Words | None = Field(default=None, description="De la certification.")
     until: Day | None = Field(default=None, description="Sa date de fin. AAAA-MM-JJ")
     title: Words | None = Field(default=None, description="L'objet du marché.")
@@ -220,16 +267,73 @@ _LINES: dict[str, tuple[type[Base], type[BaseModel], dict[str, str], str, str]] 
     "staff": (
         HumanResource,
         HumanResourceIn,
-        {"name": "qualification", "count": "count", "details": "description"},
+        {
+            "name": "qualification",
+            "count": "count",
+            "contracts": "status",
+            "details": "description",
+        },
         "dans l'équipe",
         "moyens",
     ),
     "equipment": (
         Equipment,
         EquipmentIn,
-        {"name": "name", "count": "quantity", "category": "category"},
+        {
+            "name": "name",
+            "count": "quantity",
+            "category": "category",
+            "brand": "brand",
+            "model": "model",
+            "noise_db": "noise_db",
+            "checked_on": "last_check_on",
+            "owned": "ownership",
+        },
         "dans le matériel",
         "moyens",
+    ),
+    "person": (
+        CompanyPerson,
+        PersonIn,
+        {
+            "name": "name",
+            "role": "role",
+            "job_title": "job_title",
+            "years_total": "years_total",
+            "years_company": "years_company",
+            "diplomas": "diplomas",
+            "worksites": "worksites",
+            "agreed": "agreed",
+        },
+        "dans l'encadrement",
+        "moyens",
+    ),
+    "product": (
+        CompanyProduct,
+        CompanyProductIn,
+        {
+            "name": "name",
+            "brand": "brand",
+            "model": "model",
+            "usage": "usage",
+            "standard": "standard",
+        },
+        "dans les produits",
+        "moyens",
+    ),
+    "promise": (
+        CompanyFact,
+        FactIn,
+        {"name": "label", "details": "value"},
+        "dans les engagements",
+        "engagements",
+    ),
+    "fact": (
+        CompanyFact,
+        FactIn,
+        {"name": "label", "details": "value"},
+        "dans les autres informations",
+        "engagements",
     ),
     "certificate": (
         Certification,
@@ -249,6 +353,10 @@ _LINES: dict[str, tuple[type[Base], type[BaseModel], dict[str, str], str, str]] 
             "department": "department",
             "year": "year",
             "months": "duration_months",
+            "surface_m2": "surface_m2",
+            "sector": "sector",
+            "contact": "contact",
+            "may_be_cited": "citation",
             "details": "description",
         },
         "dans les références",
@@ -262,13 +370,50 @@ _NEEDED = {
     "client_name": "le client",
     "title": "l'objet du marché",
     "client_type": "un client public ou privé",
+    "role": "son rôle : responsable de chantier, suppléant ou chef d'équipe",
+    "label": "le sujet",
+    "value": "ce que l'entreprise en dit",
 }
+# a promise and another fact share their table: the kind tells them apart
+_FACTS = {"promise": "commitment", "fact": "other"}
 
 
 def _label(row: Any) -> str:
     if isinstance(row, CompanyReference):
         return f"{row.client_name} : {row.title}"
+    if isinstance(row, CompanyFact):
+        return str(row.label)
     return str(row.qualification if isinstance(row, HumanResource) else row.name)
+
+
+def _usual_promise(args: ProfileLine) -> str | None:
+    """« délai de reprise »: one of the promises most buyers ask."""
+    words = marker_key(args.what or args.name or "")
+    return next(
+        (k for k, usual in USUAL_COMMITMENTS.items() if re.search(usual.about, words)), None
+    )
+
+
+def _promise(ask: Asker, args: ProfileLine, key: str, screen: str) -> ToolOut:
+    label = USUAL_COMMITMENTS[key].label
+    if args.step == "remove":
+        waits = consent.first(ask, f"J'enlève l'engagement « {label} » ?", "promise", key)
+        if waits is not None:
+            return waits
+        company_facts.commit_to(ask.db, ask.user, key, None)
+        return write_done(f"« {label} » n'est plus dans les engagements.", screen)
+    if not args.details:
+        return ask_for(f"« {label} » : quel délai ou quel niveau tenez-vous ?")
+    company_facts.commit_to(ask.db, ask.user, key, args.details)
+    return write_done(f"{label} : {args.details}.", screen)
+
+
+def _agreement(ask: Asker, args: ProfileLine, name: str) -> ToolOut | None:
+    """A person named to a buyer: whoever is at the screen says they agreed."""
+    if not args.agreed:
+        return None
+    question = f"{name} vous a donné son accord : son nom et son CV peuvent aller à un acheteur ?"
+    return consent.first(ask, question, "agreed", name)
 
 
 def profile_line(ask: Asker, args: ProfileLine) -> ToolOut:
@@ -276,6 +421,14 @@ def profile_line(ask: Asker, args: ProfileLine) -> ToolOut:
     screen = f"{PROFILE}?onglet={tab}"
     rows = list(ask.db.scalars(select(model).order_by(model.created_at)))  # type: ignore[attr-defined]
     given = _given(args, names)
+    if args.kind in _FACTS:
+        given["kind"] = _FACTS[args.kind]
+        rows = [r for r in rows if r.kind == given["kind"]]  # type: ignore[attr-defined]
+    if args.kind == "promise":
+        key = _usual_promise(args)
+        if key is not None:
+            return _promise(ask, args, key, screen)
+        rows = [r for r in rows if r.key is None]  # type: ignore[attr-defined]
     if args.kind == "reference" and args.amount_euros is not None:
         given["amount_cents"] = cents_of(args.amount_euros)
     if args.step == "add":
@@ -293,6 +446,9 @@ def profile_line(ask: Asker, args: ProfileLine) -> ToolOut:
             data = form(**given)
         except ValidationError as exc:
             return misspelled(exc)
+        waits = _agreement(ask, args, args.name or "")
+        if waits is not None:
+            return waits
         made = profile.add_item(ask.db, ask.org, ask.user, model, data)
         return write_done(f"Ajouté {where} : {_label(made)}.", screen)
     row = choose(rows, args.what or args.name, _label, f"Quelle ligne {where} ?")
@@ -307,13 +463,16 @@ def profile_line(ask: Asker, args: ProfileLine) -> ToolOut:
         return write_done(f"« {label} » n'est plus {where}.", screen)
     if args.what is None:  # its name only said which one
         given.pop(names["name"], None)
-    if not given:
+    if not given.keys() - {"kind"}:
         return ask_for(f"Que faut-il changer sur « {label} » ?")
     kept = {f: getattr(row, f) for f in form.model_fields}
     try:
         data = form(**kept | given)
     except ValidationError as exc:
         return misspelled(exc)
+    waits = _agreement(ask, args, label)
+    if waits is not None:
+        return waits
     profile.change_item(ask.db, ask.org, ask.user, row, data)
     return write_done(f"Ligne corrigée {where} : {_label(row)}.", screen)
 
@@ -385,6 +544,86 @@ def profile_proposals(ask: Asker, args: Proposals) -> ToolOut:
     return write_done(
         f"{out.created} ligne(s) ajoutée(s) au profil.", PROFILE, a_completer=short or None
     )
+
+
+# ---------- the profile and the CRM (ADR-099) ------------------------------------------------
+
+
+class ProfileAndCrm(Arguments):
+    step: Literal["list", "accept", "dismiss", "again", "to_stock"] = Field(
+        description="list ; accept : reprendre dans le profil ce que le CRM a déjà ; dismiss : ne "
+        "pas reprendre ; again : proposer de nouveau ce qui a été écarté ; to_stock : mettre dans "
+        "le stock les machines et les produits du profil."
+    )
+    which: list[Words] = Field(default_factory=list, max_length=30, description="Les lignes.")
+    everything: Yes = Field(default=False, description="true : toutes.")
+
+
+_CRM_KINDS = {
+    "staff": "l'équipe",
+    "equipment": "le matériel",
+    "product": "les produits",
+    "reference": "les références",
+}
+
+
+def _picked[T](
+    rows: Sequence[T], args: ProfileAndCrm, name: Callable[[T], str]
+) -> list[T] | ToolOut:
+    if args.everything:
+        return list(rows)
+    chosen: list[T] = []
+    for words in args.which:
+        found = choose(rows, words, name, f"« {words} » : quelle ligne ?")
+        if isinstance(found, ToolOut):
+            return found
+        chosen.append(found)
+    return chosen or ask_for("Quelles lignes ?", choix=[name(r) for r in rows][:20])
+
+
+def profile_and_crm(ask: Asker, args: ProfileAndCrm) -> ToolOut:
+    if args.step == "to_stock":
+        lines = _picked(stock_from_profile.profile_lines(ask.db), args, lambda line: line.name)
+        if isinstance(lines, ToolOut):
+            return lines
+        stock_from_profile.take_lines(ask.db, ask.org, ask.user, [line.id for line in lines])
+        return write_done(f"{len(lines)} ligne(s) du profil dans le stock.", "/crm/stock")
+    if args.step == "again":
+        profile_sources.propose_again(ask.db)
+    found = profile_sources.proposals(ask.db)
+    if args.step in ("list", "again"):
+        told = [
+            said(
+                nom=p.title,
+                pour=_CRM_KINDS[p.kind],
+                detail=p.detail,
+                deja_dans_le_profil="oui : la ligne sera reliée" if p.existing else None,
+            )
+            for p in found.items[:30]
+        ]
+        to_stock = [
+            said(nom=line.name, detail=line.detail)
+            for line in stock_from_profile.profile_lines(ask.db)[:30]
+        ]
+        facts = said(
+            ecartees=found.dismissed or None,
+            agents_sans_metier=found.agents_without_qualification or None,
+        )
+        return ToolOut(
+            ok=True,
+            facts={"a_reprendre_dans_le_profil": told, "a_reprendre_dans_le_stock": to_stock}
+            | facts,
+            open=PROFILE,
+        )
+    chosen = _picked(found.items, args, lambda p: p.title)
+    if isinstance(chosen, ToolOut):
+        return chosen
+    sources = [p.source for p in chosen]
+    if args.step == "dismiss":
+        profile_sources.dismiss(ask.db, ask.user, sources)
+        return write_done(f"{len(sources)} ligne(s) écartée(s).", PROFILE)
+    profile_sources.accept(ask.db, ask.org, ask.user, sources)
+    return write_done(f"{len(sources)} ligne(s) du CRM reprise(s) dans le profil.", PROFILE)
 
 
 # ---------- the prices ------------------------------------------------------------------------

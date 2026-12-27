@@ -6,17 +6,16 @@ from urllib.parse import urlencode
 
 from sqlalchemy import select
 
-from app.db.models import CompanyReference
+from app.db.models import CompanyPerson, CompanyReference
 from app.domain.assistant import euros, long_day
 from app.exports.dc_forms import proof_label
 from app.schemas.assistant import CardOut, ToolOut
-from app.services import credits, dce_share, tenders
+from app.services import company_data, company_facts, credits, dce_share, tenders
 from app.services import profile as profile_svc
 from app.services import vault as vault_svc
 from app.services.assistant import arguments as arg
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import moment, said
-from app.services.memoir_drafting import company_data
 
 ROWS = 10
 FEW = 3  # as many notices or fewer: each one is told in full
@@ -99,8 +98,13 @@ def _papers(ask: Asker) -> dict[str, Any]:
     }
 
 
+def _leader(who: CompanyPerson) -> str:
+    accord = "" if who.agreed else " (accord pour être nommé non noté)"
+    return f"{company_data.PERSON_ROLES[who.role]} : {who.name}{accord}"
+
+
 def _profile(ask: Asker) -> dict[str, Any]:
-    data = company_data(ask.db, ask.org)
+    data = company_data.company_data(ask.db, ask.org)
     own = profile_svc.get_or_create_profile(ask.db, ask.org)
     filled = profile_svc.compute_completeness(ask.db, ask.org, own)
     balance = credits.org_balance(ask.db, ask.org)
@@ -118,9 +122,16 @@ def _profile(ask: Asker) -> dict[str, Any]:
         chiffre_affaires_des_3_dernieres_annees=revenues if ask.prices else None,
         equipe=[f"{h['qualification']} : {h['count']}" for h in data["human_resources"]],
         materiel=[
-            f"{e['name']} : {e['quantity']}" if e["quantity"] else e["name"]
+            f"{e['name']} : {e['quantity']}" if e.get("quantity") else e["name"]
             for e in data["equipment"]
         ][:20],
+        encadrement=[_leader(p) for p in company_data.people(ask.db)],
+        formations=[f"{t['training']} : {t['people']}" for t in data["trainings"]],
+        produits=[
+            f"{p['name']} ({p['brand']})" if p.get("brand") else p["name"] for p in data["products"]
+        ][:20],
+        engagements=[f"{f['label']} : {f['value']}" for f in data["commitments"]],
+        autres_informations=[f"{f['label']} : {f['value']}" for f in data["other_facts"]],
         certifications=[c["name"] for c in data["certifications"]],
         references=[
             said(client=r.client_name, objet=r.title, annee=r.year) for r in references[:ROWS]
@@ -128,5 +139,10 @@ def _profile(ask: Asker) -> dict[str, Any]:
         nombre_de_references=len(references),
         profil_rempli=f"{filled.pct} %",
         il_manque_au_profil=filled.missing,
+        il_manque_pour_les_appels_d_offres=[
+            f"{e.label} ({e.detail})" if e.detail else e.label
+            for e in company_facts.essentials_of(ask.db, ask.org, ask.today).items
+            if not e.done
+        ],
         credits_restants=balance.total,
     )

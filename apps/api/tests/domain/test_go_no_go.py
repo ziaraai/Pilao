@@ -32,6 +32,7 @@ DEADLINE = NOW + timedelta(days=30)
         ("Mémoire technique", None, None),
         ("Peu importe", "tax_compliance", "tax_compliance"),  # the model's hint wins if valid
         ("Attestation URSSAF", "n'importe quoi", "urssaf_vigilance"),
+        ("Attestations SST des agents", "person_certificate", None),
     ],
 )
 def test_compliance_kind_for(name: str, declared: str | None, kind: str | None) -> None:

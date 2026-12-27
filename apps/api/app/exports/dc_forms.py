@@ -101,6 +101,50 @@ class ReferenceRow:
     amount_cents: int | None
     duration_months: int | None
     description: str | None
+    surface_m2: int | None = None
+    sector: str | None = None
+    contact: str | None = None  # only when the client agreed to be cited
+
+
+@dataclass(frozen=True)
+class LeaderRow:
+    role: str
+    name: str | None  # None: the person has not agreed to be named
+    job_title: str | None
+    years_total: int | None
+    years_company: int | None
+    diplomas: str | None
+    worksites: str | None
+
+
+@dataclass(frozen=True)
+class StaffRow:
+    qualification: str
+    count: int
+    status: str | None
+    description: str | None
+
+
+@dataclass(frozen=True)
+class MachineRow:
+    name: str
+    category: str | None
+    quantity: int | None
+    brand: str | None = None
+    model: str | None = None
+    noise_db: int | None = None
+    last_check_on: date | None = None
+    ownership: str | None = None  # « En propriété »
+
+
+@dataclass(frozen=True)
+class ProductRow:
+    name: str
+    brand: str | None
+    reference: str | None
+    usage: str | None
+    standard: str | None
+    sheet_date: date | None
 
 
 @dataclass
@@ -116,8 +160,11 @@ class FormData:
     site_visit: Sourced = field(default_factory=lambda: Sourced(None))
     revenues_cents: list[int | None] = field(default_factory=list)  # N-1, N-2, N-3
     activity_cents: list[int | None] = field(default_factory=list)  # the part of this trade
-    staff: list[tuple[str, int, str | None]] = field(default_factory=list)
-    equipment: list[tuple[str, str | None, int | None]] = field(default_factory=list)
+    leaders: list[LeaderRow] = field(default_factory=list)
+    staff: list[StaffRow] = field(default_factory=list)
+    trainings: list[tuple[str, int]] = field(default_factory=list)  # « SST », 3 people
+    equipment: list[MachineRow] = field(default_factory=list)
+    products: list[ProductRow] = field(default_factory=list)
     certifications: list[tuple[str, str | None, date | None]] = field(default_factory=list)
     references: list[ReferenceRow] = field(default_factory=list)
     proofs: list[tuple[str, date | None]] = field(default_factory=list)  # usable vault docs
@@ -255,7 +302,7 @@ def dc2(data: FormData) -> DocBuilder:
         widths_cm=(4.5, 6, 6),
     )
     b.heading("Capacité technique et professionnelle")
-    total = sum(count for _, count, _ in data.staff)
+    total = sum(s.count for s in data.staff)
     b.field(
         "Moyens humains déclarés",
         (
@@ -320,18 +367,71 @@ def dc2(data: FormData) -> DocBuilder:
     return b
 
 
+def _table(b: DocBuilder, columns: list[tuple[str, float]], rows: list[list[str]]) -> None:
+    """The table without the columns nothing fills, the others sharing the width."""
+    kept = [j for j in range(len(columns)) if j == 0 or any(row[j] for row in rows)]
+    room = sum(width for _, width in columns) / sum(columns[j][1] for j in kept)
+    b.table(
+        [columns[j][0] for j in kept],
+        [[row[j] for j in kept] for row in rows],
+        widths_cm=[columns[j][1] * room for j in kept],
+    )
+
+
+def _years(n: int) -> str:
+    return f"{n} an{'s' if n > 1 else ''}"
+
+
+def _experience(who: LeaderRow) -> str:
+    here = None if who.years_company is None else f"{_years(who.years_company)} dans l'entreprise"
+    if who.years_total is None:
+        return here or ""
+    return _years(who.years_total) + (f", dont {here}" if here else "")
+
+
+def _named(brand: str | None, model: str | None) -> str:
+    return " ".join(x for x in (brand, model) if x)
+
+
 def staff_list(data: FormData) -> DocBuilder:
     b = _builder(data, "Moyens humains", data.title.value or "")
     b.note("Personnel déclaré dans votre profil Pilao.")
+    if data.leaders:
+        b.heading("Encadrement")
+        _table(
+            b,
+            [("Rôle", 3), ("Nom", 3), ("Expérience", 3.5), ("Diplômes", 3.5), ("Chantiers", 4)],
+            [
+                [
+                    r.role + (f" ({r.job_title})" if r.job_title else ""),
+                    r.name or todo(f"nom, avec l'accord de la personne : {r.role.lower()}"),
+                    _experience(r),
+                    r.diplomas or "",
+                    r.worksites or "",
+                ]
+                for r in data.leaders
+            ],
+        )
+        b.heading("Équipe")
     if data.staff:
-        total = sum(count for _, count, _ in data.staff)
-        b.table(
-            ["Qualification", "Effectif", "Description"],
-            [[q, str(n), d or ""] for q, n, d in data.staff] + [["**Total**", f"**{total}**", ""]],
-            widths_cm=(5.5, 2.5, 8.5),
+        total = sum(s.count for s in data.staff)
+        _table(
+            b,
+            [("Qualification", 5), ("Effectif", 2), ("Contrats", 3.5), ("Description", 6)],
+            [
+                *(
+                    [s.qualification, str(s.count), s.status or "", s.description or ""]
+                    for s in data.staff
+                ),
+                ["**Total**", f"**{total}**", "", ""],
+            ],
         )
     else:
         b.paragraph(todo("personnel affecté au marché (Profil > Moyens humains)"))
+    if data.trainings:
+        b.heading("Formations du personnel")
+        rows = [[name, str(n)] for name, n in data.trainings]
+        b.table(["Formation, attestation à jour", "Personnes"], rows, widths_cm=(10, 3))
     b.heading("Certifications et qualifications")
     if data.certifications:
         b.table(
@@ -348,14 +448,53 @@ def equipment_list(data: FormData) -> DocBuilder:
     b = _builder(data, "Moyens matériels", data.title.value or "")
     b.note("Matériel déclaré dans votre profil Pilao.")
     if data.equipment:
-        b.table(
-            ["Matériel", "Catégorie", "Quantité"],
-            [[n, c or "", str(q) if q is not None else ""] for n, c, q in data.equipment],
-            widths_cm=(8.5, 5, 3),
-        )
+        _table(
+            b,
+            [
+                ("Matériel", 3.2), ("Catégorie", 2.7), ("Marque et modèle", 2.8), ("Nombre", 1.9),
+                ("Bruit", 1.6), ("Dernière vérification", 2.5), ("Propriété", 2.3),
+            ],
+            [
+                [
+                    m.name,
+                    m.category or "",
+                    _named(m.brand, m.model),
+                    "" if m.quantity is None else str(m.quantity),
+                    "" if m.noise_db is None else f"{m.noise_db} dB(A)",
+                    french_date(m.last_check_on) or "",
+                    m.ownership or "",
+                ]
+                for m in data.equipment
+            ],
+        )  # fmt: skip
     else:
         b.paragraph(todo("matériel affecté au marché (Profil > Matériel)"))
+    if data.products:
+        b.heading("Produits")
+        _table(
+            b,
+            [
+                ("Produit", 4), ("Marque et référence", 3.5), ("Usage", 3.5),
+                ("Norme ou label", 3.2), ("Fiche de sécurité du", 2.8),
+            ],
+            [
+                [
+                    p.name,
+                    _named(p.brand, p.reference),
+                    p.usage or "",
+                    p.standard or "",
+                    french_date(p.sheet_date) or "",
+                ]
+                for p in data.products
+            ],
+        )  # fmt: skip
     return b
+
+
+def _site(r: ReferenceRow) -> str:
+    """« Scolaire, 4 200 m² »."""
+    surface = f"{r.surface_m2:,} m²".replace(",", " ") if r.surface_m2 else None
+    return ", ".join(x for x in (r.sector, surface) if x)
 
 
 def references_list(data: FormData) -> DocBuilder:
@@ -366,22 +505,26 @@ def references_list(data: FormData) -> DocBuilder:
     if not data.references:
         b.paragraph(todo("références de prestations similaires (Profil > Références)"))
         return b
-    b.table(
-        ["Client", "Objet", "Lieu", "Année", "Montant HT"],
+    _table(
+        b,
+        [
+            ("Client", 3.1), ("Objet", 5.4), ("Lieu", 2.1), ("Année", 1.8), ("Contact", 2.6),
+            ("Montant HT", 2.4),
+        ],
         [
             [
                 f"{r.client} ({'public' if r.public else 'privé'})",
                 r.title
                 + (f" — {r.duration_months} mois" if r.duration_months else "")
-                + (f". {r.description}" if r.description else ""),
+                + "".join(f". {said}" for said in (_site(r), r.description) if said),
                 r.location or "",
                 str(r.year) if r.year else "",
+                r.contact or "",
                 eur(r.amount_cents) or "",
             ]
             for r in data.references
         ],
-        widths_cm=(3.8, 6.7, 2.5, 1.5, 2.5),
-    )
+    )  # fmt: skip
     return b
 
 

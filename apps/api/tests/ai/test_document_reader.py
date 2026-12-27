@@ -76,7 +76,7 @@ def test_text_pdf_is_sent_as_text_inside_document_tags(
     # sanitized by the schema: SIREN digits only, confidence clamped, date parsed
     d: ReadingOut = result.data
     assert d.siren_on_document == "123456789" and d.confidence == 1.0
-    assert str(d.issued_at) == "2026-10-15" and result.prompt_version == "0.2.0"
+    assert str(d.issued_at) == "2026-10-15" and result.prompt_version == "0.3.0"
 
 
 def test_scanned_pdf_and_images_use_the_vision_path(

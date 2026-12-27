@@ -41,6 +41,14 @@ _PAPERS = (
         "certificat de qualification",
         r"qualipropre|qualibat|certificat de qualification|certificat iso|\biso \d{4,5}\b",
     ),
+    (
+        "person_certificate",
+        "attestation d'une personne (SST, CACES…)",
+        (
+            r"\bsst\b|sauveteur secouriste|\bcaces\b|habilitation electrique|travail en hauteur"
+            r"|(attestation|certificat) (individuel(le)? )?de formation"
+        ),
+    ),
 )
 _DOCUMENTS = (
     ("past_memoir", "ancien mémoire technique", r"\bmemoire technique\b|^memoire\b"),

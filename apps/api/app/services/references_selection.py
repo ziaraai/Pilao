@@ -14,6 +14,7 @@ from app.ai.calls import log_embedding_call
 from app.ai.embeddings import Embedder, EmbeddingError
 from app.ai.llm import LlmBudgetExceeded, ensure_budget
 from app.db.models import CompanyReference
+from app.services.company_data import CITABLE
 
 MAX_REFERENCES = 5
 MIN_REFERENCES = 3
@@ -72,7 +73,7 @@ def select_references(
 ) -> tuple[list[Pick], str | None]:
     """Best references, best first, with the reasons shown to the user. Never invents one:
     only the company's own references (tenant-filtered session). Returns (picks, warning)."""
-    refs = list(db.scalars(select(CompanyReference)))
+    refs = list(db.scalars(select(CompanyReference).where(CITABLE)))
     if not refs:
         return [], "Aucune référence dans votre profil : ajoutez-en pour les citer dans le mémoire."
     warning = None

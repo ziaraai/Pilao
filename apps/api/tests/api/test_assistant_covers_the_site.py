@@ -112,6 +112,22 @@ BY_TOOL = {
         POST /profile/references
         PUT /profile/references/{item_id}
         DELETE /profile/references/{item_id}
+        POST /profile/people
+        PUT /profile/people/{item_id}
+        DELETE /profile/people/{item_id}
+        POST /profile/products
+        PUT /profile/products/{item_id}
+        DELETE /profile/products/{item_id}
+        POST /profile/facts
+        PUT /profile/facts/{item_id}
+        DELETE /profile/facts/{item_id}
+        PUT /profile/commitments/{key}
+    """,
+    "profile_and_crm": """
+        POST /profile/crm-proposals/accept
+        POST /profile/crm-proposals/dismiss
+        POST /profile/crm-proposals/again
+        POST /crm/stock/profile-lines
     """,
     "profile_proposals": """
         POST /profile/suggestions/accept
@@ -281,7 +297,9 @@ ON_THE_SCREEN = {
         POST /crm/invoices/{invoice_id}/file
         POST /crm/orders/{order_id}/file
     """,
-    "la page elle-même : ce qui a été vu, un aperçu, un fichier attaché, un import abandonné": """
+    "la page elle-même : ce qui a été vu, un aperçu, un fichier attaché, un import abandonné, une "
+    "carte repliée": """
+        PUT /profile/essentials
         POST /crm/quotes/{quote_id}/seen
         POST /tenders/{tender_id}/view
         POST /document-settings/preview

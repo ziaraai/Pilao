@@ -37,7 +37,7 @@ from app.schemas.memoir import (
     SectionOut,
     SourceRef,
 )
-from app.services import credits
+from app.services import company_data, credits
 from app.services import exports as exports_svc
 from app.services import memoir as svc
 from app.services import memoir_comments as comments_svc
@@ -95,7 +95,9 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
     ids = [uuid.UUID(i) for i in dict.fromkeys([*scores, *selected])]
     refs = {
         str(r.id): r
-        for r in db.scalars(select(CompanyReference).where(CompanyReference.id.in_(ids)))
+        for r in db.scalars(
+            select(CompanyReference).where(CompanyReference.id.in_(ids), company_data.CITABLE)
+        )
     }
     references = [
         ReferenceChoiceOut(
@@ -127,6 +129,7 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
             f"Environ {pages} pages pour {memoir.max_pages} autorisées par le règlement : "
             "raccourcissez certains chapitres."
         )
+    held = company_data.promises(db)
     return MemoirOut(
         id=memoir.id,
         version=memoir.version,
@@ -136,7 +139,11 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
         word_budget=memoir.word_budget,
         sections=[
             SectionOut.model_validate(s, from_attributes=True).model_copy(
-                update={"relaunch_free": s.id in free, "comments": comments.get(s.id, [])}
+                update={
+                    "relaunch_free": s.id in free,
+                    "comments": comments.get(s.id, []),
+                    "flags": company_data.without_promises(s.flags, held),
+                }
             )
             for s in sections
         ],
