@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { PastAwardsPanel } from "@/components/past-awards";
 import {
   Alert,
   Badge,
@@ -336,6 +337,7 @@ function TenderCard({
   const { me } = useMe();
   const answers = hasModule(me.modules, "reponse"); // without it, « Suivre » makes no bid
   const [dismissing, setDismissing] = useState(false);
+  const [before, setBefore] = useState(false); // « Qui a gagné avant ? »
   const [reason, setReason] = useState(REASONS[0]);
   const [other, setOther] = useState("");
   const action = useAction();
@@ -449,6 +451,14 @@ function TenderCard({
             Dossier de consultation
           </a>
         )}
+        <Button
+          variant="secondary"
+          aria-expanded={before}
+          aria-controls={`avant-${t.tender_id}`}
+          onClick={() => setBefore(!before)}
+        >
+          Qui a gagné avant ?
+        </Button>
         {t.dce && (
           <Button
             variant="secondary"
@@ -522,6 +532,14 @@ function TenderCard({
           </>
         )}
       </div>
+      {before && (
+        <div
+          id={`avant-${t.tender_id}`}
+          className="rounded-md border border-slate-200 bg-slate-50 p-3"
+        >
+          <PastAwardsPanel of={`/tenders/${t.tender_id}`} />
+        </div>
+      )}
       {dismissing && (
         <form
           className="flex flex-wrap items-end gap-2"

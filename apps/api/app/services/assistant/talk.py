@@ -73,6 +73,7 @@ _LOOKS = frozenset(
         "search_tender",
         "read_chapter",
         "notices",
+        "who_won",
         "company",
         "read_file",
         "list",

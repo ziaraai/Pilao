@@ -2,6 +2,7 @@
 import json, re, sys, time
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 DEADLINE = (datetime.now(UTC) + timedelta(days=30)).replace(microsecond=0).isoformat()
 RC, CCTP = "DCE/RC.pdf", "DCE/CCTP.pdf"
@@ -362,6 +363,31 @@ INCLUSIONS = {"inclusions": [
 ]}
 
 
+# ---------- « Qui a gagné avant » (ADR-096): the two public lists, companies fictitious
+BUYER = "21690123100011"
+
+
+def past_awards(path, where):
+    """What the BOAMP and the ministry reply about « Ville de Lyon »; else None (an import)."""
+    if path.startswith("/decp/"):
+        row = {"id": "2023-NET", "nature": "Marché", "objet": "Nettoyage des locaux de la médiathèque",
+               "codecpv": "90911200-8", "titulaire_id_1": "55210055400013", "acheteur_id": BUYER,
+               "dureemois": 48, "datenotification": (datetime.now(UTC) - timedelta(days=1300)).date().isoformat(),
+               "montant": 400000.0, "offresrecues": "7"}
+        return [row] if "decp-2022" in path else []
+    if "nature =" in where:
+        won = {"FNSimple": {"organisme": {"nomOrganisme": "Ville de Lyon", "cp": "69001"},
+                            "attribution": {"attributionMarche": "Lot 1 : VITRES ET CIE pour 61 000 euros HT"}}}
+        return [{"idweb": "24-1", "objet": "Vitrerie des écoles", "nomacheteur": "Ville de Lyon",
+                 "dateparution": "2024-03-01", "url_avis": "https://www.boamp.fr/pages/avis/?q=idweb:24-1",
+                 "code_departement": ["69"], "donnees": json.dumps(won)}]
+    if "nomacheteur" in where or "idweb" in where:
+        asked = {"IDENTITE": {"DENOMINATION": "Ville de Lyon", "CODE_IDENT_NATIONAL": BUYER, "CP": "69001"}}
+        return [{"idweb": "26-1", "objet": "Nettoyage", "nomacheteur": "Ville de Lyon",
+                 "dateparution": "2026-12-01", "code_departement": ["69"], "donnees": json.dumps(asked)}]
+    return None
+
+
 class H(BaseHTTPRequestHandler):
     def _json(self, status, payload):
         data = json.dumps(payload).encode()
@@ -369,6 +395,10 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):  # lot 5: OpenRouter's catalogue, key check and credit
+        url = urlsplit(self.path)
+        if url.path.startswith(("/boamp/", "/decp/")):
+            rows = past_awards(url.path, parse_qs(url.query).get("where", [""])[0])
+            return self._json(400 if rows is None else 200, {"results": rows or []})
         good = self.headers.get("authorization", "").startswith("Bearer sk-or-v1-e2e")
         if self.path.endswith("/transcriptions/models"):
             return self._json(200, {"data": [{"id": "openai/fake-listen"}]})

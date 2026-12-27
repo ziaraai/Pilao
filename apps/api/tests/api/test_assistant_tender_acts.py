@@ -9,12 +9,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import CreditEntry, Organization
+from app.services.assistant import tender_acts
+from app.services.past_awards import Reading
 from tests.api.assistant_helpers import says
 from tests.api.crm_helpers import Factory, crm_company
 from tests.api.test_assistant_tools import ALL, offered, talk, use
 from tests.api.test_exports import FakeConverter
 from tests.api.test_memoir import analyzed_bid
 from tests.api.test_memoir_drafting import WriterModel, model  # noqa: F401  (a fixture)
+from tests.api.test_past_awards import Reader, reader  # noqa: F401  (a fixture)
 from tests.api.test_price_right import colleague_of
 from tests.api.test_tenders import company, load, notice, tender_id
 from tests.conftest import FakeQueue, FakeRobot, Outbox
@@ -289,6 +292,72 @@ def test_a_notice_is_followed_set_aside_and_brought_back(
     assert not use(c, "follow_notice", what="piscine", step="follow")["ok"]
 
 
+def test_who_won_the_contract_before(
+    make_client: Factory,
+    outbox: Outbox,
+    queue: FakeQueue,
+    db: Session,
+    reader: Reader,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    c = company(make_client, outbox, queue)
+    org = db.scalars(select(Organization)).first()
+    assert org is not None
+    org.modules = list(ALL)
+    db.commit()
+    load(
+        db,
+        queue,
+        outbox,
+        notice("A", title="Nettoyage des écoles"),
+        notice("B", title="Nettoyage des gymnases"),
+    )
+    monkeypatch.setattr(tender_acts, "WAIT_SECONDS", 0.0)
+    # a notice nobody follows yet; the lists are slow: said, never invented
+    slow = use(c, "who_won", what="gymnases")
+    assert slow["ok"] and "en cours" in slow["facts"]["fait"], slow
+    assert "marche_d_avant" not in slow["facts"]
+    queue.drain_past_awards()
+    out = use(c, "who_won", what="l'annonce des gymnases")
+    assert out["ok"], out
+    [one] = out["facts"]["marche_d_avant"]
+    assert one["titulaire"] == ["PROPRE NET"] and one["offres_recues"] == 8
+    assert one["montant_ht"] == "400 000,00 € (maximum d'un accord-cadre)"
+    assert one["par_an_ht"] == "100 000,00 €"
+    assert one["signe_le"] == "lundi 20 février 2023"
+    assert one["finit_le"] == "samedi 20 février 2027"
+    assert one["source"] == "données publiques du ministère de l'Économie"
+    [other] = out["facts"]["autres_marches_de_l_acheteur"]
+    assert other["avis"] == "Lot 1 : VITRES"
+    which = use(c, "who_won", what="Lyon")
+    assert not which["ok"] and which["facts"]["nombre"] == 2
+    # in a dossier: the same search, its page beside
+    followed = use(c, "follow_notice", what="gymnases", step="follow")
+    again = use(c, "who_won", what="gymnases")
+    assert again["ok"] and again["open"].startswith(followed["open"].split("?")[0]), again
+    assert len(reader.asked) == 1
+    assert not use(c, "who_won", what="piscine")["ok"]
+
+
+def test_nothing_found_is_said_with_what_was_not_read(
+    c: TestClient,
+    queue: FakeQueue,
+    reader: Reader,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tender_acts, "WAIT_SECONDS", 0.0)
+    use(c, "create_tender", title="Nettoyage de la gare")
+    who = use(c, "who_won", what="gare")
+    assert not who["ok"] and "acheteur" in who["facts"]["a_demander"]
+    use(c, "change_tender", what="gare", buyer="Ville de Tours")
+    reader.answer = Reading(None, "Ville de Tours", [], [], ("decp",))
+    use(c, "who_won", what="gare")
+    queue.drain_past_awards()
+    out = use(c, "who_won", what="gare")
+    assert out["ok"] and "Aucun marché d'avant" in out["facts"]["resultat"], out
+    assert "n'a pas répondu" in out["facts"]["a_savoir"]
+
+
 # ---------- the rights ---------------------------------------------------------------------
 
 
@@ -299,6 +368,7 @@ def test_each_action_needs_its_module_and_its_right(
     acts |= {"rewrite_chapter", "fill_missing"}
     crm = crm_company(make_client, outbox, db, 2, modules=("crm", "assistant"))
     assert acts <= offered(c) and not acts & offered(crm)
+    assert "who_won" in offered(c) and "who_won" not in offered(crm)
     assert "follow_notice" in offered(c) and "follow_notice" not in offered(crm)
     use(c, "create_tender", title="Nettoyage de l'école")
     office = colleague_of(c, make_client, outbox, sees_prices=False)

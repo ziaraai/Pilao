@@ -906,6 +906,13 @@ class NoticeStep(Arguments):
     reason: Words | None = Field(default=None, description="Pourquoi on l'écarte.")
 
 
+class WhoWon(Arguments):
+    what: Words = Field(
+        description="Le dossier (ses mots ou sa référence), ou des mots d'une annonce : son "
+        "objet, l'acheteur."
+    )
+
+
 # ---------- the same, declared to a model ---------------------------------------------------
 
 

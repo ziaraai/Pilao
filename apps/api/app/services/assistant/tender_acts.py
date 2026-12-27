@@ -2,19 +2,23 @@
 documents, what is missing, the notices. The same services, credits and refusals as the screens;
 what takes minutes is told in the conversation once it is over. Pilao never submits an offer."""
 
+from collections.abc import Callable, Sequence
 from datetime import date, datetime, time
+from time import monotonic, sleep
 from typing import Any
+from urllib.parse import urlencode
 
 from sqlalchemy import select
 
-from app.db.models import Bid, DceVersion, Memoir, MemoirSection
-from app.domain.assistant import euros, said_words
+from app.db.models import Bid, DceVersion, Memoir, MemoirSection, Tender
+from app.domain.assistant import euros, long_day, said_words
 from app.domain.crm import matches, normalize_name
 from app.domain.crm_billing import round_cents
 from app.exports.dc_forms import FORMS
 from app.modules import has_module
 from app.schemas.assistant import CardOut, ToolOut
 from app.schemas.bids import BidIn, BidPatch
+from app.schemas.past_awards import PastAwardOut, PastAwardsOut
 from app.services import bids as bids_svc
 from app.services import (
     credits,
@@ -27,6 +31,7 @@ from app.services import (
     tenders,
 )
 from app.services import memoir as memoir_svc
+from app.services import past_award_searches as searches
 from app.services.assistant import arguments as arg
 from app.services.assistant import consent, gaps
 from app.services.assistant.asker import Asker
@@ -35,6 +40,7 @@ from app.services.assistant.facts import credits_spent, moment, said
 from app.services.crm_clients import BID_NAMES
 from app.services.documents import PARIS
 
+WAIT_SECONDS = 8.0  # for the public lists, in the answer itself
 BY_VOICE = "Écartée avec l'assistant"
 NEVER_SUBMITS = "Pilao ne dépose jamais l'offre : elle se dépose sur la plateforme de l'acheteur."
 _HOUR = "Date limite : à quelle heure ?"
@@ -325,16 +331,16 @@ def rewrite_chapter(ask: Asker, args: arg.ChapterRewrite) -> ToolOut:
 # ---------- the notices --------------------------------------------------------------------
 
 
-def follow_notice(ask: Asker, args: arg.NoticeStep) -> ToolOut:
-    states = {"follow": ("new", "dismissed"), "dismiss": ("new",), "restore": ("dismissed",)}
+def _notice_of(ask: Asker, what: str, states: Sequence[str]) -> Tender | ToolOut:
+    """The notice these words name, or the question to ask."""
     rows = [
         row
-        for state in states[args.step]
+        for state in states
         for row in tenders.list_matches(ask.db, tenders.MatchFilter(state))[0]
     ]
-    words = said_words(args.what)
+    words = said_words(what)
     found = [(m, t) for m, t in rows if matches(words, [t.title, t.buyer_name or ""])]
-    exact = [(m, t) for m, t in found if normalize_name(t.title) == normalize_name(args.what)]
+    exact = [(m, t) for m, t in found if normalize_name(t.title) == normalize_name(what)]
     found = exact if len(exact) == 1 else found
     if len(found) != 1:
         return ToolOut(
@@ -353,7 +359,14 @@ def follow_notice(ask: Asker, args: arg.NoticeStep) -> ToolOut:
                 ],
             ),
         )
-    _, tender = found[0]
+    return found[0][1]
+
+
+def follow_notice(ask: Asker, args: arg.NoticeStep) -> ToolOut:
+    states = {"follow": ("new", "dismissed"), "dismiss": ("new",), "restore": ("dismissed",)}
+    tender = _notice_of(ask, args.what, states[args.step])
+    if isinstance(tender, ToolOut):
+        return tender
     if args.step == "follow":
         with_bid = has_module(ask.org, "reponse")
         bid = tenders.track(ask.db, ask.user, tender.id, create_bid=with_bid)
@@ -371,13 +384,99 @@ def follow_notice(ask: Asker, args: arg.NoticeStep) -> ToolOut:
         ok=True,
         facts={"fait": text, "annonce": tender.title},
         open="/annonces" if args.step == "restore" else "/annonces?statut=dismissed",
-        cards=[
-            CardOut(
-                kind="notice",
-                id=tender.id,
-                title=tender.title,
-                detail=tender.buyer_name or "",
-                href="/annonces",
-            )
-        ],
+        cards=[_notice_card(tender)],
     )
+
+
+def _notice_card(tender: Tender, href: str = "/annonces") -> CardOut:
+    return CardOut(
+        kind="notice",
+        id=tender.id,
+        title=tender.title,
+        detail=tender.buyer_name or "",
+        href=href,
+    )
+
+
+# ---------- who won before ------------------------------------------------------------------
+
+
+def who_won(ask: Asker, args: arg.WhoWon) -> ToolOut:
+    """« Qui a gagné avant » (ADR-096), of a dossier, else of a notice of the watch."""
+    named = dossier_of(ask, args.what) if ask.bids else None
+    if isinstance(named, Bid):
+        where, cards = _screen(named), cards_of(ask, named)
+        if not named.buyer_name and named.tender_id is None and named.kind == "tender":
+            return asks(ask, named, "Qui est l'acheteur de ce marché ?")
+        found = searches.for_bid(ask.db, named, ask.queue)
+        found = _waited(ask, found, lambda: searches.for_bid(ask.db, named, ask.queue))
+    else:
+        watched = "veille" in ask.org.modules
+        if named is not None and (not watched or "plusieurs" in named.facts):
+            return named
+        notice = _notice_of(ask, args.what, ("new", "tracked", "dismissed"))
+        if isinstance(notice, ToolOut):
+            return notice
+        where = "/annonces?" + urlencode({"q": notice.title[:80]})
+        cards = [_notice_card(notice, where)]
+        found = searches.for_tender(ask.db, notice, ask.queue)
+        found = _waited(ask, found, lambda: searches.for_tender(ask.db, notice, ask.queue))
+    if found.status == "error":
+        text = "Les données publiques ne répondent pas pour le moment : réessayez plus tard."
+        return ToolOut(ok=False, facts={"probleme": text}, cards=cards)
+    if found.status == "searching":
+        text = "La recherche est en cours. Redemandez dans une minute."
+        return ToolOut(ok=True, facts={"fait": text}, cards=cards)
+    return ToolOut(
+        ok=True,
+        facts=said(
+            acheteur=found.buyer_name,
+            resultat=None if found.before else "Aucun marché d'avant trouvé pour ce besoin.",
+            marche_d_avant=[_won(a) for a in found.before],
+            autres_marches_de_l_acheteur=[_won(a) for a in found.others[:5]],
+            a_savoir=_unread(found),
+        ),
+        open=where,
+        cards=cards,
+    )
+
+
+def _waited(ask: Asker, found: PastAwardsOut, again: Callable[[], PastAwardsOut]) -> PastAwardsOut:
+    """The lists answer in two or three seconds: the person waits for them, not for ever."""
+    until = monotonic() + WAIT_SECONDS
+    while found.status == "searching" and monotonic() < until:
+        sleep(0.5)
+        found = again()
+    return found
+
+
+_LISTS = {
+    "decp": "données publiques du ministère de l'Économie",
+    "boamp": "avis d'attribution du BOAMP",
+}
+
+
+def _won(a: PastAwardOut) -> dict[str, Any]:
+    amount = euros(a.published_amount_cents)
+    return said(
+        objet=a.title,
+        lot=a.lot,
+        titulaire=[w.name or f"SIRET {w.siret}" for w in a.winners],
+        montant_ht=f"{amount} (maximum d'un accord-cadre)" if amount and a.ceiling else amount,
+        par_an_ht=euros(a.published_yearly_cents),
+        signe_le=long_day(a.signed_on) if a.signed_on else None,
+        duree_mois=a.months,
+        finit_le=long_day(a.ends_on) if a.ends_on else None,
+        offres_recues=a.offers,
+        avis=a.note,
+        source=_LISTS[a.source],
+    )
+
+
+def _unread(found: PastAwardsOut) -> str | None:
+    if found.missing:
+        lists = " et ".join(_LISTS[m] for m in found.missing)
+        return f"Une source n'a pas répondu ({lists}) : le résultat peut être incomplet."
+    if not found.buyer_known:
+        return "Acheteur non reconnu avec certitude : seuls les avis à son nom ont été lus."
+    return None

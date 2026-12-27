@@ -696,6 +696,32 @@ export type TenderMatch = {
   bid_id: string | null;
   dce: SharedDce | null;
 };
+/** « Qui a gagné avant » (ADR-096): contracts published by public buyers. */
+export type PastAward = {
+  source: "decp" | "boamp";
+  title: string;
+  lot: string | null;
+  signed_on: string | null;
+  ends_on: string | null;
+  months: number | null;
+  published_amount_cents: number | null;
+  published_yearly_cents: number | null;
+  /** A framework agreement: the most the buyer may order. */
+  ceiling: boolean;
+  offers: number | null;
+  winners: { name: string | null; siret: string | null }[];
+  url: string | null;
+  /** An award written in words, shown as written. */
+  note: string | null;
+};
+export type PastAwards = {
+  status: "searching" | "ready" | "error" | "no_buyer";
+  buyer_name: string | null;
+  buyer_known: boolean;
+  before: PastAward[];
+  others: PastAward[];
+  missing: PastAward["source"][];
+};
 export type TenderList = {
   items: TenderMatch[];
   total: number;

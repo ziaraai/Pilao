@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
-import { TabPanel } from "@/components/blocks";
+import { Disclosure, TabPanel } from "@/components/blocks";
 import { AnalysisSection } from "@/components/dossier/analysis";
 import { ConsultationOverview } from "@/components/dossier/consultation-overview";
 import { DceSection } from "@/components/dossier/dce";
@@ -18,6 +18,7 @@ import { QuoteTab } from "@/components/dossier/quote";
 import { ResultSection } from "@/components/dossier/result";
 import { SourceViewer } from "@/components/dossier/source";
 import { TimeSpent } from "@/components/dossier/time-spent";
+import { PastAwardsPanel } from "@/components/past-awards";
 import { useSeesPrices } from "@/components/prices-only";
 import {
   Alert,
@@ -81,6 +82,7 @@ function Dossier() {
     n: number;
     focus: boolean;
   }>();
+  const [before, setBefore] = useState(false); // « Qui a gagné avant ? »
   const action = useAction();
   const status = useAction();
   const scrolled = useRef(0);
@@ -263,6 +265,18 @@ function Dossier() {
         onOpen={open}
         onStatus={setStatus}
       />
+      {!consultation && (
+        <Disclosure
+          id="marche-avant"
+          title="Qui a gagné avant ?"
+          summary="Le titulaire actuel, son montant et la fin de son contrat, d'après les données publiques."
+          open={before}
+          onToggle={() => setBefore(!before)}
+        >
+          {/* searched again when the analysis finds the buyer */}
+          <PastAwardsPanel key={b.buyer_name} of={`/bids/${b.id}`} />
+        </Disclosure>
+      )}
       {/* Every step stays mounted (the background tracking keeps running) but hidden until
           it is clicked; prices, the quote and the export are mounted when shown. */}
       <div id="detail-etape" className="scroll-mt-20 space-y-6">

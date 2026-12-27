@@ -977,6 +977,14 @@ TOOLS: dict[str, Tool] = {
         tender_acts.follow_notice,
         lambda ask: "veille" in ask.org.modules,
     ),
+    "who_won": Tool(
+        "Qui a gagné ce marché avant (le titulaire actuel), à quel montant, jusqu'à quand, avec "
+        "combien d'offres, et les autres marchés de cet acheteur, d'après les données publiques. "
+        "Pour un dossier ou une annonce. Gratuit.",
+        arg.WhoWon,
+        tender_acts.who_won,
+        lambda ask: ask.bids or "veille" in ask.org.modules,
+    ),
     "open_file": Tool(
         "Ouvrir un fichier à l'écran pour que la personne le voie : une pièce du DCE (CCTP, RC, "
         "bordereau…) à la bonne page, le PDF d'un devis, d'une facture ou d'une commande, le "

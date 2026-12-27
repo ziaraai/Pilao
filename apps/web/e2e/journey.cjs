@@ -1384,11 +1384,52 @@ function fakeMicrophone() {
   await page.getByRole("tab", { name: "Écartées" }).click();
   await page.getByText("Écartée : Trop petit").waitFor();
   await page.getByRole("tab", { name: "À traiter" }).click();
+  // « Qui a gagné avant » (ADR-096): on the notice, then in its dossier without a new search
+  await mediaItem.getByRole("button", { name: "Qui a gagné avant ?" }).click();
+  const formerly = mediaItem.getByRole("region", { name: "Marché d'avant" });
+  await formerly.getByText("SIRET 55210055400013").waitFor(); // no registry here: its number
+  await formerly.getByText("400 000 € HT").waitFor();
+  await formerly.getByText("soit 100 000 € par an").waitFor();
+  await formerly.getByText("Finit bientôt").waitFor();
+  await formerly.getByText("7 offres reçues").waitFor();
+  const listed = formerly.getByRole("link", {
+    name: "Ministère de l'Économie",
+  });
+  if (
+    !(await listed.getAttribute("href")).startsWith(
+      "https://data.economie.gouv.fr/",
+    )
+  )
+    throw new Error("the public source of the past contract is not linked");
+  await mediaItem
+    .getByRole("region", { name: "Autres marchés" })
+    .getByText("Lot 1 : VITRES ET CIE pour 61 000 euros HT")
+    .waitFor();
+  await page.screenshot({ path: `${S}/09b-gagnant.png`, fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  if (
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1,
+    )
+  )
+    throw new Error("the past contracts make the phone's page too wide");
+  await page.screenshot({ path: `${S}/09b-gagnant-telephone.png` });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await mediaItem.getByRole("button", { name: "Suivre" }).click();
   await page.waitForURL(/\/dossiers\/[0-9a-f-]+$/);
   await page.getByRole("heading", { name: media }).waitFor();
+  await page.getByRole("button", { name: /^Qui a gagné avant/ }).click();
+  await page
+    .getByRole("region", { name: "Marché d'avant" })
+    .getByText("400 000 € HT")
+    .waitFor();
+  await page.screenshot({ path: `${S}/09c-gagnant-dossier.png` });
+  await page.getByRole("button", { name: /^Qui a gagné avant/ }).click();
   step(
     "notices pre-filtered (area, CPV) and scored; one dismissed with a reason, one followed",
+  );
+  step(
+    "who won before: the company, the amount, the end of its contract and the public source",
   );
 
   // 10. Result of a bid (US-5.4) and dashboard (US-5.3): once deposited, the next step asks
