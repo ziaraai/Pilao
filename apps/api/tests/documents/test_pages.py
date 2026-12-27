@@ -270,6 +270,14 @@ def test_image_and_corrupt_inputs() -> None:
         ("Cadre de réponse technique.docx", "annex"),
         ("piece3.pdf", "other"),
         ("ARCHIVE/sous dossier/rc final.pdf", "rc"),
+        # the prices given as an annex of the act: a price file, not the act (ADR-098)
+        ("2026_042_AE_Anx1_DPGF.xlsx", "dpgf"),
+        ("Annexe 1 à l'AE - BPU.xls", "bpu"),
+        ("AE Annexe financière - DQE.pdf", "dqe"),
+        ("AE - Annexe 2 personnel à reprendre.pdf", "ae"),
+        ("CCTP - DPGF.ods", "dpgf"),
+        ("AE et BPU.docx", "ae"),
+        ("Annexe 2 au BPU - fiches produits.pdf", "annex"),
     ],
 )
 def test_kind_from_filename(name: str, kind: str) -> None:

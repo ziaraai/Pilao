@@ -40,7 +40,7 @@ def answer_missing(
     """A detail of the tender, answered in place: the marker is replaced word for word, in the
     chapters and in the documents that ask the same thing (ADR-078)."""
     bid = _bid(db, bid_id)
-    asked = {marker_key(t) for d in svc.latest_documents(db, bid).values() for t in d.to_complete}
+    asked = {marker_key(t) for d in svc.made_documents(db, bid) for t in d.to_complete}
     left = svc.answer_marker(db, ctx.user, bid, data.key, data.answer)
     if data.key not in asked:
         return left

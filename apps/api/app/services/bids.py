@@ -100,7 +100,15 @@ def delete_bid(db: Session, user: User, bid: Bid, storage: ObjectStorage) -> Non
             files_svc.delete_file(db, user, record, storage)
 
 
-FORMS = ("dc1", "dc2", "staff_list", "equipment_list", "references_list", "planning")
+FORMS = (
+    "dc1",
+    "dc2",
+    "staff_list",
+    "equipment_list",
+    "references_list",
+    "planning",
+    "commitment",  # the buyer's act (ADR-098)
+)
 EXPORTS = ("memoir_docx", "memoir_pdf", "bundle_zip")
 
 

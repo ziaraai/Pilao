@@ -46,6 +46,7 @@ class GeneratedDocumentOut(BaseModel):
     memoir_id: uuid.UUID | None
     created_at: datetime
     lines: list[DocumentLineOut] = []  # the pre-filled documents only
+    prices_hidden: bool = False  # it holds the prices, that this account does not see: no file
 
 
 class DocumentKindOut(BaseModel):
@@ -53,6 +54,29 @@ class DocumentKindOut(BaseModel):
     label: str
     description: str
     latest: GeneratedDocumentOut | None
+
+
+class CommitmentAmountOut(BaseModel):
+    """The amount written in the act against the one of the price file (ADR-098)."""
+
+    state: Literal["same", "gap", "no_file", "to_price", "no_total", "several"]
+    act_ht_cents: int | None
+    price_ht_cents: int | None
+    price_file: str | None
+    note: str | None  # what to do, in words
+
+
+class CommitmentOut(BaseModel):
+    """An « acte d'engagement » of the DCE, and the one Pilao filled."""
+
+    dce_file_id: uuid.UUID
+    file_id: uuid.UUID  # the buyer's own file
+    name: str
+    lot: str | None
+    other_lot: bool  # of a lot the company does not answer
+    latest: GeneratedDocumentOut | None
+    amount: CommitmentAmountOut | None  # none: not filled, no amount asked, or prices not seen
+    notes: list[str]  # what the company does itself in it
 
 
 class ExportIn(BaseModel):

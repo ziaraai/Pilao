@@ -555,6 +555,32 @@ _ACT = re.compile(r"\bae\b|\bacte (d )?engagement\b|\battri ?1\b")
 _NOT_ACT = re.compile(r"\bannexe?s?\b|\banx ?\d*\b|\bdpgf\b|\bbpu\b|\bdqe\b|\bcctp\b|\bmodele\b")
 
 
+_LOTS = re.compile(
+    r"\blots?\s*(?:n\s*[°o]\s*s?\s*|num[ée]ros?\s*)?(\d{1,3}(?:\s*(?:,|et|ou|&)\s*\d{1,3})*)\b",
+    re.IGNORECASE,
+)
+
+
+def lots_in(text: str) -> frozenset[str]:
+    """The numbers of the lots a text names: « Lot 2 : vitrerie », « lots 2 et 5 », « 15 »."""
+    named = " ".join(_LOTS.findall(text)) or (re.match(r"\s*\d{1,3}\b", text) or [""])[0]
+    return frozenset(str(int(n)) for n in re.findall(r"\d+", named))
+
+
+def act_lot(path: str) -> str | None:
+    """The lot of a file: its name says it, or else its folders."""
+    return next((n for part in reversed(path.split("/")) if (n := lot_number(part))), None)
+
+
+def is_act(path: str, kind: str, source: str, confirmed: bool) -> bool:
+    """An act Pilao may fill; the type chosen by a person comes first."""
+    extension = path.rsplit(".", 1)[-1].lower()
+    if confirmed:
+        return kind == "ae" and extension in EXTENSIONS
+    titled = kind == "ae" and source == "content" and extension in EXTENSIONS
+    return names_act(path) or (titled and not _NOT_ACT.search(normalize(path.rsplit("/", 1)[-1])))
+
+
 def names_act(path: str) -> bool:
     """A file named as the act itself: its annexes (prices, staff to take over) are not."""
     name, _, extension = path.rsplit("/", 1)[-1].rpartition(".")

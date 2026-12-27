@@ -71,6 +71,25 @@ def get_settings(db: Session, user: User) -> BillingSettingsOut:
     return settings_out(db, settings_row(db, user.org_id), paris_today().year)
 
 
+def save_identity(db: Session, user: User, change: dict[str, str]) -> None:
+    """The capital and the registry, answered from a dossier (ADR-098); the caller commits."""
+    row = settings_row(db, user.org_id)
+    row.capital = change.get("capital", row.capital)
+    row.trade_registry = change.get("registry", row.trade_registry)
+    db.add(row)
+    db.flush()
+    db.add(
+        AuditLog(
+            org_id=user.org_id,
+            user_id=user.id,
+            action="update",
+            entity="crm_billing_settings",
+            entity_id=row.id,
+            meta={"fields": sorted(change)},
+        )
+    )
+
+
 def save_settings(db: Session, user: User, data: BillingSettingsIn) -> BillingSettingsOut:
     row = settings_row(db, user.org_id)
     fields = data.model_dump(exclude={"registry"})

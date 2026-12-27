@@ -148,6 +148,30 @@ def word_as_pdf(record: File, storage: ObjectStorage) -> bytes:
     return made
 
 
+def as_docx(record: File, storage: ObjectStorage) -> bytes:
+    """The Word file itself, or the one LibreOffice makes of an older one, to write in (the
+    buyer's act, ADR-098)."""
+    kind = WORDS.get(record.mime)
+    if kind is None:
+        raise ApiError(409, "not_a_document", "Ce fichier n'est pas un document Word.")
+    if kind == DOCX:
+        with storage.get(record.storage_key) as fileobj:
+            return fileobj.read()
+    key = (str(record.id), "docx")
+    with _my_turn():  # asked again at each answer: made once
+        if (kept := _KEPT.get(key)) is None:
+            with storage.get(record.storage_key) as fileobj:
+                data = fileobj.read()
+            try:
+                kept = soffice_convert(data, kind.extension, "docx", timeout=OFFICE_SECONDS)
+            except ConversionUnavailable as exc:
+                raise ApiError(
+                    422, "unreadable", "Ce document ne s'ouvre pas ici : remplissez-le à la main."
+                ) from exc
+            _KEPT.put(key, kept)
+    return kept
+
+
 def sheets(record: File, storage: ObjectStorage) -> bytes:
     """A workbook as the page draws it (JSON of ``app/documents/workbook.py``)."""
     kind = SHEETS.get(record.mime)

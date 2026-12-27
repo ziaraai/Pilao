@@ -52,6 +52,16 @@ def price_file_ids(db: Session) -> set[uuid.UUID]:
     ):
         for row in db.execute(select(*columns)):
             ids.update(value for value in row if value is not None)
+    # an act that holds the amount of the offer, and the ZIP that holds such an act (ADR-098)
+    ids.update(
+        file_id
+        for file_id in db.scalars(
+            select(GeneratedDocument.file_id).where(
+                GeneratedDocument.meta["priced"].as_boolean().is_(True)
+            )
+        )
+        if file_id is not None
+    )
     # given to the assistant by someone who sees them, and not placed yet: maybe a quote (ADR-085)
     unplaced = (
         select(AssistantFile.file_id)

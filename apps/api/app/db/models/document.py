@@ -18,6 +18,7 @@ DOCUMENT_KINDS = (
     "memoir_pdf",
     "bundle_zip",
     "memoir_frame_docx",  # the memoir written into the buyer's own frame (ADR-051)
+    "commitment",  # the buyer's « acte d'engagement », filled (ADR-098)
 )
 
 
@@ -37,6 +38,10 @@ class GeneratedDocument(IdMixin, TimestampMixin, OrgScoped, Base):
     )
     memoir_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("memoirs.id", ondelete="CASCADE")
+    )
+    # the piece of the DCE it fills (an act): one document each
+    dce_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("dce_files.id", ondelete="SET NULL")
     )
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="pending")

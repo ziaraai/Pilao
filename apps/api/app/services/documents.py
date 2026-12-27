@@ -186,7 +186,8 @@ def save_file(
     extension: str,
     storage: ObjectStorage,
 ) -> None:
-    """Attach ``content`` to ``doc`` (ready) and commit; older files of its kind are pruned."""
+    """Attach ``content`` to ``doc`` (ready) and commit; older files of its kind (of its act) are
+    pruned."""
     record = store_generated(db, org, doc.created_by, content, filename, mime, extension, storage)
     doc.file_id, doc.status, doc.error = record.id, "ready", None
     try:
@@ -201,7 +202,11 @@ def save_file(
 def prune(db: Session, doc: GeneratedDocument, storage: ObjectStorage) -> None:
     older = db.scalars(
         select(GeneratedDocument)
-        .where(GeneratedDocument.bid_id == doc.bid_id, GeneratedDocument.kind == doc.kind)
+        .where(
+            GeneratedDocument.bid_id == doc.bid_id,
+            GeneratedDocument.kind == doc.kind,
+            GeneratedDocument.dce_file_id.is_not_distinct_from(doc.dce_file_id),
+        )
         .order_by(GeneratedDocument.created_at.desc())
         .offset(KEEP_PER_KIND)
     ).all()

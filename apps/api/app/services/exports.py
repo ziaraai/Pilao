@@ -48,6 +48,7 @@ from app.exports.dc_forms import FORMS, PROOF_LABELS, french_date
 from app.exports.frame_docx import fill_frame
 from app.exports.memoir_docx import Chapter, MemoirExportData, RequirementRow, build_memoir
 from app.exports.pdf import PdfConverter, PdfUnavailable
+from app.services import commitment
 from app.services.assistant import follow
 from app.services.documents import (
     DOCX_MIME,
@@ -357,7 +358,14 @@ def _bundle(
         entries.append((f"02 - Pièces administratives/{label}.docx", builder.to_bytes()))
         if builder.to_complete:
             notes.append(f"{label} : {len(builder.to_complete)} point(s) à compléter.")
-    contents.append("02 - Pièces administratives : " + ", ".join(lbl for lbl, _ in FORMS.values()))
+    acts = commitment.joined(db, org, creator, bid, storage)
+    for name, act in acts.files:
+        entries.append((f"02 - Pièces administratives/{name}", act))
+    notes += acts.notes
+    if acts.priced:  # the ZIP holds the amount of the offer: kept from who does not see it
+        doc.meta = {**doc.meta, "priced": True}
+    labels = [lbl for lbl, _ in FORMS.values()] + [name[: -len(".docx")] for name, _ in acts.files]
+    contents.append("02 - Pièces administratives : " + ", ".join(labels))
     usable = usable_documents(db, org, today_paris())
     for proof in usable:
         record = db.get(File, proof.file_id)

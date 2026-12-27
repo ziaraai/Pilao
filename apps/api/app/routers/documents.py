@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -6,13 +7,16 @@ from sqlalchemy import select
 
 from app.core.deps import CurrentAuth, ScopedDb, require_module
 from app.core.errors import ApiError
-from app.db.models import Bid, File, GeneratedDocument, Memoir
+from app.db.models import Bid, DceFile, File, GeneratedDocument, Memoir
+from app.domain.commitment import act_lot
 from app.domain.form_lines import goes_to_profile, hint
 from app.domain.missing import classify
 from app.exports.dc_forms import FORMS
 from app.exports.docx_builder import Line
 from app.schemas.documents import (
     ChapterToComplete,
+    CommitmentAmountOut,
+    CommitmentOut,
     DocumentAnswersIn,
     DocumentKindOut,
     DocumentLineOut,
@@ -21,7 +25,7 @@ from app.schemas.documents import (
     GeneratedDocumentOut,
     MissingRequirement,
 )
-from app.services import document_answers, exports
+from app.services import commitment, document_answers, exports
 from app.services import documents as svc
 from app.services.missing import latest_documents
 from app.storage.objects import ObjectStorage, get_storage
@@ -65,8 +69,9 @@ def line_out(line: Line) -> DocumentLineOut:
     )
 
 
-def document_out(db: ScopedDb, doc: GeneratedDocument) -> GeneratedDocumentOut:
-    record = db.get(File, doc.file_id) if doc.file_id else None
+def document_out(db: ScopedDb, doc: GeneratedDocument, sees_prices: bool) -> GeneratedDocumentOut:
+    hidden = bool(doc.meta.get("priced")) and not sees_prices
+    record = db.get(File, doc.file_id) if doc.file_id and not hidden else None
     return GeneratedDocumentOut(
         id=doc.id,
         kind=doc.kind,
@@ -80,15 +85,16 @@ def document_out(db: ScopedDb, doc: GeneratedDocument) -> GeneratedDocumentOut:
         memoir_id=doc.memoir_id,
         created_at=doc.created_at,
         lines=(
-            [line_out(line) for line in document_answers.lines_of(doc)]
-            if doc.kind in FORMS and doc.status == "ready"
+            [line_out(line) for line in document_answers.shown_lines(doc, sees_prices)]
+            if doc.kind in (*FORMS, commitment.KIND) and doc.status == "ready"
             else []
         ),
+        prices_hidden=hidden,
     )
 
 
 @router.get("/bids/{bid_id}/documents")
-def list_documents(bid_id: uuid.UUID, db: ScopedDb) -> list[DocumentKindOut]:
+def list_documents(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> list[DocumentKindOut]:
     """US-4.5: the pre-filled documents of the bid, with the latest version of each."""
     latest = latest_documents(db, _bid(db, bid_id))
     return [
@@ -96,7 +102,9 @@ def list_documents(bid_id: uuid.UUID, db: ScopedDb) -> list[DocumentKindOut]:
             kind=kind,
             label=label,
             description=DESCRIPTIONS[kind],
-            latest=document_out(db, latest[kind]) if kind in latest else None,
+            latest=(
+                document_out(db, latest[kind], ctx.user.can_see_prices) if kind in latest else None
+            ),
         )
         for kind, (label, _) in FORMS.items()
     ]
@@ -110,7 +118,7 @@ def answer_lines(
     made again at once (free). ``answer: null`` takes an answer back. All of them, or none."""
     said = [document_answers.Said(a.key, a.answer, a.keep) for a in data.answers]
     document_answers.answer(db, ctx.org, ctx.user, _bid(db, bid_id), said, storage)
-    return list_documents(bid_id, db)
+    return list_documents(bid_id, ctx, db)
 
 
 @router.post("/bids/{bid_id}/documents/{kind}", status_code=201)
@@ -119,7 +127,43 @@ def generate_document(
 ) -> GeneratedDocumentOut:
     """Build the document now from the profile and the analysed DCE (a few milliseconds)."""
     doc = svc.generate_form(db, ctx.org, ctx.user, _bid(db, bid_id), kind, storage)
-    return document_out(db, doc)
+    return document_out(db, doc, ctx.user.can_see_prices)
+
+
+def _act_out(
+    db: ScopedDb, bid: Bid, act: DceFile, doc: GeneratedDocument | None, sees_prices: bool
+) -> CommitmentOut:
+    amount = commitment.amount_of(db, bid, act, doc) if doc is not None and sees_prices else None
+    return CommitmentOut(
+        dce_file_id=act.id,
+        file_id=act.file_id,
+        name=act.path.rsplit("/", 1)[-1],
+        lot=act_lot(act.path),
+        other_lot=commitment.other_lot(bid, act),
+        latest=document_out(db, doc, sees_prices) if doc is not None else None,
+        amount=CommitmentAmountOut(**asdict(amount)) if amount is not None else None,
+        notes=list(doc.meta.get("notes") or []) if doc is not None else [],
+    )
+
+
+@router.get("/bids/{bid_id}/commitments")
+def list_commitments(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> list[CommitmentOut]:
+    """ADR-098: the « actes d'engagement » of the DCE, filled or not."""
+    bid = _bid(db, bid_id)
+    acts = commitment.acts_of(db, bid)
+    made = commitment.made(db, bid, acts)
+    return [_act_out(db, bid, act, made.get(act.id), ctx.user.can_see_prices) for act in acts]
+
+
+@router.post("/bids/{bid_id}/commitments/{dce_file_id}", status_code=201)
+def fill_commitment(
+    bid_id: uuid.UUID, dce_file_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb, storage: Storage
+) -> CommitmentOut:
+    """Fill the buyer's own act now, from the profile, the price file and the answers (free)."""
+    bid = _bid(db, bid_id)
+    act = commitment.find(db, bid, dce_file_id)
+    doc = commitment.generate(db, ctx.org, ctx.user, bid, act, storage)
+    return _act_out(db, bid, act, doc, ctx.user.can_see_prices)
 
 
 def _memoir(db: ScopedDb, memoir_id: uuid.UUID) -> Memoir:
@@ -157,14 +201,16 @@ def request_export(
     doc = exports.request_export(
         db, ctx.user, _memoir(db, memoir_id), data.format, data.acknowledge_warnings, queue
     )
-    return document_out(db, doc)
+    return document_out(db, doc, ctx.user.can_see_prices)
 
 
 @router.get("/memoirs/{memoir_id}/exports")
-def list_exports(memoir_id: uuid.UUID, db: ScopedDb) -> list[GeneratedDocumentOut]:
+def list_exports(
+    memoir_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb
+) -> list[GeneratedDocumentOut]:
     memoir = _memoir(db, memoir_id)
     return [
-        document_out(db, d)
+        document_out(db, d, ctx.user.can_see_prices)
         for d in db.scalars(
             select(GeneratedDocument)
             .where(GeneratedDocument.memoir_id == memoir.id)
@@ -175,8 +221,8 @@ def list_exports(memoir_id: uuid.UUID, db: ScopedDb) -> list[GeneratedDocumentOu
 
 
 @router.get("/generated-documents/{document_id}")
-def read_document(document_id: uuid.UUID, db: ScopedDb) -> GeneratedDocumentOut:
+def read_document(document_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> GeneratedDocumentOut:
     doc = db.get(GeneratedDocument, document_id)
     if doc is None:
         raise ApiError(404, "not_found", "Document introuvable.")
-    return document_out(db, doc)
+    return document_out(db, doc, ctx.user.can_see_prices)

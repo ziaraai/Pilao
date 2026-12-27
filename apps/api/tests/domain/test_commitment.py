@@ -10,9 +10,12 @@ from app.domain.commitment import (
     LOT,
     SME,
     Piece,
+    act_lot,
     amount_field,
     fields_of,
+    is_act,
     lot_number,
+    lots_in,
     names_act,
     place,
     region_of,
@@ -603,3 +606,34 @@ def test_what_the_buyer_already_wrote_is_not_asked() -> None:
         Piece("Nombre des reconductions", blank=1),
     ]
     assert place(pieces, individual=False).places == []
+
+
+@pytest.mark.parametrize(
+    ("text", "numbers"),
+    [
+        ("Lot 15 : nettoyage des locaux", {"15"}),
+        ("Lot n° 04 - Vitrerie", {"4"}),
+        ("lots 2 et 5", {"2", "5"}),
+        ("Lot 2 : vitrerie\nLot 3 : 120 m² de moquette", {"2", "3"}),
+        ("15", {"15"}),
+        ("Sans objet", set()),
+        (None, set()),
+    ],
+)
+def test_the_lots_a_text_names(text: str | None, numbers: set[str]) -> None:
+    assert lots_in(text or "") == numbers
+
+
+def test_the_lot_of_a_file_is_in_its_name_or_its_folder() -> None:
+    assert act_lot("DCE lots 1 à 20/AE lot 3.docx") == "3"
+    assert act_lot("Lot 15/AE.docx") == "15"
+    assert act_lot("DCE/AE.docx") is None
+
+
+def test_which_file_is_the_act() -> None:
+    assert is_act("AE.docx", "ae", "filename", False)
+    assert is_act("DCE/piece 3.docx", "ae", "content", False)
+    assert not is_act("DCE/annexe 2.docx", "ae", "content", False)
+    assert not is_act("AE.docx", "cctp", "filename", True)  # a person said what it is
+    assert is_act("piece 3.pdf", "ae", "none", True)
+    assert not is_act("AE.xlsx", "ae", "filename", False)

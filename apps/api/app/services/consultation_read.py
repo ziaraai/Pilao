@@ -34,8 +34,8 @@ from app.db.models import (
     User,
 )
 from app.domain.consultation import COLUMNS, ConsultationReadOut, check_facts
+from app.domain.dce import PRICE_KINDS
 from app.services import credits, pricing
-from app.services.dce_analysis import PRICE_KINDS
 from app.services.jobs import set_job_status
 from app.workers.queue import JobQueue
 

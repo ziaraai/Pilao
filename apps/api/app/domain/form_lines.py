@@ -13,6 +13,14 @@ NAF = "code NAF"
 PHONE = "téléphone (Profil > Identité)"
 EMAIL = "adresse électronique (Profil > Identité)"
 SIGNATORY = "personne habilitée à engager l'entreprise"
+# asked by the buyer's act (ADR-098)
+CAPITAL = "capital social"
+REGISTRY = "inscription au registre du commerce (RCS)"
+ROLE = "qualité du signataire"
+LAST_NAME = "nom de famille du signataire"
+FIRST_NAME = "prénom du signataire"
+AMOUNT = "montant HT de l'offre"
+VAT_RATE = "taux de TVA"
 
 
 @dataclass(frozen=True)
@@ -74,6 +82,19 @@ _HINTS: dict[str, Hint] = {
         "pouvoir. Donnez son nom et sa qualité.",
         "ex. Karim Martin, gérant",
     ),
+    CAPITAL: Hint("Le capital de votre société, écrit sur votre Kbis.", "ex. 10 000 €"),
+    REGISTRY: Hint(
+        "La ville du greffe et votre numéro, en haut de votre Kbis.", "ex. RCS Lyon 123 456 789"
+    ),
+    ROLE: Hint("Ce que la personne qui signe est dans l'entreprise.", "ex. gérant"),
+    LAST_NAME: Hint("Le nom de famille, seul, de la personne qui signe.", "ex. Martin"),
+    FIRST_NAME: Hint("Le prénom de la personne qui signe.", "ex. Karim"),
+    AMOUNT: Hint(
+        "Le total hors taxes de votre fichier de prix. Remplissez l'étape Prix : il s'écrira ici "
+        "tout seul.",
+        "ex. 48 250,00 €",
+    ),
+    VAT_RATE: Hint("Le taux de TVA de vos prestations.", "ex. 20 %"),
     "lieu et date de signature": Hint(
         "La ville et le jour où vous signerez. Vous signez vous-même, sur le document final.",
         "ex. Lyon, le 5 janvier 2027",
@@ -168,6 +189,9 @@ _KEPT = {
         (PHONE, "phone"),
         (EMAIL, "contact_email"),
         (SIGNATORY, "signatory"),
+        (ROLE, "signatory_role"),
+        (CAPITAL, "capital"),
+        (REGISTRY, "registry"),
         *((_revenue(n), f"revenue_y{n}_cents") for n in _WHEN),
     )
 }
@@ -197,6 +221,12 @@ def euro_cents(text: str) -> int | None:
     unit = (found["unit"] or "").lower()
     times = 1000 if unit in ("k", "mille") else 1_000_000 if unit.startswith("m") else 1
     return int((Decimal(digits) * times * 100).quantize(Decimal(1)))
+
+
+def rate_bp(text: str) -> int | None:
+    """« 20 % », « 5,5 » → 2000, 550; None when it is not a rate."""
+    found = re.fullmatch(r"\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%?\s*", text)
+    return int(Decimal(found[1].replace(",", ".")) * 100) if found else None
 
 
 def profile_change(key: str, answer: str) -> dict[str, str | int] | None:

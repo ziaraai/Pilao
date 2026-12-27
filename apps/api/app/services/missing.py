@@ -9,7 +9,7 @@ with the AI is ``app.services.marker_fill``.
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from sqlalchemy import exists, literal, select
@@ -29,6 +29,7 @@ from app.db.models import (
     Organization,
     User,
 )
+from app.domain.form_lines import goes_to_profile
 from app.domain.memoir_checks import flag_dicts, flags_after_edit, force_title
 from app.domain.missing import KINDS, MissingKind, answer, classify, marker_key, markers, remove
 from app.exports.dc_forms import FORMS
@@ -39,6 +40,7 @@ from app.schemas.missing import (
     MissingSectionOut,
     ProfileGapsOut,
 )
+from app.services import commitment
 from app.services.documents import generate_form
 from app.services.memoir_editing import add_revision, mark_matrix_stale
 from app.storage.objects import ObjectStorage
@@ -89,6 +91,30 @@ def latest_documents(db: Session, bid: Bid) -> dict[str, GeneratedDocument]:
     return {k: latest[k] for k in FORMS if k in latest and latest[k].status == "ready"}
 
 
+def made_documents(db: Session, bid: Bid) -> list[GeneratedDocument]:
+    """Every document Pilao filled for the dossier: DC1, DC2…, then the buyer's acts."""
+    return [*latest_documents(db, bid).values(), *commitment.made(db, bid).values()]
+
+
+def make_again(
+    db: Session,
+    org: Organization,
+    user: User,
+    bid: Bid,
+    docs: Sequence[GeneratedDocument],
+    storage: ObjectStorage,
+) -> list[GeneratedDocument]:
+    acts = {doc.id: act for act, doc in commitment.made_acts(db, bid)}
+    return [
+        (
+            commitment.generate(db, org, user, bid, acts[doc.id], storage)
+            if doc.id in acts
+            else generate_form(db, org, user, bid, doc.kind, storage)
+        )
+        for doc in docs
+    ]
+
+
 @dataclass
 class _Item:
     key: str
@@ -114,9 +140,10 @@ def _items(db: Session, bid: Bid, memoir: Memoir | None) -> list[_Item]:
                     item.sections.append(section)
                 if item.kind is None and m.key in drawers:
                     item.kind = drawers[m.key]
-    for kind, doc in latest_documents(db, bid).items():
+    for doc in made_documents(db, bid):
         for key in {marker_key(text) for text in doc.to_complete} & found.keys():
-            found[key].documents.append(kind)
+            if doc.kind not in found[key].documents:  # two acts: one name
+                found[key].documents.append(doc.kind)
     for item in found.values():
         if item.kind is None:
             item.kind = classify(item.text)
@@ -184,7 +211,7 @@ def missing_count(db: Session, bid: Bid) -> int:
 
 def documents_missing(db: Session, bid: Bid) -> int:
     """What the pre-filled documents still ask, each thing once."""
-    made = latest_documents(db, bid).values()
+    made = made_documents(db, bid)
     return len({marker_key(text) for doc in made for text in doc.to_complete})
 
 
@@ -244,8 +271,11 @@ def regenerate_documents(
 ) -> MissingOut:
     """After the profile was completed: every pre-filled document that still lacks something
     the profile gives is built again (free, a few milliseconds)."""
-    for kind, doc in latest_documents(db, bid).items():
-        if any(classify(t) != "tender" for t in doc.to_complete):
-            generate_form(db, org, user, bid, kind, storage)
+    lacking = [
+        doc
+        for doc in made_documents(db, bid)
+        if any(classify(t) != "tender" or goes_to_profile(marker_key(t)) for t in doc.to_complete)
+    ]
+    make_again(db, org, user, bid, lacking, storage)
     db.commit()
     return missing_for_bid(db, bid)

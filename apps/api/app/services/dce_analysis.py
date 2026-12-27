@@ -33,7 +33,7 @@ from app.domain import framework_amounts
 from app.domain import go_no_go as gng
 from app.domain import vault as vault_rules
 from app.domain.analysis_diff import Change, compare, told
-from app.domain.dce import amends
+from app.domain.dce import PRICE_KINDS, amends
 from app.domain.deadlines import parse_datetime
 from app.domain.trades import TRADES
 from app.schemas.dce_analysis import CommentAnswer, DceAnalysisData, DceExtraction, Source
@@ -54,7 +54,6 @@ PROMPT = "extraction_dce"
 MAX_OUTPUT_TOKENS = 16_000
 # Order in which pieces are given to the model when everything does not fit.
 PRIORITY = {"rc": 0, "ccap": 1, "ae": 2, "annex": 3, "other": 4, "cctp": 5}
-PRICE_KINDS = ("bpu", "dpgf", "dqe")  # priced in the « Prix » tab (ADR-049), not analysed
 SCHEMA_PATH = Path(get_settings().prompts_dir).parent / "schemas" / "dce_analysis.schema.json"
 
 SCOPE_FULL = "produis la fiche complète, toutes rubriques comprises."

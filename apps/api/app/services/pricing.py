@@ -39,6 +39,7 @@ from app.db.models import (
     User,
 )
 from app.documents.convert import ConversionUnavailable, soffice_convert
+from app.domain.dce import PRICE_KINDS
 from app.domain.price_grid import PriceFileError, grid_text, read_workbook
 from app.domain.pricing import (
     DocPriceReadOut,
@@ -75,7 +76,6 @@ from app.schemas.pricing import (
 )
 from app.services import credits
 from app.services.assistant import follow
-from app.services.dce_analysis import PRICE_KINDS
 from app.services.files import delete_file, discard_object, store_generated
 from app.services.jobs import set_job_status
 from app.services.surface_estimates import (

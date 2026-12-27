@@ -32,6 +32,10 @@ _RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("dpgf", (r"\bdpgf\b", r"decomposition (du )?prix global")),
     ("dqe", (r"\bdqe\b", r"detail quantitatif")),
 )
+PRICE_KINDS = ("bpu", "dpgf", "dqe")  # priced in the « Prix » step (ADR-049), not analysed
+_SHEETS = ("xlsx", "xlsm", "xls", "ods")
+_IS_ANNEX = re.compile(r"\b(annexe?s?|anx ?\d*)\b")
+_OF_PRICES = re.compile(r"\b(au|aux|du|des) (bpu|bpm|dpgf|dqe|bordereau)\b")
 
 
 _AMENDS_NAME = re.compile(r"\b(additif|rectificati\w*|modificati\w*|report\w*|prorog\w*|erratum)\b")
@@ -63,8 +67,26 @@ class Typing:
     source: str  # "filename" | "content" | "none"
 
 
+def _price_kind(name: str, extension: str) -> str | None:
+    """A workbook, or an annex of the act, that says it holds the prices: « AE_Anx1_DPGF.xlsx »
+    is the price file, not the act (ADR-098)."""
+    if extension not in _SHEETS and (not _IS_ANNEX.search(name) or _OF_PRICES.search(name)):
+        return None
+    return next(
+        (
+            k
+            for k, patterns in _RULES
+            if k in PRICE_KINDS and any(re.search(p, name) for p in patterns)
+        ),
+        None,
+    )
+
+
 def kind_from_filename(path: str) -> Typing:
-    name = normalize(path.rsplit("/", 1)[-1].rsplit(".", 1)[0])
+    stem, _, extension = path.rsplit("/", 1)[-1].rpartition(".")
+    name = normalize(stem or extension)
+    if prices := _price_kind(name, extension.lower()):
+        return Typing(prices, "filename")
     if name.startswith("annexe"):  # "Annexe 2 au CCTP - liste des locaux" is an annex
         return Typing("annex", "filename")
     for kind, patterns in _RULES:

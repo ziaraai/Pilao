@@ -13,16 +13,19 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from app.core.deps import prices_hidden
 from app.core.errors import ApiError
 from app.db.models import AuditLog, Bid, GeneratedDocument, Organization, User
 from app.domain.assistant import storable
-from app.domain.form_lines import hint, profile_change
+from app.domain.form_lines import AMOUNT, VAT_RATE, euro_cents, hint, profile_change, rate_bp
 from app.domain.memoir_checks import marker_key
+from app.exports.commitment_fill import money, percent
 from app.exports.dc_forms import FORMS
 from app.exports.docx_builder import Line
 from app.schemas.profile import CompanyIn
 from app.services import missing
-from app.services.documents import form_data, generate_form
+from app.services.crm_billing_settings import save_identity
+from app.services.documents import form_data
 from app.services.profile import get_or_create_profile, refresh_completeness, update_company
 from app.storage.objects import ObjectStorage
 
@@ -31,6 +34,10 @@ UNFILED = (
     "« {label} » n'est pas écrit comme dans le profil{example}. Corrigez, ou gardez la réponse "
     "pour ce dossier seulement."
 )
+
+
+AMOUNT_KEY = marker_key(AMOUNT)
+RATE_KEY = marker_key(VAT_RATE)
 
 
 @dataclass(frozen=True)
@@ -46,6 +53,11 @@ def lines_of(doc: GeneratedDocument) -> list[Line]:
     if stored is None:
         return [Line(marker_key(t), t, t[:1].upper() + t[1:], None) for t in doc.to_complete]
     return [Line(**{**line, "options": tuple(line["options"])}) for line in stored]
+
+
+def shown_lines(doc: GeneratedDocument, sees_prices: bool) -> list[Line]:
+    """Without the amount of the offer for an account that does not see the prices (ADR-066)."""
+    return [line for line in lines_of(doc) if sees_prices or line.key != AMOUNT_KEY]
 
 
 def all_lines(
@@ -73,6 +85,16 @@ def checked(line: Line, text: str) -> str:
     text = str(storable(text)).strip()
     if not text:
         raise ApiError(422, "empty_answer", "Écrivez la réponse avant de valider.")
+    if line.key == AMOUNT_KEY:
+        cents = euro_cents(text)
+        if not cents:
+            raise ApiError(422, "not_an_amount", "Écrivez le montant HT en euros, ex. 48 250,00 €.")
+        return money(cents)
+    if line.key == RATE_KEY:
+        rate = rate_bp(text)
+        if rate is None:
+            raise ApiError(422, "not_a_rate", "Écrivez le taux de TVA, ex. 20 %.")
+        return percent(rate)
     if not line.options:
         return text
     parts = [p for p in re.split(r"[\n;]", text) if p.strip()] if line.several else [text]
@@ -89,6 +111,9 @@ def _file_in_profile(
         update_company(db, org, user.id, CompanyIn.model_validate(known | company))
     if naf := change.get("naf_code"):
         org.naf_code = str(naf)
+    billing = {k: str(v) for k, v in change.items() if k in ("capital", "registry")}
+    if billing:
+        save_identity(db, user, billing)
     revenues = {k: v for k, v in change.items() if k.startswith("revenue_")}
     if revenues:
         profile = get_or_create_profile(db, org)
@@ -118,9 +143,14 @@ def fill(
 ) -> list[GeneratedDocument]:
     """Write the answers in the documents already made, and give back the ones made again. All
     the answers are good, or nothing changes."""
-    made = missing.latest_documents(db, bid)
-    asked_in = {kind: {line.key for line in lines_of(doc)} for kind, doc in made.items()}
+    made = missing.made_documents(db, bid)
+    asked_in = [(doc, {line.key: line for line in lines_of(doc)}) for doc in made]
     lines = all_lines(db, org, user, bid, storage)
+    for doc, asked in asked_in:
+        if doc.kind not in FORMS:  # the buyer's act: what it asks is known once it is filled
+            lines = asked | lines
+    if AMOUNT_KEY in {s.key for s in said} and not user.can_see_prices:
+        raise prices_hidden()
     if any(s.key not in lines for s in said):
         raise ApiError(404, "unknown_line", GONE)
     here: dict[str, str | None] = {}
@@ -160,11 +190,8 @@ def fill(
         )
     )
     db.commit()
-    return [
-        generate_form(db, org, user, locked, kind, storage)
-        for kind, keys in asked_in.items()
-        if change or keys & here.keys()
-    ]
+    again = [doc for doc, asked in asked_in if change or asked.keys() & here.keys()]
+    return missing.make_again(db, org, user, locked, again, storage)
 
 
 def answer(
