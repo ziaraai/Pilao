@@ -30,6 +30,7 @@ def test_paid_actions() -> None:
         ("memoir_generation", "Rédaction du mémoire", 5, "memoir_generation"),
         ("chapter_regeneration", "Régénérer un chapitre", 1, "memoir_regeneration"),
         ("profile_prefill", "Pré-remplir le profil depuis vos documents", 1, "profile_extraction"),
+        ("profile_read", "Lire une plaque, une fiche ou un CV", 0, "profile_read"),
         ("point_review", "Relire un point de l'analyse", 1, "point_review"),
         ("marker_fill", "Compléter une information", 0, "marker_fill"),
         ("passage_change", "Corriger un passage du mémoire", 0, "passage_change"),
@@ -56,6 +57,26 @@ def test_marker_fill_is_a_free_paid_action() -> None:
     assert REFUNDED_JOBS["fill_marker"] == (
         "marker_fill",
         "Remboursé : la complétion n'a pas abouti.",
+    )
+
+
+def test_the_reading_of_a_sheet_is_free_and_wired_everywhere() -> None:
+    from app.domain.admin_watch import JOB_LABELS, TASK_LABELS
+    from app.domain.ai_catalogue import NEEDS_IMAGES
+    from app.modules import ACTION_BY_KEY, MODULE_OF_ACTION
+    from app.platform_settings import MODEL_LABELS, TASK_MODELS
+    from app.services.credits import REFUNDED_JOBS
+
+    assert ACTION_BY_KEY["profile_read"].default_credits == 0
+    assert MODULE_OF_ACTION["profile_read"] == "reponse"
+    assert TASK_MODELS["profile_read"] == "llm_model_vision"  # the photo of a plate
+    assert "profile_read" in NEEDS_IMAGES
+    assert MODEL_LABELS["profile_read"] == "Lecture des plaques, fiches et CV"
+    assert TASK_LABELS["profile_read"] == "Lecture d'une fiche pour le profil"
+    assert JOB_LABELS["read_sheet"] == "Lecture d'une fiche pour le profil"
+    assert REFUNDED_JOBS["read_sheet"] == (
+        "profile_read",
+        "Remboursé : la lecture de la fiche n'a pas abouti.",
     )
 
 

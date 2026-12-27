@@ -25,6 +25,7 @@ TASK_MODELS = {
     "point_review": "llm_model_extraction",  # a commented point of the analysis (ADR-068)
     "surface_read": "llm_model_extraction",  # the surfaces to clean in a DCE (ADR-062)
     "quote_import": "llm_model_vision",  # a quote made before, read to be kept (ADR-080)
+    "profile_read": "llm_model_vision",  # a plate, a sheet, a CV for the profile (ADR-101)
     "quote_draft": "llm_model_generation",  # a quote's « Prestations comprises » (ADR-052)
     "assistant": "llm_model_generation",  # the written questions to the assistant (ADR-069)
     "web_search": "search_model",  # what is looked for on the Internet (ADR-088)
@@ -45,6 +46,7 @@ MODEL_LABELS = {
     "point_review": "Relecture d'un point de l'analyse",
     "surface_read": "Lecture des surfaces",
     "quote_import": "Lecture des devis importés",
+    "profile_read": "Lecture des plaques, fiches et CV",
     "quote_draft": "Prestations des devis",
     "assistant": "Assistant (questions écrites)",
     "web_search": "Recherche sur Internet",

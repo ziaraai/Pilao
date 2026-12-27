@@ -38,6 +38,7 @@ from app.workers.jobs import (
     purge_dce_library_job,
     purge_dce_mail_job,
     purge_dce_uploads_job,
+    purge_profile_reads_job,
     purge_quote_imports_job,
     send_reminders_job,
     share_dces_job,
@@ -74,6 +75,9 @@ cron.register(
 )
 cron.register(
     purge_assistant_files_job, queue_name=BACKGROUND_QUEUE, cron="42 2 * * *", job_timeout=900
+)
+cron.register(  # the sheets and photos read for the profile, never saved (ADR-101)
+    purge_profile_reads_job, queue_name=BACKGROUND_QUEUE, cron="47 2 * * *", job_timeout=900
 )
 # The clients' requests (ADR-095): a company that does not answer leaves its place
 cron.register(sweep_requests_job, queue_name="default", cron="7-59/15 * * * *", job_timeout=600)

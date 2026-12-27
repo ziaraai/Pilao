@@ -53,6 +53,7 @@ class JobQueue(Protocol):
     def enqueue_fill_marker(self, fill_id: uuid.UUID) -> None: ...
     def enqueue_read_prices(self, sheet_id: uuid.UUID) -> None: ...
     def enqueue_import_quote(self, import_id: uuid.UUID) -> None: ...
+    def enqueue_read_sheet(self, read_id: uuid.UUID) -> None: ...
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None: ...
     def enqueue_review_point(self, comment_id: uuid.UUID) -> None: ...
 
@@ -218,6 +219,16 @@ class RqJobQueue:
         self._q.enqueue(
             "app.workers.jobs.import_quote_job",
             str(import_id),
+            job_timeout=600,
+            result_ttl=3600,
+            failure_ttl=7 * 24 * 3600,
+        )
+
+    def enqueue_read_sheet(self, read_id: uuid.UUID) -> None:
+        # A plate, a sheet or a CV for the profile (ADR-101): one model call.
+        self._q.enqueue(
+            "app.workers.jobs.read_sheet_job",
+            str(read_id),
             job_timeout=600,
             result_ttl=3600,
             failure_ttl=7 * 24 * 3600,

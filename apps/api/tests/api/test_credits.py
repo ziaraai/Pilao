@@ -22,6 +22,7 @@ PRICES = {
     "memoir_generation": 5,
     "chapter_regeneration": 1,
     "profile_prefill": 1,
+    "profile_read": 0,
     "point_review": 1,
     "marker_fill": 0,
     "passage_change": 0,

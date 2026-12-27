@@ -69,6 +69,8 @@ MODULES: tuple[Module, ...] = (
                 1,
                 "profile_extraction",
             ),
+            # « Remplir sans taper » (ADR-101): a plate, a safety sheet, a CV
+            PaidAction("profile_read", "Lire une plaque, une fiche ou un CV", 0, "profile_read"),
             # A comment on the analysis (ADR-068): one point read again in the DCE
             PaidAction("point_review", "Relire un point de l'analyse", 1, "point_review"),
             # « Ce qu'il manque » (ADR-048): one sentence completed with the profile's data

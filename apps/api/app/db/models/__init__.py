@@ -84,6 +84,7 @@ from app.db.models.profile import (
     HumanResource,
     ProfileSourceDismissal,
 )
+from app.db.models.profile_read import ProfileRead
 from app.db.models.profile_suggestion import ProfileSuggestion
 from app.db.models.quote import Quote
 from app.db.models.quote_import import QuoteImport
@@ -187,6 +188,7 @@ __all__ = [
     "PriceSheet",
     "PricingRates",
     "ProductivityRate",
+    "ProfileRead",
     "ProfileSourceDismissal",
     "ProfileSuggestion",
     "PurgeLog",

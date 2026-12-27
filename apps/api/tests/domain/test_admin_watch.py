@@ -120,6 +120,7 @@ def test_labels() -> None:
         "surface_read",
         "quote_draft",
         "quote_import",
+        "profile_read",
         "request_read",
         "request_match",
         "embedding",

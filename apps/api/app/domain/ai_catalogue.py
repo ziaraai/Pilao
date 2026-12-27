@@ -3,7 +3,7 @@
 from app.ai.openrouter import CatalogueModel
 
 # an attestation, a quote on paper: their pages are sent as images
-NEEDS_IMAGES = {"compliance_reading", "quote_import"}
+NEEDS_IMAGES = {"compliance_reading", "quote_import", "profile_read"}
 
 
 def usable(m: CatalogueModel, needs_images: bool) -> bool:

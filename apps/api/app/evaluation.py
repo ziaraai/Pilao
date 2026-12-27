@@ -189,6 +189,9 @@ class InlineQueue:
     def enqueue_import_quote(self, import_id: uuid.UUID) -> None:
         pass  # nor quotes made before
 
+    def enqueue_read_sheet(self, read_id: uuid.UUID) -> None:
+        pass  # nor sheets for the profile
+
     def enqueue_read_consultation(self, read_id: uuid.UUID) -> None:
         pass  # nor consultations
 

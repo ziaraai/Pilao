@@ -36,6 +36,7 @@ JOB_LABELS = {
     "read_surfaces": "Lecture des surfaces",
     "draft_quote": "Préparation d'un devis",
     "import_quote": "Lecture d'un devis importé",
+    "read_sheet": "Lecture d'une fiche pour le profil",
 }
 
 # ``ai_calls.task`` -> the same, for the AI costs.
@@ -61,6 +62,7 @@ TASK_LABELS = {
     "web_search_check": "Essai de la recherche sur Internet",
     "quote_draft": "Prestations d'un devis",
     "quote_import": "Lecture d'un devis importé",
+    "profile_read": "Lecture d'une fiche pour le profil",
     "request_read": "Lecture d'une demande de client",
     "request_match": "Devis préparé pour une demande",
     "embedding": "Indexation",

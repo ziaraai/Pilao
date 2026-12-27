@@ -56,6 +56,7 @@ from app.routers import (
     organization,
     pricing,
     profile,
+    profile_reads,
     quote_imports,
     quote_page,
     quotes,
@@ -98,6 +99,7 @@ app.add_middleware(CompressMiddleware)  # the last one added: around all the oth
 app.include_router(auth.router)
 app.include_router(companies.router)
 app.include_router(profile.router)
+app.include_router(profile_reads.router)
 app.include_router(files.router)
 app.include_router(knowledge.router)
 app.include_router(vault.router)

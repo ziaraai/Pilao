@@ -39,6 +39,7 @@ from app.services.org_data import run_org_export
 from app.services.past_award_searches import run as run_past_awards
 from app.services.pricing import run_read_prices
 from app.services.profile_prefill import run_profile_prefill
+from app.services.profile_reads import run_read_sheet
 from app.services.quote_import import run_import_quote
 from app.services.quotes import run_draft_quote
 from app.services.requests import dispatch
@@ -255,6 +256,13 @@ def import_quote_job(import_id: str) -> None:
         resume(db, uuid.UUID(import_id), _means())
 
 
+def read_sheet_job(read_id: str) -> None:
+    with get_sessionmaker()() as db:
+        run_read_sheet(db, uuid.UUID(read_id), get_storage())
+        # given to the assistant (ADR-101): it goes on with what was asked of it
+        resume(db, uuid.UUID(read_id), _means())
+
+
 def read_request_job(request_id: str) -> None:
     with get_sessionmaker()() as db:
         run_read_request(db, uuid.UUID(request_id), get_storage())
@@ -412,6 +420,14 @@ def purge_quote_imports_job() -> None:
 
     with get_sessionmaker()() as db:  # unscoped: every company
         quote_import.purge(db, get_storage())
+
+
+def purge_profile_reads_job() -> None:
+    """Every night (ADR-101): the sheets and photos read for the profile and never saved."""
+    from app.services import profile_reads
+
+    with get_sessionmaker()() as db:  # unscoped: every company
+        profile_reads.purge(db, get_storage())
 
 
 def purge_assistant_files_job() -> None:
