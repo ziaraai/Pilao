@@ -15,7 +15,7 @@ _COMMON = frozenset(
 )
 
 
-def _measures(text: str) -> set[tuple[str, str]]:
+def measures(text: str) -> set[tuple[str, str]]:
     """« sous 24 heures » and « 24 h »: the same figure, in the same unit."""
     lowered = _THOUSANDS.sub("", text.lower())
     return {(number.replace(",", "."), unit[:1]) for number, unit in _MEASURE.findall(lowered)}
@@ -44,11 +44,11 @@ class Promise:
     def kept_in(self, plain: str, figures: set[tuple[str, str]]) -> bool:
         if not re.search(self.about, plain):
             return False
-        own = _measures(self.value)
+        own = measures(self.value)
         return own <= figures if own else bool(re.search(_all_of(self.value) or r"(?!)", plain))
 
 
 def already_promised(sentence: str, promises: Iterable[Promise]) -> bool:
-    plain, figures = marker_key(sentence), _measures(sentence)
+    plain, figures = marker_key(sentence), measures(sentence)
     kept = [p for p in promises if p.kept_in(plain, figures)]
-    return bool(kept) and figures <= {m for p in kept for m in _measures(p.value)}
+    return bool(kept) and figures <= {m for p in kept for m in measures(p.value)}
