@@ -40,6 +40,7 @@ class ToFillRowOut(BaseModel):
     warning: str | None = None
     asked: AskedOut | None = None
     sections: list[MissingSectionOut] = []  # the chapters that ask it, or promise it
+    markers: list[str] = []  # what the memoir asks there (« Retirer cette phrase »)
     documents: list[str] = []  # the DC1/DC2… kinds that ask it too
     kind: MissingKind | None = None  # of a question the memoir asks by itself
     fill: MissingFillOut | None = None  # its completion by the AI, from the profile
@@ -69,7 +70,6 @@ class ToFillKeepIn(BaseModel):
 
 class ToFillAcceptIn(BaseModel):
     keys: list[Key] = Field(min_length=1, max_length=200)
-    answer: Answer | None = None  # another text, for one promise
 
 
 class ToFillChangeOut(BaseModel):

@@ -106,7 +106,7 @@ def checked(line: Line, text: str) -> str:
     return "\n".join(o for o in line.options if o in ticked)
 
 
-def _file_in_profile(
+def file_in_profile(
     db: Session, org: Organization, user: User, change: dict[str, str | int]
 ) -> None:
     company = {k: v for k, v in change.items() if k in CompanyIn.model_fields}
@@ -131,10 +131,10 @@ def _file_in_profile(
     refresh_completeness(db, org)
 
 
-def _unfiled(line: Line) -> ApiError:
-    known = hint(line.key)
+def unfiled(key: str, label: str) -> ApiError:
+    known = hint(key)
     shown = f" ({known.example})" if known and known.example else ""
-    return ApiError(422, "not_for_profile", UNFILED.format(label=line.label, example=shown))
+    return ApiError(422, "not_for_profile", UNFILED.format(label=label, example=shown))
 
 
 def fill(
@@ -166,16 +166,16 @@ def fill(
         if s.keep and text is not None:
             filed = profile_change(s.key, text)
             if filed is None:
-                raise _unfiled(line)
+                raise unfiled(line.key, line.label)
             change |= filed
             here[s.key] = None  # one place only: the profile
     if change:
         try:
-            _file_in_profile(db, org, user, change)
+            file_in_profile(db, org, user, change)
         except ValidationError as exc:
             field = str(exc.errors()[0]["loc"][0])
             wrong = next(s for s in said if field in (profile_change(s.key, s.text or "") or {}))
-            raise _unfiled(lines[wrong.key]) from exc
+            raise unfiled(wrong.key, lines[wrong.key].label) from exc
     # two people answering at once: the second one waits here, and both answers stay
     locked = db.get_one(Bid, bid.id, with_for_update=True, populate_existing=True)
     answers = dict(locked.document_answers)

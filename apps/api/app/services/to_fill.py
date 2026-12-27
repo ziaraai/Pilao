@@ -14,6 +14,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.errors import ApiError
 from app.db.models import (
     Bid,
     BidAnswer,
@@ -55,7 +56,7 @@ from app.schemas.missing import MissingFillOut, MissingSectionOut
 from app.schemas.to_fill import AskedOut, Origin, ToFillOut, ToFillRowOut
 from app.services import company_data as facts
 from app.services import missing
-from app.services.bid_answers import answers_of, promise_key, promises_in
+from app.services.bid_answers import COMMITMENT, FLAGGED, answers_of, promise_key, promises_in
 from app.services.documents import latest_analysis
 from app.services.missing import MissingItem
 from app.services.vault import certificates
@@ -130,11 +131,18 @@ class Board:
         )
         self.drafted = self.memoir is not None and self.memoir.status in ("ready", "exported")
         self.analysis = latest_analysis(db, bid) if bid.kind == "tender" else None
+        self.answers: dict[str, BidAnswer] = {}
         self.rows: list[ToFillRowOut] = list(self._all()) if self.analysis else []
         self.rows.sort(key=lambda row: THEMES.index(row.theme))
 
     def count(self, state: str) -> int:
         return sum(row.state == state for row in self.rows)
+
+    def row(self, key: str) -> ToFillRowOut:
+        found = next((row for row in self.rows if row.key == key), None)
+        if found is None:
+            raise ApiError(404, "unknown_row", "Cette ligne a changé. Rechargez la page.")
+        return found
 
     def out(self) -> ToFillOut:
         return ToFillOut(
@@ -342,6 +350,7 @@ class Board:
                 "keep_in": keep_in,
                 "kept": said.kept if said else None,
                 "sections": [{"id": i, "title": title} for i, title in sections.items()],
+                "markers": [item.key for item in items],
                 "documents": sorted({d for item in items for d in item.documents}),
                 **more,
             }
@@ -519,11 +528,11 @@ class Board:
         rows = list(self.answers.values())
         held = [
             *facts.promises_in(self.facts),
-            *promises_in(r for r in rows if r.key.startswith("commitment:")),
+            *promises_in(r for r in rows if r.key.startswith(COMMITMENT)),
         ]
         found: dict[str, tuple[str, dict[str, str]]] = {}
         for section, text in promised_in(self.sections):
-            if not already_promised(text, held):
+            if not already_promised(text[:FLAGGED], held):
                 _, chapters = found.setdefault(promise_key(text), (text, {}))
                 chapters[str(section.id)] = section.title
         for key, (text, chapters) in found.items():
@@ -550,9 +559,9 @@ def promised_in(sections: Sequence[MemoirSection]) -> Iterator[tuple[MemoirSecti
     """The sentences of the memoir that promise a figure."""
     for section in sections:
         for flag in section.flags:
-            text = str(flag.get("text") or "")
-            if flag.get("type") == "commitment" and flag.get("term") and measures(text):
-                yield section, text
+            sentence = str(flag.get("term") or "")
+            if flag.get("type") == "commitment" and measures(sentence):
+                yield section, sentence
 
 
 def marker_kept_in(marker: str) -> str | None:

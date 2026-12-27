@@ -37,7 +37,7 @@ from app.schemas.memoir import (
     SectionOut,
     SourceRef,
 )
-from app.services import company_data, credits
+from app.services import bid_answers, company_data, credits
 from app.services import exports as exports_svc
 from app.services import memoir as svc
 from app.services import memoir_comments as comments_svc
@@ -129,7 +129,8 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
             f"Environ {pages} pages pour {memoir.max_pages} autorisées par le règlement : "
             "raccourcissez certains chapitres."
         )
-    held = company_data.promises(db)
+    bid = db.get_one(Bid, memoir.bid_id)
+    held = [*company_data.promises(db), *bid_answers.promises_of(db, bid)]
     return MemoirOut(
         id=memoir.id,
         version=memoir.version,

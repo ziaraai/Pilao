@@ -224,38 +224,56 @@ def _change(
     """Apply ``change`` to every chapter of the latest memoir that holds a marker of ``key``:
     a revision « edited » each, the matrix flagged as outdated. A key found nowhere (the
     chapter was edited meanwhile) changes nothing."""
+
+    def changed(section: MemoirSection) -> str | None:
+        text = section.content_md or ""
+        return change(text) if any(m.key == key for m in markers(text)) else None
+
     memoir = latest_memoir(db, bid)
     if memoir is not None:
-        if memoir_busy(db, memoir):
-            raise ApiError(409, "memoir_busy", BUSY_MESSAGE)
-        changed = False
-        for section in sections_of(db, memoir):
-            locked = db.get(MemoirSection, section.id, with_for_update=True, populate_existing=True)
-            if locked is None or not any(m.key == key for m in markers(locked.content_md or "")):
-                continue
-            if locked.status == "generating":
-                raise ApiError(409, "memoir_busy", BUSY_MESSAGE)
-            body = force_title(change(locked.content_md or ""), locked.title)
-            if body == locked.content_md:
-                continue
-            locked.content_md = body
-            locked.flags = flag_dicts(flags_after_edit(body, locked.flags, locked.word_budget))
-            locked.status, locked.error, locked.edited_by_user = "ready", None, True
-            add_revision(db, locked, "edited", user.id)
-            db.add(
-                AuditLog(
-                    user_id=user.id,
-                    action=action,
-                    entity="memoir_section",
-                    entity_id=locked.id,
-                    meta={"key": key, "revision": locked.revision},
-                )
-            )
-            changed = True
-        if changed:
-            mark_matrix_stale(memoir)
+        rewrite(db, user, memoir, changed, action, key)
         db.commit()
     return missing_for_bid(db, bid)
+
+
+def rewrite(
+    db: Session,
+    user: User,
+    memoir: Memoir,
+    change: Callable[[MemoirSection], str | None],
+    action: str,
+    key: str,
+) -> None:
+    """The chapters ``change`` gives a new text to, without the AI. The caller commits."""
+    if memoir_busy(db, memoir):
+        raise ApiError(409, "memoir_busy", BUSY_MESSAGE)
+    changed = False
+    for section in sections_of(db, memoir):
+        locked = db.get(MemoirSection, section.id, with_for_update=True, populate_existing=True)
+        body = change(locked) if locked is not None else None
+        if locked is None or body is None:
+            continue
+        if locked.status == "generating":
+            raise ApiError(409, "memoir_busy", BUSY_MESSAGE)
+        body = force_title(body, locked.title)
+        if body == locked.content_md:
+            continue
+        locked.content_md = body
+        locked.flags = flag_dicts(flags_after_edit(body, locked.flags, locked.word_budget))
+        locked.status, locked.error, locked.edited_by_user = "ready", None, True
+        add_revision(db, locked, "edited", user.id)
+        db.add(
+            AuditLog(
+                user_id=user.id,
+                action=action,
+                entity="memoir_section",
+                entity_id=locked.id,
+                meta={"key": key, "revision": locked.revision},
+            )
+        )
+        changed = True
+    if changed:
+        mark_matrix_stale(memoir)
 
 
 def answer_marker(db: Session, user: User, bid: Bid, key: str, value: str) -> MissingOut:

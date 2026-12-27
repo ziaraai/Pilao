@@ -14,6 +14,7 @@ from app.domain.promises import Promise, measures
 from app.domain.to_fill import promise_in
 
 COMMITMENT, PROMISE = "commitment:", "promise:"
+FLAGGED = 300  # characters of a sentence kept in the flag of a chapter
 
 
 def answers_of(db: Session, bid: Bid) -> dict[str, BidAnswer]:
@@ -25,7 +26,7 @@ def promise_key(sentence: str) -> str:
     """The same promise has one key: its subject and its figure, else its own words."""
     found = promise_in(sentence)
     if found is None:
-        return PROMISE + marker_key(sentence)
+        return PROMISE + marker_key(sentence)[:FLAGGED]
     figures = "".join(f"{number}{unit}" for number, unit in sorted(measures(found[1])))
     return f"{PROMISE}{found[0]}:{figures}"
 
@@ -38,11 +39,11 @@ def promises_in(answers: Iterable[BidAnswer]) -> list[Promise]:
             usual = USUAL_COMMITMENTS[row.key.removeprefix(COMMITMENT)]
             held.append(Promise(row.value, usual.about))
         elif row.key.startswith(PROMISE):
-            found = promise_in(row.value)
+            found, said = promise_in(row.value), row.value[:FLAGGED]
             held.append(
                 Promise(found[1], USUAL_COMMITMENTS[found[0]].about)
                 if found
-                else Promise(row.value, re.escape(marker_key(row.value)))
+                else Promise(said, re.escape(marker_key(said)))
             )
     return held
 

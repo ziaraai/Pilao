@@ -122,7 +122,10 @@ def test_what_the_profile_gives_says_where_it_comes_from(c: TestClient, queue: F
         "line:forme juridique": ("SARL", "profile"),
         "line:personne habilitee a engager l entreprise": ("Ana Silva, gérante", "profile"),
     }
-    assert found["deputy"]["warning"].startswith("Accord à demander : Bob Martin.") and found["site_manager"]["warning"] is None
+    assert (
+        found["deputy"]["warning"].startswith("Accord à demander : Bob Martin.")
+        and found["site_manager"]["warning"] is None
+    )
     assert found["site_manager"]["change"] == "/profil?onglet=moyens"  # a line of the profile
     assert found["commitment:rework"]["change"] is None  # changed here
     # two works are not three

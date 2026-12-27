@@ -24,7 +24,7 @@ from app.db.models import (
 )
 from app.domain.essentials import USUAL_COMMITMENTS
 from app.domain.memoir_checks import marker_key
-from app.domain.promises import Promise, already_promised
+from app.domain.promises import Promise, already_promised, measures
 from app.domain.trades import TRADES
 from app.domain.vault import PERSON, paris_today
 from app.services.vault import usable_documents
@@ -190,8 +190,18 @@ def promises_in(rows: Iterable[CompanyFact]) -> list[Promise]:
 def without_promises(
     flags: Sequence[dict[str, Any]], held: Sequence[Promise]
 ) -> list[dict[str, Any]]:
-    return [
+    """The flags of a chapter without the promises already accepted, nor what the model said of
+    them in other words (a commitment found nowhere in the text has no ``term``)."""
+
+    def text(flag: dict[str, Any]) -> str:
+        return str(flag.get("text") or "")
+
+    promised = [f for f in flags if f.get("type") == "commitment"]
+    accepted = [f for f in promised if already_promised(text(f), held)]
+    figures = {m for f in accepted for m in measures(text(f))}
+    accepted += [
         f
-        for f in flags
-        if f.get("type") != "commitment" or not already_promised(str(f.get("text") or ""), held)
+        for f in promised
+        if not f.get("term") and measures(text(f)) and measures(text(f)) <= figures
     ]
+    return [f for f in flags if f not in accepted]
