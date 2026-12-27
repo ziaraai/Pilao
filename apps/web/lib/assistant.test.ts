@@ -16,6 +16,7 @@ import {
   ringing,
   remember,
   removal,
+  shared,
   type AssistantCard,
   type Turn,
   doingWords,
@@ -194,6 +195,20 @@ describe("outside", () => {
 });
 
 describe("a draft", () => {
+  it("sends a personal link made at the click", () => {
+    const quote = shared({ ...card("share"), id: "q1", detail: "D-2026-0012" });
+    expect(quote?.path).toBe("/crm/quotes/q1/link");
+    expect(quote?.message("https://x/d/t")).toContain("D-2026-0012");
+    const agent = shared({
+      ...card("agent_link"),
+      id: "a1",
+      detail: "Karim Benali",
+    });
+    expect(agent?.path).toBe("/crm/agents/a1/link");
+    expect(agent?.message("https://x/a/t")).toMatch(/^Bonjour Karim, /);
+    expect(shared(card("quote"))).toBeNull();
+  });
+
   it("is removed at its own address, and leaves its page for the list", () => {
     const quote = card("quote", true);
     expect(removal(quote)).toEqual({

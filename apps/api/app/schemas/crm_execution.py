@@ -55,6 +55,7 @@ class AgentLinkOut(BaseModel):
     """The agent's personal address: shown once, only its hash is kept."""
 
     url: str
+    phone: str | None  # where the SMS goes
 
 
 Quantity = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=2)]

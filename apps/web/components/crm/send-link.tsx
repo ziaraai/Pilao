@@ -4,21 +4,22 @@ import { useState } from "react";
 
 import { Button, buttonClass } from "@/components/ui";
 import { smsHref, whatsappHref } from "@/lib/crm-execution";
-import { clientMessage } from "@/lib/quote-page";
 
-/** The link of a quote goes from the person's own phone: SMS, WhatsApp, or pasted elsewhere. */
-export function QuoteLinkButtons({
-  number,
+/** A personal link (a quote's, an agent's) goes from the person's own phone: SMS, WhatsApp, or
+ * pasted elsewhere. */
+export function SendLink({
   url,
+  message,
+  phone = null,
 }: {
-  number: string;
   url: string;
+  message: string;
+  phone?: string | null;
 }) {
   const [copied, setCopied] = useState(false);
-  const message = clientMessage(number, url);
   return (
     <div className="flex flex-wrap gap-2">
-      <a href={smsHref(null, message)} className={buttonClass("secondary")}>
+      <a href={smsHref(phone, message)} className={buttonClass("secondary")}>
         Envoyer par SMS
       </a>
       <a

@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 
+import { SendLink } from "@/components/crm/send-link";
 import { Alert, Button } from "@/components/ui";
 import { api, apiDone } from "@/lib/api";
-import { linkMessage, smsHref, whatsappHref } from "@/lib/crm-execution";
+import { agentMessage } from "@/lib/crm-execution";
 import { formatDateTime } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import type { CrmAgent } from "@/lib/types";
@@ -19,10 +20,7 @@ export function AgentLinkPanel({
   onChange: () => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const action = useAction();
-  const firstName = agent.name.split(" ")[0] || agent.name;
-  const message = url ? linkMessage(firstName, url) : "";
 
   async function make() {
     if (
@@ -36,7 +34,6 @@ export function AgentLinkPanel({
     );
     if (res) {
       setUrl(res.url);
-      setCopied(false);
       onChange();
     }
   }
@@ -57,14 +54,6 @@ export function AgentLinkPanel({
     }
   }
 
-  async function copy() {
-    if (!url) return;
-    await navigator.clipboard
-      .writeText(url)
-      .then(() => setCopied(true))
-      .catch(() => setCopied(false));
-  }
-
   return (
     <div className="space-y-3 rounded-md bg-slate-50 p-4 text-sm">
       <p className="text-slate-700">
@@ -81,25 +70,12 @@ export function AgentLinkPanel({
           <p className="break-all rounded bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-300">
             {url}
           </p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={copy}>
-              {copied ? "Copié" : "Copier"}
-            </Button>
-            <a
-              href={smsHref(agent.phone, message)}
-              className="inline-flex items-center rounded-md px-3.5 py-2 text-sm font-semibold text-brand-navy ring-1 ring-inset ring-slate-400 hover:bg-white"
-            >
-              Envoyer par SMS
-            </a>
-            <a
-              href={whatsappHref(message)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center rounded-md px-3.5 py-2 text-sm font-semibold text-brand-navy ring-1 ring-inset ring-slate-400 hover:bg-white"
-            >
-              Envoyer par WhatsApp
-            </a>
-          </div>
+          <SendLink
+            key={url}
+            url={url}
+            message={agentMessage(agent.name, url)}
+            phone={agent.phone}
+          />
         </div>
       ) : agent.has_link ? (
         <p className="text-slate-700">

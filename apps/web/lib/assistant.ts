@@ -4,6 +4,8 @@
  * records, which figures, which screen (ADR-069).
  */
 import type { IconName } from "@/components/icon";
+import { agentMessage } from "@/lib/crm-execution";
+import { clientMessage } from "@/lib/quote-page";
 
 export type AssistantCard = {
   kind: string;
@@ -340,6 +342,31 @@ export function removal(
     return { path: `/crm/invoices/${card.id}`, list: "/crm/factures" };
   if (card.kind === "order")
     return { path: `/crm/orders/${card.id}`, list: "/crm/commandes" };
+  return null;
+}
+
+/** A personal link to send (a quote's to the client, an agent's): made at the click, never
+ * written in the conversation. */
+export function shared(card: AssistantCard): {
+  path: string;
+  send: string;
+  see: string;
+  message: (url: string) => string;
+} | null {
+  if (card.kind === "share")
+    return {
+      path: `/crm/quotes/${card.id}/link`,
+      send: "Envoyer par SMS ou WhatsApp",
+      see: "Voir le devis",
+      message: (url) => clientMessage(card.detail, url),
+    };
+  if (card.kind === "agent_link")
+    return {
+      path: `/crm/agents/${card.id}/link`,
+      send: "Envoyer son lien",
+      see: "Voir sa fiche",
+      message: (url) => agentMessage(card.detail, url),
+    };
   return null;
 }
 

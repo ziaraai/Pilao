@@ -25,9 +25,10 @@ export function parseDuration(text: string): number | null {
 }
 
 /** The message that carries the agent's personal link. */
-export function linkMessage(name: string, url: string): string {
+export function agentMessage(name: string, url: string): string {
+  const first = name.split(" ")[0] || name;
   return (
-    `Bonjour ${name}, voici votre lien pour voir vos passages et pointer vos heures ` +
+    `Bonjour ${first}, voici votre lien pour voir vos passages et pointer vos heures ` +
     `(« J'arrive », « Je pars ») : ${url} — gardez-le pour vous, il ouvre votre page sans mot de passe.`
   );
 }

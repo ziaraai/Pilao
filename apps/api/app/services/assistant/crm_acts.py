@@ -15,7 +15,7 @@ from app.domain.crm_billing import round_cents
 from app.domain.page_search import stems
 from app.schemas.assistant import CardOut, ToolOut
 from app.schemas.crm import ContractIn, QuoteCopyIn, StageIn
-from app.schemas.crm_billing import MarkSentIn, PaymentIn
+from app.schemas.crm_billing import InvoiceOut, MarkSentIn, PaymentIn
 from app.schemas.crm_execution import AgentIn, ProductIn, ProjectIn
 from app.schemas.crm_logistics import (
     AdjustIn,
@@ -72,7 +72,7 @@ def asks(question: str, item: SearchItemOut | None = None, **facts: Any) -> Tool
     return ToolOut(ok=False, facts=said(a_demander=question, **facts), cards=cards)
 
 
-def _sure(ask: Asker, item: SearchItemOut, question: str, *deed: object) -> ToolOut | None:
+def sure(ask: Asker, item: SearchItemOut, question: str, *deed: object) -> ToolOut | None:
     waits = consent.first(ask, question, *deed, item.id)
     return waits.model_copy(update={"cards": [card(item)]}) if waits is not None else None
 
@@ -134,7 +134,7 @@ def change_quote(ask: Asker, args: arg.QuoteStep) -> ToolOut:
         return done(ask, "quote", copied.id, "Copié : un nouveau brouillon, au numéro suivant.")
     if args.step == "delete":
         question = f"Je supprime « {item.title} » ({item.detail}) ?"
-        waits = _sure(ask, item, question, "delete", "quote")
+        waits = sure(ask, item, question, "delete", "quote")
         if waits is not None:
             return waits
         crm_quotes.delete_quote(ask.db, ask.user, item.id, ask.means.storage)
@@ -187,6 +187,19 @@ def _paid(ask: Asker, item: SearchItemOut, args: arg.InvoiceStep) -> ToolOut:
     )
 
 
+def _unpaid(ask: Asker, item: SearchItemOut, invoice: InvoiceOut) -> ToolOut:
+    """The last payment noted, taken back."""
+    if not invoice.payments:
+        return asks("Aucun paiement n'est noté sur cette facture. Laquelle ?", item)
+    last = max(invoice.payments, key=lambda p: p.created_at)
+    amount = f"{euros(last.amount_cents)} noté au {long_day(last.paid_on)}"
+    waits = sure(ask, item, f"J'enlève le paiement de {amount} ?", "unpaid", last.id)
+    if waits is not None:
+        return waits
+    crm_invoices.delete_payment(ask.db, ask.user, item.id, last.id)
+    return done(ask, "invoice", item.id, "Paiement enlevé.")
+
+
 def change_invoice(ask: Asker, args: arg.InvoiceStep) -> ToolOut:
     item = one_of(ask, args.what, ["invoice"])
     if isinstance(item, ToolOut):
@@ -200,6 +213,8 @@ def change_invoice(ask: Asker, args: arg.InvoiceStep) -> ToolOut:
         copied = crm_invoices.copy(ask.db, ask.user, item.id)
         return done(ask, "invoice", copied.id, "Copiée : un nouveau brouillon.")
     invoice = crm_invoices.one_invoice(ask.db, item.id)
+    if args.step == "unpaid":
+        return _unpaid(ask, item, invoice)
     named = f"la facture {invoice.number or ''} de {invoice.client_name}".replace("  ", " ")
     amount = f"{euros(invoice.total_ttc_cents)} TTC"
     if args.step == "issue":
@@ -208,7 +223,7 @@ def change_invoice(ask: Asker, args: arg.InvoiceStep) -> ToolOut:
             return asks(f"Avant d'émettre cette facture, il manque : {labels}.", item)
         question = f"J'émets {named} ({amount}) avec son numéro définitif ?"
         if invoice.status == "draft":  # already issued: the service says so
-            waits = _sure(ask, item, question, "issue", invoice.total_ttc_cents)
+            waits = sure(ask, item, question, "issue", invoice.total_ttc_cents)
             if waits is not None:
                 return waits
         issued = crm_invoices.issue(ask.db, ask.user, item.id, ask.queue)
@@ -216,14 +231,12 @@ def change_invoice(ask: Asker, args: arg.InvoiceStep) -> ToolOut:
         return done(ask, "invoice", item.id, text, ensuite_possible="l'envoyer par e-mail")
     if args.step == "cancel":
         question = f"J'annule {named} ({amount}) par un avoir ?"
-        waits = _sure(ask, item, question, "credit", invoice.total_ttc_cents)
+        waits = sure(ask, item, question, "credit", invoice.total_ttc_cents)
         if waits is not None:
             return waits
         credit = crm_invoices.cancel(ask.db, ask.user, item.id, ask.queue)
         return done(ask, "invoice", credit.id, f"Avoir {credit.number} émis.")
-    waits = _sure(
-        ask, item, f"Je supprime ce brouillon : {named} ({amount}) ?", "delete", "invoice"
-    )
+    waits = sure(ask, item, f"Je supprime ce brouillon : {named} ({amount}) ?", "delete", "invoice")
     if waits is not None:
         return waits
     crm_invoices.delete_invoice(ask.db, ask.user, item.id)
@@ -260,7 +273,7 @@ def _counted(
         if at is None:
             names = ", ".join(x.label for x in order.lines[:10])
             return asks(f"« {given.article} » : quelle ligne de la commande ? {names}")
-        if args.step == "correct" and not _heard(ask, given.quantity):
+        if args.step == "correct" and not heard(ask, given.quantity):
             return asks(f"« {order.lines[at].label} » : combien ?")
         counts[order.lines[at].id] = given.quantity
     if args.step == "correct" and not counts:
@@ -290,7 +303,7 @@ def _arrived(
     if not told:
         return asks("Qu'est-ce qui est arrivé, et combien ?", item)
     question = f"Arrivé pour {named} : {', '.join(told)}. Je le note ?"
-    waits = _sure(ask, item, question, "received", *told)
+    waits = sure(ask, item, question, "received", *told)
     if waits is not None:
         return waits
     lines = [ReceiveLineIn(line_id=k, quantity=q) for k, q in counts.items() if q > 0]
@@ -358,7 +371,7 @@ def change_order(ask: Asker, args: arg.OrderStep) -> ToolOut:
         "cancel": f"J'annule {named} ({amount}) ?",
         "delete": f"Je supprime ce brouillon : {named} ({amount}) ?",
     }
-    waits = _sure(ask, item, deeds[args.step], args.step, order.total_ht_cents)
+    waits = sure(ask, item, deeds[args.step], args.step, order.total_ht_cents)
     if waits is not None:
         return waits
     if args.step == "place":
@@ -387,7 +400,7 @@ def change_stock(ask: Asker, args: arg.StockChange) -> ToolOut:
     if isinstance(item, ToolOut):
         return item
     given = [n for n in (args.counted, args.added, args.removed) if n is not None]
-    if len(given) != 1 or not _heard(ask, given[0]):
+    if len(given) != 1 or not heard(ask, given[0]):
         return asks("Quelle quantité, et est-ce ce qu'il y a, ce qui entre ou ce qui sort ?", item)
     if args.counted is not None:
         data = CountIn(quantity=args.counted, note=BY_VOICE)
@@ -401,7 +414,7 @@ def change_stock(ask: Asker, args: arg.StockChange) -> ToolOut:
     return done(ask, "product", item.id, text, en_stock=left)
 
 
-def _heard(ask: Asker, number: Decimal) -> bool:
+def heard(ask: Asker, number: Decimal) -> bool:
     """A quantity is the person's own, in writing; aloud, there are no words to check."""
     return not ask.said or number == 0 or number_said(number, ask.said)
 
@@ -420,14 +433,14 @@ def change_work(ask: Asker, args: arg.WorkStep) -> ToolOut:
         if left:
             what = "le passage encore prévu" if left == 1 else f"les {left} passages encore prévus"
             question = f"Je termine le chantier « {item.title} » et j'annule {what} ?"
-            waits = _sure(ask, item, question, "finish", "project")
+            waits = sure(ask, item, question, "finish", "project")
             if waits is not None:
                 return waits
         crm_projects.finish_project(ask.db, ask.user, item.id)
         return done(ask, kind, item.id, "Chantier terminé.")
     if args.step == "cancel":
         question = f"J'annule le chantier « {item.title} » et ses passages prévus ?"
-        waits = _sure(ask, item, question, "cancel", "project")
+        waits = sure(ask, item, question, "cancel", "project")
         if waits is not None:
             return waits
         crm_projects.cancel_project(ask.db, ask.user, item.id)
@@ -436,7 +449,7 @@ def change_work(ask: Asker, args: arg.WorkStep) -> ToolOut:
         return ToolOut(ok=False, facts={"probleme": "Ce compte ne change pas les contrats."})
     if args.step == "stop":
         question = f"J'arrête le contrat « {item.title} » et je retire ses passages à venir ?"
-        waits = _sure(ask, item, question, "stop", "contract")
+        waits = sure(ask, item, question, "stop", "contract")
         if waits is not None:
             return waits
     contract = crm_contracts.get_contract(ask.db, item.id)
@@ -451,7 +464,7 @@ def change_work(ask: Asker, args: arg.WorkStep) -> ToolOut:
     return done(ask, kind, item.id, text)
 
 
-def _client(ask: Asker, words: str) -> CrmClient | ToolOut:
+def client_named(ask: Asker, words: str) -> CrmClient | ToolOut:
     item = one_of(ask, words, ["client"])
     if not isinstance(item, ToolOut):
         return ask.db.get_one(CrmClient, item.id)
@@ -463,7 +476,7 @@ def _client(ask: Asker, words: str) -> CrmClient | ToolOut:
 
 
 def new_project(ask: Asker, args: arg.NewProject) -> ToolOut:
-    client = _client(ask, args.client)
+    client = client_named(ask, args.client)
     if isinstance(client, ToolOut):
         return client
     if args.day is not None and (args.time is None or args.minutes is None):
@@ -489,7 +502,7 @@ _BILLED = {"month": "monthly", "quarter": "quarterly", "year": "yearly"}
 
 
 def new_contract(ask: Asker, args: arg.NewContract) -> ToolOut:
-    client = _client(ask, args.client)
+    client = client_named(ask, args.client)
     if isinstance(client, ToolOut):
         return client
     missing = []

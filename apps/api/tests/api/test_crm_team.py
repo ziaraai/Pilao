@@ -53,7 +53,10 @@ def test_the_link_is_shown_once_and_replaced(
 ) -> None:
     c = crm_company(make_client, outbox, db)
     a = new_agent(c, "Karim Benali")
-    first = c.post(f"/crm/agents/{a}/link").json()["url"]
+    made = c.post(f"/crm/agents/{a}/link").json()
+    first = made["url"]
+    (agent,) = [x for x in c.get("/crm/agents").json() if x["id"] == a]
+    assert made["phone"] == agent["phone"]  # the SMS opens on it
     assert "/a/" in first and c.get("/crm/agents").json()[0]["has_link"] is True
     assert "url" not in c.get("/crm/agents").json()[0]
     second = c.post(f"/crm/agents/{a}/link").json()["url"]

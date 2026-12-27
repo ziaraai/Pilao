@@ -17,7 +17,7 @@ from app.domain.crm import matches, normalize_name
 from app.domain.crm_billing import round_cents
 from app.schemas.assistant import CardOut, ToolOut
 from app.schemas.crm import CrmQuoteIn, CrmQuoteOut
-from app.schemas.crm_billing import QuotePart, QuotePartIn
+from app.schemas.crm_billing import InvoiceIn, InvoiceLineIn, QuotePart, QuotePartIn
 from app.schemas.crm_search import SearchItemOut, SearchKind
 from app.schemas.pricing import ServiceOut
 from app.schemas.quotes import AddedLineIn
@@ -343,7 +343,47 @@ def _of_contract(ask: Asker, contract_id: uuid.UUID) -> ToolOut:
     return _made(ask, draft)
 
 
+def _free(ask: Asker, args: DraftInvoice) -> ToolOut:
+    """« Fais une facture de 300 € à Dupont »: neither a quote nor a contract behind it."""
+    services = pricing.services_out(ask.db, ask.org.id)
+    ready = [priced_line(ask, line, services) for line in args.lines]
+    asked = [question for _, question in ready if question is not None]
+    picked = pick(ask, args.what, ["client"])
+    if picked.one is None:
+        out = doubt(args.what, picked)
+        more = {"a_demander_aussi": asked} if asked else {}
+        return out.model_copy(update={"facts": out.facts | more})
+    if asked:
+        return _ask(asked, client=picked.one.title)
+    lines = [
+        InvoiceLineIn(label=x.label, unit=x.unit, quantity=x.quantity, price_cents=x.price_cents)
+        for x, _ in ready
+        if x is not None
+    ]
+    title = args.title or ", ".join(dict.fromkeys(x.label for x in lines))
+    credits.lock_org(ask.db, ask.org.id)  # asked twice at once: the second sees the first's
+    recent = ask.db.scalars(
+        select(CrmInvoice).where(
+            CrmInvoice.status == "draft",
+            CrmInvoice.kind == "free",
+            CrmInvoice.client_id == picked.one.id,
+            CrmInvoice.by_assistant.is_(True),
+            CrmInvoice.created_at >= datetime.now(UTC) - _TWICE,
+        )
+    )
+    for draft in recent:
+        if [(x["label"], x["price_cents"], x["quantity"]) for x in draft.lines] == [
+            (x["label"], x["price_cents"], x["quantity"]) for x in (y.stored() for y in lines)
+        ]:
+            return _invoice_card(ask, draft, already=True)
+    data = InvoiceIn(client_id=picked.one.id, title=title[:300], lines=lines)
+    made = crm_invoices.create_invoice(ask.db, ask.user, data)
+    return _made(ask, crm_invoices.get_invoice(ask.db, made.id))
+
+
 def draft_invoice(ask: Asker, args: DraftInvoice) -> ToolOut:
+    if args.lines:
+        return _free(ask, args)
     picked = pick(ask, args.what, [args.kind] if args.kind else list(_BILLED))
     one = picked.one
     if one is None and picked.several:

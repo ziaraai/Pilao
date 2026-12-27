@@ -2,14 +2,17 @@
 
 import json
 import re
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from pydantic import ValidationError
 
 from app.ai.prompts import load_prompt
+from app.modules import BY_KEY
 from app.services.assistant.arguments import declared
 from app.services.assistant.talk import Step
-from app.services.assistant.tools import TOOLS, _fields
+from app.services.assistant.tools import RARER, TOOLS, _fields, run, written
 
 
 def rendered() -> tuple[str, str]:
@@ -81,6 +84,32 @@ def test_the_tools_named_in_the_prompt_exist() -> None:
     system, _ = rendered()
     named = set(re.findall(r"`([a-z]+(?:_[a-z]+)+|find|list|read)`", system))
     assert named - set(TOOLS) == {"a_demander", "a_verifier", "si_oui"}
+
+
+def test_the_rarer_tools_are_told_in_one_line() -> None:
+    """What they take is given when they are called without it: the everyday questions stay
+    short (ADR-097)."""
+    ask = cast(
+        Any,
+        SimpleNamespace(
+            org=SimpleNamespace(modules=list(BY_KEY)),
+            user=None,
+            crm=True,
+            bids=True,
+            prices=True,
+            admin=True,
+            kinds=[],
+        ),
+    )
+    text = written(ask)
+    everyday, rarer = text.split(RARER)
+    rare = [name for name, tool in TOOLS.items() if tool.rare]
+    assert rare and all(f"- {name} : " in rarer for name in rare)
+    assert not any(f"- {name} : " in everyday for name in rare)
+    assert "\n    " in everyday and "\n    " not in rarer
+    out = run(ask, rare[0], {})
+    assert not out.ok and list(out.facts) == ["a_lui_donner"]
+    assert any("what*" in line or "step*" in line for line in out.facts["a_lui_donner"])
 
 
 def test_every_argument_of_every_tool_is_told_to_the_model() -> None:

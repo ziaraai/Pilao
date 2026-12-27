@@ -22,7 +22,7 @@ import {
   VISIT_STATE_LABELS,
   WEEKDAY_LABELS,
   durationText,
-  linkMessage,
+  agentMessage,
   mapsHref,
   mondayOf,
   parseDuration,
@@ -52,7 +52,7 @@ describe("durations", () => {
 
 describe("sending the agent's link", () => {
   it("writes the message and the addresses", () => {
-    const text = linkMessage("Karim", "https://app.pilao.pro/a/x");
+    const text = agentMessage("Karim Benali", "https://app.pilao.pro/a/x");
     expect(text).toContain("Bonjour Karim");
     expect(text).toContain("https://app.pilao.pro/a/x");
     expect(smsHref("06 12 34 56 78", "t")).toMatch(/^sms:0612345678\?&body=/);

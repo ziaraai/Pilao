@@ -34,6 +34,9 @@ def _number(value: object) -> object:
     return value
 
 
+Figure = Annotated[Decimal, BeforeValidator(_number)]
+
+
 def _clock(value: object) -> object:
     """« 8h30 », « 8 h », « 08:30 »."""
     if isinstance(value, str) and (said := _HOUR.fullmatch(value.strip().lower())):
@@ -621,7 +624,16 @@ class ClientChange(Arguments):
 
 
 class DraftInvoice(Arguments):
-    what: Words = Field(description="Le chantier, le devis accepté ou le contrat à facturer.")
+    what: Words = Field(
+        description="Le chantier, le devis accepté ou le contrat à facturer ; avec lines, le "
+        "client."
+    )
+    lines: Annotated[list[QuoteLine], Field(max_length=30)] = Field(
+        default=[], description="Une facture libre, sans devis ni contrat : ce qui est facturé."
+    )
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = Field(
+        default=None, description="Avec lines, son objet s'il est dit."
+    )
     kind: Literal["project", "quote", "contract"] | None = None
     basis: Literal["time", "quote"] | None = Field(
         default=None,
@@ -632,6 +644,11 @@ class DraftInvoice(Arguments):
     )
     percent: Decimal | None = Field(default=None, gt=0, le=100)
     amount_euros: Decimal | None = Field(default=None, gt=0, le=Decimal(10**7))
+
+    @field_validator("lines", mode="before")
+    @classmethod
+    def _none(cls, value: object) -> object:
+        return [] if value is None else value
 
     @field_validator("percent", "amount_euros", mode="before")
     @classmethod
@@ -668,8 +685,9 @@ class QuoteStep(Arguments):
 
 class InvoiceStep(Arguments):
     what: Words = Field(description=WHAT)
-    step: Literal["issue", "paid", "sent", "cancel", "copy", "delete"] = Field(
+    step: Literal["issue", "paid", "unpaid", "sent", "cancel", "copy", "delete"] = Field(
         description="issue : l'émettre (numéro définitif) ; paid : noter un paiement reçu ; "
+        "unpaid : enlever le dernier paiement noté ; "
         "sent : remise autrement que par Pilao ; cancel : l'annuler par un avoir ; copy ; "
         "delete : supprimer un brouillon."
     )

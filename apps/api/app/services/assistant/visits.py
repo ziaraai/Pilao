@@ -42,6 +42,27 @@ def _found(ask: Asker, args: arg.VisitStep) -> list[VisitOut] | ToolOut:
     return [v for v in found if args.what is None or _named(v, args.what)]
 
 
+def visit_named(
+    ask: Asker, what: str | None, day: date | None, person: str | None
+) -> VisitOut | ToolOut:
+    """The one visit the words name, done or to come (never a cancelled one)."""
+    if what is None and day is None and person is None:
+        return ToolOut(ok=False, facts={"a_demander": "Quel passage : quel client, quel jour ?"})
+    who = one_of(ask, person, ["agent"]) if person else None
+    if isinstance(who, ToolOut):
+        return who
+    start, end = day or ask.today - BEHIND, day or ask.today + AHEAD
+    visits = crm_visits.list_visits(ask.db, start, end, agent_id=who.id if who else None)
+    ref = ref_in(what) if what else None
+    found = [
+        v
+        for v in visits
+        if v.status != "cancelled"
+        and (v.id.hex.startswith(ref) if ref else what is None or _named(v, what))
+    ]
+    return found[0] if len(found) == 1 else _which(found)
+
+
 def agents_named(ask: Asker, names: list[str]) -> list[uuid.UUID] | ToolOut:
     ids = []
     for name in names:
@@ -57,7 +78,7 @@ def _screen(day: date, visit_id: uuid.UUID) -> str:
     return f"/crm/planning?vue=semaine&semaine={monday.isoformat()}&passage={visit_id}"
 
 
-def _told(visit: VisitOut | VisitDetailOut, text: str) -> ToolOut:
+def told_visit(visit: VisitOut | VisitDetailOut, text: str) -> ToolOut:
     facts: Facts = {"fait": text, "passage": visit_facts(visit)}
     return ToolOut(ok=True, facts=facts, open=_screen(visit.day, visit.id))
 
@@ -94,7 +115,7 @@ def add_to(
     else:
         visit = crm_visits.add_contract_visit(ask.db, ask.user, record_id, data)
     text = "Passage ajouté." if agents else "Passage ajouté, encore sans agent."
-    return _told(visit, text)
+    return told_visit(visit, text)
 
 
 def _add(ask: Asker, args: arg.VisitStep) -> ToolOut:
@@ -138,7 +159,7 @@ def change_visit(ask: Asker, args: arg.VisitStep) -> ToolOut:
             "restore": ("planned", "Passage rétabli."),
             "done": ("done", "Passage noté comme fait."),
         }[args.step]
-        return _told(crm_visits.set_status(ask.db, ask.user, visit.id, status), text)
+        return told_visit(crm_visits.set_status(ask.db, ask.user, visit.id, status), text)
     agents = agents_named(ask, args.agents) if args.agents else [a.agent_id for a in visit.agents]
     if isinstance(agents, ToolOut):
         return agents
@@ -160,4 +181,4 @@ def change_visit(ask: Asker, args: arg.VisitStep) -> ToolOut:
         return ToolOut(
             ok=False, facts={"a_demander": "Quel nouveau jour, quelle heure ou quel agent ?"}
         )
-    return _told(crm_visits.move_visit(ask.db, ask.user, visit.id, moved), "Passage modifié.")
+    return told_visit(crm_visits.move_visit(ask.db, ask.user, visit.id, moved), "Passage modifié.")

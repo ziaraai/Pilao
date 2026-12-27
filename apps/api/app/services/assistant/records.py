@@ -2,7 +2,7 @@
 
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -22,7 +22,8 @@ from app.domain.assistant import (
     this_one,
     unsigned,
 )
-from app.domain.crm import normalize_name
+from app.domain.crm import matches, normalize_name
+from app.domain.page_search import stems
 from app.schemas.assistant import CardOut, ToolOut
 from app.schemas.crm_search import SearchItemOut, SearchKind
 from app.services.assistant.asker import Asker
@@ -158,6 +159,25 @@ def one_of(ask: Asker, what: str, kinds: Sequence[SearchKind]) -> SearchItemOut 
 def again(ask: Asker, kind: SearchKind, record_id: uuid.UUID) -> SearchItemOut | None:
     """The same record as it is now, after it was changed."""
     return next((i for i in by_kind(ask.db, kind, "") if i.id == record_id), None)
+
+
+def choose[T](
+    rows: Sequence[T], words: str | None, name: Callable[[T], str], question: str
+) -> T | ToolOut:
+    """What the words name on one record: an address, a contact, a chapter… The only one there
+    when nothing is said; else the question, with the names."""
+    found = list(rows)
+    if words is not None:
+        wanted = normalize_name(words)
+        exact = [r for r in rows if normalize_name(name(r)) == wanted]
+        found = exact or [r for r in rows if matches(words, [name(r)])]
+        found = found or [r for r in rows if matches(" ".join(stems(words)), [name(r)])]
+    if len(found) == 1:
+        return found[0]
+    names = [name(r) for r in (found or rows)][:SHOWN]
+    return ToolOut(
+        ok=False, facts={"a_demander": question, "choix": names or "rien pour l'instant"}
+    )
 
 
 def doubt(said: str, picked: Picked) -> ToolOut:

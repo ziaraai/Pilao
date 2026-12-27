@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icon";
 import type { Reading } from "@/components/assistant/use-reader";
 import type { Phase } from "@/components/assistant/use-voice";
-import { QuoteLinkButtons } from "@/components/crm/quote-link";
+import { SendLink } from "@/components/crm/send-link";
 import { Spinner } from "@/components/ui";
 import { ApiError, api, apiDone, errorMessage } from "@/lib/api";
 import {
@@ -15,6 +15,7 @@ import {
   kindIcon,
   outside,
   removal,
+  shared,
   type AssistantCard,
   type Doing,
   type Idea,
@@ -129,8 +130,8 @@ export function Said({
       </div>
     );
   const drafts = turn.cards.filter((c) => removal(c));
-  const shares = turn.cards.filter((c) => c.kind === "share");
-  const records = turn.cards.filter((c) => !removal(c) && c.kind !== "share");
+  const shares = turn.cards.filter((c) => shared(c));
+  const records = turn.cards.filter((c) => !removal(c) && !shared(c));
   const follow = inApp(turn.open ?? null); // what it told by itself: seen in one touch
   return (
     <div className="space-y-2">
@@ -146,7 +147,7 @@ export function Said({
         />
       ))}
       {shares.map((card) => (
-        <Share key={card.id} card={card} onOpen={onOpen} />
+        <Share key={`${card.kind}-${card.id}`} card={card} onOpen={onOpen} />
       ))}
       {records.length > 0 && (
         <ul className="overflow-hidden rounded-2xl border border-slate-200">
@@ -272,16 +273,18 @@ function Record({ card, onOpen }: { card: AssistantCard; onOpen: () => void }) {
 
 /** A quote for the client by SMS or WhatsApp: its address is made when the person asks for it
  * here, and the message leaves from their own phone. */
-function Share({ card, onOpen }: { card: AssistantCard; onOpen: () => void }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const making = useAction();
+type Made = { url: string; phone?: string | null };
 
-  async function make() {
-    const made = await making.run(() =>
-      api<{ url: string }>(`/crm/quotes/${card.id}/link`, { method: "POST" }),
-    );
-    if (!made) return;
-    setUrl(made.url);
+function Share({ card, onOpen }: { card: AssistantCard; onOpen: () => void }) {
+  const [made, setMade] = useState<Made | null>(null);
+  const making = useAction();
+  const share = shared(card);
+  if (!share) return null;
+
+  async function make(path: string) {
+    const link = await making.run(() => api<Made>(path, { method: "POST" }));
+    if (!link) return;
+    setMade(link);
     announceWritten(); // the quote open beside is now « Envoyé »
   }
 
@@ -293,25 +296,29 @@ function Share({ card, onOpen }: { card: AssistantCard; onOpen: () => void }) {
           {making.error}
         </p>
       )}
-      {url ? (
-        <QuoteLinkButtons number={card.detail} url={url} />
+      {made ? (
+        <SendLink
+          url={made.url}
+          message={share.message(made.url)}
+          phone={made.phone}
+        />
       ) : (
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={make}
+            onClick={() => make(share.path)}
             disabled={making.busy}
             className={PILL_MAIN}
           >
             {making.busy && <Spinner />}
-            Envoyer par SMS ou WhatsApp
+            {share.send}
           </button>
           <Link
-            href={inApp(card.href) ?? "/crm/devis"}
+            href={inApp(card.href) ?? "/crm"}
             onClick={onOpen}
             className={PILL_PLAIN}
           >
-            Voir le devis
+            {share.see}
           </Link>
         </div>
       )}

@@ -15,6 +15,7 @@ from app.core.errors import ApiError
 from app.db.models import Bid
 from app.domain.assistant import duration, euros, long_day, long_month, percent, said_words
 from app.domain.crm import matches, within
+from app.modules import has_module
 from app.schemas.assistant import CardOut, ToolDeclarationOut, ToolOut
 from app.schemas.crm_search import SearchItemOut, SearchKind
 from app.services import (
@@ -40,6 +41,7 @@ from app.services.assistant import (
     comments,
     company,
     crm_acts,
+    crm_details,
     dossier,
     drafts,
     files,
@@ -53,6 +55,7 @@ from app.services.assistant import (
     price_acts,
     quote_files,
     reminders,
+    request_acts,
     sending,
     supplies,
     tender_acts,
@@ -656,6 +659,7 @@ class Tool:
     takes: type[BaseModel]
     run: Callable[[Asker, Any], ToolOut]
     allowed: Callable[[Asker], bool]
+    rare: bool = False  # told to the model in one line: what it takes, when it calls it
 
 
 def _records(ask: Asker) -> bool:
@@ -950,6 +954,71 @@ TOOLS: dict[str, Tool] = {
         crm_acts.new_product,
         _crm,
     ),
+    "client_details": Tool(
+        "Les adresses d'intervention d'un client ; enlever un contact ou une note.",
+        crm_details.ClientDetails,
+        crm_details.client_details,
+        _crm,
+        rare=True,
+    ),
+    "change_agent": Tool(
+        "Un agent de l'équipe : corriger sa fiche, lui envoyer ou couper son lien, l'archiver.",
+        crm_details.AgentChange,
+        crm_details.change_agent,
+        _crm,
+        rare=True,
+    ),
+    "change_product": Tool(
+        "Un article du stock : prix, fournisseur, rangement, seuil d'alerte ; l'archiver.",
+        crm_details.ProductChange,
+        crm_details.change_product,
+        _crm,
+        rare=True,
+    ),
+    "change_contract": Tool(
+        "Un contrat : montant, dates, préavis, reconduction, facturation, adresse.",
+        crm_details.ContractChange,
+        crm_details.change_contract,
+        _money,
+        rare=True,
+    ),
+    "set_rhythm": Tool(
+        "Le rythme d'un contrat : ses jours, heures et agents habituels.",
+        crm_details.ContractRhythm,
+        crm_details.set_rhythm,
+        _crm,
+        rare=True,
+    ),
+    "change_project": Tool(
+        "Un chantier : son nom, son adresse, sa note.",
+        crm_details.ProjectChange,
+        crm_details.change_project,
+        _crm,
+        rare=True,
+    ),
+    "visit_details": Tool(
+        "Sur un passage : la consigne, les heures d'un agent, les produits utilisés, ce qu'il "
+        "faut emporter, chargé ou rapporté.",
+        crm_details.VisitDetails,
+        crm_details.visit_details,
+        _crm,
+        rare=True,
+    ),
+    "usual_items": Tool(
+        "La liste « À emporter » habituelle d'un contrat ou d'un chantier.",
+        crm_details.UsualItems,
+        crm_details.usual_items,
+        _crm,
+        rare=True,
+    ),
+    "client_requests": Tool(
+        "Les demandes de clients reçues par Pilao : les lire, envoyer le devis préparé, ne pas "
+        "répondre, régler la distance.",
+        request_acts.ClientRequests,
+        request_acts.client_requests,
+        lambda ask: _money(ask) and has_module(ask.org, "demandes"),
+        rare=True,
+    ),
     "create_tender": Tool(
         "Ouvrir un dossier : un appel d'offres, ou une consultation (un devis demandé par une "
         "entreprise).",
@@ -1087,14 +1156,24 @@ def _fields(schema: dict[str, Any]) -> list[str]:
     return out
 
 
+# before the tools told in one line: calling one without a word gives what it takes
+RARER = (
+    "Moins courants, sans ce qu'on leur donne : appelle d'abord l'outil avec {}, Pilao répond "
+    "ce qu'il lui faut (`a_lui_donner`), puis appelle-le pour de bon :"
+)
+
+
 def written(ask: Asker) -> str:
     """The tools of this account as the model reads them at every step: a line for each and one
     for each of its arguments, three times shorter than their schemas."""
-    lines = []
+    lines, rarer = [], []
     for tool in declarations(ask):
-        lines.append(f"- {tool.name} : {tool.description}")
-        lines += [f"    {field}" for field in _fields(tool.parameters)]
-    return "\n".join(lines)
+        line = f"- {tool.name} : {tool.description}"
+        if TOOLS[tool.name].rare:
+            rarer.append(line)
+        else:
+            lines += [line, *(f"    {field}" for field in _fields(tool.parameters))]
+    return "\n".join([*lines, *([RARER, *rarer] if rarer else [])])
 
 
 def _wrong(exc: ValidationError) -> str:
@@ -1109,6 +1188,9 @@ def run(ask: Asker, name: str, args: dict[str, Any]) -> ToolOut:
     try:
         taken = tool.takes.model_validate(args)
     except ValidationError as exc:
+        if tool.rare:
+            fields = _fields(_narrowed(ask, name, arg.declared(tool.takes)))
+            return ToolOut(ok=False, facts={"a_lui_donner": fields})
         return refused("Il manque une information, ou elle est mal écrite.", champs=_wrong(exc))
     try:
         return tool.run(ask, taken)

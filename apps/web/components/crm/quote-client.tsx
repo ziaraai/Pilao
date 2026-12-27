@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { QuoteLinkButtons } from "@/components/crm/quote-link";
+import { SendLink } from "@/components/crm/send-link";
 import { Alert, Button, buttonClass } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
+import { clientMessage } from "@/lib/quote-page";
 import type { ClientAnswer, CrmQuote } from "@/lib/types";
 
 /** Signed by the client as it is now (ADR-093): changed only once taken back. */
@@ -157,7 +158,7 @@ export function QuoteClientPanel({
           <p className="break-all rounded bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-300">
             {url}
           </p>
-          <QuoteLinkButtons number={quote.number} url={url} />
+          <SendLink url={url} message={clientMessage(quote.number, url)} />
         </div>
       ) : (
         linkable && (

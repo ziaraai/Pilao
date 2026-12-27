@@ -150,7 +150,7 @@ def new_link(db: Session, user: User, agent_id: uuid.UUID) -> AgentLinkOut:
     agent.link_created_at = _now()
     _audit(db, user, "link", "crm_agent", agent)
     db.commit()
-    return AgentLinkOut(url=agent_url(token))
+    return AgentLinkOut(url=agent_url(token), phone=agent.phone)
 
 
 def cut_link(db: Session, user: User, agent_id: uuid.UUID) -> None:
