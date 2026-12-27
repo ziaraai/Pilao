@@ -9,6 +9,7 @@ from app.services.assistant.tools import TOOLS
 # the agents and of the clients.
 ELSEWHERE = ("/admin", "/public", "/auth", "/assistant", "/voice", "/agent", "/quote-page")
 ELSEWHERE += ("/client-requests", "/health")
+ELSEWHERE += ("/_test",)  # the throw-away routes of tests/api/test_tenancy.py
 
 BY_TOOL = {
     "create_tender": "POST /bids",
