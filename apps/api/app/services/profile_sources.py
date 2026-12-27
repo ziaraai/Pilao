@@ -394,7 +394,7 @@ def _all(db: Session) -> tuple[list[CrmProposalOut], int]:
     for work in works:
         values = said[work.id]
         same = typed.get(_key(values["client_name"], values["title"]))
-        what = ", ".join(filter(None, (values["client_name"], values.get("description"))))
+        what = " · ".join(filter(None, (values["client_name"], values.get("description"))))
         out.append(
             CrmProposalOut(
                 source=_source(work),

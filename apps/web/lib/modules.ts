@@ -347,7 +347,13 @@ export function rememberedWorkspace(): string | null {
   }
 }
 
-const TENDER_TABS = ["veille", "moyens", "certifications", "references"];
+const TENDER_TABS = [
+  "veille",
+  "moyens",
+  "engagements",
+  "certifications",
+  "references",
+];
 const DOCUMENT_TABS = ["facturation"];
 
 /** The tabs of the Profile a company needs: the trades and watch, means, certifications and
@@ -364,6 +370,10 @@ export function visibleProfileTabs(
   return ids.filter(
     (id) =>
       (tenders || !TENDER_TABS.includes(id)) &&
+      // the turnover and the rates; the speeds of work stay, without the prices
+      (id !== "chiffre-affaires" ||
+        seesPrices ||
+        hasModule(modules, "reponse")) &&
       (documents || !DOCUMENT_TABS.includes(id)),
   );
 }

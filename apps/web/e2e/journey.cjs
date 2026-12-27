@@ -228,15 +228,56 @@ function fakeMicrophone() {
   )
     throw new Error("revenue save lost the CPV codes");
   step("revenue saved in its own tab, watch settings kept");
+  // the 8 pieces of information almost every tender asks (US-1.8): each leads to its place
+  await page.getByRole("button", { name: /^Remplir : Délais de/ }).click();
+  await page.waitForURL(`${WEB}/profil?onglet=engagements`);
+  await page
+    .getByLabel("Délai de reprise d'une prestation mal faite")
+    .fill("24 heures");
+  await page
+    .getByLabel("Délai de remplacement d'un agent absent")
+    .fill("4 heures");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.getByText("Engagements enregistrés.").waitFor();
+  const promisesDone = page.locator("li", {
+    hasText: "Délais de reprise et de remplacement",
+  });
+  await promisesDone.getByText("✓ Rempli").waitFor();
+  await page.getByRole("button", { name: "Ajouter une information" }).click();
+  await page.getByLabel("Sujet").fill("Véhicules");
+  await page.getByLabel("Ce que vous en dites").fill("Trois fourgons");
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await page.getByText("Trois fourgons", { exact: true }).waitFor();
   await tab("Moyens");
+  // who leads the work: a name goes to a buyer only once the person agreed
+  await page.getByRole("button", { name: "Ajouter une personne" }).click();
+  await page.getByLabel("Prénom et nom").fill("Ana Silva");
+  await page.getByLabel("Années d'expérience").fill("12");
+  await page.setInputFiles(
+    "#\\/profile\\/people-cv_file_id",
+    `${S}/attestation_urssaf.pdf`, // any PDF will do for a CV
+  );
+  await page.getByRole("link", { name: "Voir le fichier" }).waitFor();
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await page.getByText("Accord à demander").waitFor();
+  await page.getByRole("button", { name: "Modifier Ana Silva" }).click();
+  await page.getByLabel("Cette personne accepte", { exact: false }).check();
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.getByText("Accord à demander").waitFor({ state: "detached" });
+  await page
+    .getByText("Responsable de chantier · 12 ans d'expérience")
+    .waitFor();
+  await page.getByRole("button", { name: "Plus tard" }).click();
+  await page.getByRole("button", { name: "Voir la liste" }).waitFor();
+  step(
+    "the 8 useful pieces of information, promises, a site manager with a CV and their agreement, « Plus tard »",
+  );
+  await page.getByRole("button", { name: "Ajouter une équipe" }).click();
   await page
     .locator("#\\/profile\\/human-resources-qualification")
     .fill("Agent de service");
   await page.locator("#\\/profile\\/human-resources-count").fill("12");
-  await page
-    .getByRole("button", { name: "Ajouter", exact: true })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
   await page.getByText("× 12").waitFor();
   // the lists imported from Excel (US-1.3): a line already there is skipped, not doubled
   const staffZone = page.locator("label[for='human-resources-import']");
@@ -261,39 +302,40 @@ function fakeMicrophone() {
   await page
     .getByText("2 ligne(s) de matériel importée(s) sur 2 ligne(s).")
     .waitFor();
-  await page
-    .getByRole("cell", { name: "Aspirateur Numatic", exact: true })
-    .waitFor();
+  await page.getByText("Aspirateur Numatic", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Ajouter un matériel" }).click();
   await page.getByLabel("Type de matériel").waitFor();
+  await page.getByLabel("Bruit en dB(A)").waitFor();
+  await page.getByRole("button", { name: "Annuler", exact: true }).click();
   // « Modifier » a line in place: the fields are filled, only this line changes
   await page.getByRole("button", { name: "Modifier Laveur de vitres" }).click();
-  const editRow = page.locator("tr.bg-sky-50");
+  const editRow = page.locator("li", {
+    has: page.getByRole("button", { name: "Modifier Laveur de vitres" }),
+  });
   await editRow.getByLabel("Qualification").fill("Laveur de vitres en hauteur");
   await editRow.getByLabel("Nombre").fill("4");
   await editRow.getByRole("button", { name: "Enregistrer" }).click();
   await page
-    .getByRole("cell", { name: "Laveur de vitres en hauteur", exact: true })
+    .getByText("Laveur de vitres en hauteur", { exact: true })
     .waitFor();
-  await page.getByRole("cell", { name: "× 4", exact: true }).waitFor();
+  await page.getByText(/^× 4\b/).waitFor();
   await page.screenshot({ path: `${S}/04-moyens-excel.png`, fullPage: true });
   await tab("Références");
   await page.setInputFiles("#ref-import", `${S}/references.xlsx`);
   await page.getByRole("button", { name: "Importer", exact: true }).click();
   await page.getByText("1 référence(s) importée(s) sur 2 ligne(s).").waitFor();
   await page.getByText("Ligne 3 : Client : champ obligatoire").waitFor();
-  await page
-    .getByRole("cell", { name: "Nettoyage des écoles", exact: true })
-    .waitFor();
-  // « Modifier » a reference: the form below is filled with it
+  // « Modifier » a reference: its fields open in place
   await page
     .getByRole("button", { name: /^Modifier .* — Nettoyage des écoles$/ })
     .click();
   await page.getByLabel("Année").fill("2023");
-  await page
-    .getByRole("button", { name: "Enregistrer les modifications" })
-    .click();
-  await page.getByRole("cell", { name: "2023", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Ajouter la référence" }).waitFor();
+  await page.getByLabel("Contact chez le client").fill("Mme Roy");
+  await page.getByLabel("Le client accepte d'être cité").selectOption("yes");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.getByText(/ · 2023 · .* · contact : Mme Roy$/).waitFor();
+  await page.getByText("Peut être cité", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Ajouter une référence" }).waitFor();
   const pct = await page
     .getByRole("heading", { name: /Profil complet à/ })
     .textContent();
@@ -325,7 +367,21 @@ function fakeMicrophone() {
   await page.getByLabel("Valable jusqu'au").fill(until);
   await page.getByRole("button", { name: "Confirmer", exact: true }).click();
   await page.getByText("Valide", { exact: true }).first().waitFor();
-  step("vault: manual confirmation after unavailable AI reading");
+  // the certificate of a person: who, and which training (US-1.8)
+  await page.getByLabel("Type de document").selectOption("person_certificate");
+  await page.setInputFiles("#vault-upload", `${S}/attestation_urssaf.pdf`);
+  await page.getByRole("button", { name: "Déposer", exact: true }).click();
+  await page
+    .getByText("n'a pas pu être lu automatiquement", { exact: false })
+    .waitFor({ timeout: 30000 });
+  await page.getByLabel("Personne", { exact: true }).fill("Ana Silva");
+  await page.getByLabel("Formation", { exact: true }).fill("SST");
+  await page.getByLabel("Valable jusqu'au").fill(until);
+  await page.getByRole("button", { name: "Confirmer", exact: true }).click();
+  await page.getByRole("heading", { name: "SST (Ana Silva)" }).waitFor();
+  step(
+    "vault: manual confirmation after unavailable AI reading; a person's certificate",
+  );
 
   // 6. Bid + DCE deposit + processing + AI analysis (fake OpenAI-compatible model)
   await page.getByRole("link", { name: "Dossiers", exact: true }).click();
@@ -2309,6 +2365,8 @@ function fakeMicrophone() {
   await page.getByRole("button", { name: "Ajouter un agent" }).click();
   await page.fill("#agent-new-name", "Karim Benali");
   await page.fill("#agent-new-phone", "06 12 34 56 78");
+  await page.fill("#agent-new-qualification", "Agent de propreté");
+  await page.selectOption("#agent-new-contract", "cdi");
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
   await page.getByRole("button", { name: "Créer le lien" }).click();
   const agentLink = page.locator("p.font-mono");
@@ -2944,6 +3002,52 @@ function fakeMicrophone() {
   await page.getByRole("heading", { name: /^Bonjour/ }).waitFor();
   step("the day's lists « à emporter »: Karim's bags loaded");
 
+  // 16 quinquies bis. The profile takes from the CRM what it already holds, and the stock what
+  // the profile holds (ADR-099): nothing without a click, nothing typed twice.
+  await page.goto(`${WEB}/crm/stock`);
+  const soapRow = page
+    .locator("li", { hasText: "Savon 5 l" })
+    .filter({ visible: true })
+    .first();
+  await soapRow.getByRole("button", { name: "Modifier" }).click();
+  await soapRow.getByText("Pour vos appels d'offres (facultatif)").click();
+  await soapRow.getByLabel("Marque").fill("Tork");
+  await soapRow.getByLabel("Norme ou écolabel").fill("Ecolabel européen");
+  await soapRow
+    .getByRole("button", { name: "Enregistrer", exact: true })
+    .click();
+  await soapRow.getByLabel("Marque").waitFor({ state: "detached" });
+  await page.goto(`${WEB}/profil?onglet=moyens`);
+  await page.getByRole("heading", { name: "Déjà dans votre CRM" }).waitFor();
+  await page.getByRole("checkbox", { name: /^Sac poubelle 90 l/ }).uncheck();
+  await page.getByRole("checkbox", { name: /^Détergent/ }).uncheck();
+  await page.screenshot({ path: `${S}/profil-crm.png`, fullPage: true });
+  await page.getByRole("button", { name: /^Reprendre dans le profil/ }).click();
+  const soapLine = page
+    .getByRole("list", { name: "Produits d'entretien" })
+    .locator("li", { hasText: "Savon 5 l" });
+  await soapLine.getByText("Tork · Ecolabel européen").waitFor();
+  await soapLine.getByText("Stock", { exact: true }).waitFor();
+  await soapLine.getByRole("link", { name: "Changer dans le stock" }).waitFor();
+  if (await soapLine.getByRole("button", { name: /^Modifier/ }).count())
+    throw new Error("a line of the stock can be changed in the profile");
+  await page
+    .getByRole("list", { name: "Moyens humains" })
+    .locator("li", { hasText: "Agent de propreté" })
+    .getByText("× 1 · 1 CDI")
+    .waitFor();
+  await page.goto(`${WEB}/crm/stock`);
+  await page.getByText(/articles de votre profil ne sont pas/).click();
+  await page.getByRole("checkbox", { name: /^Aspirateur Numatic/ }).uncheck();
+  await page.getByRole("button", { name: /^Mettre dans le stock/ }).click();
+  await page
+    .getByText("1 article de votre profil n'est pas dans le stock")
+    .waitFor();
+  await page.getByText("Monobrosse Taski Ergodisc").first().waitFor();
+  step(
+    "profile and CRM tied: a product and the team taken from the CRM and changed there only, a machine of the profile put in the stock",
+  );
+
   // 16 sexies. ADR-066: the search of the CRM (its words stay in the address), then a
   // colleague without « Voit les prix »: not one amount on their screens, the pages made of
   // prices closed even by their address, the box ticked again gives them back.
@@ -3144,6 +3248,7 @@ function fakeMicrophone() {
       .getByText("Réservé aux comptes qui voient les prix.", { exact: false })
       .waitFor();
   }
+  await readBlind(`${WEB}/profil?onglet=references`, "references");
   await readBlind(`${WEB}/profil?onglet=chiffre-affaires`, "profil");
   if (await blind.locator("#rate-labour").count())
     throw new Error("the rates are shown to a blind account");

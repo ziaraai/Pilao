@@ -3,6 +3,7 @@
 import { type FormEvent, useMemo, useState } from "react";
 
 import { useSeesPrices } from "@/components/prices-only";
+import { FileField } from "@/components/profile/item-form";
 import { Alert, Button, Field, Input, Select, tableRow } from "@/components/ui";
 import { api } from "@/lib/api";
 import { centsToInput, formatDateTimeShort, parseEuros } from "@/lib/format";
@@ -49,6 +50,7 @@ export function ArticleForm({
     qtyField(product?.reorder_qty ?? null),
   );
   const [stock, setStock] = useState("");
+  const [asked, setAsked] = useState<Asked>(() => askedOf(product));
   const save = useAction();
   const id = product ? `article-${product.id}` : "article-new";
   const equipment = kind === "equipment";
@@ -90,6 +92,7 @@ export function ArticleForm({
       storage,
       alert_qty: alertQty,
       reorder_qty: reorderQty,
+      ...asked,
       ...(product ? {} : { stock_qty: stockQty }),
     };
     const res = await save.run(() =>
@@ -261,6 +264,12 @@ export function ArticleForm({
           </>
         )}
       </div>
+      <AskedFields
+        id={id}
+        equipment={equipment}
+        value={asked}
+        onChange={setAsked}
+      />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" busy={save.busy}>
           Enregistrer
@@ -270,6 +279,109 @@ export function ArticleForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+const ASKED = [
+  "brand",
+  "model",
+  "usage",
+  "standard",
+  "sheet_file_id",
+  "sheet_date",
+  "category",
+  "noise_db",
+  "last_check_on",
+  "ownership",
+] as const;
+type Asked = Record<(typeof ASKED)[number], string>;
+
+function askedOf(product?: CrmProduct): Asked {
+  return Object.fromEntries(
+    ASKED.map((key) => [key, String(product?.[key] ?? "")]),
+  ) as Asked;
+}
+
+/** What buyers ask about an article (ADR-099): typed here once, taken by the profile. An
+ * emptied field is sent empty: the server reads it as « nothing ». */
+function AskedFields({
+  id,
+  equipment,
+  value,
+  onChange,
+}: {
+  id: string;
+  equipment: boolean;
+  value: Asked;
+  onChange: (value: Asked) => void;
+}) {
+  const field = (
+    key: keyof Asked,
+    label: string,
+    placeholder?: string,
+    type = "text",
+  ) => (
+    <Field label={label} htmlFor={`${id}-${key}`}>
+      <Input
+        id={`${id}-${key}`}
+        type={type}
+        placeholder={placeholder}
+        maxLength={300}
+        value={value[key]}
+        onChange={(e) => onChange({ ...value, [key]: e.target.value })}
+      />
+    </Field>
+  );
+  return (
+    <details
+      className="rounded-md border border-slate-300 px-4 py-3"
+      open={ASKED.some((key) => value[key] !== "") || undefined}
+    >
+      <summary className="cursor-pointer text-sm font-semibold text-slate-900">
+        Pour vos appels d&apos;offres (facultatif)
+      </summary>
+      <p className="mt-1 text-sm text-slate-600">
+        {equipment
+          ? "La marque, le bruit et la vérification sont souvent demandés."
+          : "La norme et la fiche de sécurité sont souvent demandées."}
+      </p>
+      <div className="mt-3 grid items-end gap-4 @2xl/page:grid-cols-4">
+        {field("brand", "Marque", equipment ? "Nilfisk" : "Tork")}
+        {field("model", equipment ? "Modèle" : "Référence du produit")}
+        {equipment ? (
+          <>
+            {field("category", "Type de matériel", "Autolaveuse")}
+            {field("noise_db", "Bruit en dB(A)", "68", "number")}
+            {field("last_check_on", "Dernière vérification", undefined, "date")}
+            <Field label="Propriété" htmlFor={`${id}-ownership`}>
+              <Select
+                id={`${id}-ownership`}
+                value={value.ownership}
+                onChange={(e) =>
+                  onChange({ ...value, ownership: e.target.value })
+                }
+              >
+                <option value="">Non précisé</option>
+                <option value="owned">À l&apos;entreprise</option>
+                <option value="rented">En location</option>
+              </Select>
+            </Field>
+          </>
+        ) : (
+          <>
+            {field("usage", "Usage", "Sols et surfaces")}
+            {field("standard", "Norme ou écolabel", "Ecolabel européen")}
+            <FileField
+              id={`${id}-sheet`}
+              label="Fiche de sécurité"
+              value={value.sheet_file_id}
+              onChange={(v) => onChange({ ...value, sheet_file_id: v })}
+            />
+            {field("sheet_date", "Date de la fiche", undefined, "date")}
+          </>
+        )}
+      </div>
+    </details>
   );
 }
 

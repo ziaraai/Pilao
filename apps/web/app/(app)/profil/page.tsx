@@ -3,6 +3,9 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
 
+import { UsualCommitments } from "@/components/profile/commitments";
+import { CrmProposalsCard } from "@/components/profile/crm-proposals";
+import { EssentialsCard } from "@/components/profile/essentials";
 import { CompanyIdentity } from "@/components/profile/company-identity";
 import { CadencesCard } from "@/components/profile/cadences";
 import { DceMailCard } from "@/components/dce-mail";
@@ -15,7 +18,7 @@ import { Members } from "@/components/profile/members";
 import { PriceListCard } from "@/components/profile/price-list";
 import { RatesCard } from "@/components/profile/rates";
 import { References } from "@/components/profile/references";
-import { SimpleList } from "@/components/profile/simple-list";
+import { ProfileList } from "@/components/profile/profile-list";
 import { WatchSettings } from "@/components/profile/watch-settings";
 import { Alert, Card, Loading, PageTitle } from "@/components/ui";
 import { useMe } from "@/lib/auth";
@@ -24,7 +27,10 @@ import { hasModule, visibleProfileTabs } from "@/lib/modules";
 import {
   CERTIFICATION_COLUMNS,
   EQUIPMENT_COLUMNS,
+  FACT_COLUMNS,
   HUMAN_RESOURCE_COLUMNS,
+  PERSON_COLUMNS,
+  PRODUCT_COLUMNS,
 } from "@/lib/profile-columns";
 import type { Completeness, Profile, Trade } from "@/lib/types";
 
@@ -38,6 +44,7 @@ const TABS = [
   },
   { id: "chiffre-affaires", label: "Chiffre d'affaires", keys: ["revenue"] },
   { id: "moyens", label: "Moyens", keys: ["human_resources", "equipment"] },
+  { id: "engagements", label: "Engagements", keys: [] },
   { id: "certifications", label: "Certifications", keys: ["certifications"] },
   { id: "references", label: "Références", keys: ["references"] },
   { id: "facturation", label: "Devis et factures", keys: [] },
@@ -82,6 +89,16 @@ function ProfileTabs() {
   const completeness = useApi<Completeness>("/profile/completeness");
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const [version, setVersion] = useState(0); // lines added from the documents: reload the lists
+  const [changes, setChanges] = useState(0); // the 8 pieces of information are read again
+  const changed = () => {
+    completeness.reload();
+    setChanges((n) => n + 1);
+  };
+  // lines taken from the CRM: the lists are read again too
+  const taken = () => {
+    changed();
+    setVersion((v) => v + 1);
+  };
 
   const asked = params.get("onglet");
   const current: TabId = tabsShown.some((t) => t.id === asked)
@@ -90,6 +107,15 @@ function ProfileTabs() {
   // The tab is in the address: a reload or a link (« Annuler ou exporter ») opens it.
   const open = (id: TabId) =>
     router.replace(`${pathname}?onglet=${id}`, { scroll: false });
+  // from a list above the tabs, the page goes down to what is to be filled
+  const openAt = (id: TabId) => {
+    open(id);
+    tabs.current[tabsShown.findIndex((t) => t.id === id)]?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+      inline: "center",
+    });
+  };
 
   if (profile.error || trades.error)
     return <Alert tone="danger">{profile.error ?? trades.error}</Alert>;
@@ -137,7 +163,7 @@ function ProfileTabs() {
                 <li key={label}>
                   <button
                     type="button"
-                    onClick={() => open(tabOf(keys[i] ?? ""))}
+                    onClick={() => openAt(tabOf(keys[i] ?? ""))}
                     className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900 ring-1 ring-inset ring-amber-200 hover:bg-amber-100"
                   >
                     {label}
@@ -159,13 +185,14 @@ function ProfileTabs() {
       </Card>
 
       {answers && (
-        <ProfilePrefill
-          onAdded={() => {
-            completeness.reload();
-            setVersion((v) => v + 1);
-          }}
+        <EssentialsCard
+          version={String(changes)}
+          prices={me.sees_prices}
+          onOpen={(tab) => openAt(tab as TabId)}
         />
       )}
+
+      {answers && <ProfilePrefill onAdded={taken} />}
 
       <div
         role="tablist"
@@ -189,7 +216,7 @@ function ProfileTabs() {
               tabIndex={selected ? 0 : -1}
               onClick={() => open(t.id)}
               onKeyDown={(e) => onKeyDown(e, i)}
-              className={`-mb-0.5 inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-t-md border-b-2 px-3 py-2.5 text-sm ${selected ? "border-brand-green bg-[#dcfbf1] font-bold text-brand-navy" : "border-transparent font-medium text-slate-700 hover:bg-white hover:text-slate-900"}`}
+              className={`-mb-0.5 inline-flex shrink-0 scroll-mt-20 items-center gap-2 whitespace-nowrap rounded-t-md border-b-2 px-3 py-2.5 text-sm ${selected ? "border-brand-green bg-[#dcfbf1] font-bold text-brand-navy" : "border-transparent font-medium text-slate-700 hover:bg-white hover:text-slate-900"}`}
             >
               {t.id === "veille" && !watch ? "Métiers" : t.label}
               {missing > 0 && (
@@ -222,7 +249,8 @@ function ProfileTabs() {
         {current === "chiffre-affaires" && prices && (
           <PriceListCard withCost={crm} />
         )}
-        {(current === "veille" || current === "chiffre-affaires") && (
+        {(current === "veille" ||
+          (current === "chiffre-affaires" && me.sees_prices)) && (
           <WatchSettings
             key={current} // a fresh form from the saved profile on each tab
             part={current === "veille" ? "watch" : "revenue"}
@@ -231,41 +259,102 @@ function ProfileTabs() {
             trades={trades.data}
             onSaved={(p) => {
               profile.setData(p);
-              completeness.reload();
+              changed();
             }}
           />
         )}
         {current === "moyens" && (
           <>
-            <SimpleList
+            {crm && (
+              <CrmProposalsCard
+                kinds={["staff", "equipment", "product"]}
+                onChange={taken}
+              />
+            )}
+            <ProfileList
+              title="Encadrement"
+              path="/profile/people"
+              columns={PERSON_COLUMNS}
+              onChange={changed}
+              add="Ajouter une personne"
+              intro="Qui dirige vos chantiers. Seuls les noms des personnes qui sont d'accord vont dans vos dossiers."
+              emptyText="Personne pour l'instant : ajoutez le responsable de chantier et son suppléant."
+              badgeOf={(p) =>
+                p.agreed
+                  ? null
+                  : { label: "Accord à demander", tone: "warning" }
+              }
+            />
+            <ProfileList
               title="Moyens humains"
               path="/profile/human-resources"
-              onChange={completeness.reload}
-              excel={{ what: "ligne(s) de moyens humains" }}
+              onChange={changed}
+              add="Ajouter une équipe"
+              excel={{
+                what: "ligne(s) de moyens humains",
+                id: "human-resources-import",
+              }}
               emptyText="Aucun moyen humain : ajoutez vos équipes (ex. 12 agents de service)."
               columns={HUMAN_RESOURCE_COLUMNS}
             />
-            <SimpleList
+            <ProfileList
               title="Moyens matériels"
               path="/profile/equipment"
-              onChange={completeness.reload}
-              excel={{ what: "ligne(s) de matériel" }}
+              onChange={changed}
+              add="Ajouter un matériel"
+              excel={{ what: "ligne(s) de matériel", id: "equipment-import" }}
               emptyText="Aucun matériel : ajoutez vos machines (ex. autolaveuse)."
               columns={EQUIPMENT_COLUMNS}
+            />
+            <ProfileList
+              title="Produits d'entretien"
+              path="/profile/products"
+              columns={PRODUCT_COLUMNS}
+              onChange={changed}
+              add="Ajouter un produit"
+              emptyText="Aucun produit : ajoutez ceux que vous utilisez, avec leur fiche de sécurité."
+            />
+          </>
+        )}
+        {current === "engagements" && (
+          <>
+            <UsualCommitments onChange={changed} />
+            <ProfileList
+              title="Vos autres engagements"
+              path="/profile/facts"
+              columns={FACT_COLUMNS}
+              extra={{ kind: "commitment" }}
+              onChange={changed}
+              add="Ajouter un engagement"
+              emptyText="Aucun autre engagement."
+            />
+            <ProfileList
+              title="Autres informations"
+              path="/profile/facts"
+              columns={FACT_COLUMNS}
+              extra={{ kind: "other" }}
+              onChange={changed}
+              add="Ajouter une information"
+              intro="Ce qui revient dans vos dossiers et n'a pas de place ailleurs."
+              emptyText="Rien pour l'instant."
             />
           </>
         )}
         {current === "certifications" && (
-          <SimpleList
+          <ProfileList
             title="Certifications"
             path="/profile/certifications"
-            onChange={completeness.reload}
+            onChange={changed}
+            add="Ajouter une certification"
             emptyText="Aucune certification (ISO 9001, Qualipropre…)."
             columns={CERTIFICATION_COLUMNS}
           />
         )}
         {current === "references" && (
-          <References onChange={completeness.reload} />
+          <>
+            {crm && <CrmProposalsCard kinds={["reference"]} onChange={taken} />}
+            <References onChange={changed} />
+          </>
         )}
         {current === "facturation" && <DocumentSettingsCards crm={crm} />}
         {current === "utilisateurs" && <Members />}

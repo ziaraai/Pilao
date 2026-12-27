@@ -21,7 +21,13 @@ import {
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { JOB_STATUS, type Tone, VAULT_KINDS, VAULT_STATUS } from "@/lib/labels";
+import {
+  JOB_STATUS,
+  type Tone,
+  VAULT_KINDS,
+  VAULT_STATUS,
+  vaultTitle,
+} from "@/lib/labels";
 import type { ComplianceDoc, HelpLink, VaultSummary } from "@/lib/types";
 
 /** The stripe on the left of an attestation: green valid, amber to renew, red unusable. */
@@ -32,6 +38,8 @@ const TONE_ACCENT: Record<Tone, Color> = {
   info: "blue",
   neutral: "slate",
 };
+
+const PERSON = "person_certificate";
 
 const busyReading = (docs: ComplianceDoc[]) =>
   docs.some(
@@ -78,7 +86,7 @@ export default function VaultPage() {
                     <Badge tone={VAULT_STATUS[d.status]?.tone}>
                       {VAULT_STATUS[d.status]?.label ?? d.status}
                     </Badge>
-                    {VAULT_KINDS[d.kind] ?? d.kind}
+                    {vaultTitle(d)}
                     {d.days_left != null && d.days_left >= 0 && (
                       <span className="text-slate-500">
                         — {d.days_left} jour(s) restant(s)
@@ -193,7 +201,10 @@ function VaultItem({
     siren: doc.siren_on_document ?? "",
     issued: doc.issued_at ?? "",
     until: doc.valid_until ?? "",
+    person: doc.person_name ?? "",
+    training: doc.training ?? "",
   });
+  const ofPerson = form.kind === PERSON;
   const [editing, setEditing] = useState(!doc.confirmed_at);
   const action = useAction();
   const reading =
@@ -208,7 +219,9 @@ function VaultItem({
         json: {
           kind: form.kind,
           issuer: form.issuer || null,
-          siren_on_document: form.siren || null,
+          siren_on_document: ofPerson ? null : form.siren || null,
+          person_name: ofPerson ? form.person || null : null,
+          training: ofPerson ? form.training || null : null,
           issued_at: form.issued || null,
           valid_until: form.until || null,
         },
@@ -222,7 +235,7 @@ function VaultItem({
 
   return (
     <Card
-      title={VAULT_KINDS[doc.kind] ?? doc.kind}
+      title={vaultTitle(doc)}
       color="amber"
       accent={TONE_ACCENT[status?.tone ?? "neutral"]}
       actions={<Badge tone={status?.tone}>{status?.label ?? doc.status}</Badge>}
@@ -239,8 +252,10 @@ function VaultItem({
       {!editing ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-700">
           <span>
-            {doc.issuer ?? "Émetteur non précisé"} — valable jusqu&apos;au{" "}
-            {formatDate(doc.valid_until)}
+            {doc.issuer ?? "Émetteur non précisé"} —{" "}
+            {doc.valid_until
+              ? `valable jusqu'au ${formatDate(doc.valid_until)}`
+              : "sans date de fin"}
           </span>
           <div className="flex flex-wrap gap-2">
             <Link
@@ -292,14 +307,37 @@ function VaultItem({
               onChange={(e) => setForm({ ...form, issuer: e.target.value })}
             />
           </Field>
-          <Field label="SIREN sur le document" htmlFor={`s-${doc.id}`}>
-            <Input
-              id={`s-${doc.id}`}
-              inputMode="numeric"
-              value={form.siren}
-              onChange={(e) => setForm({ ...form, siren: e.target.value })}
-            />
-          </Field>
+          {ofPerson ? (
+            <>
+              <Field label="Personne" htmlFor={`p-${doc.id}`}>
+                <Input
+                  id={`p-${doc.id}`}
+                  placeholder="ex. Ana Silva"
+                  value={form.person}
+                  onChange={(e) => setForm({ ...form, person: e.target.value })}
+                />
+              </Field>
+              <Field label="Formation" htmlFor={`t-${doc.id}`}>
+                <Input
+                  id={`t-${doc.id}`}
+                  placeholder="ex. SST, CACES R489"
+                  value={form.training}
+                  onChange={(e) =>
+                    setForm({ ...form, training: e.target.value })
+                  }
+                />
+              </Field>
+            </>
+          ) : (
+            <Field label="SIREN sur le document" htmlFor={`s-${doc.id}`}>
+              <Input
+                id={`s-${doc.id}`}
+                inputMode="numeric"
+                value={form.siren}
+                onChange={(e) => setForm({ ...form, siren: e.target.value })}
+              />
+            </Field>
+          )}
           <Field label="Délivré le" htmlFor={`d-${doc.id}`}>
             <Input
               id={`d-${doc.id}`}
@@ -326,6 +364,12 @@ function VaultItem({
               onChange={(e) => setForm({ ...form, until: e.target.value })}
             />
           </Field>
+          {ofPerson && (
+            <p className="text-xs text-slate-600 sm:col-span-3">
+              Prévenez cette personne : son attestation est jointe à vos
+              dossiers quand l&apos;acheteur la demande.
+            </p>
+          )}
           <div className="flex items-end gap-2">
             <Button type="submit" busy={action.busy} disabled={reading}>
               Confirmer

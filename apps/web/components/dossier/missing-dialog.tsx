@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
-import { AddItemForm } from "@/components/profile/add-item-form";
 import { CompanyIdentity } from "@/components/profile/company-identity";
-import { AddReferenceForm } from "@/components/profile/references";
+import { ItemForm } from "@/components/profile/item-form";
 import { Button } from "@/components/ui";
 import { KIND_META, dialogIntro } from "@/lib/missing";
 import {
   CERTIFICATION_COLUMNS,
   EQUIPMENT_COLUMNS,
   HUMAN_RESOURCE_COLUMNS,
+  REFERENCE_COLUMNS,
 } from "@/lib/profile-columns";
 import type { MissingKind } from "@/lib/types";
 
@@ -22,6 +22,7 @@ const LISTS = {
     path: "/profile/certifications",
     columns: CERTIFICATION_COLUMNS,
   },
+  reference: { path: "/profile/references", columns: REFERENCE_COLUMNS },
 } as const;
 
 /**
@@ -47,10 +48,7 @@ export function AddToProfileDialog({
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
   const meta = KIND_META[kind];
-  const list =
-    kind === "staff" || kind === "equipment" || kind === "certification"
-      ? LISTS[kind]
-      : null;
+  const list = kind in LISTS ? LISTS[kind as keyof typeof LISTS] : null;
 
   return (
     <dialog
@@ -68,13 +66,8 @@ export function AddToProfileDialog({
         </h2>
         <p className="text-sm text-slate-700">{dialogIntro(markerText)}</p>
         {list && (
-          <AddItemForm
-            path={list.path}
-            columns={list.columns}
-            onSaved={onSaved}
-          />
+          <ItemForm path={list.path} columns={list.columns} onSaved={onSaved} />
         )}
-        {kind === "reference" && <AddReferenceForm onSaved={onSaved} />}
         {kind === "identity" && <CompanyIdentity onSaved={onSaved} />}
         {(kind === "staff" || kind === "equipment") && (
           <p className="text-sm">

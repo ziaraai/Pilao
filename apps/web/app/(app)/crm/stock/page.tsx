@@ -12,6 +12,7 @@ import {
   InventoryForm,
   MovesList,
 } from "@/components/crm/stock-forms";
+import { ProfileLines } from "@/components/crm/profile-lines";
 import { useSeesPrices } from "@/components/prices-only";
 import {
   Alert,
@@ -217,6 +218,8 @@ function Stock() {
           )}
         </Card>
       )}
+
+      <ProfileLines onTaken={stock.reload} />
 
       <ListFilterBar
         label="Filtrer le stock"

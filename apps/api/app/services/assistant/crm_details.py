@@ -216,7 +216,7 @@ class ProductChange(Arguments):
     brand: Words | None = None
     model: Words | None = Field(default=None, description="Son modèle ou sa référence.")
     category: Words | None = Field(default=None, description="Matériel : « Autolaveuse ».")
-    noise_db: int | None = Field(default=None, ge=0, le=200, description="Matériel : son bruit.")
+    noise_db: int | None = Field(default=None, ge=0, le=140, description="Matériel : son bruit.")
     checked_on: Day | None = Field(default=None, description="Matériel : dernière vérification.")
     owned: Literal["owned", "rented"] | None = None
     usage: Words | None = Field(default=None, description="Produit : à quoi il sert.")

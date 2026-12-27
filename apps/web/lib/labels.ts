@@ -19,6 +19,7 @@ export const VAULT_KINDS: Record<string, string> = {
   insurance_rc_pro: "Assurance RC professionnelle",
   insurance_decennale: "Assurance décennale",
   qualification: "Qualification / certification",
+  person_certificate: "Attestation d'une personne (SST, CACES…)",
   other: "Autre document",
 };
 
@@ -135,3 +136,22 @@ export const MEMBER_STATUS: Record<string, { label: string; tone: Tone }> = {
   invited: { label: "Invitation envoyée", tone: "info" },
   invitation_expired: { label: "Invitation expirée", tone: "warning" },
 };
+
+/** An agent's contract (ADR-099): counted by trade in the profile, « 8 CDI, 2 CDD ». */
+export const CONTRACT_TYPES: Record<string, string> = {
+  cdi: "CDI",
+  cdd: "CDD",
+  temp: "Intérimaire",
+  apprentice: "Apprenti(e)",
+};
+
+/** « SST (Ana Silva) » for the certificate of a person, else the kind of the paper. */
+export function vaultTitle(doc: {
+  kind: string;
+  person_name?: string | null;
+  training?: string | null;
+}): string {
+  return doc.training && doc.person_name
+    ? `${doc.training} (${doc.person_name})`
+    : (VAULT_KINDS[doc.kind] ?? doc.kind);
+}

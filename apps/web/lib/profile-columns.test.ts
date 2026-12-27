@@ -3,16 +3,26 @@ import { describe, expect, it } from "vitest";
 import {
   CERTIFICATION_COLUMNS,
   EQUIPMENT_COLUMNS,
+  FACT_COLUMNS,
   HUMAN_RESOURCE_COLUMNS,
+  PERSON_COLUMNS,
+  PRODUCT_COLUMNS,
+  REFERENCE_COLUMNS,
 } from "@/lib/profile-columns";
 
 describe("the fields of the profile's lists", () => {
-  it("each show an example in grey, except the dates", () => {
+  it("each show an example in grey where something is typed", () => {
     for (const c of [
       ...HUMAN_RESOURCE_COLUMNS,
       ...EQUIPMENT_COLUMNS,
       ...CERTIFICATION_COLUMNS,
-    ].filter((c) => c.type !== "date"))
+      ...PERSON_COLUMNS,
+      ...PRODUCT_COLUMNS,
+      ...REFERENCE_COLUMNS,
+      ...FACT_COLUMNS,
+    ].filter(
+      (c) => !["date", "choice", "check", "file"].includes(c.type ?? ""),
+    ))
       expect(c.placeholder, c.label).toMatch(/^ex\. /);
   });
 

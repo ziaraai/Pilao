@@ -241,7 +241,7 @@ class ProfileLine(Arguments):
     )
     brand: Words | None = None
     model: Words | None = Field(default=None, description="Le modèle, ou la référence du produit.")
-    noise_db: int | None = Field(default=None, ge=0, le=200)
+    noise_db: int | None = Field(default=None, ge=0, le=140)
     checked_on: Day | None = Field(default=None, description="La dernière vérification.")
     owned: Literal["owned", "rented"] | None = None
     usage: Words | None = Field(default=None, description="À quoi sert le produit.")

@@ -3,11 +3,12 @@
 import { type FormEvent, useState } from "react";
 
 import { useSeesPrices } from "@/components/prices-only";
-import { Alert, Button, Field, Input } from "@/components/ui";
+import { Alert, Button, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { centsToInput, parseEuros } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
-import type { CrmAgent } from "@/lib/types";
+import { CONTRACT_TYPES } from "@/lib/labels";
+import type { ContractType, CrmAgent } from "@/lib/types";
 
 /** Add or change an agent: name, qualification, phone, own hourly cost (else the loaded cost). */
 export function AgentForm({
@@ -22,6 +23,9 @@ export function AgentForm({
   const [name, setName] = useState(agent?.name ?? "");
   const [qualification, setQualification] = useState(
     agent?.qualification ?? "",
+  );
+  const [contract, setContract] = useState<ContractType | "">(
+    agent?.contract_type ?? "",
   );
   const [phone, setPhone] = useState(agent?.phone ?? "");
   const [cost, setCost] = useState(centsToInput(agent?.hourly_cost_cents));
@@ -39,6 +43,7 @@ export function AgentForm({
     const json = {
       name,
       qualification: qualification || null,
+      contract_type: contract || null,
       phone: phone || null,
       hourly_cost_cents: cents,
     };
@@ -71,6 +76,20 @@ export function AgentForm({
             placeholder="Agent de propreté, chef d'équipe…"
             maxLength={120}
           />
+        </Field>
+        <Field label="Contrat" htmlFor={`${id}-contract`}>
+          <Select
+            id={`${id}-contract`}
+            value={contract}
+            onChange={(e) => setContract(e.target.value as ContractType | "")}
+          >
+            <option value="">Non précisé</option>
+            {Object.entries(CONTRACT_TYPES).map(([k, words]) => (
+              <option key={k} value={k}>
+                {words}
+              </option>
+            ))}
+          </Select>
         </Field>
         <Field
           label="Téléphone"

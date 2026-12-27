@@ -204,6 +204,12 @@ describe("modules", () => {
     expect(visibleProfileTabs(["veille"], ids)).toEqual(ids);
   });
 
+  it("shows the promises of the company where a memoir is written", () => {
+    const ids = ["identite", "moyens", "engagements"];
+    expect(visibleProfileTabs(["reponse"], ids)).toEqual(ids);
+    expect(visibleProfileTabs(["crm"], ids)).toEqual(["identite"]);
+  });
+
   it("shows « Devis et factures » where quotes are made", () => {
     const ids = ["identite", "facturation", "utilisateurs"];
     expect(visibleProfileTabs(["crm"], ids)).toEqual(ids);
@@ -230,9 +236,10 @@ describe("modules", () => {
     const crm = menuGroups(ALL, false).find((g) => g.key === "crm");
     expect(crm?.items.map((n) => n.label)).not.toContain("Devis");
     const ids = ["identite", "chiffre-affaires", "facturation"];
-    expect(visibleProfileTabs(["crm"], ids, false)).toEqual([
+    expect(visibleProfileTabs(["crm"], ids, false)).toEqual(["identite"]);
+    expect(visibleProfileTabs(["reponse"], ids, false)).toEqual([
       "identite",
-      "chiffre-affaires",
+      "chiffre-affaires", // its speeds of work
     ]);
   });
 });

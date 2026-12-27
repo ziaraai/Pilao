@@ -77,40 +77,54 @@ export type Profile = {
   revenue_y1_cents: number | null;
   revenue_y2_cents: number | null;
   revenue_y3_cents: number | null;
+  activity_y1_cents: number | null;
+  activity_y2_cents: number | null;
+  activity_y3_cents: number | null;
   min_score_alert: number;
   completeness: Completeness;
 };
 
-export type HumanResource = {
-  id: string;
-  qualification: string;
-  count: number;
-  description: string | null;
+/** Where a line of the profile comes from (ADR-099); null: typed in the profile. */
+export type Origin = "team" | "stock" | "contract" | "project";
+/** A line of the profile's lists: its fields are in `lib/profile-columns`. */
+export type ProfileItem = { id: string; origin?: Origin | null } & Record<
+  string,
+  unknown
+>;
+export type UsualPromise = {
+  key: string;
+  label: string;
+  example: string;
+  value: string | null;
 };
-export type Equipment = {
-  id: string;
-  name: string;
-  category: string | null;
-  quantity: number | null;
+export type Essential = {
+  key: string;
+  label: string;
+  done: boolean;
+  detail: string | null;
+  where: string;
 };
-export type Certification = {
-  id: string;
-  name: string;
-  number: string | null;
-  valid_until: string | null;
-};
-export type Reference = {
-  id: string;
-  client_name: string;
-  client_type: "public" | "private";
+export type Essentials = { hidden: boolean; items: Essential[] };
+export type CrmProposalKind = "staff" | "equipment" | "product" | "reference";
+export type CrmProposal = {
+  source: string;
+  kind: CrmProposalKind;
   title: string;
-  location: string | null;
-  department: string | null;
+  detail: string | null;
   amount_cents: number | null;
-  year: number | null;
-  duration_months: number | null;
-  description: string | null;
-  cpv_codes: string[];
+  existing: string | null;
+};
+export type CrmProposals = {
+  items: CrmProposal[];
+  dismissed: number;
+  agents_without_qualification: number;
+};
+/** A machine or a product of the profile the stock does not have. */
+export type ProfileStockLine = {
+  id: string;
+  kind: "equipment" | "product";
+  name: string;
+  detail: string | null;
 };
 export type ImportReport = {
   dry_run: boolean;
@@ -127,6 +141,9 @@ export type ComplianceDoc = {
   kind: string;
   issuer: string | null;
   holder_name: string | null;
+  /** A certificate of a person (SST, CACES…): who, and which training. */
+  person_name: string | null;
+  training: string | null;
   siren_on_document: string | null;
   issued_at: string | null;
   valid_until: string | null;
@@ -2082,11 +2099,13 @@ export type ProjectProgress = {
 
 /** The CRM's execution (ADR-059): the team, the rhythm, the visits, the works. */
 export type HolidayMode = "skip" | "keep";
+export type ContractType = "cdi" | "cdd" | "temp" | "apprentice";
 export type CrmAgent = {
   id: string;
   name: string;
   phone: string | null;
   qualification: string | null;
+  contract_type: ContractType | null;
   hourly_cost_cents: number | null;
   archived: boolean;
   has_link: boolean;
@@ -2110,6 +2129,17 @@ export type CrmProduct = {
   stock_qty: string;
   alert_qty: string | null;
   reorder_qty: string | null;
+  /** What a buyer asks about it: the profile takes it from here (ADR-099). */
+  brand: string | null;
+  model: string | null;
+  usage: string | null;
+  standard: string | null;
+  sheet_file_id: string | null;
+  sheet_date: string | null;
+  category: string | null;
+  noise_db: number | null;
+  last_check_on: string | null;
+  ownership: "owned" | "rented" | null;
 };
 export type CrmSlot = {
   id?: string;

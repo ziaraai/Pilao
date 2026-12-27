@@ -19,6 +19,9 @@ type Form = {
   y1: string;
   y2: string;
   y3: string;
+  a1: string;
+  a2: string;
+  a3: string;
   minScore: string;
   applyDefaults: boolean;
 };
@@ -35,6 +38,9 @@ function toForm(p: Profile): Form {
     y1: centsToInput(p.revenue_y1_cents),
     y2: centsToInput(p.revenue_y2_cents),
     y3: centsToInput(p.revenue_y3_cents),
+    a1: centsToInput(p.activity_y1_cents),
+    a2: centsToInput(p.activity_y2_cents),
+    a3: centsToInput(p.activity_y3_cents),
     minScore: String(p.min_score_alert),
     applyDefaults: false,
   };
@@ -77,6 +83,9 @@ export function WatchSettings({
       y1: form.y1,
       y2: form.y2,
       y3: form.y3,
+      a1: form.a1,
+      a2: form.a2,
+      a3: form.a3,
     };
     const bad = Object.entries(money).find(
       ([, v]) => v.trim() !== "" && parseEuros(v) === null,
@@ -102,6 +111,9 @@ export function WatchSettings({
           revenue_y1_cents: parseEuros(form.y1),
           revenue_y2_cents: parseEuros(form.y2),
           revenue_y3_cents: parseEuros(form.y3),
+          activity_y1_cents: parseEuros(form.a1),
+          activity_y2_cents: parseEuros(form.a2),
+          activity_y3_cents: parseEuros(form.a3),
           min_score_alert: Number(form.minScore) || 60,
           apply_trade_defaults: form.applyDefaults,
         },
@@ -134,6 +146,22 @@ export function WatchSettings({
                 htmlFor={k}
                 hint={i === 0 ? "Le dernier exercice clos." : undefined}
               >
+                <Input
+                  id={k}
+                  inputMode="decimal"
+                  value={form[k]}
+                  onChange={set(k)}
+                />
+              </Field>
+            ))}
+          </div>
+          <p className="text-sm text-slate-700">
+            Dont la part de l&apos;activité de vos marchés (nettoyage, BTP…). Le
+            DC2 la demande ; laissez vide si vous n&apos;avez qu&apos;un métier.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {(["a1", "a2", "a3"] as const).map((k, i) => (
+              <Field key={k} label={`Dont activité N-${i + 1}`} htmlFor={k}>
                 <Input
                   id={k}
                   inputMode="decimal"

@@ -166,6 +166,7 @@ describe("groupByAgent", () => {
     qualification: null,
     hourly_cost_cents: null,
     archived: false,
+    contract_type: null,
     has_link: false,
     link_created_at: null,
   });
