@@ -4038,8 +4038,17 @@ function fakeMicrophone() {
     const choice = card.getByLabel("Passer par LiveKit").first();
     if (await choice.isEnabled())
       throw new Error("LiveKit can be chosen before it was tried");
-    await card.getByRole("button", { name: "Essayer LiveKit" }).click();
-    await card.getByText("LiveKit marche.").waitFor({ timeout: 60_000 });
+    const works = card.getByText("LiveKit marche.");
+    const late = card.getByText("ne s'est pas relié à LiveKit");
+    for (let turn = 1; ; turn += 1) {
+      // the service starts for the first time: the page says to try again, and only then
+      await card.getByRole("button", { name: "Essayer LiveKit" }).click();
+      await works.or(late).first().waitFor({ timeout: 60_000 });
+      if (await works.isVisible()) break;
+      if (turn === 3)
+        throw new Error("the voice service never came to LiveKit");
+      await page.waitForTimeout(5_000);
+    }
     await choice.click();
     await card.getByText("les conversations passent par LiveKit").waitFor();
     await card.screenshot({ path: `${S}/admin-livekit.png` });
