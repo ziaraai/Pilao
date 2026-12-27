@@ -210,6 +210,17 @@ bid_answers (                             -- étape « À remplir » : une répo
   created_at, updated_at
 )
 
+profile_reads (                           -- une plaque, une fiche ou un CV lu pour le profil ou le stock (ADR-101, migration 0068)
+  id uuid pk, org_id uuid not null,
+  kind text check (kind in ('equipment','product','person')),
+  status text check (status in ('reading','ready','error')), error text,
+  file_id uuid not null,                  -- une photo est effacée avec la lecture ; une fiche ou un CV reste joint à la ligne enregistrée
+  photo boolean,                          -- lu sur une photo : tout est à vérifier
+  found jsonb,                            -- la ligne proposée et ce qui est à vérifier
+  created_by uuid null,                   -- la lecture disparaît quand la ligne est enregistrée ou écartée, et après 7 jours
+  created_at, updated_at
+)
+
 bid_past_awards (                         -- la même recherche pour un dossier créé sans annonce
   id, org_id, bid_id unique references bids(id) on delete cascade,
   status, asked_at, question, result, created_at, updated_at
@@ -407,7 +418,7 @@ assistant_entries (
 assistant_files (         -- un fichier donné à l'assistant (ADR-085, migration 0057) ; jamais rangé : effacé après 30 jours
   id, org_id, file_id → files (cascade), created_by null,
   head text null,          -- comment il commence : de quoi savoir ce que c'est
-  went_to null,            -- quote | vault | tender | library
+  went_to null,            -- quote | vault | tender | library | profile | form (Word rempli, ADR-101)
   went_id null
 )
 

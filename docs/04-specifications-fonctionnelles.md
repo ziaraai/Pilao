@@ -76,6 +76,18 @@ En tant que chef d'entreprise, je donne une information une fois, à un seul end
 - CA8 : une personne n'est nommée, et son CV joint, qu'avec son accord ; un client qui refuse d'être cité ne l'est nulle part.
 - CA9 : un document déjà fait ne change pas ; le suivant prend les nouvelles valeurs. Ce qui manque reste `[À COMPLÉTER : …]`.
 
+**US-1.9 Remplir sans taper** (ADR-101)
+En tant que chef d'entreprise, je photographie, je dépose un fichier ou je demande à quelqu'un, et Pilao propose les lignes de mon profil.
+- CA1 : onglet Moyens : « Photographier la plaque » (matériel), « Lire une fiche ou une étiquette » (produits, plusieurs à la fois), « Lire un CV » (encadrement). La lecture continue si on quitte la page.
+- CA2 : le formulaire habituel s'ouvre rempli, avec un lien vers le fichier. Ce qui est à vérifier est en jaune, avec la raison. Rien n'est enregistré sans « Enregistrer » ; « Ne pas garder » efface la lecture et son fichier.
+- CA3 : une donnée absente du texte du fichier n'est pas proposée. Sur une photo, Pilao demande de vérifier chaque case.
+- CA4 : une machine, un produit ou une personne déjà dans le profil : « compléter sa ligne » ou « c'est un autre ». Compléter remplit les vides et n'efface rien ; si le fichier dit autre chose, Pilao le montre.
+- CA5 : un CV donne le nom, le poste, l'expérience, les diplômes et trois chantiers, jamais une adresse, un téléphone, un e-mail ni une date de naissance. Le rôle et l'accord d'être nommé sont choisis par l'entreprise.
+- CA6 : la fiche de sécurité et le CV restent joints à leur ligne ; la photo d'une plaque ou d'une étiquette est effacée. Une lecture jamais enregistrée est effacée après 7 jours.
+- CA7 : les mêmes boutons sont dans l'article du stock (CRM) et dans l'étape « À remplir » d'un dossier.
+- CA8 : « Faire remplir par quelqu'un », en haut du profil : le Word de l'US-4.14, avec les vides du profil.
+- CA9 : l'assistant lit une photo, une fiche ou un CV joint à la conversation et l'enregistre après un « oui ».
+
 **US-1.6 Mot de passe oublié**
 Un utilisateur qui a oublié son mot de passe le change seul.
 - CA1 : « Mot de passe oublié ? » sous le champ de la page de connexion ; l'adresse saisie reçoit toujours la même réponse (« Si un compte existe pour cette adresse, un e-mail vient de partir. Le lien est valable 1 heure. »), que le compte existe ou non.
@@ -349,6 +361,16 @@ En tant que chef d'entreprise, je réponds une seule fois, au même endroit, à 
 - CA8 On peut passer : « Rédiger le mémoire sans attendre ». Ce qui manque reste `[À COMPLÉTER : …]`, et l'étape redevient la prochaine à faire après la rédaction.
 - CA9 Sans « Voit les prix », ni le chiffre d'affaires, ni son nombre dans les compteurs.
 - CA10 L'assistant lit ce tableau et le remplit ; il n'accepte une promesse qu'après un « oui ».
+
+**US-4.14 Faire remplir par quelqu'un** (ADR-101)
+En tant que chef d'entreprise, je donne à la personne qui sait un Word avec seulement ce qui manque, et je le redépose une fois rempli.
+- CA1 « Faire remplir par quelqu'un », dans l'étape « À remplir » : un Word aux couleurs de l'entreprise, une case jaune par réponse, un exemple, et la liste des papiers à envoyer avec. Rien ne manque : le bouton n'est pas proposé.
+- CA2 Le Word ne demande jamais une signature, une déclaration sur l'honneur ni un RIB. Fait par un compte sans « Voit les prix », il ne demande ni chiffre d'affaires ni montant.
+- CA3 Le Word rempli est déposé au même endroit : chaque réponse lue est montrée, avec l'ancienne quand elle change ; on décoche ce qu'on ne veut pas, puis on enregistre. Une case vide reste à compléter.
+- CA4 Une machine, un produit, une personne ou une référence du Word va dans le profil ; une ligne qui existait est complétée. Ce qui n'est pas compris est dit, avec sa ligne, et n'empêche pas le reste.
+- CA5 « Garder pour les prochains dossiers » : une case, pour les réponses qui peuvent resservir.
+- CA6 Le Word d'un autre dossier est signalé avant d'enregistrer.
+- CA7 L'assistant donne ce Word et enregistre celui qu'on lui rend, après un « oui ».
 
 ## Module 5 — Coffre-fort et tableau de bord
 

@@ -3094,6 +3094,81 @@ function fakeMicrophone() {
     "profile and CRM tied: a product and the team taken from the CRM and changed there only, a machine of the profile put in the stock",
   );
 
+  // 16 quinquies ter. Fill without typing (ADR-101): the photo of a plate, the CV of a person
+  // already there, a safety sheet in the stock, then a Word given to someone and given back.
+  await page.goto(`${WEB}/profil?onglet=moyens`);
+  await page.getByRole("button", { name: "Photographier la plaque" }).click();
+  await page.setInputFiles("#read-equipment", `${S}/plaque.jpg`);
+  const readBox = page.getByRole("region", { name: /^À vérifier/ });
+  await readBox.getByText("Lu sur une photo", { exact: false }).waitFor();
+  if ((await readBox.getByLabel("Modèle").inputValue()) !== "SC401")
+    throw new Error("the plate did not fill the form");
+  await page.screenshot({ path: `${S}/profil-plaque.png`, fullPage: true });
+  await readBox.getByRole("button", { name: "Enregistrer" }).click();
+  await readBox.waitFor({ state: "detached" });
+  await page
+    .getByRole("list", { name: "Moyens matériels" })
+    .getByText(/Nilfisk · SC401 · 66 dB\(A\)/)
+    .waitFor();
+  await page.getByRole("button", { name: "Lire un CV" }).click();
+  await page.setInputFiles("#read-person", `${S}/CV Ana Silva.docx`);
+  await page.getByRole("button", { name: "Lire le CV" }).click();
+  await readBox
+    .getByRole("radio", { name: /déjà dans votre profil : compléter/ })
+    .waitFor();
+  await readBox.getByText(/Ce CV montre une adresse/).waitFor();
+  await readBox.getByRole("button", { name: "Enregistrer" }).click();
+  await readBox.waitFor({ state: "detached" });
+  const leaders = page.getByRole("list", { name: "Encadrement" });
+  await leaders.getByText(/CQP chef d'équipe/).waitFor();
+  if ((await leaders.getByText("Ana Silva", { exact: true }).count()) !== 1)
+    throw new Error("a person already in the profile was added twice");
+  await page.goto(`${WEB}/crm/stock`);
+  await page.getByRole("button", { name: "Nouvel article" }).click();
+  await page
+    .getByRole("button", { name: "Lire une fiche ou une étiquette" })
+    .click();
+  await page.setInputFiles("#article-read-product", `${S}/FDS Sani Plus.docx`);
+  await page.getByLabel("Norme ou écolabel").waitFor();
+  if ((await page.getByLabel("Norme ou écolabel").inputValue()) !== "EN 14476")
+    throw new Error("the safety sheet did not fill the article");
+  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  await page.goto(`${WEB}/profil`);
+  await page
+    .getByRole("button", { name: "Faire remplir par quelqu'un" })
+    .click();
+  const askWindow = page.getByRole("dialog");
+  const [askWord] = await Promise.all([
+    page.waitForEvent("download"),
+    askWindow.getByRole("link", { name: "Télécharger le Word" }).click(),
+  ]);
+  await askWord.saveAs(`${S}/a-remplir.docx`);
+  execFileSync(PY, [
+    "-c",
+    [
+      "import sys, docx",
+      "d = docx.Document(sys.argv[1])",
+      "row = next(r for t in d.tables for r in t.rows if r.cells[0].text.startswith('Niveau de bruit'))",
+      "row.cells[1].text = '70 dB(A)'",
+      "d.save(sys.argv[2])",
+    ].join("\n"),
+    `${S}/a-remplir.docx`,
+    `${S}/a-remplir-rendu.docx`,
+  ]);
+  await page.setInputFiles("#filled-word", `${S}/a-remplir-rendu.docx`);
+  await askWindow.getByText("70 dB(A)", { exact: true }).waitFor();
+  await page.screenshot({ path: `${S}/profil-word-rendu.png` });
+  await askWindow
+    .getByRole("button", { name: "Enregistrer 1 réponse" })
+    .click();
+  await askWindow.getByText("1 réponse est enregistrée.").waitFor();
+  await askWindow.getByRole("button", { name: "Fermer" }).click();
+  await page.goto(`${WEB}/profil?onglet=engagements`);
+  await page.getByText("70 dB(A)").first().waitFor();
+  step(
+    "filled without typing: a machine from its plate, a person completed from a CV, an article from a safety sheet, a Word filled by someone and given back",
+  );
+
   // 16 sexies. ADR-066: the search of the CRM (its words stay in the address), then a
   // colleague without « Voit les prix »: not one amount on their screens, the pages made of
   // prices closed even by their address, the box ticked again gives them back.

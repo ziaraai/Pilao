@@ -116,12 +116,20 @@ export default function Privacy() {
       <Section title="3. L'intelligence artificielle">
         <List>
           <li>
-            Pilao utilise des modèles d&apos;IA pour lire les DCE et les devis
-            que vous importez, comprendre une demande de devis et ses photos, et
-            pour rédiger les brouillons. Les extraits nécessaires (DCE, devis
-            importés, texte et photos de la demande, données de votre profil,
-            passages de vos anciens mémoires) leur sont envoyés au moment de la
-            tâche.
+            Pilao utilise des modèles d&apos;IA pour lire les DCE, les devis,
+            les attestations, les fiches, les photos et les CV que vous donnez,
+            comprendre une demande de devis et ses photos, et pour rédiger les
+            brouillons. Les extraits nécessaires (DCE, devis importés, texte et
+            photos de la demande, données de votre profil, passages de vos
+            anciens mémoires) leur sont envoyés au moment de la tâche.
+          </li>
+          <li>
+            <strong>Un CV</strong> sert à proposer le nom, le poste,
+            l&apos;expérience, les diplômes et les chantiers de la personne,
+            jamais son adresse, son téléphone, son e-mail ni sa date de
+            naissance. Une lecture que vous n&apos;enregistrez pas est effacée
+            avec son fichier après 7 jours. Prévenez la personne avant de donner
+            son CV.
           </li>
           <li>
             <strong>Vos données n&apos;entraînent aucun modèle.</strong> Les

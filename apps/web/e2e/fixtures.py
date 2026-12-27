@@ -103,6 +103,20 @@ for page, text in enumerate(("DEVIS  Mme Durand\nRemise en etat  1 x 450,00", "T
     paper = Image.new("RGB", (900, 1200), "white")
     ImageDraw.Draw(paper).multiline_text((80, 120), text, fill="black", font_size=48, spacing=40)
     paper.save(f"{out}/devis_papier_{page}.jpg", quality=85)
+# « Remplir sans taper » (ADR-101): a plate, a safety sheet, a CV
+plate = Image.new("RGB", (900, 600), "white")
+ImageDraw.Draw(plate).multiline_text((60, 100), "NILFISK\nSC401\n66 dB(A)", fill="black", font_size=60, spacing=30)
+plate.save(f"{out}/plaque.jpg", quality=85)
+for name, lines in {
+    "FDS Sani Plus": ("FICHE DE DONNÉES DE SÉCURITÉ", "Nom du produit : Sani Plus, détergent désinfectant",
+                      "Fournisseur : Hygex, référence SP-5", "Usage : sanitaires. Norme : EN 14476", "Date de révision : 12/03/2026"),
+    "CV Ana Silva": ("Ana Silva", "Responsable de chantier depuis 2014", "12 rue des Lilas, 69003 Lyon, 06 12 34 56 78",
+                     "CQP chef d'équipe", "Écoles de Lyon 3e, depuis 2021"),
+}.items():
+    sheet = Document()
+    for line in lines:
+        sheet.add_paragraph(line)
+    sheet.save(f"{out}/{name}.docx")
 # Lot 4: in the local database of the journey, « Pilote » (100 credits a month) is the plan
 # of a new sign-up, so the steps written before the credits have what they use.
 import os

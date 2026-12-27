@@ -1310,3 +1310,19 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : demander à l'IA les questions du DCE (payant, et des questions différentes d'une fois à l'autre) ; écrire d'office chaque réponse dans le profil (« 6 agents le matin » n'est vrai que pour un marché) ; bloquer la rédaction tant que tout n'est pas rempli.
 - **Limites** : une demande rare du DCE n'est vue que si le mémoire la laisse `[À COMPLÉTER]` ; ce que DC1 et DC2 demandent d'autre (cases, dates) reste dans l'étape Documents ; un chapitre retouché à la main garde l'ancienne réponse, et Pilao le nomme.
 - **Statut** : fait.
+
+## ADR-101 — Le remplissage rapide : une photo, un fichier, ou un Word donné à quelqu'un
+
+- **Date** : 2026-12-27
+- **Contexte** : quatrième et dernier lot de « Informations réutilisables pour chaque appel d'offres ». Le profil sert à tous les dossiers (ADR-099, ADR-100), mais le remplir demandait de tout taper : la marque et le bruit de chaque machine, la norme de chaque produit, l'expérience de chaque responsable. Et celui qui connaît la réponse n'est souvent pas celui qui a le compte. Conception : `docs/superpowers/specs/2026-12-27-remplissage-rapide-design.md`.
+- **Décision** :
+  - **Une photo ou un fichier par machine, par produit ou par personne** (plaque, notice, étiquette, fiche de sécurité, CV), lu en arrière-plan (`profile_reads`, migration 0068, prompt `lecture_fiche.md`). Le formulaire habituel s'ouvre rempli ; rien n'entre dans le profil ou le stock sans « Enregistrer ».
+  - **Contrôlé par le serveur** (`app/domain/quick_read.py`) : dans un fichier qui a du texte, une marque, un modèle, un bruit, une norme, une date ou un nom qui n'y est pas est jeté ; sur une photo, tout est à vérifier. L'expérience est comptée par Pilao depuis la première année du CV, et il le dit.
+  - **Une ligne qui existe est complétée, pas doublée** : seuls ses vides sont remplis, ce que l'entreprise avait écrit reste, et la différence est montrée. Une ligne qui vient du stock est complétée dans le stock.
+  - **Une personne** : seulement l'utile. Adresse, téléphone, e-mail et date de naissance ne sont jamais proposés ; un CV qui en montre est signalé. L'accord d'être nommé n'est jamais coché par Pilao.
+  - **« Faire remplir par quelqu'un »** : un Word à cases jaunes avec seulement ce qui manque, au dossier ou au profil. Il est relu **par des règles, sans IA** (la question à gauche, la case à droite) ; chaque réponse est montrée avant d'être enregistrée, et ce qui n'est pas compris est dit.
+  - **0 crédit** pour une lecture (réglable dans l'administration) ; le Word ne coûte rien.
+  - **L'assistant fait pareil** (`line_from_file`, `word_to_fill`, fichiers rangés par `place_files`) et n'enregistre qu'après un « oui ».
+- **Alternatives écartées** : enregistrer d'office ce qui est lu (une plaque abîmée donnerait un faux modèle à un acheteur) ; un lien public à remplir sans compte (une page ouverte de plus à protéger, alors que le Word suffit) ; envoyer le Word depuis Pilao (il part de la boîte habituelle de l'entreprise) ; lire le Word rempli par l'IA (payant, et une réponse pourrait être réécrite).
+- **Limites** : un Word rempli à la main puis photographié n'est pas lu ; une question réécrite dans le Word n'est plus reconnue (Pilao la montre) ; essayé avec une fausse IA seulement, pas encore avec un vrai modèle sur de vraies plaques.
+- **Statut** : fait.
