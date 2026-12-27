@@ -399,7 +399,7 @@ class H(BaseHTTPRequestHandler):
         answer = (assistant(talk) if len(talk) > 1 and "<question>" in str(talk[1]["content"])
                   else old_quote(prompt) if "devis qu'elle a fait avant" in system
                   else client_request(prompt) if "sur le site de Pilao" in system
-                  else own_prices(prompt) if "<cadences>" in prompt
+                  else own_prices(prompt) if "<past>" in prompt
                   else ["illisible"] if "document administratif français" in system  # typed by hand
                   else {"ok": True} if '{"ok": true}' in system  # lot 5: a model's trial
                   else review(prompt) if "<commentaire>" in prompt
