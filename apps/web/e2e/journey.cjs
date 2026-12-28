@@ -1209,7 +1209,7 @@ function fakeMicrophone() {
   await page.getByRole("button", { name: "Enregistrer la liste" }).click();
   await page.getByText("Liste enregistrée.").waitFor();
   // 25/11: the documents first; Pilao fills the card and reads the price file it found
-  await page.goto(`${WEB}/dossiers`);
+  await page.goto(`${WEB}/dossiers?nouveau=1`);
   await page.getByLabel("Consultation d'une entreprise (devis)").check();
   if (await page.locator("#bid-title").count())
     throw new Error(
@@ -1339,7 +1339,7 @@ function fakeMicrophone() {
     .click();
   await page.getByText("9 300,00 €").waitFor({ timeout: 90000 }); // (7 500 + 250) HT + 20 %
   // a lump-sum quote, without documents: its lines, the next number, one global price
-  await page.goto(`${WEB}/dossiers`);
+  await page.goto(`${WEB}/dossiers?nouveau=1`);
   await page.getByLabel("Consultation d'une entreprise (devis)").check();
   await page.getByRole("button", { name: "Créer sans documents" }).click();
   await page.waitForURL(/\/dossiers\/[0-9a-f-]+$/);
@@ -1769,7 +1769,7 @@ function fakeMicrophone() {
   // (`python -m tests.fixtures.fake_atexo`), the worker's robot allowed on local addresses.
   const ATEXO = "http://127.0.0.1:8765";
   async function newBid(title) {
-    await page.goto(`${WEB}/dossiers`);
+    await page.goto(`${WEB}/dossiers?nouveau=1`);
     await page.reload();
     await page.getByLabel("Intitulé").fill(title);
     await page.getByRole("button", { name: "Créer", exact: true }).click();
@@ -2360,7 +2360,7 @@ function fakeMicrophone() {
     "quote with an hour line: rate proposed, margin 26,7 %, PDF, sent, accepted, its contract",
   );
   // the dossier waiting for its result is won: its contract in the CRM
-  await page.goto(`${WEB}/dossiers`);
+  await page.goto(`${WEB}/dossiers?filtre=deposes`);
   await page.getByRole("link", { name: media }).first().click();
   await page.getByRole("heading", { name: media }).waitFor();
   await page.getByRole("button", { name: "Marché gagné" }).click();
@@ -4826,6 +4826,79 @@ function fakeMicrophone() {
   await page.goto(`${WEB}/profil`);
   step(
     "signed in again, five screens and the company page read; a closed account is sent to sign-in; a company session is refused",
+  );
+
+  // The list of dossiers (ADR-102): « ⋯ » on a line, the tabs, the search, « Remettre »
+  await page.goto(`${WEB}/dossiers`);
+  await page.getByRole("button", { name: "Nouveau dossier" }).click();
+  await page.getByLabel("Intitulé").fill("Dossier à ranger E2E");
+  await page.getByRole("button", { name: "Créer", exact: true }).click();
+  await page.waitForURL(/\/dossiers\/[0-9a-f-]+$/);
+  await page.goto(`${WEB}/dossiers`);
+  const toSort = page.getByRole("listitem").filter({
+    has: page.getByRole("link", { name: "Dossier à ranger E2E" }),
+  });
+  const onDossier = async (title, action) => {
+    await page.getByRole("button", { name: `Actions sur ${title}` }).click();
+    await page.getByRole("menuitem", { name: action }).click();
+  };
+  const sortDialog = page.getByRole("dialog");
+  await onDossier("Dossier à ranger E2E", "Reporter la date limite");
+  const nextYear = new Date().getUTCFullYear() + 1;
+  await sortDialog
+    .getByLabel("Nouvelle date limite (heure de Paris)")
+    .fill(`${nextYear}-12-15T12:00`);
+  await sortDialog.getByRole("button", { name: "Enregistrer" }).click();
+  await toSort.getByText(`15/12/${nextYear}`).waitFor();
+  await onDossier("Dossier à ranger E2E", "Changer le statut");
+  await sortDialog.getByRole("radio", { name: /^Déposé/ }).check();
+  await sortDialog.getByRole("button", { name: "Enregistrer" }).click();
+  await page
+    .getByText("« Dossier à ranger E2E » est maintenant dans « Déposés ».")
+    .waitFor();
+  await toSort.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: /^Déposés/ }).click();
+  await onDossier("Dossier à ranger E2E", "Archiver");
+  await page.getByText("« Dossier à ranger E2E » est archivé.").waitFor();
+  await page.screenshot({ path: `${S}/dossiers-liste.png`, fullPage: true });
+  await page.getByLabel("Rechercher un dossier").fill("ranger");
+  await page.getByRole("button", { name: "1 dans « Archivés »" }).click();
+  await toSort.getByRole("button", { name: "Remettre" }).click();
+  await toSort.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Effacer la recherche" }).click();
+  await page.getByRole("button", { name: /^Déposés/ }).click();
+  await onDossier("Dossier à ranger E2E", "Supprimer");
+  await sortDialog.getByText("sans retour possible").waitFor();
+  await sortDialog.getByRole("button", { name: "Annuler" }).click();
+  await toSort.waitFor();
+  await onDossier("Dossier à ranger E2E", "Supprimer");
+  await sortDialog
+    .getByRole("button", { name: "Supprimer définitivement" })
+    .click();
+  await page.getByText("« Dossier à ranger E2E » est supprimé.").waitFor();
+  await toSort.waitFor({ state: "detached" });
+  // an attestation, a client: a question first, and what is archived comes back
+  await page.goto(`${WEB}/coffre-fort`);
+  const papers = page.getByRole("button", { name: "Supprimer", exact: true });
+  await papers.first().click();
+  await sortDialog.getByRole("button", { name: "Annuler" }).click();
+  await papers.first().waitFor();
+  await page.goto(`${WEB}/crm/clients`);
+  const lastClient = page
+    .getByRole("listitem")
+    .getByRole("link")
+    .filter({ hasNotText: /^[+\d]/ })
+    .last();
+  const putBackName = (await lastClient.textContent()).trim();
+  await lastClient.click();
+  await page.getByRole("button", { name: "Archiver ce client" }).click();
+  await sortDialog.getByRole("button", { name: "Archiver" }).click();
+  await page.waitForURL(`${WEB}/crm/clients`);
+  await page.getByRole("button", { name: "Archivés", exact: true }).click();
+  await page.getByRole("button", { name: `Remettre ${putBackName}` }).click();
+  await page.getByText("Aucun client archivé.").waitFor();
+  step(
+    "dossiers sorted from their list: postponed, said to be sent, archived, found by the search, put back, deleted after a question; an attestation asks before it goes; an archived client put back",
   );
 
   // 8. Logout

@@ -444,6 +444,7 @@ def build(
             .where(
                 Bid.org_id == org.id,
                 Bid.status == "won",
+                Bid.archived_at.is_(None),
                 ~exists().where(CrmContract.bid_id == Bid.id),
             )
             .order_by(Bid.updated_at.desc())

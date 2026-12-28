@@ -337,7 +337,7 @@ function Row({
           {Number(row.on_order) ? qtyText(row.on_order) : "—"}
         </p>
         <p className="text-sm">
-          {row.state !== "ok" && (
+          {row.state !== "ok" && !p.archived && (
             <Badge tone={stockStateTone(row.state)}>
               {STOCK_STATE_LABELS[row.state]}
               {row.suggested ? ` · ${qtyText(row.suggested)}` : ""}

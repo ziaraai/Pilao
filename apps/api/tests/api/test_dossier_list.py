@@ -87,6 +87,22 @@ def test_a_result_archived_still_counts_but_is_not_awaited(
     assert (results["deposited"], results["won"], results["submitted"]) == (2, 1, 0)
 
 
+def test_a_market_won_then_archived_asks_for_no_contract(
+    make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    c = crm_company(make_client, outbox, db, modules=ALL)
+    bid = new_bid(c, title="Gagné")
+    c.patch(f"/bids/{bid}", json={"status": "won"})
+
+    def asked() -> bool:
+        todo = c.get("/crm/dashboard").json()["todo"]
+        return "won_without_contract" in [t["kind"] for t in todo]
+
+    assert asked()
+    archive(c, bid)
+    assert not asked()
+
+
 def test_another_company_neither_archives_nor_puts_back(
     make_client: Factory, outbox: Outbox
 ) -> None:

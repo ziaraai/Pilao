@@ -256,32 +256,27 @@ function Row({
       </div>
       <div className="col-span-2 min-w-0 @2xl/page:col-span-1">
         <div
-          className="flex items-center gap-2"
           role="img"
           aria-label={`${stands.done} étapes faites sur ${stands.total}`}
+          className="flex w-28 gap-1 py-1"
         >
-          <span className="flex w-24 gap-1">
-            {Array.from({ length: stands.total }, (_, i) => (
-              <span
-                key={i}
-                className={`h-1.5 flex-1 rounded-full ${i < stands.done ? "bg-emerald-500" : "bg-slate-200"}`}
-              />
-            ))}
-          </span>
-          <span className="text-xs text-slate-500">
-            {stands.done}/{stands.total}
-          </span>
+          {Array.from({ length: stands.total }, (_, i) => (
+            <span
+              key={i}
+              className={`h-1.5 flex-1 rounded-full ${i < stands.done ? "bg-emerald-500" : "bg-slate-200"}`}
+            />
+          ))}
         </div>
-        {stands.text && (
-          <p className="mt-1 text-sm text-slate-700">{stands.text}</p>
-        )}
+        {stands.text && <p className="text-sm text-slate-700">{stands.text}</p>}
       </div>
       <div className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 @2xl/page:col-span-1 @2xl/page:block">
         {left && <Badge tone={left.tone}>{left.text}</Badge>}
         <p className="text-xs text-slate-600 @2xl/page:mt-1">
           {bid.deadline_at ? (
             <>
-              <span className="@2xl/page:hidden">Date limite : </span>
+              {!left && (
+                <span className="@2xl/page:hidden">Date limite : </span>
+              )}
               {formatDateTimeShort(bid.deadline_at)}
             </>
           ) : (

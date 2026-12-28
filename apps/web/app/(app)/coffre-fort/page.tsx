@@ -234,6 +234,22 @@ function VaultItem({
     }
   }
 
+  const remove = (
+    <DeleteButton
+      title={`Supprimer « ${vaultTitle(doc)} » ?`}
+      confirmLabel="Supprimer définitivement"
+      onConfirm={async () => {
+        await api(`/vault/${doc.id}`, { method: "DELETE" });
+        onChange();
+      }}
+    >
+      <p>
+        Le fichier est effacé, sans retour possible. Une version plus récente ?
+        Déposez-la : l&apos;ancienne peut rester.
+      </p>
+    </DeleteButton>
+  );
+
   return (
     <Card
       title={vaultTitle(doc)}
@@ -268,19 +284,7 @@ function VaultItem({
             <Button variant="secondary" onClick={() => setEditing(true)}>
               Modifier
             </Button>
-            <DeleteButton
-              title={`Supprimer « ${vaultTitle(doc)} » ?`}
-              confirmLabel="Supprimer définitivement"
-              onConfirm={async () => {
-                await api(`/vault/${doc.id}`, { method: "DELETE" });
-                onChange();
-              }}
-            >
-              <p>
-                Le fichier est effacé, sans retour possible. Une version plus
-                récente ? Déposez-la : l&apos;ancienne peut rester.
-              </p>
-            </DeleteButton>
+            {remove}
           </div>
         </div>
       ) : (
@@ -390,6 +394,8 @@ function VaultItem({
                 Relire
               </Button>
             )}
+            {/* a wrong file can go before it is confirmed */}
+            {!doc.confirmed_at && remove}
           </div>
         </form>
       )}
