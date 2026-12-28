@@ -14,7 +14,7 @@ from app.domain.crm import matches, normalize_name
 from app.domain.crm_billing import round_cents
 from app.domain.page_search import stems
 from app.schemas.assistant import CardOut, ToolOut
-from app.schemas.crm import ContractIn, QuoteCopyIn, StageIn
+from app.schemas.crm import ContractIn, ContractStatus, QuoteCopyIn, StageIn
 from app.schemas.crm_billing import InvoiceOut, MarkSentIn, PaymentIn
 from app.schemas.crm_execution import AgentIn, ProductIn, ProjectIn
 from app.schemas.crm_logistics import (
@@ -422,11 +422,42 @@ def heard(ask: Asker, number: Decimal) -> bool:
 # ---------- the works, the contracts -------------------------------------------------------
 
 
+_CONTRACT_STEPS: dict[str, tuple[ContractStatus, str]] = {
+    "pause": ("paused", "Contrat en pause : ses passages à venir sont retirés."),
+    "resume": ("active", "Contrat repris : ses passages sont replanifiés."),
+    "stop": ("stopped", "Contrat arrêté."),
+}
+CONTRACTS_CLOSED = ToolOut(ok=False, facts={"probleme": "Ce compte ne change pas les contrats."})
+
+
+def _delete_work(ask: Asker, item: SearchItemOut) -> ToolOut:
+    """Made by mistake: the service refuses once someone worked there."""
+    contract = item.kind == "contract"
+    if contract and not ask.prices:
+        return CONTRACTS_CLOSED
+    name = "le contrat" if contract else "le chantier"
+    question = f"Je supprime définitivement {name} « {item.title} » et ses passages prévus ?"
+    waits = sure(ask, item, question, "delete", item.kind)
+    if waits is not None:
+        return waits
+    if contract:
+        crm_contracts.delete_contract(ask.db, ask.user, item.id)
+        return ToolOut(ok=True, facts={"fait": "Contrat supprimé."}, open="/crm/contrats")
+    crm_projects.delete_project(ask.db, ask.user, item.id)
+    return ToolOut(ok=True, facts={"fait": "Chantier supprimé."}, open="/crm/chantiers")
+
+
 def change_work(ask: Asker, args: arg.WorkStep) -> ToolOut:
-    kind: SearchKind = "project" if args.step in ("finish", "cancel") else "contract"
+    if args.step == "delete":
+        named = one_of(ask, args.what, ["project", "contract"])
+        return named if isinstance(named, ToolOut) else _delete_work(ask, named)
+    kind: SearchKind = "project" if args.step in ("finish", "cancel", "reopen") else "contract"
     item = one_of(ask, args.what, [kind])
     if isinstance(item, ToolOut):
         return item
+    if args.step == "reopen":
+        crm_projects.reopen_project(ask.db, ask.user, item.id)
+        return done(ask, kind, item.id, "Chantier rouvert, avec ses dates à venir.")
     if args.step == "finish":
         visits = crm_projects.one_project(ask.db, item.id).visits
         left = sum(v.status == "planned" for v in visits)
@@ -446,21 +477,14 @@ def change_work(ask: Asker, args: arg.WorkStep) -> ToolOut:
         crm_projects.cancel_project(ask.db, ask.user, item.id)
         return done(ask, kind, item.id, "Chantier annulé.")
     if not ask.prices:
-        return ToolOut(ok=False, facts={"probleme": "Ce compte ne change pas les contrats."})
+        return CONTRACTS_CLOSED
     if args.step == "stop":
         question = f"J'arrête le contrat « {item.title} » et je retire ses passages à venir ?"
         waits = sure(ask, item, question, "stop", "contract")
         if waits is not None:
             return waits
-    contract = crm_contracts.get_contract(ask.db, item.id)
-    data = {f: getattr(contract, f) for f in ContractIn.model_fields}
-    data["status"] = {"pause": "paused", "resume": "active", "stop": "stopped"}[args.step]
-    crm_contracts.update_contract(ask.db, ask.user, item.id, ContractIn(**data))
-    text = {
-        "pause": "Contrat en pause : ses passages à venir sont retirés.",
-        "resume": "Contrat repris : ses passages sont replanifiés.",
-        "stop": "Contrat arrêté.",
-    }[args.step]
+    status, text = _CONTRACT_STEPS[args.step]
+    crm_contracts.set_status(ask.db, ask.user, item.id, status)
     return done(ask, kind, item.id, text)
 
 

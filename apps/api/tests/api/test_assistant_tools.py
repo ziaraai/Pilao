@@ -144,7 +144,9 @@ def test_a_list_counts_for_the_model(c: TestClient) -> None:
     assert out["open"] == "/crm/devis?filtre=brouillons&q=dupont"
     today = paris_today().isoformat()
     out = use(c, "list", kind="quote", start=today, end=today)
-    assert out["facts"]["nombre"] == 3 and out["open"] == f"/crm/devis?du={today}&au={today}"
+    assert out["facts"]["nombre"] == 3 and (
+        out["open"] == f"/crm/devis?filtre=tous&du={today}&au={today}"  # it opens on « En cours »
+    )
     empty = use(c, "list", kind="invoice", state="late")
     assert (empty["ok"], empty["facts"]["nombre"]) == (True, 0)
     refused = use(c, "list", kind="quote", state="paid")  # not a state of a quote

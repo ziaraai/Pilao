@@ -362,7 +362,7 @@ def list_invoices(
     start: date | None = None,
     end: date | None = None,
 ) -> InvoicesOut:
-    today = paris_today()
+    today, now = paris_today(), _now()
     invoices = list(db.scalars(select(CrmInvoice).order_by(CrmInvoice.created_at.desc())))
     paid = _paid(db, [i.id for i in invoices])
     clients = {c.id: c for c in db.scalars(select(CrmClient))}
@@ -395,6 +395,8 @@ def list_invoices(
             stats["late_count"] += 1
             stats["late_ttc_cents"] += remaining
         name, _ = _buyer_name(invoice, clients.get(invoice.client_id))
+        if filter_ == "open" and not (state == "draft" or remaining or state == "issued"):
+            continue  # « issued »: a credit note, still to send
         if filter_ == "draft" and state != "draft":
             continue
         if filter_ == "to_collect" and not remaining:
@@ -430,6 +432,7 @@ def list_invoices(
                 total_ht_cents=invoice.total_ht_cents,
                 total_ttc_cents=invoice.total_ttc_cents,
                 remaining_cents=remaining,
+                file_status="error" if stale(invoice, now) else invoice.file_status,
                 created_at=invoice.created_at,
             )
         )

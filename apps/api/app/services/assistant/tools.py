@@ -151,6 +151,7 @@ class _List:
 
     path: str
     states: dict[str, tuple[str, str]]
+    every: str | None = None  # its tab with every line, when it opens on those under way
 
 
 # the tabs of the page « Dossiers »: the other states are over
@@ -164,6 +165,7 @@ _LISTS: dict[str, _List] = {
             "accepted": ("acceptes", "accepté"),
             "lost": ("perdus", "perdu"),
         },
+        "tous",
     ),
     "invoice": _List(
         "/crm/factures",
@@ -173,6 +175,7 @@ _LISTS: dict[str, _List] = {
             "late": ("en-retard", "en retard"),
             "paid": ("payees", "payée"),
         },
+        "toutes",
     ),
     "contract": _List(
         "/crm/contrats",
@@ -181,15 +184,17 @@ _LISTS: dict[str, _List] = {
             "paused": ("en-pause", "en pause"),
             "stopped": ("arretes", "arrêté"),
         },
+        "tous",
     ),
     "project": _List(
         "/crm/chantiers",
         {
-            "planned": ("a-venir", "à venir"),
+            "planned": ("en-cours", "à venir"),
             "in_progress": ("en-cours", "en cours"),
             "done": ("termines", "terminé"),
             "cancelled": ("annules", "annulé"),
         },
+        "tous",
     ),
     "order": _List(
         "/crm/commandes",
@@ -424,14 +429,12 @@ def list_records(ask: Asker, args: arg.Listing) -> ToolOut:
     else:
         href = _address(
             known.path,
-            filtre=known.states[args.state][0] if args.state else None,
+            filtre=known.states[args.state][0] if args.state else known.every,
             q=words,
             # the page « Dossiers » has no dates to choose
             du=args.start.isoformat() if args.start and args.kind != "bid" else None,
             au=args.end.isoformat() if args.end and args.kind != "bid" else None,
         )
-        if args.kind == "contract" and not args.state:
-            href = _address(known.path, filtre="tous", q=words)  # the screen opens on « Actifs »
     return ToolOut(
         ok=True,
         facts={
@@ -1066,7 +1069,8 @@ TOOLS: dict[str, Tool] = {
         _money,
     ),
     "change_work": Tool(
-        "Terminer ou annuler un chantier ; mettre en pause, reprendre ou arrêter un contrat.",
+        "Terminer, annuler ou rouvrir un chantier ; mettre en pause, reprendre ou arrêter un "
+        "contrat ; supprimer l'un ou l'autre, créé par erreur.",
         arg.WorkStep,
         crm_acts.change_work,
         _crm,

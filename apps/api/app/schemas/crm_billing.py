@@ -128,7 +128,8 @@ class BillingSettingsOut(BaseModel):
 
 InvoiceKind = Literal["contract", "quote", "project", "free", "credit"]
 InvoiceStatus = Literal["draft", "issued", "cancelled"]
-InvoiceFilter = Literal["draft", "to_collect", "late", "paid", "all"]
+# open: a draft, an invoice still to collect, a credit note still to send
+InvoiceFilter = Literal["open", "draft", "to_collect", "late", "paid", "all"]
 LineOrigin = Literal["free", "contract", "quote", "deduction", "hours", "product", "credit"]
 PaymentMethod = Literal["transfer", "cheque", "cash", "card", "direct_debit"]
 QuotePart = Literal["advance", "progress", "balance"]
@@ -302,6 +303,7 @@ class InvoiceItemOut(BaseModel):
     total_ht_cents: int
     total_ttc_cents: int
     remaining_cents: int
+    file_status: FileStatus
     created_at: datetime
 
 

@@ -13,7 +13,7 @@ from app.schemas.crm import (
     CrmQuoteOut,
     CrmQuotesOut,
     QuoteCopyIn,
-    QuoteStage,
+    QuoteFilter,
     StageIn,
 )
 from app.schemas.crm_billing import EmailDraftOut, InvoiceMailIn
@@ -39,7 +39,7 @@ Queue = Annotated[JobQueue, Depends(get_job_queue)]
 def list_quotes(
     ctx: CurrentAuth,
     db: ScopedDb,
-    stage: QuoteStage | None = None,
+    stage: QuoteFilter | None = None,
     client_id: uuid.UUID | None = None,
     q: Search = None,
     start: From = None,

@@ -8,7 +8,13 @@ from fastapi import APIRouter, Depends, Response, status
 from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_module
 from app.core.errors import ApiError
 from app.db.models import Bid
-from app.schemas.crm import ContractIn, ContractOut, ContractsOut, ContractStatus
+from app.schemas.crm import (
+    ContractIn,
+    ContractOut,
+    ContractsOut,
+    ContractStatus,
+    ContractStatusIn,
+)
 from app.schemas.crm_search import Search
 from app.services import crm_contracts as svc
 from app.services import crm_quotes
@@ -42,6 +48,21 @@ def update_contract(
     contract_id: uuid.UUID, data: ContractIn, ctx: CurrentAuth, db: ScopedDb
 ) -> ContractOut:
     return svc.update_contract(db, ctx.user, contract_id, data)
+
+
+@router.put("/contracts/{contract_id}/status", dependencies=[PRICES])
+def set_status(
+    contract_id: uuid.UUID, data: ContractStatusIn, ctx: CurrentAuth, db: ScopedDb
+) -> ContractOut:
+    return svc.set_status(db, ctx.user, contract_id, data.status)
+
+
+@router.delete(
+    "/contracts/{contract_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[PRICES]
+)
+def delete_contract(contract_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> Response:
+    svc.delete_contract(db, ctx.user, contract_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

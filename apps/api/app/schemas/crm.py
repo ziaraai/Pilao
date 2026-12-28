@@ -194,6 +194,7 @@ class CompanySearchOut(BaseModel):
 # ---------- quotes (one register with the consultations' quotes) ----------------------------
 
 QuoteStage = Literal["draft", "sent", "accepted", "lost"]
+QuoteFilter = Literal[QuoteStage, "open"]  # open: a draft, or sent and waiting for its answer
 LostReason = Literal["price", "delay", "competitor", "no_follow_up", "other"]
 
 
@@ -377,6 +378,10 @@ class ContractStatsOut(BaseModel):
     visits_month_done: int = 0  # the month's visits (Paris), cancelled ones left out
     visits_month_planned: int = 0
     late_count: int = 0  # contracts with an invoice past its due date
+
+
+class ContractStatusIn(BaseModel):
+    status: ContractStatus
 
 
 class ContractsOut(BaseModel):

@@ -256,8 +256,12 @@ BY_TOOL = {
     "create_project": "POST /crm/projects",
     "change_project": "PUT /crm/projects/{project_id}",
     "change_work": """
+        PUT /crm/contracts/{contract_id}/status
+        DELETE /crm/contracts/{contract_id}
         POST /crm/projects/{project_id}/cancel
         POST /crm/projects/{project_id}/finish
+        POST /crm/projects/{project_id}/reopen
+        DELETE /crm/projects/{project_id}
     """,
     "change_visit": """
         POST /crm/contracts/{contract_id}/visits

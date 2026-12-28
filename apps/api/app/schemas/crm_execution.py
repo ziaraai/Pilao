@@ -236,6 +236,7 @@ class VisitOut(BaseModel):
 # ---------- projects -----------------------------------------------------------------------
 
 ProjectStatus = Literal["planned", "in_progress", "done", "cancelled"]
+ProjectFilter = Literal[ProjectStatus, "open"]  # open: planned or in progress
 
 
 class ProjectIn(BaseModel):

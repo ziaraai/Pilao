@@ -10,9 +10,25 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.db.lookup import by_id
-from app.db.models import AuditLog, Bid, CrmClient, CrmContract, CrmSite, CrmVisit, Quote, User
+from app.db.models import (
+    AuditLog,
+    Bid,
+    CrmClient,
+    CrmContract,
+    CrmInvoice,
+    CrmSite,
+    CrmVisit,
+    Quote,
+    User,
+)
 from app.domain.crm import contract_flags, matches, normalize_name, notice_deadline, term_end
-from app.schemas.crm import ContractIn, ContractOut, ContractsOut, ContractStatsOut
+from app.schemas.crm import (
+    ContractIn,
+    ContractOut,
+    ContractsOut,
+    ContractStatsOut,
+    ContractStatus,
+)
 from app.services import credits, crm_invoices, crm_quotes, crm_visits, numbers, profile_sources
 from app.services.crm_billing_settings import settings_row
 from app.services.crm_clients import ensure_bid_client
@@ -23,6 +39,10 @@ NOT_WON = "Le marché n'est pas encore gagné."
 NOT_ACCEPTED = "Le devis n'est pas accepté."
 NO_CLIENT = "Ce devis n'a pas de client : choisissez-le d'abord."
 BID_SITE = "Lieu d'exécution"
+USED = (
+    "Ce contrat a déjà des passages faits ou une facture émise : arrêtez-le, il quitte les "
+    "contrats actifs et son historique reste."
+)
 
 
 def _today() -> date:
@@ -273,6 +293,38 @@ def update_contract(
     _audit(db, user, "update", contract)
     db.commit()
     return one_contract(db, contract.id)
+
+
+def set_status(
+    db: Session, user: User, contract_id: uuid.UUID, status: ContractStatus
+) -> ContractOut:
+    """« Mettre en pause », « Reprendre », « Arrêter », from the list: nothing else moves."""
+    credits.lock_org(db, user.org_id)
+    contract = get_contract(db, contract_id)
+    if contract.status != status:
+        watched = profile_sources.watch_references(db, work=contract)
+        contract.status = status
+        crm_visits.replan(db, contract, _today())
+        profile_sources.follow_references(db, watched)
+        _audit(db, user, "update", contract)
+        db.commit()
+    return one_contract(db, contract.id)
+
+
+def delete_contract(db: Session, user: User, contract_id: uuid.UUID) -> None:
+    """A contract made by mistake goes, with its planned visits and its draft invoices. Once
+    someone worked there, or an invoice was issued, it is stopped instead."""
+    credits.lock_org(db, user.org_id)
+    contract = get_contract(db, contract_id)
+    invoices = db.scalars(select(CrmInvoice).where(CrmInvoice.contract_id == contract.id)).all()
+    if any(i.status != "draft" for i in invoices) or crm_visits.has_worked(db, contract):
+        raise ApiError(409, "contract_used", USED)
+    for invoice in invoices:
+        crm_invoices.audit(db, user, "delete", invoice)
+        db.delete(invoice)
+    _audit(db, user, "delete", contract)
+    db.delete(contract)
+    db.commit()
 
 
 def _bid_site(db: Session, client: CrmClient, address: str | None) -> uuid.UUID | None:

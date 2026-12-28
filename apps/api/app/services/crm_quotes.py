@@ -69,6 +69,7 @@ USED = "Un contrat, un chantier ou une facture vient de ce devis : il ne se supp
 BAD_SITE = "Cette adresse n'est pas celle de ce client."
 CHANGED = "Le devis {} a changé entre-temps : il n'est pas parti."
 YEAR_WINDOW = timedelta(days=365)
+OPEN = ("draft", "sent")  # still under way: no answer yet
 
 
 def _today() -> date:
@@ -248,7 +249,7 @@ def list_quotes(
         items=[
             i
             for i, row in zip(items, rows, strict=True)
-            if (stage is None or i.stage == stage)
+            if (stage is None or i.stage in (OPEN if stage == "open" else (stage,)))
             and matches(q, [i.number, i.title, i.client_name])
             and within(quote_day(row), start, end)
         ],

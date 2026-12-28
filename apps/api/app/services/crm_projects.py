@@ -5,7 +5,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -13,6 +13,8 @@ from app.db.models import (
     AuditLog,
     Bid,
     CrmClient,
+    CrmInvoice,
+    CrmOrder,
     CrmProject,
     CrmSite,
     CrmVisit,
@@ -22,10 +24,10 @@ from app.db.models import (
 )
 from app.domain.crm import matches, within
 from app.schemas.crm_execution import (
+    ProjectFilter,
     ProjectIn,
     ProjectOut,
     ProjectsOut,
-    ProjectStatus,
     VisitIn,
     VisitOut,
 )
@@ -36,7 +38,11 @@ from app.services.documents import PARIS
 NOT_FOUND = "Chantier introuvable."
 NOT_ACCEPTED = "Le devis doit être accepté."
 NO_CLIENT = "Ce devis n'a pas de client : choisissez-le d'abord."
-CLOSED = "Ce chantier est terminé : rouvrez-en un nouveau pour d'autres dates."
+CLOSED = "Ce chantier est terminé : rouvrez-le pour ajouter une date."
+USED = (
+    "Ce chantier a déjà des passages faits, une facture ou une commande : terminez-le ou "
+    "annulez-le, son historique reste."
+)
 OPEN = ("planned", "in_progress")
 
 
@@ -123,7 +129,7 @@ def one_project(db: Session, project_id: uuid.UUID) -> ProjectOut:
 
 def list_projects(
     db: Session,
-    status: ProjectStatus | None = None,
+    status: ProjectFilter | None = None,
     client_id: uuid.UUID | None = None,
     q: str | None = None,
     start: date | None = None,
@@ -133,7 +139,7 @@ def list_projects(
     those with a visit of the period, the cancelled visits left out."""
     query = select(CrmProject).order_by(CrmProject.created_at.desc())
     if status is not None:
-        query = query.where(CrmProject.status == status)
+        query = query.where(CrmProject.status.in_(OPEN if status == "open" else (status,)))
     if client_id is not None:
         query = query.where(CrmProject.client_id == client_id)
     items = [
@@ -212,7 +218,7 @@ def _close(db: Session, user: User, project_id: uuid.UUID, status: str) -> Proje
     for visit in db.scalars(planned.where(clocked)).all():
         visit.status = "done"
     for visit in db.scalars(planned.where(~clocked)).all():
-        visit.status = "cancelled"
+        visit.status, visit.closed_by_work = "cancelled", True
     _audit(db, user, "finish" if status == "done" else "cancel", project)
     db.commit()
     return one_project(db, project.id)
@@ -224,6 +230,52 @@ def finish_project(db: Session, user: User, project_id: uuid.UUID) -> ProjectOut
 
 def cancel_project(db: Session, user: User, project_id: uuid.UUID) -> ProjectOut:
     return _close(db, user, project_id, "cancelled")
+
+
+def reopen_project(db: Session, user: User, project_id: uuid.UUID) -> ProjectOut:
+    """« Rouvrir »: closed too soon, it takes dates again. The dates to come that its closing
+    cancelled are planned again; those cancelled by hand, or gone by, stay as they are."""
+    project = get_project(db, project_id)
+    if project.status in OPEN:
+        return one_project(db, project.id)
+    begun = crm_visits.has_worked(db, project)
+    project.status = "in_progress" if begun else "planned"
+    closed = select(CrmVisit).where(CrmVisit.project_id == project.id, CrmVisit.closed_by_work)
+    for visit in db.scalars(closed):
+        visit.closed_by_work = False
+        if visit.day >= _now().astimezone(PARIS).date():
+            visit.status = "planned"
+    _audit(db, user, "reopen", project)
+    db.commit()
+    return one_project(db, project.id)
+
+
+def delete_project(db: Session, user: User, project_id: uuid.UUID) -> None:
+    """A work made by mistake goes, with its planned dates. Once someone worked there, or
+    something was invoiced or ordered for it, it is finished or cancelled instead."""
+    credits.lock_org(db, user.org_id)
+    project = get_project(db, project_id)
+    linked = db.scalar(
+        select(
+            or_(
+                exists(
+                    select(CrmInvoice.id).where(
+                        CrmInvoice.org_id == project.org_id, CrmInvoice.project_id == project.id
+                    )
+                ),
+                exists(
+                    select(CrmOrder.id).where(
+                        CrmOrder.org_id == project.org_id, CrmOrder.project_id == project.id
+                    )
+                ),
+            )
+        )
+    )
+    if linked or crm_visits.has_worked(db, project):
+        raise ApiError(409, "project_used", USED)
+    _audit(db, user, "delete", project)
+    db.delete(project)
+    db.commit()
 
 
 def from_quote(db: Session, user: User, quote: Quote) -> tuple[ProjectOut, bool]:

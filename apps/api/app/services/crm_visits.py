@@ -20,6 +20,7 @@ from app.db.models import (
     CrmAgent,
     CrmClient,
     CrmContract,
+    CrmPickLoad,
     CrmProduct,
     CrmProject,
     CrmSite,
@@ -198,6 +199,22 @@ def clear_future(db: Session, contract: CrmContract, today: date) -> int:
         db.delete(row)
     db.flush()
     return len(rows)
+
+
+def has_worked(db: Session, work: CrmContract | CrmProject) -> bool:
+    """Something real was done there: a visit done or clocked, a product used or loaded."""
+    link = CrmVisit.contract_id if isinstance(work, CrmContract) else CrmVisit.project_id
+    real = or_(
+        CrmVisit.status == "done",
+        exists(
+            select(CrmVisitAgent.id).where(
+                CrmVisitAgent.visit_id == CrmVisit.id, CrmVisitAgent.arrived_at.is_not(None)
+            )
+        ),
+        exists(select(CrmUsage.id).where(CrmUsage.visit_id == CrmVisit.id)),
+        exists(select(CrmPickLoad.id).where(CrmPickLoad.visit_id == CrmVisit.id)),
+    )
+    return db.scalar(select(CrmVisit.id).where(link == work.id, real).limit(1)) is not None
 
 
 def replan(db: Session, contract: CrmContract, today: date) -> None:
@@ -588,6 +605,7 @@ def set_status(db: Session, user: User, visit_id: uuid.UUID, status: str) -> Vis
     """« Annuler », « Rétablir » (back to planned), « Marquer fait »."""
     visit = get_visit(db, visit_id)
     visit.status = status
+    visit.closed_by_work = False
     _audit(db, user, f"visit_{status}", visit)
     db.commit()
     return visit_detail(db, visit.id)

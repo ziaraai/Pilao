@@ -804,9 +804,9 @@ class StockChange(Arguments):
 
 class WorkStep(Arguments):
     what: Words = Field(description="Le chantier ou le contrat. " + WHAT)
-    step: Literal["finish", "cancel", "pause", "resume", "stop"] = Field(
-        description="Un chantier : finish (terminé) ou cancel. Un contrat : pause, resume "
-        "(reprendre) ou stop (arrêté)."
+    step: Literal["finish", "cancel", "reopen", "pause", "resume", "stop", "delete"] = Field(
+        description="Un chantier : finish (terminé), cancel ou reopen (rouvrir). Un contrat : "
+        "pause, resume (reprendre) ou stop (arrêté). delete : créé par erreur, à supprimer."
     )
 
 

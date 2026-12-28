@@ -18,6 +18,7 @@ def test_several_of_a_kind_make_one_line() -> None:
     late = [line("invoice_late", f"Facture F-{n}") for n in range(1, 4)]
     [one], more = shortened(late)
     assert (one.title, one.href) == ("3 factures à relancer", "/crm/factures?filtre=en-retard")
+
     assert one.detail == "Facture F-1 ; Facture F-2 ; et 1 de plus"
     assert more == 0
 
@@ -32,3 +33,16 @@ def test_every_reminder_shows() -> None:
     lines, more = shortened([*(line("reminder", str(n)) for n in range(7)), line("urgent")])
     assert len(lines) == 7 and more == 1
     assert shortened([]) == ([], 0)
+
+
+def test_several_lines_open_the_tab_where_they_are() -> None:
+    kinds = {
+        "quote_accepted": "/crm/devis?filtre=acceptes",
+        "quote_refused": "/crm/devis?filtre=perdus",
+        "quote_follow_up": "/crm/devis",  # « En cours », where the list opens
+        "invoice_ready": "/crm/factures?filtre=brouillons",
+        "project_to_invoice": "/crm/chantiers?filtre=termines",
+    }
+    for kind, href in kinds.items():
+        [several], _ = shortened([line(kind), line(kind)])
+        assert several.href == href, kind

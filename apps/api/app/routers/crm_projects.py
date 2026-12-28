@@ -7,10 +7,10 @@ from fastapi import APIRouter, Depends, Response, status
 from app.core.deps import PRICES, CurrentAuth, ScopedDb, require_module
 from app.schemas.crm_execution import (
     ProjectFiguresOut,
+    ProjectFilter,
     ProjectIn,
     ProjectOut,
     ProjectsOut,
-    ProjectStatus,
     VisitIn,
     VisitOut,
 )
@@ -25,7 +25,7 @@ router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(require_mo
 def list_projects(
     _: CurrentAuth,
     db: ScopedDb,
-    status: ProjectStatus | None = None,
+    status: ProjectFilter | None = None,
     client_id: uuid.UUID | None = None,
     q: Search = None,
     start: From = None,
@@ -71,6 +71,17 @@ def finish_project(project_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> Pro
 @router.post("/projects/{project_id}/cancel")
 def cancel_project(project_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> ProjectOut:
     return svc.cancel_project(db, ctx.user, project_id)
+
+
+@router.post("/projects/{project_id}/reopen")
+def reopen_project(project_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> ProjectOut:
+    return svc.reopen_project(db, ctx.user, project_id)
+
+
+@router.delete("/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project(project_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> Response:
+    svc.delete_project(db, ctx.user, project_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

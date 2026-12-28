@@ -15,6 +15,7 @@ from tests.api.crm_helpers import (
     accepted_quote,
     bare_project,
     billing_ready,
+    contract_with_clocked_hours,
     crm_company,
     invoice_client,
     new_agent,
@@ -27,6 +28,7 @@ from tests.api.crm_helpers import (
     ready_invoice,
 )
 from tests.api.test_assistant_tools import ALL, offered, talk, use
+from tests.api.test_crm_contracts import new_contract
 from tests.api.test_crm_quotes import lump, new_quote
 from tests.api.test_exports import FakeConverter
 from tests.api.test_price_right import colleague_of
@@ -243,6 +245,34 @@ def test_a_project_is_cancelled_after_the_yes(c: TestClient, db: Session) -> Non
     project = bare_project(c)
     sure(c, db, "change_work", what="Vitrerie", step="cancel")
     assert c.get(f"/crm/projects/{project}").json()["status"] == "cancelled"
+    assert use(c, "change_work", what="Vitrerie", step="reopen")["ok"]  # nothing is lost
+    assert c.get(f"/crm/projects/{project}").json()["status"] == "planned"
+
+
+def test_what_was_made_by_mistake_goes_after_the_yes(
+    c: TestClient, make_client: Factory, outbox: Outbox, db: Session
+) -> None:
+    project = bare_project(c)
+    question, done = sure(c, db, "change_work", what="Vitrerie", step="delete")
+    assert "définitivement" in question and done["open"] == "/crm/chantiers"
+    assert c.get(f"/crm/projects/{project}").status_code == 404
+
+    contract = new_contract(c, new_client(c, "Dupont SA"))["id"]
+    colleague = colleague_of(c, make_client, outbox, sees_prices=False)
+    assert not use(colleague, "change_work", what="Entretien", step="delete")["ok"]
+    _, done = sure(c, db, "change_work", what="Entretien", step="delete")
+    assert done["open"] == "/crm/contrats"
+    assert c.get(f"/crm/contracts/{contract}").status_code == 404
+
+
+def test_what_already_worked_is_not_deleted(c: TestClient, db: Session) -> None:
+    contract = contract_with_clocked_hours(c, db, 60, 1500)
+    conversation = talk(c)
+    use(c, "change_work", conversation, what="Entretien", step="delete")
+    says(db, conversation)
+    refused = use(c, "change_work", conversation, what="Entretien", step="delete")
+    assert not refused["ok"] and "arrêtez-le" in refused["facts"]["probleme"], refused
+    assert c.get(f"/crm/contracts/{contract}").status_code == 200
 
 
 def test_a_contract_is_made_paused_resumed_and_stopped(c: TestClient, db: Session) -> None:

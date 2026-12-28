@@ -202,6 +202,10 @@ class CrmVisit(IdMixin, TimestampMixin, OrgScoped, Base):
     edited: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    # cancelled because its work was finished or cancelled: « Rouvrir » takes it back
+    closed_by_work: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     office_note: Mapped[str | None] = mapped_column(Text)
     agent_note: Mapped[str | None] = mapped_column(Text)
 
