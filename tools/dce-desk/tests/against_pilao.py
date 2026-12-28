@@ -47,7 +47,17 @@ async def main(address: str, wanted: str) -> None:
         settings.address, settings.key = address, os.environ["PILAO_DCE_KEY"]
         async with Browser(Path(folder) / "profile", PATH, headless=True) as browser:
             robots = Robots(httpx.AsyncClient(trust_env=False))
-            desk = Desk(browser, settings, Path(folder) / "DCE", Diverted, robots, 0.2, 1.5)
+            desk = Desk(
+                browser,
+                settings,
+                Path(folder) / "DCE",
+                Diverted,
+                robots,
+                0.2,
+                1.5,
+                rest=0.2,
+                between=1,
+            )
             running = asyncio.create_task(desk.run())
             async with asyncio.timeout(60):
                 while not desk.notices:
@@ -63,9 +73,8 @@ async def main(address: str, wanted: str) -> None:
                         await browser.page.press("#texteCaptcha", "Enter")
                 while desk.outbox.waiting:
                     await asyncio.sleep(0.2)
-            for parcel in desk.outbox.parcels:
-                files = len(parcel.files())
-                print(f"{parcel.state} · {files} · {parcel.title} · {parcel.problem or ''}")
+            for p in desk.outbox.parcels:
+                print(f"{p.state} · {p.title} · {p.holds} · {p.unseen or p.problem or ''}")
             desk.close()
             await running
 
