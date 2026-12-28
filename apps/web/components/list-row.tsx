@@ -21,11 +21,6 @@ const WIDE = {
     row: "@[60rem]/page:items-center @[60rem]/page:pr-3",
     menu: "@[60rem]/page:static",
   },
-  "64rem": {
-    head: "@5xl/page:grid",
-    row: "@5xl/page:items-center @5xl/page:pr-3",
-    menu: "@5xl/page:static",
-  },
 } as const;
 export type Wide = keyof typeof WIDE;
 

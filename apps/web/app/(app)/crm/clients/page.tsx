@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { RestoreButton } from "@/components/crm/archives";
 import { ClientForm } from "@/components/crm/client-form";
 import { useSeesPrices } from "@/components/prices-only";
 import { ExcelImport, TemplateLink } from "@/components/profile/excel-import";
@@ -21,9 +22,9 @@ import { useApi } from "@/lib/hooks";
 import type { CrmClientItem } from "@/lib/types";
 
 const GRID =
-  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_7rem_8rem_4rem_4.5rem_7rem_7rem_7rem_2.5rem]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[minmax(0,1fr)_9rem_6rem_7.5rem_7rem_7rem_2.5rem]";
 const GRID_WITHOUT_PRICES =
-  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_10rem_10rem_7rem_7rem_2.5rem]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[minmax(0,1fr)_14rem_10rem_2.5rem]";
 
 /** The panel open on arrival: the CRM's first steps link to « nouveau » and « importer ». */
 function panelFrom(params: URLSearchParams): "none" | "new" | "import" {
@@ -138,12 +139,10 @@ function Clients() {
           icon="clients"
           flush
         >
-          <ListHead grid={grid} wide="64rem">
+          <ListHead grid={grid} wide="58rem">
             <span>Client</span>
-            <span>Ville</span>
-            <span>Téléphone</span>
-            <span className="text-right">Devis en cours</span>
-            <span className="text-right">Contrats actifs</span>
+            <span>Ville et téléphone</span>
+            <span>En cours</span>
             {seesPrices && (
               <>
                 <span className="text-right">Signé HT</span>
@@ -157,7 +156,7 @@ function Clients() {
               <ListRow
                 key={c.id}
                 grid={grid}
-                wide="64rem"
+                wide="58rem"
                 menu={
                   <ClientMenu
                     client={c}
@@ -175,45 +174,64 @@ function Clients() {
                   <p className="text-xs text-slate-600">
                     {KIND_LABELS[c.kind]}
                   </p>
+                  {archived && (
+                    <RowOwn>
+                      <RestoreButton
+                        path={`/crm/clients/${c.id}`}
+                        name={c.name}
+                        onRestored={() => {
+                          clients.reload();
+                          notify({
+                            text: `« ${c.name} » est de nouveau dans vos clients.`,
+                          });
+                        }}
+                      />
+                    </RowOwn>
+                  )}
                 </div>
-                <p className="text-sm text-slate-800">{c.city ?? "—"}</p>
-                <p className="text-sm text-slate-800">
-                  {c.phone ? (
+                <div className="text-sm text-slate-800">
+                  {c.city && <p className="truncate">{c.city}</p>}
+                  {c.phone && (
                     <RowOwn>
                       <a href={`tel:${c.phone}`} className="underline">
                         {c.phone}
                       </a>
                     </RowOwn>
-                  ) : (
-                    "—"
                   )}
-                </p>
-                <p className="text-sm text-slate-800 @5xl/page:text-right">
-                  <span className="@5xl/page:hidden">Devis en cours : </span>
-                  {c.open_quotes}
-                </p>
-                <p className="text-sm text-slate-800 @5xl/page:text-right">
-                  <span className="@5xl/page:hidden">Contrats actifs : </span>
-                  {c.active_contracts}
-                </p>
+                  {!c.city && !c.phone && "—"}
+                </div>
+                <div className="text-sm text-slate-800">
+                  {c.open_quotes > 0 && <p>{c.open_quotes} devis</p>}
+                  {c.active_contracts > 0 && (
+                    <p>
+                      {c.active_contracts} contrat
+                      {c.active_contracts > 1 ? "s" : ""}
+                    </p>
+                  )}
+                  {!c.open_quotes && !c.active_contracts && (
+                    <>
+                      <span className="@[58rem]/page:hidden">En cours : </span>—
+                    </>
+                  )}
+                </div>
                 {seesPrices && (
                   <>
-                    <p className="text-sm font-semibold text-slate-900 @5xl/page:text-right">
-                      <span className="font-normal @5xl/page:hidden">
+                    <p className="text-sm font-semibold text-slate-900 @[58rem]/page:text-right">
+                      <span className="font-normal @[58rem]/page:hidden">
                         Signé HT :{" "}
                       </span>
                       {formatCents(c.signed_ht_cents)}
                     </p>
-                    <p className="text-sm text-slate-800 @5xl/page:text-right">
-                      <span className="@5xl/page:hidden">
+                    <p className="text-sm text-slate-800 @[58rem]/page:text-right">
+                      <span className="@[58rem]/page:hidden">
                         Facturé sur 12 mois :{" "}
                       </span>
                       {formatCents(c.invoiced_12m_ht_cents)}
                     </p>
                     <p
-                      className={`text-sm @5xl/page:text-right ${c.to_collect_ttc_cents ? "font-semibold text-slate-900" : "text-slate-800"}`}
+                      className={`text-sm @[58rem]/page:text-right ${c.to_collect_ttc_cents ? "font-semibold text-slate-900" : "text-slate-800"}`}
                     >
-                      <span className="font-normal @5xl/page:hidden">
+                      <span className="font-normal @[58rem]/page:hidden">
                         À encaisser :{" "}
                       </span>
                       {c.to_collect_ttc_cents

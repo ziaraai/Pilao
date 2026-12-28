@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 
 import { StatTile } from "@/components/blocks";
+import { RestoreButton } from "@/components/crm/archives";
 import {
   ListFilterBar,
   NothingFound,
@@ -19,7 +20,7 @@ import {
 } from "@/components/crm/stock-forms";
 import { ProfileLines } from "@/components/crm/profile-lines";
 import { useSeesPrices } from "@/components/prices-only";
-import { ListHead, ListRow, RowTitle } from "@/components/list-row";
+import { ListHead, ListRow, RowOwn, RowTitle } from "@/components/list-row";
 import { type Notify, useNotice } from "@/components/notice";
 import { type MenuItem, RowMenu } from "@/components/row-menu";
 import {
@@ -307,7 +308,7 @@ function Row({
   const p = row.product;
   const equipment = p.kind === "equipment";
   const negative = Number(p.stock_qty) < 0;
-  const { archive, restore } = useMenu({ onChanged: onDone, onNotice });
+  const { archive } = useMenu({ onChanged: onDone, onNotice });
   const path = `/crm/products/${p.id}`;
   const moves: MenuItem = {
     label: "Voir les mouvements",
@@ -315,15 +316,7 @@ function Row({
     onSelect: () => onToggle("moves"),
   };
   const items: MenuItem[] = p.archived
-    ? [
-        moves,
-        {
-          label: "Remettre",
-          icon: "restore",
-          onSelect: () =>
-            restore(path, `« ${p.name} » est de nouveau en stock.`),
-        },
-      ]
+    ? [moves]
     : [
         {
           label: "Modifier",
@@ -419,15 +412,26 @@ function Row({
         <span className="@[58rem]/page:hidden">En commande : </span>
         {Number(row.on_order) ? qtyText(row.on_order) : "—"}
       </p>
-      <p className="text-sm">
+      <div className="text-sm">
         {row.state !== "ok" && !p.archived && (
           <Badge tone={stockStateTone(row.state)}>
             {STOCK_STATE_LABELS[row.state]}
             {row.suggested ? ` · ${qtyText(row.suggested)}` : ""}
           </Badge>
         )}
-        {p.archived && <Badge>Archivé</Badge>}
-      </p>
+        {p.archived && (
+          <RowOwn>
+            <RestoreButton
+              path={path}
+              name={p.name}
+              onRestored={() => {
+                onDone();
+                onNotice({ text: `« ${p.name} » est de nouveau en stock.` });
+              }}
+            />
+          </RowOwn>
+        )}
+      </div>
     </ListRow>
   );
 }

@@ -8,6 +8,7 @@ import {
   formatCents,
   formatDate,
   formatDateTimeShort,
+  formatDay,
   formatDuration,
   formatEuros,
   fromParisInput,
@@ -46,6 +47,11 @@ describe("money", () => {
 describe("dates in Paris time", () => {
   it("keeps calendar days as they are", () => {
     expect(formatDate("2027-04-15")).toBe("15 avril 2027");
+  });
+  it("writes a day on one line for a list", () => {
+    expect(formatDay("2027-01-05")).toBe("05/01/2027");
+    expect(formatDay("2026-12-31T23:30:00Z")).toBe("01/01/2027");
+    expect(formatDay(null)).toBe("—");
   });
   it("writes a short date and time, as the public platforms do", () => {
     expect(formatDateTimeShort("2026-11-24T11:00:00Z")).toBe(

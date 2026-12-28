@@ -1741,8 +1741,11 @@ function fakeMicrophone() {
   await page.reload();
   const row = page.getByRole("listitem", { name: colleague });
   await row.getByText("Actif").waitFor();
-  page.once("dialog", (d) => d.accept());
   await row.getByRole("button", { name: "Retirer" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Retirer l'accès" })
+    .click();
   await page.getByText(`Accès de ${colleague} retiré.`).waitFor();
   await second.reload();
   await second.waitForURL(/\/connexion/);
@@ -2414,7 +2417,9 @@ function fakeMicrophone() {
   await page.fill("#agent-new-qualification", "Agent de propreté");
   await page.selectOption("#agent-new-contract", "cdi");
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
-  await page.getByRole("button", { name: "Créer le lien" }).click();
+  await page
+    .getByRole("button", { name: "Créer le lien", exact: true })
+    .click();
   const agentLink = page.locator("p.font-mono");
   await agentLink.waitFor();
   const agentUrl = (await agentLink.innerText()).trim();
@@ -2983,8 +2988,11 @@ function fakeMicrophone() {
   await page
     .getByRole("heading", { name: "Brouillon de commande — Hygiène Pro" })
     .waitFor();
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Passer la commande" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Passer la commande" })
+    .click();
   const orderYear = new Intl.DateTimeFormat("fr-FR", {
     timeZone: "Europe/Paris",
     year: "numeric",
@@ -3055,7 +3063,8 @@ function fakeMicrophone() {
     .locator("li", { hasText: "Savon 5 l" })
     .filter({ visible: true })
     .first();
-  await soapRow.getByRole("button", { name: "Modifier" }).click();
+  await page.getByRole("button", { name: "Actions sur Savon 5 l" }).click();
+  await page.getByRole("menuitem", { name: "Modifier" }).click();
   await soapRow.getByText("Pour vos appels d'offres (facultatif)").click();
   await soapRow.getByLabel("Marque").fill("Tork");
   await soapRow.getByLabel("Norme ou écolabel").fill("Ecolabel européen");
@@ -3353,7 +3362,11 @@ function fakeMicrophone() {
   await readBlind(`${WEB}/crm/equipe?onglet=heures`, "heures");
   await readBlind(`${WEB}/crm/stock`, "stock");
   // an article changed without its cost: the cost is kept for those who see it
-  await blind.getByRole("button", { name: "Modifier" }).first().click();
+  await blind
+    .getByRole("button", { name: /^Actions sur / })
+    .first()
+    .click();
+  await blind.getByRole("menuitem", { name: "Modifier" }).click();
   await blind.getByLabel("Rangement").fill("B7");
   if (await blind.getByLabel(/^Coût unitaire/).count())
     throw new Error("the article's cost is shown to a blind account");
@@ -3394,7 +3407,7 @@ function fakeMicrophone() {
   await page.getByLabel(`${blindEmail} voit les prix`).click();
   await page.getByText(`${blindEmail} voit maintenant les prix.`).waitFor();
   current = blind;
-  await blind.goto(`${WEB}/crm/devis`);
+  await blind.goto(`${WEB}/crm/devis?filtre=tous`);
   await blind.getByText(clientName).first().waitFor();
   await blindContext.close();
   current = page;
@@ -4588,9 +4601,12 @@ function fakeMicrophone() {
     fullPage: true,
   });
   // one file taken away, one opened, then the DCE is given to the companies
-  admin.once("dialog", (d) => d.accept());
   await hand
     .getByRole("button", { name: "Supprimer Plan du port.pdf" })
+    .click();
+  await admin
+    .getByRole("dialog")
+    .getByRole("button", { name: "Supprimer le fichier" })
     .click();
   await hand.getByText("Plans (1)").waitFor({ state: "detached" });
   const [piece] = await Promise.all([
@@ -4891,14 +4907,134 @@ function fakeMicrophone() {
     .last();
   const putBackName = (await lastClient.textContent()).trim();
   await lastClient.click();
-  await page.getByRole("button", { name: "Archiver ce client" }).click();
-  await sortDialog.getByRole("button", { name: "Archiver" }).click();
-  await page.waitForURL(`${WEB}/crm/clients`);
+  await page.getByRole("button", { name: /^Actions sur / }).click();
+  await page.getByRole("menuitem", { name: "Archiver" }).click();
+  await page.getByText(/^Client archivé le /).waitFor();
+  await page.goto(`${WEB}/crm/clients`);
   await page.getByRole("button", { name: "Archivés", exact: true }).click();
   await page.getByRole("button", { name: `Remettre ${putBackName}` }).click();
   await page.getByText("Aucun client archivé.").waitFor();
   step(
     "dossiers sorted from their list: postponed, said to be sent, archived, found by the search, put back, deleted after a question; an attestation asks before it goes; an archived client put back",
+  );
+
+  // 7 octies. The same « ⋯ » in the lists of the CRM (ADR-103): what each line allows, a window
+  // of Pilao before what is lost, « Annuler » after what can be taken back.
+  const onLine = async (what, action) => {
+    await page.getByRole("button", { name: `Actions sur ${what}` }).click();
+    await page.getByRole("menuitem", { name: action, exact: true }).click();
+  };
+  const says = (text) => page.getByRole("status").getByText(text);
+  await page.goto(`${WEB}/crm/devis?filtre=acceptes`);
+  const signedQuote = (
+    await page
+      .getByRole("button", { name: /^Actions sur le devis / })
+      .first()
+      .getAttribute("aria-label")
+  ).replace("Actions sur ", "");
+  await onLine(signedQuote, "Copier en brouillon");
+  await page.waitForURL(/\/crm\/devis\/[0-9a-f-]+$/);
+  const copyNumber = (
+    await page.getByRole("heading", { level: 1 }).innerText()
+  ).replace(/^.*n° /, "");
+  await page.goto(`${WEB}/crm/devis`);
+  await onLine(`le devis ${copyNumber}`, "Marquer comme envoyé");
+  await says(`Le devis ${copyNumber} est marqué comme envoyé.`).waitFor();
+  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  const copyLine = page.getByRole("listitem").filter({
+    has: page.getByRole("link", { name: copyNumber, exact: true }),
+  });
+  await copyLine.getByText("Brouillon", { exact: true }).waitFor();
+  await onLine(`le devis ${copyNumber}`, "Perdu ou sans suite");
+  if (
+    await sortDialog
+      .getByRole("button", { name: "Marquer comme perdu" })
+      .isEnabled()
+  )
+    throw new Error("a quote is lost without its reason");
+  await sortDialog.getByRole("button", { name: "Annuler" }).click();
+  await onLine(`le devis ${copyNumber}`, "Supprimer");
+  await page.screenshot({ path: `${S}/crm-menu-question.png` });
+  await sortDialog
+    .getByRole("button", { name: "Supprimer le brouillon" })
+    .click();
+  await says(`Le brouillon ${copyNumber} est supprimé.`).waitFor();
+  await copyLine.waitFor({ state: "detached" });
+  // a contract: paused then taken back; one that has served is stopped, never deleted
+  await page.goto(`${WEB}/crm/contrats`);
+  const served = (
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: clientName })
+      .getByRole("button", { name: /^Actions sur le contrat / })
+      .last()
+      .getAttribute("aria-label")
+  ).replace("Actions sur ", "");
+  await onLine(served, "Mettre en pause");
+  const contractLine = page.getByRole("listitem").filter({
+    has: page.getByRole("button", { name: `Actions sur ${served}` }),
+  });
+  await contractLine.waitFor({ state: "detached" });
+  await page
+    .getByRole("status")
+    .getByRole("button", { name: "Annuler" })
+    .click();
+  await contractLine.waitFor();
+  await onLine(served, "Supprimer");
+  await sortDialog
+    .getByRole("button", { name: "Supprimer définitivement" })
+    .click();
+  await sortDialog.getByRole("alert").waitFor();
+  await sortDialog.getByRole("button", { name: "Annuler" }).click();
+  // a work finished leaves « En cours », and opens again
+  await page.goto(`${WEB}/crm/chantiers`);
+  const work = "Entretien des parties communes";
+  await onLine(work, "Terminer le chantier");
+  await sortDialog
+    .getByRole("button", { name: "Terminer le chantier" })
+    .click();
+  await page.getByRole("button", { name: "Terminés", exact: true }).click();
+  await onLine(work, "Rouvrir le chantier");
+  await page.getByRole("button", { name: "En cours", exact: true }).click();
+  await page.getByRole("link", { name: work }).waitFor();
+  // a supplier archived, « Annuler »; the name of an article opens it to be changed
+  await page.goto(`${WEB}/crm/commandes?onglet=fournisseurs`);
+  await onLine("Gants du Rhône", "Archiver");
+  await says(/« Gants du Rhône » est archivé/).waitFor();
+  await page
+    .getByRole("status")
+    .getByRole("button", { name: "Annuler" })
+    .click();
+  await page
+    .getByRole("button", { name: "Actions sur Gants du Rhône" })
+    .waitFor();
+  await page.goto(`${WEB}/crm/stock`);
+  await page.getByRole("button", { name: "Savon 5 l", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Enregistrer", exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Savon 5 l", exact: true }).click();
+  // on a phone the menu stays whole on the screen
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${WEB}/crm/factures?filtre=toutes`);
+  await page
+    .getByRole("button", { name: /^Actions sur F-/ })
+    .last()
+    .click();
+  await page.getByRole("menu").waitFor();
+  const phoneMenu = await page.getByRole("menu").boundingBox();
+  if (
+    phoneMenu.x < 0 ||
+    phoneMenu.x + phoneMenu.width > 390 ||
+    phoneMenu.y < 0 ||
+    phoneMenu.y + phoneMenu.height > 844
+  )
+    throw new Error(`the menu leaves the screen: ${JSON.stringify(phoneMenu)}`);
+  await page.screenshot({ path: `${S}/crm-menu-ligne-telephone.png` });
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  step(
+    "the same « ⋯ » in the CRM's lists: a quote copied, sent and taken back, deleted after a question; a contract paused and taken back, not deleted once it served; a work finished and opened again; a supplier put back; whole on a phone",
   );
 
   // 8. Logout

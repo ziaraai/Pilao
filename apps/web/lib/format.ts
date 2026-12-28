@@ -115,6 +115,14 @@ export function formatDate(iso: string | null | undefined): string {
   }).format(new Date(iso));
 }
 
+/** "28/12/2026": one line in the column of a list. */
+export function formatDay(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const plain = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (plain) return `${plain[3]}/${plain[2]}/${plain[1]}`;
+  return formatDateTimeShort(iso).slice(0, 10);
+}
+
 /** Value for <input type="datetime-local"> in Paris time, and back to an ISO instant. */
 export function toParisInput(iso: string | null | undefined): string {
   if (!iso) return "";

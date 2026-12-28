@@ -20,15 +20,15 @@ import { useNotice } from "@/components/notice";
 import { useSeesPrices } from "@/components/prices-only";
 import { Alert, Card, Loading, PageTitle } from "@/components/ui";
 import { CONTRACT_FILTERS, contractsPath, frequencyText } from "@/lib/crm";
-import { formatCents, formatDate } from "@/lib/format";
+import { formatCents, formatDay } from "@/lib/format";
 import { parisToday } from "@/lib/crm-execution";
 import { useApi } from "@/lib/hooks";
 import type { CrmContracts } from "@/lib/types";
 
 const GRID =
-  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_8rem_6rem_6rem_8rem_2.5rem]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1.4fr)_minmax(0,1fr)_7rem_4.5rem_5.5rem_7rem_2.5rem]";
 const GRID_WITHOUT_PRICES =
-  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_6rem_8rem_2.5rem]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1.4fr)_minmax(0,1fr)_4.5rem_5.5rem_7rem_2.5rem]";
 
 export default function ContractsPage() {
   return (
@@ -214,7 +214,7 @@ function Contracts() {
                 </p>
                 <p className="text-sm text-slate-800">
                   <span className="@[58rem]/page:hidden">Échéance : </span>
-                  {formatDate(c.term_end)}
+                  {formatDay(c.term_end)}
                 </p>
                 <div className="flex flex-wrap gap-1">
                   <ContractStatusBadge status={c.status} />

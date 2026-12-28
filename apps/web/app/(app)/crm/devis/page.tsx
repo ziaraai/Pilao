@@ -15,12 +15,12 @@ import { ListHead, ListRow, RowOwn, RowTitle } from "@/components/list-row";
 import { useNotice } from "@/components/notice";
 import { Alert, buttonClass, Card, Loading, PageTitle } from "@/components/ui";
 import { QUOTE_FILTERS, marginText, percent, quotesPath } from "@/lib/crm";
-import { formatCents, formatDate } from "@/lib/format";
+import { formatCents, formatDay } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { CrmQuote, CrmQuotes, QuoteImport } from "@/lib/types";
 
 const GRID =
-  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_6rem_9rem_2.5rem]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[10rem_minmax(0,1fr)_7.5rem_6.5rem_6rem_8rem_2.5rem]";
 
 /** The amount of a quote: its total, else « prix unitaires » (a price file without totals). */
 function amount(q: CrmQuote): string {
@@ -40,7 +40,10 @@ export default function QuotesPage() {
 function Quotes() {
   const [filters, setFilters] = useListFilters(QUOTE_FILTERS, "en-cours");
   const [notify, notice] = useNotice();
-  const quotes = useApi<CrmQuotes>(quotesPath(filters));
+  const quotes = useApi<CrmQuotes>(
+    quotesPath(filters),
+    (d) => d.items.some((q) => q.status === "drafting"), // its PDF, on its way
+  );
   const waiting = useApi<QuoteImport[]>("/crm/quote-imports");
   const toCheck = waiting.data?.length ?? 0;
   const stats = quotes.data?.stats;
@@ -141,8 +144,7 @@ function Quotes() {
           <ListHead grid={GRID} wide="58rem">
             <span>Numéro</span>
             <span>Client et objet</span>
-            <span>Date</span>
-            <span>Valable jusqu&apos;au</span>
+            <span>Date et validité</span>
             <span className="text-right">Montant HT</span>
             <span className="text-right">Marge</span>
             <span>Étape</span>
@@ -180,16 +182,21 @@ function Quotes() {
                     </RowOwn>
                   )}
                 </div>
-                <p className="text-sm text-slate-800">
-                  <span className="@[58rem]/page:hidden">Fait le </span>
-                  {formatDate(q.issued_on)}
-                </p>
-                <p className="text-sm text-slate-800">
-                  <span className="@[58rem]/page:hidden">
-                    Valable jusqu&apos;au{" "}
-                  </span>
-                  {formatDate(q.valid_until)}
-                </p>
+                <div className="text-sm text-slate-800">
+                  {q.issued_on ? (
+                    <>
+                      <p>
+                        <span className="@[58rem]/page:hidden">Fait le </span>
+                        {formatDay(q.issued_on)}
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        jusqu&apos;au {formatDay(q.valid_until)}
+                      </p>
+                    </>
+                  ) : (
+                    "—"
+                  )}
+                </div>
                 <p className="text-sm font-semibold text-slate-900 @[58rem]/page:text-right">
                   {amount(q)}
                 </p>

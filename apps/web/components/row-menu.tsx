@@ -42,16 +42,22 @@ export function RowMenu({
     if (!open) return;
     list.current?.querySelector("button")?.focus({ preventScroll: true });
     const shut = () => setPlace(null);
+    // a page that ends its scroll under the finger does not shut the menu just opened
+    const from = button.current!.getBoundingClientRect().top;
+    const moved = () => {
+      const top = button.current?.getBoundingClientRect().top ?? 0;
+      if (Math.abs(top - from) > 4) shut();
+    };
     const away = (e: Event) => {
       const at = e.target as Node;
       if (!list.current?.contains(at) && !button.current?.contains(at)) shut();
     };
     document.addEventListener("pointerdown", away);
-    window.addEventListener("scroll", shut, true);
+    window.addEventListener("scroll", moved, true);
     window.addEventListener("resize", shut);
     return () => {
       document.removeEventListener("pointerdown", away);
-      window.removeEventListener("scroll", shut, true);
+      window.removeEventListener("scroll", moved, true);
       window.removeEventListener("resize", shut);
     };
   }, [open]);

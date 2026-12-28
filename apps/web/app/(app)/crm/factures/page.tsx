@@ -16,13 +16,13 @@ import { useNotice } from "@/components/notice";
 import { Alert, Card, Field, Input, Loading, PageTitle } from "@/components/ui";
 import { API_URL } from "@/lib/api";
 import { parisToday } from "@/lib/crm-execution";
-import { formatCents, formatDate } from "@/lib/format";
+import { formatCents, formatDay } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { INVOICE_FILTERS, invoicesPath } from "@/lib/invoices";
 import type { Invoices } from "@/lib/types";
 
 const GRID =
-  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_7rem_8rem_2.5rem]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_8.5rem_7rem_7rem_7.5rem_2.5rem]";
 
 function AccountingExport() {
   const today = parisToday();
@@ -88,7 +88,10 @@ function InvoicesList() {
   const [filters, setFilters] = useListFilters(INVOICE_FILTERS, "en-cours");
   const [notify, notice] = useNotice();
   const path = invoicesPath(filters);
-  const invoices = useApi<Invoices>(path);
+  const invoices = useApi<Invoices>(
+    path,
+    (d) => d.items.some((i) => i.file_status === "making"), // its PDF, on its way
+  );
   const stats = invoices.data?.stats;
 
   return (
@@ -181,8 +184,7 @@ function InvoicesList() {
           <ListHead grid={GRID} wide="58rem">
             <span>Numéro</span>
             <span>Client et objet</span>
-            <span>Date</span>
-            <span>Échéance</span>
+            <span>Date et échéance</span>
             <span className="text-right">TTC</span>
             <span className="text-right">Reste à payer</span>
             <span>État</span>
@@ -210,18 +212,27 @@ function InvoicesList() {
                   </p>
                   <p className="truncate text-sm text-slate-700">{i.title}</p>
                 </div>
-                <span className="text-sm text-slate-700">
-                  {i.issued_on ? formatDate(i.issued_on) : "—"}
-                </span>
-                <span
-                  className={`text-sm ${i.late ? "font-semibold text-red-700" : "text-slate-700"}`}
-                >
-                  {i.due_on ? formatDate(i.due_on) : "—"}
-                </span>
+                <div className="text-sm text-slate-800">
+                  <p>
+                    <span className="@[58rem]/page:hidden">Faite le </span>
+                    {formatDay(i.issued_on)}
+                  </p>
+                  {i.due_on && (
+                    <p
+                      className={`text-xs ${i.late ? "font-semibold text-red-700" : "text-slate-600"}`}
+                    >
+                      échéance {formatDay(i.due_on)}
+                    </p>
+                  )}
+                </div>
                 <span className="text-sm @[58rem]/page:text-right">
+                  <span className="@[58rem]/page:hidden">TTC : </span>
                   {formatCents(i.total_ttc_cents)}
                 </span>
                 <span className="text-sm font-semibold @[58rem]/page:text-right">
+                  <span className="font-normal @[58rem]/page:hidden">
+                    Reste à payer :{" "}
+                  </span>
                   {i.remaining_cents ? formatCents(i.remaining_cents) : "—"}
                 </span>
                 <span>

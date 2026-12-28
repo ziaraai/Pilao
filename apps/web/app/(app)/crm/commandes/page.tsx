@@ -31,15 +31,15 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { parisToday } from "@/lib/crm-execution";
-import { formatCents, formatDate } from "@/lib/format";
+import { formatCents, formatDay } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { ORDER_FILTERS, ordersPath } from "@/lib/logistics";
 import type { CrmOrder, CrmSupplier, PreparedOrders } from "@/lib/types";
 
 const GRID =
-  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_7.5rem_7rem_6rem_8rem_2.5rem]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_8.5rem_6.5rem_7rem_8rem_2.5rem]";
 const SUPPLIER_GRID =
-  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_5rem_6rem_2.5rem]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_5rem_6rem_2.5rem]";
 
 export default function OrdersPage() {
   return (
@@ -97,7 +97,10 @@ function Orders() {
 
 function OrderList({ notify }: { notify: Notify }) {
   const [filters, setFilters] = useListFilters(ORDER_FILTERS, "en-cours");
-  const orders = useApi<CrmOrder[]>(ordersPath(filters));
+  const orders = useApi<CrmOrder[]>(
+    ordersPath(filters),
+    (d) => d.some((o) => o.file_status === "making"), // its PDF, on its way
+  );
   const all = useApi<CrmOrder[]>("/crm/orders");
   const [creating, setCreating] = useState(false);
   const prepare = useAction();
@@ -181,12 +184,10 @@ function OrderList({ notify }: { notify: Notify }) {
           icon="orders"
           flush
         >
-          <ListHead grid={GRID} wide="64rem">
+          <ListHead grid={GRID} wide="58rem">
             <span>Numéro</span>
-            <span>Fournisseur</span>
-            <span>Destination</span>
-            <span>Commandée</span>
-            <span>Attendue</span>
+            <span>Fournisseur et destination</span>
+            <span>Commandée, attendue</span>
             <span>Lignes reçues</span>
             <span className="text-right">Montant HT</span>
             <span>État</span>
@@ -199,7 +200,7 @@ function OrderList({ notify }: { notify: Notify }) {
                 <ListRow
                   key={o.id}
                   grid={GRID}
-                  wide="64rem"
+                  wide="58rem"
                   menu={
                     <OrderMenu order={o} onChanged={reload} onNotice={notify} />
                   }
@@ -207,18 +208,20 @@ function OrderList({ notify }: { notify: Notify }) {
                   <RowTitle href={`/crm/commandes/${o.id}`}>
                     {o.number ?? "Brouillon"}
                   </RowTitle>
-                  <span className="truncate text-sm font-semibold text-slate-900">
-                    {o.supplier.name}
-                  </span>
-                  <span className="truncate text-sm text-slate-700">
-                    {o.destination === "depot"
-                      ? "Dépôt"
-                      : `Chantier · ${o.project?.title ?? ""}`}
-                  </span>
-                  <span className="text-sm text-slate-700">
-                    {o.ordered_on ? formatDate(o.ordered_on) : "—"}
-                  </span>
-                  <ExpectedText order={o} today={today} />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">
+                      {o.supplier.name}
+                    </p>
+                    <p className="truncate text-sm text-slate-700">
+                      {o.destination === "depot"
+                        ? "Dépôt"
+                        : `Chantier · ${o.project?.title ?? ""}`}
+                    </p>
+                  </div>
+                  <div className="text-sm text-slate-700">
+                    <p>{formatDay(o.ordered_on)}</p>
+                    {o.ordered_on && <ExpectedText order={o} today={today} />}
+                  </div>
                   <span className="text-sm text-slate-700">
                     {o.status === "draft" ? (
                       "—"
@@ -227,7 +230,7 @@ function OrderList({ notify }: { notify: Notify }) {
                         {o.lines_received} sur {count}
                         <span
                           aria-hidden="true"
-                          className="mt-1 block h-1.5 w-20 rounded-full bg-slate-200"
+                          className="mt-1 block h-1.5 w-16 rounded-full bg-slate-200"
                         >
                           <span
                             className="block h-1.5 rounded-full bg-green-600"
@@ -237,7 +240,7 @@ function OrderList({ notify }: { notify: Notify }) {
                       </>
                     )}
                   </span>
-                  <span className="text-sm @5xl/page:text-right">
+                  <span className="text-sm @[58rem]/page:text-right">
                     {formatCents(o.total_ht_cents)}
                   </span>
                   <span>
@@ -303,7 +306,7 @@ function Suppliers({
         </Empty>
       ) : (
         <Card title={`Fournisseurs (${active.length})`} color="green" flush>
-          <ListHead grid={SUPPLIER_GRID} wide="64rem">
+          <ListHead grid={SUPPLIER_GRID} wide="58rem">
             <span>Fournisseur</span>
             <span>Contact</span>
             <span>E-mail</span>
@@ -315,7 +318,7 @@ function Suppliers({
               <ListRow
                 key={s.id}
                 grid={SUPPLIER_GRID}
-                wide="64rem"
+                wide="58rem"
                 rowRef={s.id === shown ? bringIntoView : undefined}
                 className={s.id === shown ? "bg-emerald-50" : ""}
                 menu={
@@ -364,11 +367,11 @@ function Suppliers({
                   {s.email ?? <Badge tone="warning">sans e-mail</Badge>}
                 </p>
                 <p className="text-sm text-slate-800">
-                  <span className="@5xl/page:hidden">Délai : </span>
+                  <span className="@[58rem]/page:hidden">Délai : </span>
                   {s.delay_days != null ? `${s.delay_days} j` : "—"}
                 </p>
                 <p className="text-sm text-slate-800">
-                  <span className="@5xl/page:hidden">Commandes : </span>
+                  <span className="@[58rem]/page:hidden">Commandes : </span>
                   {s.orders}
                 </p>
               </ListRow>
