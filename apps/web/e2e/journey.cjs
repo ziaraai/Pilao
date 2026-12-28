@@ -4907,6 +4907,8 @@ function fakeMicrophone() {
     .last();
   const putBackName = (await lastClient.textContent()).trim();
   await lastClient.click();
+  await page.waitForURL(/\/crm\/clients\/[0-9a-f-]+$/);
+  await page.getByRole("heading", { name: putBackName }).waitFor();
   await page.getByRole("button", { name: /^Actions sur / }).click();
   await page.getByRole("menuitem", { name: "Archiver" }).click();
   await page.getByText(/^Client archivé le /).waitFor();
