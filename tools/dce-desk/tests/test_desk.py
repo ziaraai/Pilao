@@ -186,3 +186,19 @@ async def test_another_page_in_the_panel_tab_commands_nothing(
     await panel.evaluate("window.pilaoDesk?.('start', '')")
     await asyncio.sleep(0.3)
     assert not desk.running
+
+
+async def test_an_unexpected_answer_is_said_and_the_list_can_be_read_again(
+    desk: Desk, server: FakePilao, site: Site, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The program has no console: an error nobody expected would leave the person waiting."""
+    await until(lambda: "GET /dce-desk" in server.asked)
+    server.notices = [{"id": "x"}]
+    panel = desk.browser.panel
+    await panel.click("button:has-text('Actualiser')")
+    await panel.wait_for_selector("text=Un problème inattendu", timeout=5000)
+    assert "KeyError" in caplog.text  # for journal.txt
+    server.notices = [a_notice(1, page_url=site.aws(1))]
+    await panel.click("button:has-text('Actualiser')")
+    await panel.wait_for_selector("text=Nettoyage 1")
+    assert await panel.locator("text=Un problème inattendu").count() == 0

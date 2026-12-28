@@ -4788,7 +4788,7 @@ function fakeMicrophone() {
   await admin.setViewportSize({ width: 1280, height: 900 });
   // ADR-105: the Windows program, with the key of this page. The sites are stand-ins, a script
   // types the code in place of the person; the list, the files and « DCE complet » are real
-  const school = `Nettoyage du lycée ${n}`;
+  const school = `Nettoyage du collège ${n}`;
   fs.writeFileSync(
     `${S}/annonces-programme.json`,
     JSON.stringify([

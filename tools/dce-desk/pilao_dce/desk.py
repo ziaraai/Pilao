@@ -5,7 +5,7 @@ import contextlib
 import logging
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from importlib.resources import files as resources
 from pathlib import Path
 from typing import Any
@@ -73,7 +73,7 @@ class Desk:
         await panel.bring_to_front()
         self.outbox.recover()
         self._send()
-        first = asyncio.create_task(self.refresh())
+        first = self._watched(self.refresh())
         await self._closed.wait()
         for task in (first, self._work, self._sending, *self._asks):
             if task is not None:
@@ -86,10 +86,27 @@ class Desk:
     def close(self) -> None:
         self._closed.set()
 
+    def _watched(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
+        """No console here: an error nobody expected is said on the panel, and in journal.txt."""
+        task = asyncio.create_task(work)
+        task.add_done_callback(self._ended)
+        return task
+
+    def _ended(self, task: asyncio.Task[None]) -> None:
+        if task.cancelled() or (error := task.exception()) is None:
+            return
+        logger.error("unexpected", exc_info=error)
+        self._message = (
+            f"Un problème inattendu ({type(error).__name__}). Rien n'est perdu : "
+            "cliquez sur « Actualiser »."
+        )
+        if not self._closed.is_set():
+            self.show()
+
     def _send(self) -> None:
         """The files leave while the person goes on with the next notice."""
         if self._sending is None or self._sending.done():
-            self._sending = asyncio.create_task(self._sender())
+            self._sending = self._watched(self._sender())
 
     async def _sender(self) -> None:
         try:
@@ -138,7 +155,7 @@ class Desk:
 
     def start(self, first: str = "") -> None:
         if not self.running:
-            self._work = asyncio.create_task(self._go_through(first))
+            self._work = self._watched(self._go_through(first))
 
     async def _go_through(self, first: str) -> None:
         left = [n for n in self._chosen() if self._state(n)[0] == "todo" or n.id == first]
@@ -203,7 +220,7 @@ class Desk:
         """A button of the panel, and of nothing else that this tab could show."""
         if source["frame"].url.split("#")[0] != PANEL.as_uri():
             return
-        task = asyncio.create_task(self._do(str(action), str(value)))
+        task = self._watched(self._do(str(action), str(value)))
         self._asks.add(task)
         task.add_done_callback(self._asks.discard)
 

@@ -1,7 +1,7 @@
 """The program against a real Pilao (the browser journey, apps/web/e2e): the sites are stand-ins,
 the code is typed as the person does, the files really go to Pilao.
 
-    PILAO_DCE_KEY=… python -m tests.against_pilao http://localhost:8000 "Nettoyage du lycée"
+    PILAO_DCE_KEY=… python -m tests.against_pilao http://localhost:8000 "Nettoyage du collège"
 """
 
 import asyncio
