@@ -68,7 +68,7 @@ Reste à faire :
 - [x] P2-06 quinquies Étape « À remplir » : un seul tableau par dossier, « Garder pour les prochains dossiers ? » (US-4.13, ADR-100)
 - [x] P2-06 sexies Remplissage rapide : photo d'une plaque, fiche de sécurité ou CV lus pour le profil et le stock, Word à cases jaunes à faire remplir (US-1.9, US-4.14, ADR-101)
 - [x] P2-06 septies Ranger ses dossiers : onglets, recherche, avancement, menu « ⋯ » (reporter, statut, renommer, archiver, supprimer), « Remettre » dans le CRM, une question avant chaque suppression (US-4.15, ADR-102). Première partie de l'amélioration des écrans demandée le 28 décembre 2026
-- [ ] P2-06 octies Le même menu « ⋯ » dans les devis, factures, clients, contrats, chantiers et stock ; les dernières questions du navigateur remplacées par une fenêtre de Pilao
+- [x] P2-06 octies Le même menu « ⋯ » dans les devis, factures, clients, contrats, chantiers, stock, commandes, fournisseurs et équipe ; listes ouvertes sur « En cours » ; supprimer un contrat ou un chantier créé par erreur, rouvrir un chantier ; les dernières questions du navigateur remplacées par une fenêtre de Pilao (US-7.26, ADR-103)
 - [ ] P2-06 nonies Le téléphone : listes plus courtes, montants et dates avec leur nom (factures, planning), filtres des annonces repliés, bulle de l'assistant qui ne cache plus un bouton
 - [x] P2-05 bis Dire quoi changer dans un passage du mémoire, l'IA le corrige sur place (US-4.4 bis, ADR-078)
 - [x] P2-07 Export Word avec mise en page de l'entreprise, PDF, ZIP (US-4.6)

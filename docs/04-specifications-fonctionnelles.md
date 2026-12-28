@@ -759,6 +759,16 @@ En tant que client (entreprise, administration, plus tard particulier), je veux 
 - CA5 J'ouvre un devis pour l'accepter et le signer, le refuser ou poser une question (US-7.23). En accepter un termine la demande.
 - CA6 « Arrêter ma demande » et « Effacer ma demande », à tout moment. Sans choix, elle se ferme après 30 jours.
 
+**US-7.26 J'agis depuis mes listes** (ADR-103)
+En tant que chef d'entreprise, je fais ce qu'il y a à faire sur un devis, une facture ou un contrat sans ouvrir sa fiche.
+- CA1 Un menu « ⋯ » au bout de chaque ligne : devis, factures, clients, contrats, chantiers, commandes, fournisseurs, stock, équipe. Il ne propose que ce que l'état permet. Le même menu est sur la fiche d'un client, d'un contrat et d'un chantier.
+- CA2 Devis : voir le PDF, envoyer ou renvoyer, marquer comme envoyé, accepté, perdu (avec la raison), créer ou voir le contrat, planifier le chantier, copier, remettre en brouillon, supprimer un brouillon. Facture : voir, relire et émettre un brouillon, envoyer, relancer, enregistrer un paiement, copier, annuler par un avoir.
+- CA3 Contrat : modifier, mettre en pause, reprendre, arrêter, supprimer s'il n'a jamais servi. Chantier : modifier, terminer, annuler, rouvrir (ses dates à venir reviennent), supprimer s'il n'a jamais servi. Sinon Pilao dit pourquoi, et rien n'est effacé.
+- CA4 Ce qui se rattrape se fait tout de suite, avec « Annuler » pendant 12 secondes. Ce qui efface, engage ou part chez le client demande confirmation dans une fenêtre de Pilao, jamais celle du navigateur.
+- CA5 Les listes s'ouvrent sur « En cours » (« Actifs » pour les contrats). Une recherche sans résultat propose « Chercher partout ».
+- CA6 Un client ou un article archivé se remet d'un clic sur sa ligne.
+- CA7 Sans « Voit les prix », ni menu de contrat, ni devis, ni facture, ni commande.
+
 **US-6.27 Les demandes de clients, côté administration** (ADR-095, `/admin/demandes`)
 - CA1 : deux interrupteurs, éteints au départ : « Ouverte à tout le monde » et « Ouverte aussi aux particuliers » ; une adresse d'essai à copier, qui marche même fermée.
 - CA2 : la liste des demandes envoyées (métier, ville, date, état, entreprises et leur réponse), sans le nom ni les coordonnées du client ; « Arrêter » une demande, noté dans le journal.

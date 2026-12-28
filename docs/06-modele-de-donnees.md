@@ -582,7 +582,8 @@ crm_projects (id, org_id, client_id, site_id null, title, quote_id null unique p
 crm_visits (id, org_id, contract_id null, project_id null, day, start_time,  -- jour et heure de Paris
   duration_minutes, status check (in ('planned','done','cancelled')),
   slot_id null, slot_date null, unique (slot_id, slot_date) quand slot_id,   -- créé par le rythme
-  edited bool, office_note null, agent_note null)
+  edited bool, office_note null, agent_note null,
+  closed_by_work bool)  -- annulé par la fin du chantier : « Rouvrir » le reprend (ADR-103, migration 0070)
 crm_visit_agents (id, org_id, visit_id, agent_id, arrived_at null, left_at null, corrected bool,
   unique (visit_id, agent_id))                        -- pointages en UTC
 crm_usages (id, org_id, visit_id, product_id, quantity numeric(10,2) > 0, agent_id null)  -- null : le bureau

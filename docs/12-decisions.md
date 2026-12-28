@@ -1339,5 +1339,21 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **Une seule façon de faire** pour tout le site : le menu « ⋯ » (`components/row-menu.tsx`), la fenêtre de confirmation (`components/dialog.tsx`), la note avec « Annuler » (`components/notice.tsx`), « Archivés » et « Remettre » (`components/crm/archives.tsx`).
   - **La liste se cherche dans le navigateur** : une entreprise a au plus quelques centaines de dossiers, déjà lus en une fois.
 - **Alternatives écartées** : un statut « archivé » (on perdrait gagné ou perdu) ; une corbeille vidée après 30 jours (une seconde sorte de suppression à expliquer, alors que l'archive suffit) ; effacer le dossier en gardant son devis seul (le devis renvoie à des lignes et des fichiers du dossier).
-- **Limites** : le menu « ⋯ » n'est pas encore dans les listes du CRM (P2-06 octies) ; un agent remis a besoin d'un nouveau lien, l'ancien reste coupé.
+- **Limites** : le menu « ⋯ » arrive dans les listes du CRM avec l'ADR-103 ; un agent remis a besoin d'un nouveau lien, l'ancien reste coupé.
+- **Statut** : fait.
+
+## ADR-103 — Le même menu « ⋯ » dans tout le CRM : chaque ligne ne propose que ce que son état permet
+
+- **Date** : 2026-12-28
+- **Contexte** : suite de l'ADR-102. Dans le CRM, il fallait ouvrir la fiche pour agir ; un contrat ou un chantier créé par erreur ne s'effaçait pas, un chantier terminé trop vite ne se rouvrait pas ; les listes mélangeaient ce qui est en cours et ce qui est fini ; dix-sept questions s'ouvraient dans la petite fenêtre du navigateur, sans dire ce qui serait perdu.
+- **Décision** :
+  - **Des règles, pas des boutons grisés** : `quoteActions`, `contractActions` (`lib/crm.ts`), `projectActions` (`lib/crm-execution.ts`), `invoiceActions` (`lib/invoices.ts`), `orderActions` (`lib/logistics.ts`) disent, testées, ce qu'un état permet. Le serveur garde le dernier mot.
+  - **Le menu de la ligne et celui de la fiche sont le même composant** pour un client, un contrat et un chantier (`components/crm/*-menu.tsx`). Un devis, une facture et une commande gardent leurs boutons sur leur page : l'étape en cours s'y lit déjà.
+  - **Se rattraper plutôt que confirmer** : ce qui s'annule se fait tout de suite, avec « Annuler » pendant 12 secondes (envoyé, pause, archivé). Une question seulement pour ce qui efface, engage ou se voit chez le client.
+  - **Supprimer reste pour les erreurs** : un contrat ou un chantier où personne n'a pointé, sans facture émise (ni aucune facture ou commande pour un chantier). Sinon `contract_used`, `project_used` : on arrête, on termine, on annule. Une facture émise s'annule par un avoir ; un devis envoyé ne se supprime pas.
+  - **« Rouvrir » rend les dates** : `crm_visits.closed_by_work` (migration 0070) retient les passages annulés par la fin du chantier, et eux seuls reviennent, s'ils sont encore à venir.
+  - **Les listes s'ouvrent sur ce qui est en cours** (devis, factures, chantiers, commandes ; « Actifs » pour les contrats). Une recherche sans résultat propose « Chercher partout », et la recherche du CRM ouvre l'onglet complet.
+  - **Une ligne commune** (`components/list-row.tsx`) : toute la ligne ouvre la fiche, le menu est sa dernière colonne ; en tableau dès 58rem de page (un portable de 1 280 px), d'où des colonnes regroupées (date et validité, ville et téléphone, fournisseur et destination).
+- **Alternatives écartées** : des cases à cocher et des actions groupées (personne ne l'a demandé, et une erreur toucherait dix devis) ; des boutons grisés (il faudrait expliquer chacun) ; le menu du clic droit (invisible, et absent du téléphone).
+- **Limites** : sur téléphone, les lignes restent longues (P2-06 nonies) ; « Supprimer » s'affiche aussi sur un contrat ou un chantier qui a servi, et c'est la fenêtre qui dit pourquoi il refuse.
 - **Statut** : fait.
