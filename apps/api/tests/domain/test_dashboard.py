@@ -134,6 +134,18 @@ def test_a_consultation_has_its_own_steps() -> None:
     )
 
 
+def test_a_quote_made_without_documents_never_asks_for_them() -> None:
+    """ADR-057: a lump-sum quote, its lines typed in."""
+    from dataclasses import replace
+
+    base = replace(bid(dce=None, analysis=None, chapters=None), kind="consultation")
+    typed = progress(replace(base, priced=True, quote="ready"))
+    assert typed.next_step == "Relire puis envoyer le devis"
+    assert typed.done == ("prices", "quote")
+    empty = progress(replace(base, priced=False, prices_read=False, quote="ready"))
+    assert empty.next_step == "Ajouter les lignes du devis (onglet Devis)"
+
+
 def test_a_consultation_without_its_price_file_read_asks_for_it() -> None:
     from dataclasses import replace
 

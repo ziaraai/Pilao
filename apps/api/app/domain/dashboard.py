@@ -94,8 +94,10 @@ def _consultation(b: BidFacts) -> Progress:
     done = tuple(s for s in CONSULTATION_STAGES if stages[s])
     if b.status not in OPEN:
         return Progress(done, None, False)
-    if b.dce is None:
+    if b.dce is None and b.quote is None:
         return Progress(done, "Déposer les documents reçus", False)
+    if b.dce is None and not b.priced:  # a quote without documents: its lines (ADR-057)
+        return Progress(done, "Ajouter les lignes du devis (onglet Devis)", False)
     if b.dce in ("pending", "processing"):
         return Progress(done, "Lecture des documents en cours", True)
     if b.dce == "error":
