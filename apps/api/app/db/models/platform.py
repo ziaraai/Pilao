@@ -38,6 +38,10 @@ class PlatformAdmin(IdMixin, TimestampMixin, Base):
     setup_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The key of the Windows program « Pilao DCE » (ADR-105): one at a time, kept as a hash
+    desk_key_hash: Mapped[str | None] = mapped_column(CHAR(64), unique=True)
+    desk_key_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    desk_key_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PlatformAdminSession(IdMixin, TimestampMixin, Base):

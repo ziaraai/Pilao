@@ -263,7 +263,7 @@ def without_reference(db: Session, trades: set[Trade], now: datetime) -> list[Te
     return [t for t in rows if trades_of(t.cpv_codes, t.title) & trades]
 
 
-def _row(n: Notice) -> DceLibraryRowOut:
+def shown(n: Notice) -> DceLibraryRowOut:
     line, tender = n.line, n.tender
     done = line is not None and line.status == "done"
     page = n.src.url if n.src else None
@@ -339,7 +339,7 @@ def library(
     ranks = Counter(n.rank for n in lists["manual"])
     if rank is not None:
         lists["manual"] = [n for n in lists["manual"] if n.rank == rank]
-    rows = {state: [_row(n) for n in found[:MAX_ROWS]] for state, found in lists.items()}
+    rows = {state: [shown(n) for n in found[:MAX_ROWS]] for state, found in lists.items()}
     return DceLibraryOut(
         trade=trade,
         days=days,
@@ -419,7 +419,7 @@ def contents(db: Session, tender_id: uuid.UUID, now: datetime) -> DceContentsOut
         "done" if status == "done" else "draft" if status == "draft" else "none"
     )
     return DceContentsOut(
-        notice=_row(notice),
+        notice=shown(notice),
         trade=notice.trade,
         state=notice.state,
         status=given,
@@ -659,7 +659,7 @@ def archive(
         wanted = line is not None and not (only_new and line.exported_at)
         entries.append(
             Entry(
-                row=_row(n),
+                row=shown(n),
                 state=n.state,
                 line_id=line.id if line is not None else None,
                 files=dce_pieces.entries(dce_pieces.received(db, line)) if wanted else [],

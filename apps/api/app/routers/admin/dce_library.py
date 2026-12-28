@@ -28,7 +28,7 @@ WINDOWS = (7, 30, 90)  # days
 Days = Annotated[int, Query()]
 
 
-def _window(days: int) -> int:
+def checked_window(days: int) -> int:
     if days not in WINDOWS:
         raise ApiError(422, "invalid_window", "Période : 7, 30 ou 90 jours.")
     return days
@@ -45,7 +45,7 @@ def library(
     """``rank``: only these notices in the list to take by hand (ADR-064)."""
     now = datetime.now(UTC)
     collecting = dce_collect.running(db, now) is not None
-    return svc.library(db, trade, _window(days), now, collecting, storage, rank)
+    return svc.library(db, trade, checked_window(days), now, collecting, storage, rank)
 
 
 @router.put("/trades/{trade}", status_code=204)
@@ -89,7 +89,9 @@ def archive(
     only_new: bool = False,
 ) -> StreamingResponse:
     """« Tout télécharger »: sent as it is written."""
-    name, chunks = svc.archive(db, storage, trade, _window(days), only_new, datetime.now(UTC))
+    name, chunks = svc.archive(
+        db, storage, trade, checked_window(days), only_new, datetime.now(UTC)
+    )
     return StreamingResponse(
         chunks,
         media_type="application/zip",

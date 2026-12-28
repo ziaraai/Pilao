@@ -7,7 +7,16 @@ from app.services.assistant.tools import TOOLS
 
 # Not a company's own screens: the operator, the accounts, the assistant itself, the pages of
 # the agents and of the clients.
-ELSEWHERE = ("/admin", "/public", "/auth", "/assistant", "/voice", "/agent", "/quote-page")
+ELSEWHERE = (
+    "/admin",
+    "/dce-desk",
+    "/public",
+    "/auth",
+    "/assistant",
+    "/voice",
+    "/agent",
+    "/quote-page",
+)
 ELSEWHERE += ("/client-requests", "/health")
 ELSEWHERE += ("/_test",)  # the throw-away routes of tests/api/test_tenancy.py
 

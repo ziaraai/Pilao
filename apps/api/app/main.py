@@ -42,6 +42,7 @@ from app.routers import (
     crm_stock,
     crm_team,
     dashboard,
+    dce_desk,
     dce_mail,
     dce_retrieval,
     dce_uploads,
@@ -144,6 +145,7 @@ app.include_router(crm_requests.router)
 app.include_router(organization.router)
 app.include_router(members.router)
 app.include_router(feedback.router)
+app.include_router(dce_desk.router)
 app.include_router(admin.router)
 
 

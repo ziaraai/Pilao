@@ -334,7 +334,7 @@ def routes() -> list[tuple[str, str]]:
         (method.upper(), path)
         for path, item in app.openapi()["paths"].items()
         for method in item
-        if not path.startswith(("/admin", "/auth", "/agent", "/quote-page", "/_test"))
+        if not path.startswith(("/admin", "/dce-desk", "/auth", "/agent", "/quote-page", "/_test"))
     ]
 
 
