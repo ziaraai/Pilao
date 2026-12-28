@@ -91,7 +91,7 @@ export default function CrmDashboardPage() {
 function MoneyTiles({ cards }: { cards: CrmDashboard["cards"] }) {
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 @2xl/page:grid-cols-4 @2xl/page:gap-3">
         <StatTile
           label="Devis en attente"
           value={formatCents(cards.pending_ht_cents)}
@@ -115,7 +115,7 @@ function MoneyTiles({ cards }: { cards: CrmDashboard["cards"] }) {
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 @2xl/page:grid-cols-4 @2xl/page:gap-3">
         <StatTile
           label="À facturer"
           value={formatCents(cards.draft_ht_cents)}
@@ -160,10 +160,10 @@ function Dashboard() {
   const { cards } = d;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="CRM"
-        subtitle={
+        intro={
           seesPrices
             ? "Vos clients, vos devis, vos contrats et vos factures, et ce qu'il faut faire aujourd'hui."
             : "Vos clients, vos contrats, vos chantiers, et ce qu'il faut faire aujourd'hui."

@@ -182,10 +182,12 @@ function Dossier() {
   );
 
   return (
-    <div className="space-y-6">
-      <Link href="/dossiers" className="text-sm text-brand-navy underline">
-        ← Tous les dossiers
-      </Link>
+    <div className="space-y-4 @2xl/page:space-y-6">
+      <p>
+        <Link href="/dossiers" className="text-sm text-brand-navy underline">
+          ← Tous les dossiers
+        </Link>
+      </p>
       <PageTitle
         title={b.title}
         subtitle={`${consultation ? `${KIND_LABELS.consultation} · ` : ""}${b.buyer_name ?? (consultation ? "Client à préciser" : "Acheteur à préciser")} · date limite : ${formatDateTime(b.deadline_at)}${b.deadline_at ? ` (${daysLeftText(b.deadline_at, new Date())})` : ""}`}

@@ -262,7 +262,7 @@ function ReadyQuote({
           </Alert>
         )}
         {blocking && <Alert tone="warning">{blocking}</Alert>}
-        <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+        <dl className="grid gap-x-6 gap-y-1 text-sm grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-[auto_1fr]">
           {quote.total_ht_cents == null ? (
             <>
               <dt className="text-slate-600">Montant</dt>

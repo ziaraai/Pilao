@@ -38,15 +38,23 @@ const SENT_HOW = {
 
 function Lines({ invoice }: { invoice: Invoice }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[36rem] text-sm">
+    <div>
+      <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs text-slate-600">
             <th className="py-2 pr-3 font-semibold">Désignation</th>
-            <th className="py-2 pr-3 text-right font-semibold">Quantité</th>
-            <th className="py-2 pr-3 font-semibold">Unité</th>
-            <th className="py-2 pr-3 text-right font-semibold">Prix HT</th>
-            <th className="py-2 pr-3 text-right font-semibold">TVA</th>
+            <th className="hidden @2xl/page:table-cell py-2 pr-3 text-right font-semibold">
+              Quantité
+            </th>
+            <th className="hidden @2xl/page:table-cell py-2 pr-3 font-semibold">
+              Unité
+            </th>
+            <th className="hidden @2xl/page:table-cell py-2 pr-3 text-right font-semibold">
+              Prix HT
+            </th>
+            <th className="hidden @2xl/page:table-cell py-2 pr-3 text-right font-semibold">
+              TVA
+            </th>
             <th className="py-2 text-right font-semibold">Total HT</th>
           </tr>
         </thead>
@@ -56,16 +64,29 @@ function Lines({ invoice }: { invoice: Invoice }) {
               key={i}
               className={`border-b border-slate-100 ${l.flag === "no_price" ? "bg-amber-50" : ""}`}
             >
-              <td className="py-2 pr-3">{l.label}</td>
-              <td className="py-2 pr-3 text-right">
+              <td className="py-2 pr-3">
+                {l.label}
+                {/* on a phone, the columns are said under the name */}
+                <span className="block text-xs text-slate-600 @2xl/page:hidden">
+                  {l.quantity.replace(".", ",")} {l.unit} ×{" "}
+                  {formatCents(l.price_cents)} · TVA {vatLabel(l.vat_bp)}
+                </span>
+              </td>
+              <td className="hidden @2xl/page:table-cell py-2 pr-3 text-right">
                 {l.quantity.replace(".", ",")}
               </td>
-              <td className="py-2 pr-3">{l.unit}</td>
-              <td className="py-2 pr-3 text-right">
+              <td className="hidden @2xl/page:table-cell py-2 pr-3">
+                {l.unit}
+              </td>
+              <td className="hidden @2xl/page:table-cell py-2 pr-3 text-right">
                 {formatCents(l.price_cents)}
               </td>
-              <td className="py-2 pr-3 text-right">{vatLabel(l.vat_bp)}</td>
-              <td className="py-2 text-right">{formatCents(l.total_cents)}</td>
+              <td className="hidden @2xl/page:table-cell py-2 pr-3 text-right">
+                {vatLabel(l.vat_bp)}
+              </td>
+              <td className="py-2 text-right align-top whitespace-nowrap">
+                {formatCents(l.total_cents)}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -184,7 +205,7 @@ function InvoiceView() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <p>
         <Link
           href="/crm/factures"
@@ -205,7 +226,7 @@ function InvoiceView() {
 
       <Card title={credit ? "L'avoir" : "La facture"} color="green">
         <div className="space-y-5">
-          <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm @2xl/page:grid-cols-4 @2xl/page:gap-x-8">
             <div>
               <dt className="text-slate-600">
                 {draft ? "Créée le" : "Émise le"}
@@ -249,7 +270,7 @@ function InvoiceView() {
               </div>
             )}
             {inv.period_start && inv.period_end && (
-              <div>
+              <div className="col-span-2 @2xl/page:col-span-1">
                 <dt className="text-slate-600">Période</dt>
                 <dd className="font-semibold">
                   du {formatDate(inv.period_start)} au{" "}

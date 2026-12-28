@@ -202,7 +202,14 @@ function MonthlyChart({ months }: { months: Stats["months"] }) {
             className="mt-1 grid grid-cols-12 text-center text-xs text-slate-500"
           >
             {rows.map((r) => (
-              <span key={r.month}>{MONTHS[r.month - 1]}</span>
+              <span key={r.month}>
+                <span className="@2xl/page:hidden">
+                  {MONTH_NAMES[r.month - 1][0]}
+                </span>
+                <span className="hidden @2xl/page:inline">
+                  {MONTHS[r.month - 1]}
+                </span>
+              </span>
             ))}
           </div>
         </div>
@@ -325,7 +332,7 @@ function Sources({ stats }: { stats: Stats }) {
                       background: SERIES[0].colour,
                     }}
                   />
-                  <span className="tabular-nums text-slate-800">
+                  <span className="whitespace-nowrap tabular-nums text-slate-800">
                     {formatCents(c.revenue_ht_cents)}
                   </span>
                 </span>
@@ -338,6 +345,9 @@ function Sources({ stats }: { stats: Stats }) {
   );
 }
 
+const cost = (r: Stats["profitability"][number]) =>
+  r.cost_cents == null ? "À compléter" : formatCents(r.cost_cents);
+
 type SortKey =
   "label" | "sold_cents" | "invoiced_cents" | "cost_cents" | "margin_bp";
 
@@ -347,11 +357,17 @@ function Profitability({ rows }: { rows: Stats["profitability"] }) {
   const [key, setKey] = useState<SortKey>("invoiced_cents");
   const [dir, setDir] = useState<"asc" | "desc">("desc");
   const sorted = sortRows(rows, key, dir);
-  const columns: { key: SortKey; label: string; right?: boolean }[] = [
+  /** ``wide``: a column of its own on a computer, said under the name on a phone. */
+  const columns: {
+    key: SortKey;
+    label: string;
+    right?: boolean;
+    wide?: boolean;
+  }[] = [
     { key: "label", label: "Contrat ou chantier" },
-    { key: "sold_cents", label: "Vendu HT", right: true },
+    { key: "sold_cents", label: "Vendu HT", right: true, wide: true },
     { key: "invoiced_cents", label: "Facturé HT", right: true },
-    { key: "cost_cents", label: "Coût réel", right: true },
+    { key: "cost_cents", label: "Coût réel", right: true, wide: true },
     { key: "margin_bp", label: "Marge", right: true },
   ];
   if (rows.length === 0)
@@ -361,8 +377,8 @@ function Profitability({ rows }: { rows: Stats["profitability"] }) {
       </p>
     );
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[40rem] text-sm">
+    <div>
+      <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-xs text-slate-600">
             {columns.map((c) => (
@@ -376,7 +392,7 @@ function Profitability({ rows }: { rows: Stats["profitability"] }) {
                       : "descending"
                     : "none"
                 }
-                className={`py-1.5 pr-3 font-semibold ${c.right ? "text-right" : "text-left"}`}
+                className={`py-1.5 font-semibold ${c.key === "margin_bp" ? "" : "pr-3"} ${c.right ? "text-right" : "text-left"} ${c.wide ? "hidden @2xl/page:table-cell" : ""}`}
               >
                 <button
                   type="button"
@@ -407,20 +423,22 @@ function Profitability({ rows }: { rows: Stats["profitability"] }) {
                   {r.kind === "contract" ? "Contrat" : "Chantier"} ·{" "}
                   {r.client_name}
                 </span>
+                <span className="block text-xs text-slate-600 @2xl/page:hidden">
+                  Vendu {formatCents(r.sold_cents)} · Coût{" "}
+                  {cost(r).toLowerCase()}
+                </span>
               </td>
-              <td className="py-1.5 pr-3 text-right">
+              <td className="hidden @2xl/page:table-cell py-1.5 pr-3 text-right">
                 {formatCents(r.sold_cents)}
               </td>
-              <td className="py-1.5 pr-3 text-right">
+              <td className="py-1.5 pr-3 text-right align-top whitespace-nowrap @2xl/page:align-middle">
                 {formatCents(r.invoiced_cents)}
               </td>
-              <td className="py-1.5 pr-3 text-right">
-                {r.cost_cents == null
-                  ? "À compléter"
-                  : formatCents(r.cost_cents)}
+              <td className="hidden @2xl/page:table-cell py-1.5 pr-3 text-right">
+                {cost(r)}
               </td>
               <td
-                className={`py-1.5 text-right font-semibold ${r.margin_bp != null && r.margin_bp < 0 ? "text-red-700" : ""}`}
+                className={`py-1.5 text-right align-top font-semibold whitespace-nowrap @2xl/page:align-middle ${r.margin_bp != null && r.margin_bp < 0 ? "text-red-700" : ""}`}
               >
                 {percent(r.margin_bp)}
               </td>
@@ -450,10 +468,10 @@ function Statistics() {
   const s = stats.data?.year === year ? stats.data : undefined;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Statistiques"
-        subtitle="Ce que vous facturez, ce que cela vous coûte, et ce qui vous rapporte. Montants HT."
+        intro="Ce que vous facturez, ce que cela vous coûte, et ce qui vous rapporte. Montants HT."
         icon="chart"
         color="green"
         actions={
@@ -491,7 +509,7 @@ function Statistics() {
         <Loading />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 @2xl/page:grid-cols-4 @2xl/page:gap-3">
             <StatTile
               label="CA facturé"
               value={formatCents(s.figures.revenue_ht_cents)}

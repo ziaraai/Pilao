@@ -267,22 +267,28 @@ export function Empty({ children }: { children: ReactNode }) {
   );
 }
 
+/** ``subtitle`` says which record this is; ``intro`` explains the page, on a computer only: a
+ * phone goes straight to the list (ADR-104). */
 export function PageTitle({
   title,
   subtitle,
+  intro,
   actions,
   icon,
   color = "slate",
 }: {
   title: string;
   subtitle?: string;
+  intro?: string;
   actions?: ReactNode;
   icon?: IconName;
   color?: Color;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div className="flex min-w-0 items-start gap-3">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 @2xl/page:mb-6 @2xl/page:items-end">
+      <div
+        className={`flex min-w-0 gap-3 @2xl/page:items-start ${subtitle ? "items-start" : "items-center"}`}
+      >
         {icon && (
           <span
             className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ${ICON_BOX[color]}`}
@@ -295,6 +301,11 @@ export function PageTitle({
           <h1 className="text-2xl font-bold text-brand-navy">{title}</h1>
           {subtitle && (
             <p className="mt-1 text-sm text-slate-600">{subtitle}</p>
+          )}
+          {intro && (
+            <p className="mt-1 hidden text-sm text-slate-600 @2xl/page:block">
+              {intro}
+            </p>
           )}
         </div>
       </div>

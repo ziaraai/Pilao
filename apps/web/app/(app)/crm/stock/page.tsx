@@ -20,7 +20,13 @@ import {
 } from "@/components/crm/stock-forms";
 import { ProfileLines } from "@/components/crm/profile-lines";
 import { useSeesPrices } from "@/components/prices-only";
-import { ListHead, ListRow, RowOwn, RowTitle } from "@/components/list-row";
+import {
+  ListHead,
+  ListRow,
+  RowOwn,
+  RowCell,
+  RowTitle,
+} from "@/components/list-row";
 import { type Notify, useNotice } from "@/components/notice";
 import { type MenuItem, RowMenu } from "@/components/row-menu";
 import {
@@ -98,10 +104,10 @@ function Stock() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Stock"
-        subtitle="Ce qu'il y a au dépôt, ce qu'il faut pour la semaine et ce qu'il faut commander."
+        intro="Ce qu'il y a au dépôt, ce qu'il faut pour la semaine et ce qu'il faut commander."
         icon="stock"
         color="green"
         actions={
@@ -124,7 +130,7 @@ function Stock() {
       />
 
       {stock.data && (
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-2 @2xl/page:gap-3">
           <StatTile label="Articles" value={String(stock.data.articles)} />
           <StatTile
             label="À commander"
@@ -146,8 +152,11 @@ function Stock() {
             {stock.data.to_order === 1
               ? "1 article est à commander."
               : `${stock.data.to_order} articles sont à commander.`}{" "}
-            {seesPrices &&
-              "Un brouillon par fournisseur, avec la quantité proposée."}
+            {seesPrices && (
+              <span className="hidden @2xl/page:inline">
+                Un brouillon par fournisseur, avec la quantité proposée.
+              </span>
+            )}
           </p>
           {seesPrices && (
             <Button onClick={onPrepare} busy={prepare.busy}>
@@ -374,45 +383,46 @@ function Row({
         ) : null
       }
     >
-      <div className="min-w-0">
-        <p>
-          <RowTitle
-            onOpen={() => onToggle(open ?? (p.archived ? "moves" : "edit"))}
-            open={open !== null}
-          >
-            {p.name}
-          </RowTitle>{" "}
-          {equipment && <Badge tone="info">Matériel</Badge>}
-        </p>
+      <RowCell at="title">
+        <RowTitle
+          onOpen={() => onToggle(open ?? (p.archived ? "moves" : "edit"))}
+          open={open !== null}
+        >
+          {p.name}
+        </RowTitle>{" "}
+        {equipment && <Badge tone="info">Matériel</Badge>}
         {(p.supplier_name || p.supplier_ref) && (
-          <p className="truncate text-sm text-slate-600">
+          <p className="truncate text-slate-600">
             {[p.supplier_name, p.supplier_ref].filter(Boolean).join(" · ")}
           </p>
         )}
-      </div>
-      <p className="text-sm text-slate-800">
-        <span className="@[58rem]/page:hidden">Rangement : </span>
-        {p.storage ?? "—"}
-      </p>
-      <p
-        className={`text-sm font-semibold @[58rem]/page:text-right ${negative ? "text-red-700" : "text-slate-900"}`}
+      </RowCell>
+      <RowCell at="fact" label="Rangement" none={!p.storage}>
+        {p.storage}
+      </RowCell>
+      <RowCell
+        at="figure"
+        label="Au dépôt"
+        right
+        className={`text-sm font-semibold ${negative ? "text-red-700" : "text-slate-900"}`}
       >
-        <span className="font-normal @[58rem]/page:hidden">Au dépôt : </span>
         {quantityText(p.stock_qty, p.unit)}
-      </p>
-      <p className="text-sm text-slate-800 @[58rem]/page:text-right">
-        <span className="@[58rem]/page:hidden">Seuil : </span>
-        {p.alert_qty ? qtyText(p.alert_qty) : "—"}
-      </p>
-      <p className="text-sm text-slate-800 @[58rem]/page:text-right">
-        <span className="@[58rem]/page:hidden">Besoin sur 7 jours : </span>
-        {Number(row.need) ? qtyText(row.need) : "—"}
-      </p>
-      <p className="text-sm text-slate-800 @[58rem]/page:text-right">
-        <span className="@[58rem]/page:hidden">En commande : </span>
-        {Number(row.on_order) ? qtyText(row.on_order) : "—"}
-      </p>
-      <div className="text-sm">
+      </RowCell>
+      <RowCell at="fact" label="Seuil" right none={!p.alert_qty}>
+        {p.alert_qty && qtyText(p.alert_qty)}
+      </RowCell>
+      <RowCell
+        at="fact"
+        label="Besoin sur 7 jours"
+        right
+        none={!Number(row.need)}
+      >
+        {qtyText(row.need)}
+      </RowCell>
+      <RowCell at="fact" label="En commande" right none={!Number(row.on_order)}>
+        {qtyText(row.on_order)}
+      </RowCell>
+      <RowCell at="state" className="text-sm">
         {row.state !== "ok" && !p.archived && (
           <Badge tone={stockStateTone(row.state)}>
             {STOCK_STATE_LABELS[row.state]}
@@ -431,7 +441,7 @@ function Row({
             />
           </RowOwn>
         )}
-      </div>
+      </RowCell>
     </ListRow>
   );
 }

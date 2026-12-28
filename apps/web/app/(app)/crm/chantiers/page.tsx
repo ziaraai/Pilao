@@ -11,7 +11,7 @@ import {
   useListFilters,
 } from "@/components/crm/list-filters";
 import { ProjectMenu } from "@/components/crm/project-menu";
-import { ListHead, ListRow, RowTitle } from "@/components/list-row";
+import { ListHead, ListRow, RowCell, RowTitle } from "@/components/list-row";
 import { useNotice } from "@/components/notice";
 import { useSeesPrices } from "@/components/prices-only";
 import { Alert, Card, Loading, PageTitle } from "@/components/ui";
@@ -44,10 +44,10 @@ function Projects() {
   const items = projects.data?.items;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Chantiers"
-        subtitle={`Les travaux ponctuels : une ou plusieurs dates, les heures pointées${seesPrices ? ", la marge réelle" : ""}.`}
+        intro={`Les travaux ponctuels : une ou plusieurs dates, les heures pointées${seesPrices ? ", la marge réelle" : ""}.`}
         icon="projects"
         color="green"
         actions={
@@ -121,25 +121,24 @@ function Projects() {
                   />
                 }
               >
-                <div className="min-w-0">
+                <RowCell at="title">
                   <RowTitle href={`/crm/chantiers/${p.id}`}>{p.title}</RowTitle>
-                </div>
-                <p className="text-sm text-slate-800">{p.client_name}</p>
-                <p className="text-sm text-slate-800">
-                  <span className="@[45rem]/page:hidden">
-                    Prochaine date :{" "}
-                  </span>
-                  {p.next_day ? dayText(p.next_day) : "—"}
-                </p>
-                <p className="text-sm text-slate-800 @[45rem]/page:text-right">
-                  <span className="@[45rem]/page:hidden">
-                    Heures pointées :{" "}
-                  </span>
+                </RowCell>
+                <RowCell at="line">{p.client_name}</RowCell>
+                <RowCell at="fact" label="Prochaine date" none={!p.next_day}>
+                  {p.next_day && dayText(p.next_day)}
+                </RowCell>
+                <RowCell
+                  at="fact"
+                  label="Heures pointées"
+                  right
+                  none={!p.worked_minutes}
+                >
                   {durationText(p.worked_minutes)}
-                </p>
-                <p>
+                </RowCell>
+                <RowCell at="state">
                   <ProjectStatusBadge status={p.status} />
-                </p>
+                </RowCell>
               </ListRow>
             ))}
           </ul>

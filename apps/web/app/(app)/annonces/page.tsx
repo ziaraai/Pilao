@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { SearchBox } from "@/components/crm/list-filters";
 import { PastAwardsPanel } from "@/components/past-awards";
+import { RowMenu, type MenuItem } from "@/components/row-menu";
 import {
   Alert,
   Badge,
   Button,
+  buttonClass,
   Card,
   Empty,
   Field,
@@ -132,19 +135,24 @@ function FromAddress() {
 
 function Tenders({ first, words }: { first: Status; words: string }) {
   const [status, setStatus] = useState<Status>(first);
-  const [draft, setDraft] = useState<Filters>({ ...EMPTY, q: words });
+  const [draft, setDraft] = useState<Filters>(EMPTY); // the words apply as they are typed
   const [filters, setFilters] = useState<Filters>({ ...EMPTY, q: words });
   const [page, setPage] = useState(1);
+  const [more, setMore] = useState(false); // the other filters, folded on a phone
   const list = useApi<TenderList>(query(status, filters, page));
   const trades = useApi<Trade[]>("/profile/trades");
   const set = (key: keyof Filters) => (e: { target: { value: string } }) =>
     setDraft((d) => ({ ...d, [key]: e.target.value }));
 
+  const chosen = Object.entries(filters).filter(
+    ([key, value]) => key !== "q" && value,
+  ).length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Annonces"
-        subtitle="Les appels d'offres qui correspondent à votre profil, avec un score et son explication."
+        intro="Les appels d'offres qui correspondent à votre profil, avec un score et son explication."
         icon="tenders"
         color="green"
       />
@@ -168,125 +176,142 @@ function Tenders({ first, words }: { first: Status; words: string }) {
           </Button>
         ))}
       </div>
-      <Card title="Filtres" color="slate">
-        <form
-          className="grid gap-3 sm:grid-cols-2 @2xl/page:grid-cols-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setFilters(draft);
+      <div className="flex gap-2">
+        <SearchBox
+          label="Rechercher une annonce"
+          placeholder="Objet ou acheteur"
+          className="w-full min-w-0 @2xl/page:w-96"
+          value={filters.q}
+          onChange={(q) => {
+            setFilters((f) => ({ ...f, q }));
             setPage(1);
           }}
+        />
+        <Button
+          variant="secondary"
+          className="shrink-0"
+          aria-expanded={more}
+          aria-controls="filtres"
+          onClick={() => setMore(!more)}
         >
-          <Field label="Recherche" htmlFor="f-q">
-            <Input
-              id="f-q"
-              value={draft.q}
-              onChange={set("q")}
-              placeholder="Objet ou acheteur"
-            />
-          </Field>
-          <Field label="Secteur" htmlFor="f-trade">
-            <Select id="f-trade" value={draft.trade} onChange={set("trade")}>
-              <option value="">Tous</option>
-              {trades.data?.map((t) => (
-                <option key={t.code} value={t.code}>
-                  {t.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Département" htmlFor="f-dep">
-            <Select
-              id="f-dep"
-              value={draft.department}
-              onChange={set("department")}
-            >
-              <option value="">Tous</option>
-              {list.data?.departments.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Procédure" htmlFor="f-proc">
-            <Select
-              id="f-proc"
-              value={draft.procedure}
-              onChange={set("procedure")}
-            >
-              <option value="">Toutes</option>
-              {list.data?.procedures.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Score minimum" htmlFor="f-score">
-            <Select
-              id="f-score"
-              value={draft.minScore}
-              onChange={set("minScore")}
-            >
-              <option value="">Aucun</option>
-              {[40, 60, 80].map((s) => (
-                <option key={s} value={s}>
-                  {s} / 100
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Date limite avant le" htmlFor="f-deadline">
-            <Input
-              id="f-deadline"
-              type="date"
-              value={draft.deadlineBefore}
-              onChange={set("deadlineBefore")}
-            />
-          </Field>
-          <Field label="Montant minimum (€ HT)" htmlFor="f-min">
-            <Input
-              id="f-min"
-              inputMode="decimal"
-              value={draft.minAmount}
-              onChange={set("minAmount")}
-            />
-          </Field>
-          <Field label="Montant maximum (€ HT)" htmlFor="f-max">
-            <Input
-              id="f-max"
-              inputMode="decimal"
-              value={draft.maxAmount}
-              onChange={set("maxAmount")}
-            />
-          </Field>
-          <div className="flex gap-2 sm:col-span-2 @2xl/page:col-span-4">
-            <Button type="submit">Filtrer</Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setDraft(EMPTY);
-                setFilters(EMPTY);
-                setPage(1);
-              }}
-            >
-              Effacer les filtres
-            </Button>
-          </div>
-        </form>
-      </Card>
+          Filtres{chosen > 0 && ` (${chosen})`}
+        </Button>
+      </div>
+      {more && (
+        <Card id="filtres">
+          <form
+            className="grid gap-3 sm:grid-cols-2 @2xl/page:grid-cols-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setFilters((f) => ({ ...draft, q: f.q }));
+              setPage(1);
+            }}
+          >
+            <Field label="Secteur" htmlFor="f-trade">
+              <Select id="f-trade" value={draft.trade} onChange={set("trade")}>
+                <option value="">Tous</option>
+                {trades.data?.map((t) => (
+                  <option key={t.code} value={t.code}>
+                    {t.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Département" htmlFor="f-dep">
+              <Select
+                id="f-dep"
+                value={draft.department}
+                onChange={set("department")}
+              >
+                <option value="">Tous</option>
+                {list.data?.departments.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Procédure" htmlFor="f-proc">
+              <Select
+                id="f-proc"
+                value={draft.procedure}
+                onChange={set("procedure")}
+              >
+                <option value="">Toutes</option>
+                {list.data?.procedures.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Score minimum" htmlFor="f-score">
+              <Select
+                id="f-score"
+                value={draft.minScore}
+                onChange={set("minScore")}
+              >
+                <option value="">Aucun</option>
+                {[40, 60, 80].map((s) => (
+                  <option key={s} value={s}>
+                    {s} / 100
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Date limite avant le" htmlFor="f-deadline">
+              <Input
+                id="f-deadline"
+                type="date"
+                value={draft.deadlineBefore}
+                onChange={set("deadlineBefore")}
+              />
+            </Field>
+            <Field label="Montant minimum (€ HT)" htmlFor="f-min">
+              <Input
+                id="f-min"
+                inputMode="decimal"
+                value={draft.minAmount}
+                onChange={set("minAmount")}
+              />
+            </Field>
+            <Field label="Montant maximum (€ HT)" htmlFor="f-max">
+              <Input
+                id="f-max"
+                inputMode="decimal"
+                value={draft.maxAmount}
+                onChange={set("maxAmount")}
+              />
+            </Field>
+            <div className="flex gap-2 sm:col-span-2 @2xl/page:col-span-4">
+              <Button type="submit">Filtrer</Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setDraft(EMPTY);
+                  setFilters((f) => ({ ...EMPTY, q: f.q }));
+                  setPage(1);
+                }}
+              >
+                Effacer les filtres
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
       {list.error && <Alert tone="danger">{list.error}</Alert>}
       {!list.data ? (
         <Loading />
       ) : list.data.items.length === 0 ? (
         <Empty>
-          {status === "new"
-            ? "Aucune annonce ne correspond pour l'instant. Vérifiez vos codes CPV, mots-clés et départements dans le profil."
-            : status === "tracked"
-              ? "Vous ne suivez aucune annonce."
-              : "Aucune annonce écartée."}
+          {filters.q || chosen
+            ? "Aucune annonce ne correspond à cette recherche."
+            : status === "new"
+              ? "Aucune annonce ne correspond pour l'instant. Vérifiez vos codes CPV, mots-clés et départements dans le profil."
+              : status === "tracked"
+                ? "Vous ne suivez aucune annonce."
+                : "Aucune annonce écartée."}
         </Empty>
       ) : (
         <>
@@ -342,17 +367,58 @@ function TenderCard({
   const [other, setOther] = useState("");
   const action = useAction();
   const left = daysLeft(t.deadline_at);
+  const dceLabel =
+    t.dce && `Télécharger le DCE (${sizeLabel(t.dce.size_bytes)})`;
+  const download = () =>
+    void action.run(async () => {
+      const { url } = await api<{ url: string }>(
+        `/tenders/${t.tender_id}/dce-url`,
+      );
+      window.location.assign(url);
+    });
   /** The notice was opened: Pilao gets the DCE most asked for first (ADR-064). */
   const opened = () =>
     void apiDone(`/tenders/${t.tender_id}/view`, { method: "POST" }).catch(
       () => undefined,
     );
+  const visit = (url: string) => () => {
+    opened();
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+  const others: MenuItem[] = [
+    ...(t.notice_url
+      ? [
+          {
+            label: "Voir l'annonce",
+            icon: "tenders",
+            onSelect: visit(t.notice_url),
+          } as const,
+        ]
+      : []),
+    ...(t.documents_url
+      ? [
+          {
+            label: "Dossier de consultation",
+            icon: "bids",
+            onSelect: visit(t.documents_url),
+          } as const,
+        ]
+      : []),
+    {
+      label: before ? "Fermer « Qui a gagné avant ? »" : "Qui a gagné avant ?",
+      icon: "history",
+      onSelect: () => setBefore(!before),
+    },
+    ...(dceLabel
+      ? [{ label: dceLabel, icon: "download", onSelect: download } as const]
+      : []),
+  ];
   return (
     <li
       className={`space-y-3 rounded-lg border border-slate-300 border-l-[6px] bg-white p-4 shadow-sm ${scoreStripe(t.score)}`}
     >
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-64 flex-1">
+      <div className="relative flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="min-w-0 basis-full pr-10 @2xl/page:flex-1 @2xl/page:basis-0 @2xl/page:pr-0">
           <h2 className="text-base font-semibold text-brand-navy">{t.title}</h2>
           <p className="text-sm text-slate-600">
             {t.buyer_name ?? "Acheteur non précisé"}
@@ -372,12 +438,16 @@ function TenderCard({
             {t.score_error ? "Score indisponible" : "Score en attente"}
           </Badge>
         )}
+        {/* on a phone, what is looked at once in a while leaves the row of buttons */}
+        <div className="absolute -top-1.5 -right-2 @2xl/page:hidden">
+          <RowMenu label={`Actions sur ${t.title}`} items={others} />
+        </div>
       </div>
       {t.explanation && (
         <p className="text-sm text-slate-800">{t.explanation}</p>
       )}
-      <dl className="grid gap-px overflow-hidden rounded-md border border-slate-300 bg-slate-300 text-sm sm:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,0.7fr)]">
-        <div className="bg-slate-50 px-3 py-2">
+      <dl className="grid gap-px grid-cols-[minmax(0,2fr)_minmax(0,1fr)] overflow-hidden rounded-md border border-slate-300 bg-slate-300 text-sm @2xl/page:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,0.7fr)]">
+        <div className="col-span-2 bg-slate-50 px-3 py-2 @2xl/page:col-span-1">
           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">
             Date limite
           </dt>
@@ -429,52 +499,43 @@ function TenderCard({
         <p className="text-xs text-slate-500">Écartée : {t.dismiss_reason}</p>
       )}
       <div className="flex flex-wrap gap-2">
-        {t.notice_url && (
-          <a
-            href={t.notice_url}
-            onClick={opened}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-md px-3 py-1.5 text-sm font-semibold text-brand-navy ring-1 ring-slate-300 hover:bg-slate-50"
-          >
-            Voir l&apos;annonce
-          </a>
-        )}
-        {t.documents_url && (
-          <a
-            href={t.documents_url}
-            onClick={opened}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-md px-3 py-1.5 text-sm font-semibold text-brand-navy ring-1 ring-slate-300 hover:bg-slate-50"
-          >
-            Dossier de consultation
-          </a>
-        )}
-        <Button
-          variant="secondary"
-          aria-expanded={before}
-          aria-controls={`avant-${t.tender_id}`}
-          onClick={() => setBefore(!before)}
-        >
-          Qui a gagné avant ?
-        </Button>
-        {t.dce && (
+        <span className="hidden flex-wrap gap-2 @2xl/page:flex">
+          {t.notice_url && (
+            <a
+              href={t.notice_url}
+              onClick={opened}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClass("secondary")}
+            >
+              Voir l&apos;annonce
+            </a>
+          )}
+          {t.documents_url && (
+            <a
+              href={t.documents_url}
+              onClick={opened}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClass("secondary")}
+            >
+              Dossier de consultation
+            </a>
+          )}
           <Button
             variant="secondary"
-            busy={action.busy}
-            onClick={() =>
-              action.run(async () => {
-                const { url } = await api<{ url: string }>(
-                  `/tenders/${t.tender_id}/dce-url`,
-                );
-                window.location.assign(url);
-              })
-            }
+            aria-expanded={before}
+            aria-controls={`avant-${t.tender_id}`}
+            onClick={() => setBefore(!before)}
           >
-            Télécharger le DCE ({sizeLabel(t.dce.size_bytes)})
+            Qui a gagné avant ?
           </Button>
-        )}
+          {t.dce && (
+            <Button variant="secondary" busy={action.busy} onClick={download}>
+              {dceLabel}
+            </Button>
+          )}
+        </span>
         {t.status === "tracked" && !answers ? (
           <>
             <span className="rounded-md bg-emerald-100 px-3 py-1.5 text-sm font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-300">
@@ -490,10 +551,7 @@ function TenderCard({
             )}
           </>
         ) : t.status === "tracked" && t.bid_id ? (
-          <Link
-            href={`/dossiers/${t.bid_id}`}
-            className="rounded-md bg-brand-navy px-3 py-1.5 text-sm font-semibold text-white"
-          >
+          <Link href={`/dossiers/${t.bid_id}`} className={buttonClass()}>
             Ouvrir le dossier
           </Link>
         ) : t.status === "dismissed" ? (

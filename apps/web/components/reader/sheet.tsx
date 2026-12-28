@@ -597,7 +597,7 @@ export default function SheetReader({
         <div
           role="tablist"
           aria-label="Feuilles"
-          className={`flex min-w-0 overflow-x-auto ${primary && !full ? "pr-16 @xl/reader:pr-32" : ""}`} // clear of the assistant's bubble
+          className="flex min-w-0 overflow-x-auto"
         >
           {book.sheets.map((s, i) => (
             <button

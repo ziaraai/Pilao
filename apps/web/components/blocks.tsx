@@ -235,12 +235,16 @@ export function StatTile({
   tone?: "neutral" | "ok" | "warning" | "danger";
 }) {
   return (
-    <div className="flex flex-col gap-1 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-slate-300 bg-white p-2.5 shadow-sm @2xl/page:gap-1 @2xl/page:p-4">
       <span className="text-xs font-semibold text-slate-600">{label}</span>
-      <span className={`text-lg leading-snug font-bold ${TILE_VALUE[tone]}`}>
+      <span
+        className={`leading-snug font-bold @2xl/page:text-lg ${TILE_VALUE[tone]}`}
+      >
         {value}
       </span>
-      {sub && <span className="text-sm text-slate-600">{sub}</span>}
+      {sub && (
+        <span className="text-xs text-slate-600 @2xl/page:text-sm">{sub}</span>
+      )}
     </div>
   );
 }

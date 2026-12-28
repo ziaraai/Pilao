@@ -71,10 +71,10 @@ function Planning() {
   const open = (id: string) => withParams({ passage: id });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Planning"
-        subtitle="Les passages du jour, de la semaine et du mois : qui va où, qui a pointé, ce qui est en retard."
+        intro="Les passages du jour, de la semaine et du mois : qui va où, qui a pointé, ce qui est en retard."
         icon="planning"
         color="green"
       />
@@ -167,7 +167,7 @@ function Today({ open }: { open: (id: string) => string }) {
   if (!t) return <Loading />;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 @2xl/page:grid-cols-4 @2xl/page:gap-3">
         <StatTile
           label="Passages"
           value={String(t.count)}

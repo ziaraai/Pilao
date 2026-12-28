@@ -30,6 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const me = useApi<Me>("/auth/me");
   const [wide, setWide] = useState(false); // the assistant takes the place of the page
+  const [topBar, setTopBar] = useState<HTMLElement | null>(null); // its button, on a phone
   const unauthenticated = me.status === 401;
 
   useEffect(() => {
@@ -96,6 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           modules={current.modules}
           seesPrices={current.sees_prices}
           onLogout={logout}
+          assistantPlace={setTopBar}
         />
         <div
           className={`flex min-w-0 flex-1 flex-col ${assisted && wide ? "xl:hidden" : ""}`}
@@ -104,7 +106,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <CreditsBanner me={current} />
           {hasModule(current.modules, "reponse") && <VaultBanner />}
           {/* « page »: its tables follow its own width, the assistant may take a part of it */}
-          <main className="@container/page mx-auto w-full max-w-6xl flex-1 px-4 py-8 lg:px-8 print:p-0">
+          <main className="@container/page mx-auto w-full max-w-6xl flex-1 px-4 py-5 lg:p-8 print:p-0">
             {target ? (
               <Loading /> // on its way to a page of the company's own workspace
             ) : current.terms_current !== false ? ( // an older API omits it: never block
@@ -113,9 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <TermsUpdate onAccepted={me.reload} />
             )}
           </main>
-          <footer
-            className={`mx-auto w-full max-w-6xl px-4 lg:px-8 print:hidden ${assisted ? "pb-24" : "pb-8"}`}
-          >
+          <footer className="mx-auto w-full max-w-6xl px-4 pb-8 lg:px-8 print:hidden">
             <LegalLinks />
           </footer>
         </div>
@@ -127,6 +127,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             seesPrices={current.sees_prices}
             wide={wide}
             onWide={setWide}
+            topBar={topBar}
           />
         )}
       </div>

@@ -38,10 +38,10 @@ export default function CompanyRequestsPage() {
   const others = items.filter((r) => r.status !== "invited");
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Demandes de clients"
-        subtitle="Des clients décrivent leur besoin sur Pilao. Celles qui vous conviennent arrivent ici, avec un devis déjà préparé à vos prix. Rien ne part sans vous."
+        intro="Des clients décrivent leur besoin sur Pilao. Celles qui vous conviennent arrivent ici, avec un devis déjà préparé à vos prix. Rien ne part sans vous."
         icon="requests"
         color="green"
       />

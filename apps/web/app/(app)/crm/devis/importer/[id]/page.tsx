@@ -72,7 +72,7 @@ export default function ImportPage() {
   const typed = item.status === "ready" || (item.status === "error" && byHand);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <p>
         <Link
           href="/crm/devis/importer"

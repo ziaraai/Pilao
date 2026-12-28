@@ -19,7 +19,8 @@ export function agentsText(visit: CrmVisit): string {
     : "Sans agent";
 }
 
-/** Visits as lines: day, hour and length, agents, state; each opens in the planning. */
+/** Visits as lines: day, hour and length, agents, state; each opens in the planning. On a
+ * phone, the client and the agents have a line each: no name is cut. */
 export function VisitList({
   visits,
   empty = "Aucun passage.",
@@ -38,28 +39,32 @@ export function VisitList({
       {visits.map((v) => (
         <li
           key={v.id}
-          className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5"
+          className="relative flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2.5 @2xl/page:gap-x-4"
         >
           <Link
             href={href(v.id)}
-            className="w-36 font-semibold text-brand-navy underline"
+            className="font-semibold text-brand-navy underline after:absolute after:inset-0 @2xl/page:w-36"
           >
             {dayText(v.day)}
           </Link>
-          <span className="w-32 text-sm text-slate-800">
+          <span className="text-sm text-slate-800 @2xl/page:w-32">
             {hourText(v.start_time)} · {durationText(v.duration_minutes)}
           </span>
           {showClient && (
-            <span className="min-w-0 flex-1 truncate text-sm text-slate-800">
+            <span className="order-1 min-w-0 basis-full truncate text-sm text-slate-800 @2xl/page:order-none @2xl/page:flex-1 @2xl/page:basis-0">
               {v.client_name} — {v.title}
             </span>
           )}
           <span
-            className={`min-w-0 flex-1 text-sm ${v.agents.length ? "text-slate-800" : "font-semibold text-amber-800"}`}
+            className={`order-1 min-w-0 basis-full text-sm @2xl/page:order-none @2xl/page:flex-1 @2xl/page:basis-0 ${v.agents.length ? "text-slate-800" : "font-semibold text-amber-800"}`}
           >
             {agentsText(v)}
           </span>
-          <Badge tone={visitTone(v.state)}>{VISIT_STATE_LABELS[v.state]}</Badge>
+          <span className="ml-auto @2xl/page:ml-0">
+            <Badge tone={visitTone(v.state)}>
+              {VISIT_STATE_LABELS[v.state]}
+            </Badge>
+          </span>
         </li>
       ))}
     </ul>

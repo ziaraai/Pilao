@@ -90,7 +90,7 @@ export function ConsultationOverview({
             }}
           />
         ) : (
-          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+          <dl className="grid gap-x-6 gap-y-2 text-sm grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-[auto_1fr]">
             {rows.map((r) => (
               <div key={r.column} className="contents">
                 <dt className="text-slate-600">{r.label}</dt>

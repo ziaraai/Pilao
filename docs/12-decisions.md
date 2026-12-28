@@ -1355,5 +1355,21 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **Les listes s'ouvrent sur ce qui est en cours** (devis, factures, chantiers, commandes ; « Actifs » pour les contrats). Une recherche sans résultat propose « Chercher partout », et la recherche du CRM ouvre l'onglet complet.
   - **Une ligne commune** (`components/list-row.tsx`) : toute la ligne ouvre la fiche, le menu est sa dernière colonne ; en tableau dès 58rem de page (un portable de 1 280 px), d'où des colonnes regroupées (date et validité, ville et téléphone, fournisseur et destination).
 - **Alternatives écartées** : des cases à cocher et des actions groupées (personne ne l'a demandé, et une erreur toucherait dix devis) ; des boutons grisés (il faudrait expliquer chacun) ; le menu du clic droit (invisible, et absent du téléphone).
-- **Limites** : sur téléphone, les lignes restent longues (P2-06 nonies) ; « Supprimer » s'affiche aussi sur un contrat ou un chantier qui a servi, et c'est la fenêtre qui dit pourquoi il refuse.
+- **Limites** : sur téléphone, les lignes restaient longues (raccourcies par l'ADR-104) ; « Supprimer » s'affiche aussi sur un contrat ou un chantier qui a servi, et c'est la fenêtre qui dit pourquoi il refuse.
+- **Statut** : fait.
+
+## ADR-104 — Le téléphone : une ligne courte qui dit ses chiffres, et un assistant qui ne cache rien
+
+- **Date** : 2026-12-28
+- **Contexte** : troisième et dernier lot de « améliorer l'expérience » (ADR-102, ADR-103). Sur un téléphone, une ligne de devis ou de contrat prenait un quart de l'écran avec des montants sans leur nom, il fallait défiler avant de voir la première ligne, les huit filtres des annonces occupaient deux écrans, et la bulle de l'assistant couvrait un bouton sur presque chaque page, y compris sur un ordinateur portable.
+- **Décision** :
+  - **L'assistant a sa place à lui, jamais sur la page** : dans la barre du haut sur un téléphone ou une tablette, à côté de « Menu » ; en onglet étroit dans la marge de droite sur un ordinateur ; en bulle seulement sur un écran assez large pour qu'elle reste hors de la page (104rem). Un seul bouton est affiché à la fois.
+  - **Une ligne de liste se lit en trois temps** sur un téléphone (`RowCell`, `components/list-row.tsx`) : le nom et l'état, à qui, puis les chiffres avec leur nom. Une valeur vide ne prend pas de place ; en tableau elle reste « — ».
+  - **Ce qui sert de temps en temps se replie** : les dates des listes derrière « Dates », les sept filtres des annonces derrière « Filtres » (partout, avec leur nombre) ; la recherche des annonces reste visible et s'applique en tapant. Les onglets d'une liste glissent sur une seule ligne.
+  - **Une annonce garde un bouton sur téléphone** (suivre, ou ouvrir le dossier) ; le reste est dans « ⋯ ». Sur un ordinateur, tout reste visible.
+  - **Un tableau ne se coupe plus** : les lignes d'une facture et la rentabilité disent leurs colonnes secondaires sous le nom.
+  - **La phrase qui explique une page** (`intro` de `PageTitle`) ne s'affiche que sur un ordinateur ; celle qui dit de quel dossier ou client il s'agit (`subtitle`) reste partout.
+- **Alternatives écartées** : une bulle qu'on déplace ou qu'on ferme (un réglage de plus, et elle cacherait encore quelque chose) ; une barre d'onglets en bas de l'écran (elle prendrait la place des lignes, et les deux espaces ont douze entrées) ; une page à part pour le téléphone (deux écrans à tenir à jour).
+- **Mesuré** (téléphone de 390 px, mêmes données) : première ligne des contrats à 468 px au lieu de 953, des devis à 576 au lieu de 889 ; une ligne de devis de 112 px au lieu de 205. Sur 26 pages, 55 défauts relevés (boutons cachés, textes coupés, pages trop larges) au départ, aucun à la fin.
+- **Limites** : le tableau des surfaces et le fichier de prix se font encore défiler de côté sur un téléphone, ils se remplissent mieux sur un ordinateur. L'administration de la plateforme n'est pas concernée.
 - **Statut** : fait.

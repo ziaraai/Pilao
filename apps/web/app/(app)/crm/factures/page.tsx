@@ -11,7 +11,7 @@ import {
   NothingFound,
   useListFilters,
 } from "@/components/crm/list-filters";
-import { ListHead, ListRow, RowTitle } from "@/components/list-row";
+import { ListHead, ListRow, RowCell, RowTitle } from "@/components/list-row";
 import { useNotice } from "@/components/notice";
 import { Alert, Card, Field, Input, Loading, PageTitle } from "@/components/ui";
 import { API_URL } from "@/lib/api";
@@ -95,10 +95,10 @@ function InvoicesList() {
   const stats = invoices.data?.stats;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Factures"
-        subtitle="Ce qui reste à facturer, à encaisser, et ce qui est en retard."
+        intro="Ce qui reste à facturer, à encaisser, et ce qui est en retard."
         icon="invoice"
         color="green"
         actions={
@@ -120,7 +120,7 @@ function InvoicesList() {
         }
       />
       {stats && (
-        <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 @2xl/page:grid-cols-4 @2xl/page:gap-3">
           <StatTile
             label="À facturer"
             value={formatCents(stats.draft_ht_cents)}
@@ -190,56 +190,64 @@ function InvoicesList() {
             <span>État</span>
           </ListHead>
           <ul>
-            {invoices.data.items.map((i) => (
-              <ListRow
-                key={i.id}
-                grid={GRID}
-                wide="58rem"
-                menu={
-                  <InvoiceMenu
-                    invoice={i}
-                    onChanged={invoices.reload}
-                    onNotice={notify}
-                  />
-                }
-              >
-                <RowTitle href={`/crm/factures/${i.id}`}>
-                  {i.number ?? "Brouillon"}
-                </RowTitle>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900">
-                    {i.client_name}
-                  </p>
-                  <p className="truncate text-sm text-slate-700">{i.title}</p>
-                </div>
-                <div className="text-sm text-slate-800">
-                  <p>
-                    <span className="@[58rem]/page:hidden">Faite le </span>
-                    {formatDay(i.issued_on)}
-                  </p>
-                  {i.due_on && (
-                    <p
-                      className={`text-xs ${i.late ? "font-semibold text-red-700" : "text-slate-600"}`}
-                    >
-                      échéance {formatDay(i.due_on)}
+            {invoices.data.items.map((i) => {
+              // on a phone: when it is due while money is owed, else when it was made
+              const owed = !!i.remaining_cents && !!i.due_on;
+              return (
+                <ListRow
+                  key={i.id}
+                  grid={GRID}
+                  wide="58rem"
+                  menu={
+                    <InvoiceMenu
+                      invoice={i}
+                      onChanged={invoices.reload}
+                      onNotice={notify}
+                    />
+                  }
+                >
+                  <RowCell at="title">
+                    <RowTitle href={`/crm/factures/${i.id}`}>
+                      {i.number ?? "Brouillon"}
+                    </RowTitle>
+                  </RowCell>
+                  <RowCell at="line">
+                    <p className="truncate font-semibold text-slate-900">
+                      {i.client_name}
                     </p>
-                  )}
-                </div>
-                <span className="text-sm @[58rem]/page:text-right">
-                  <span className="@[58rem]/page:hidden">TTC : </span>
-                  {formatCents(i.total_ttc_cents)}
-                </span>
-                <span className="text-sm font-semibold @[58rem]/page:text-right">
-                  <span className="font-normal @[58rem]/page:hidden">
-                    Reste à payer :{" "}
-                  </span>
-                  {i.remaining_cents ? formatCents(i.remaining_cents) : "—"}
-                </span>
-                <span>
-                  <InvoiceStateBadge invoice={i} />
-                </span>
-              </ListRow>
-            ))}
+                    <p className="truncate text-slate-700">{i.title}</p>
+                  </RowCell>
+                  <RowCell at="fact" none={!i.issued_on}>
+                    <p className={owed ? "hidden @2xl/page:block" : ""}>
+                      <span className="@[58rem]/page:hidden">Faite le </span>
+                      {formatDay(i.issued_on)}
+                    </p>
+                    {i.due_on && (
+                      <p
+                        className={`@2xl/page:text-xs ${owed ? "" : "hidden @2xl/page:block"} ${i.late ? "font-semibold text-red-700" : "@2xl/page:text-slate-600"}`}
+                      >
+                        échéance {formatDay(i.due_on)}
+                      </p>
+                    )}
+                  </RowCell>
+                  <RowCell at="figure" label="TTC" right>
+                    {formatCents(i.total_ttc_cents)}
+                  </RowCell>
+                  <RowCell
+                    at="fact"
+                    label="Reste à payer"
+                    right
+                    none={!i.remaining_cents}
+                    className={`text-sm font-semibold text-slate-900 ${i.remaining_cents === i.total_ttc_cents ? "hidden @2xl/page:block" : ""}`}
+                  >
+                    {formatCents(i.remaining_cents)}
+                  </RowCell>
+                  <RowCell at="state">
+                    <InvoiceStateBadge invoice={i} />
+                  </RowCell>
+                </ListRow>
+              );
+            })}
           </ul>
         </Card>
       )}

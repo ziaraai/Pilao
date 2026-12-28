@@ -69,10 +69,10 @@ export default function VaultPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Coffre-fort"
-        subtitle="Vos attestations, lues automatiquement puis confirmées par vous. Un document non confirmé ou expiré n'est jamais utilisé."
+        intro="Vos attestations, lues automatiquement puis confirmées par vous. Un document non confirmé ou expiré n'est jamais utilisé."
         icon="vault"
         color="amber"
       />

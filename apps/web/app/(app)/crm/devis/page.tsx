@@ -11,7 +11,13 @@ import {
   useListFilters,
 } from "@/components/crm/list-filters";
 import { QuoteMenu } from "@/components/crm/quote-menu";
-import { ListHead, ListRow, RowOwn, RowTitle } from "@/components/list-row";
+import {
+  ListHead,
+  ListRow,
+  RowOwn,
+  RowCell,
+  RowTitle,
+} from "@/components/list-row";
 import { useNotice } from "@/components/notice";
 import { Alert, buttonClass, Card, Loading, PageTitle } from "@/components/ui";
 import { QUOTE_FILTERS, marginText, percent, quotesPath } from "@/lib/crm";
@@ -49,10 +55,10 @@ function Quotes() {
   const stats = quotes.data?.stats;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Devis"
-        subtitle="Vos devis, où ils en sont, et ce qu'ils vous rapportent."
+        intro="Vos devis, où ils en sont, et ce qu'ils vous rapportent."
         icon="quotes"
         color="green"
         actions={
@@ -81,7 +87,7 @@ function Quotes() {
         </Alert>
       )}
       {stats && (
-        <div className="grid grid-cols-2 gap-3 @2xl/page:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 @2xl/page:grid-cols-4 @2xl/page:gap-3">
           <StatTile
             label="En attente de réponse"
             value={formatCents(stats.pending_ht_cents)}
@@ -99,9 +105,9 @@ function Quotes() {
             sub="sur 12 mois"
           />
           <StatTile
-            label="Marge moyenne (pondérée)"
+            label="Marge moyenne"
             value={percent(stats.average_margin_bp)}
-            sub="devis acceptés, 12 mois, selon leur montant"
+            sub="pondérée, sur 12 mois"
           />
         </div>
       )}
@@ -163,12 +169,14 @@ function Quotes() {
                   />
                 }
               >
-                <RowTitle href={`/crm/devis/${q.id}`}>{q.number}</RowTitle>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900">
+                <RowCell at="title">
+                  <RowTitle href={`/crm/devis/${q.id}`}>{q.number}</RowTitle>
+                </RowCell>
+                <RowCell at="line">
+                  <p className="truncate font-semibold text-slate-900">
                     {q.client_name ?? "Client à préciser"}
                   </p>
-                  <p className="truncate text-sm text-slate-700">
+                  <p className="truncate text-slate-700">
                     {q.title ?? "Devis"}
                   </p>
                   {q.bid_id && (
@@ -181,33 +189,39 @@ function Quotes() {
                       </Link>
                     </RowOwn>
                   )}
-                </div>
-                <div className="text-sm text-slate-800">
-                  {q.issued_on ? (
-                    <>
-                      <p>
-                        <span className="@[58rem]/page:hidden">Fait le </span>
-                        {formatDay(q.issued_on)}
-                      </p>
-                      <p className="text-xs text-slate-600">
-                        jusqu&apos;au {formatDay(q.valid_until)}
-                      </p>
-                    </>
-                  ) : (
-                    "—"
-                  )}
-                </div>
-                <p className="text-sm font-semibold text-slate-900 @[58rem]/page:text-right">
+                </RowCell>
+                <RowCell at="fact" none={!q.issued_on}>
+                  <p className={q.valid_until ? "hidden @2xl/page:block" : ""}>
+                    <span className="@[58rem]/page:hidden">Fait le </span>
+                    {formatDay(q.issued_on)}
+                  </p>
+                  <p className="@2xl/page:text-xs @2xl/page:text-slate-600">
+                    <span className="@2xl/page:hidden">valable </span>
+                    jusqu&apos;au {formatDay(q.valid_until)}
+                  </p>
+                </RowCell>
+                <RowCell
+                  at="figure"
+                  right
+                  className="text-sm font-semibold text-slate-900"
+                >
                   {amount(q)}
-                </p>
-                <p className="text-sm text-slate-800 @[58rem]/page:text-right">
-                  <span className="@[58rem]/page:hidden">Marge : </span>
+                  {q.total_ht_cents != null && (
+                    <span className="@[58rem]/page:hidden"> HT</span>
+                  )}
+                </RowCell>
+                <RowCell
+                  at="fact"
+                  label="Marge"
+                  right
+                  className={`text-sm text-slate-800 ${q.margin_bp == null ? "hidden @2xl/page:block" : ""}`}
+                >
                   {marginText(q.margin_bp, q.costs_missing)}
-                </p>
-                <div className="flex flex-wrap gap-1">
+                </RowCell>
+                <RowCell at="state" className="flex flex-wrap gap-1">
                   <StageBadge stage={q.stage} />
                   <FlagBadges quote={q} />
-                </div>
+                </RowCell>
               </ListRow>
             ))}
           </ul>

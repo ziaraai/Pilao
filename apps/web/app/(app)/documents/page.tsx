@@ -80,10 +80,10 @@ export default function KnowledgePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Base documentaire"
-        subtitle="Vos mémoires et documents qualité : la matière de vos futurs mémoires techniques."
+        intro="Vos mémoires et documents qualité : la matière de vos futurs mémoires techniques."
         icon="documents"
         color="sky"
       />

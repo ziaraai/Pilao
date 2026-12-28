@@ -17,7 +17,7 @@ import {
 import { Archives } from "@/components/crm/archives";
 import { useMenu } from "@/components/crm/menu-tools";
 import { OrderMenu } from "@/components/crm/order-menu";
-import { ListHead, ListRow, RowTitle } from "@/components/list-row";
+import { ListHead, ListRow, RowCell, RowTitle } from "@/components/list-row";
 import { type Notify, useNotice } from "@/components/notice";
 import { RowMenu } from "@/components/row-menu";
 import {
@@ -55,10 +55,10 @@ function Orders() {
   const tab = params.get("onglet") === "fournisseurs" ? "suppliers" : "orders";
   const [notify, notice] = useNotice();
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Commandes"
-        subtitle="Vos commandes aux fournisseurs : préparées depuis le stock, envoyées sur votre clic, reçues au dépôt ou sur un chantier."
+        intro="Vos commandes aux fournisseurs : préparées depuis le stock, envoyées sur votre clic, reçues au dépôt ou sur un chantier."
         icon="orders"
         color="green"
       />
@@ -125,7 +125,7 @@ function OrderList({ notify }: { notify: Notify }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap gap-2 @2xl/page:justify-end">
         <Button variant="secondary" onClick={onPrepare} busy={prepare.busy}>
           Préparer les commandes
         </Button>
@@ -205,47 +205,61 @@ function OrderList({ notify }: { notify: Notify }) {
                     <OrderMenu order={o} onChanged={reload} onNotice={notify} />
                   }
                 >
-                  <RowTitle href={`/crm/commandes/${o.id}`}>
-                    {o.number ?? "Brouillon"}
-                  </RowTitle>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-slate-900">
+                  <RowCell at="title">
+                    <RowTitle href={`/crm/commandes/${o.id}`}>
+                      {o.number ?? "Brouillon"}
+                    </RowTitle>
+                  </RowCell>
+                  <RowCell at="line">
+                    <p className="truncate font-semibold text-slate-900">
                       {o.supplier.name}
                     </p>
-                    <p className="truncate text-sm text-slate-700">
+                    <p className="truncate text-slate-700">
                       {o.destination === "depot"
                         ? "Dépôt"
                         : `Chantier · ${o.project?.title ?? ""}`}
                     </p>
-                  </div>
-                  <div className="text-sm text-slate-700">
-                    <p>{formatDay(o.ordered_on)}</p>
-                    {o.ordered_on && <ExpectedText order={o} today={today} />}
-                  </div>
-                  <span className="text-sm text-slate-700">
-                    {o.status === "draft" ? (
-                      "—"
-                    ) : (
-                      <>
-                        {o.lines_received} sur {count}
-                        <span
-                          aria-hidden="true"
-                          className="mt-1 block h-1.5 w-16 rounded-full bg-slate-200"
-                        >
-                          <span
-                            className="block h-1.5 rounded-full bg-green-600"
-                            style={{ width: `${width}%` }}
-                          />
-                        </span>
-                      </>
+                  </RowCell>
+                  <RowCell
+                    at="fact"
+                    className={`text-sm text-slate-800 ${o.expected_on && ["ordered", "partial"].includes(o.status) ? "" : "hidden @2xl/page:block"}`}
+                  >
+                    <p className="hidden @2xl/page:block">
+                      {formatDay(o.ordered_on)}
+                    </p>
+                    {!o.late && (
+                      <span className="@2xl/page:hidden">attendue </span>
                     )}
-                  </span>
-                  <span className="text-sm @[58rem]/page:text-right">
+                    {o.ordered_on && <ExpectedText order={o} today={today} />}
+                  </RowCell>
+                  <RowCell
+                    at="fact"
+                    label="Lignes reçues"
+                    none={o.status === "draft"}
+                  >
+                    {o.lines_received} sur {count}
+                    <span
+                      aria-hidden="true"
+                      className="mt-1 hidden h-1.5 w-16 rounded-full bg-slate-200 @2xl/page:block"
+                    >
+                      <span
+                        className="block h-1.5 rounded-full bg-green-600"
+                        style={{ width: `${width}%` }}
+                      />
+                    </span>
+                  </RowCell>
+                  <RowCell
+                    at="figure"
+                    right
+                    none={o.total_ht_cents == null}
+                    className="text-sm font-semibold text-slate-900"
+                  >
                     {formatCents(o.total_ht_cents)}
-                  </span>
-                  <span>
+                    <span className="@[58rem]/page:hidden"> HT</span>
+                  </RowCell>
+                  <RowCell at="state">
                     <OrderStateBadge order={o} />
-                  </span>
+                  </RowCell>
                 </ListRow>
               );
             })}
@@ -280,7 +294,7 @@ function Suppliers({
   const edit = (id: string) => setEditing((e) => (e === id ? null : id));
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex @2xl/page:justify-end">
         <Button aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
           Nouveau fournisseur
         </Button>
@@ -355,25 +369,23 @@ function Suppliers({
                   )
                 }
               >
-                <div className="min-w-0">
+                <RowCell at="title">
                   <RowTitle onOpen={() => edit(s.id)} open={editing === s.id}>
                     {s.name}
                   </RowTitle>
-                </div>
-                <p className="text-sm text-slate-800">
-                  {[s.contact_name, s.phone].filter(Boolean).join(" · ") || "—"}
-                </p>
-                <p className="truncate text-sm text-slate-800">
+                </RowCell>
+                <RowCell at="line" none={!s.contact_name && !s.phone}>
+                  {[s.contact_name, s.phone].filter(Boolean).join(" · ")}
+                </RowCell>
+                <RowCell at="line" className="truncate text-sm text-slate-800">
                   {s.email ?? <Badge tone="warning">sans e-mail</Badge>}
-                </p>
-                <p className="text-sm text-slate-800">
-                  <span className="@[58rem]/page:hidden">Délai : </span>
-                  {s.delay_days != null ? `${s.delay_days} j` : "—"}
-                </p>
-                <p className="text-sm text-slate-800">
-                  <span className="@[58rem]/page:hidden">Commandes : </span>
+                </RowCell>
+                <RowCell at="fact" label="Délai" none={s.delay_days == null}>
+                  {s.delay_days} j
+                </RowCell>
+                <RowCell at="fact" label="Commandes">
                   {s.orders}
-                </p>
+                </RowCell>
               </ListRow>
             ))}
           </ul>

@@ -56,7 +56,7 @@ export default function OrderPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <Link href="/crm/commandes" className="text-sm text-brand-navy underline">
         ← Commandes
       </Link>

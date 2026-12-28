@@ -210,7 +210,7 @@ function ProfileTabs() {
       <div
         role="tablist"
         aria-label="Parties du profil"
-        className="-mx-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b-2 border-slate-300 px-4 lg:mx-0 lg:px-0"
+        className="-mx-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b-2 border-slate-300 px-4 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0"
       >
         {tabsShown.map((t, i) => {
           const selected = t.id === current;

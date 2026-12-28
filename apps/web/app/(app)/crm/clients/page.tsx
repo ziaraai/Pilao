@@ -13,7 +13,13 @@ import {
   NothingFound,
   useListFilters,
 } from "@/components/crm/list-filters";
-import { ListHead, ListRow, RowOwn, RowTitle } from "@/components/list-row";
+import {
+  ListHead,
+  ListRow,
+  RowOwn,
+  RowCell,
+  RowTitle,
+} from "@/components/list-row";
 import { useNotice } from "@/components/notice";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { CLIENT_FILTERS, KIND_LABELS, clientsPath } from "@/lib/crm";
@@ -55,10 +61,10 @@ function Clients() {
     setPanel((current) => (current === p ? "none" : p));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Clients"
-        subtitle="Vos clients, leurs contacts et adresses d'intervention, leurs devis et contrats."
+        intro="Vos clients, leurs contacts et adresses d'intervention, leurs devis et contrats."
         icon="clients"
         color="green"
         actions={
@@ -169,7 +175,7 @@ function Clients() {
                   />
                 }
               >
-                <div className="min-w-0">
+                <RowCell at="title">
                   <RowTitle href={`/crm/clients/${c.id}`}>{c.name}</RowTitle>
                   <p className="text-xs text-slate-600">
                     {KIND_LABELS[c.kind]}
@@ -188,19 +194,29 @@ function Clients() {
                       />
                     </RowOwn>
                   )}
-                </div>
-                <div className="text-sm text-slate-800">
+                </RowCell>
+                <RowCell
+                  at="line"
+                  none={!c.city && !c.phone}
+                  className="flex gap-x-3 text-sm text-slate-800 @2xl/page:block"
+                >
                   {c.city && <p className="truncate">{c.city}</p>}
                   {c.phone && (
                     <RowOwn>
-                      <a href={`tel:${c.phone}`} className="underline">
+                      <a
+                        href={`tel:${c.phone}`}
+                        className="whitespace-nowrap underline"
+                      >
                         {c.phone}
                       </a>
                     </RowOwn>
                   )}
-                  {!c.city && !c.phone && "—"}
-                </div>
-                <div className="text-sm text-slate-800">
+                </RowCell>
+                <RowCell
+                  at="fact"
+                  none={!c.open_quotes && !c.active_contracts}
+                  className="flex gap-x-3 text-sm text-slate-800 @2xl/page:block"
+                >
                   {c.open_quotes > 0 && <p>{c.open_quotes} devis</p>}
                   {c.active_contracts > 0 && (
                     <p>
@@ -208,36 +224,35 @@ function Clients() {
                       {c.active_contracts > 1 ? "s" : ""}
                     </p>
                   )}
-                  {!c.open_quotes && !c.active_contracts && (
-                    <>
-                      <span className="@[58rem]/page:hidden">En cours : </span>—
-                    </>
-                  )}
-                </div>
+                </RowCell>
                 {seesPrices && (
                   <>
-                    <p className="text-sm font-semibold text-slate-900 @[58rem]/page:text-right">
-                      <span className="font-normal @[58rem]/page:hidden">
-                        Signé HT :{" "}
-                      </span>
-                      {formatCents(c.signed_ht_cents)}
-                    </p>
-                    <p className="text-sm text-slate-800 @[58rem]/page:text-right">
-                      <span className="@[58rem]/page:hidden">
-                        Facturé sur 12 mois :{" "}
-                      </span>
-                      {formatCents(c.invoiced_12m_ht_cents)}
-                    </p>
-                    <p
-                      className={`text-sm @[58rem]/page:text-right ${c.to_collect_ttc_cents ? "font-semibold text-slate-900" : "text-slate-800"}`}
+                    <RowCell
+                      at="fact"
+                      label="Signé HT"
+                      right
+                      none={!c.signed_ht_cents}
+                      className="text-sm font-semibold text-slate-900"
                     >
-                      <span className="font-normal @[58rem]/page:hidden">
-                        À encaisser :{" "}
-                      </span>
-                      {c.to_collect_ttc_cents
-                        ? formatCents(c.to_collect_ttc_cents)
-                        : "—"}
-                    </p>
+                      {formatCents(c.signed_ht_cents)}
+                    </RowCell>
+                    <RowCell
+                      at="fact"
+                      label="Facturé sur 12 mois"
+                      right
+                      className="hidden text-sm text-slate-800 @2xl/page:block"
+                    >
+                      {formatCents(c.invoiced_12m_ht_cents)}
+                    </RowCell>
+                    <RowCell
+                      at="fact"
+                      label="À encaisser"
+                      right
+                      none={!c.to_collect_ttc_cents}
+                      className="text-sm font-semibold text-slate-900"
+                    >
+                      {formatCents(c.to_collect_ttc_cents)}
+                    </RowCell>
                   </>
                 )}
               </ListRow>

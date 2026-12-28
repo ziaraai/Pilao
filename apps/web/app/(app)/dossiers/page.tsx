@@ -112,10 +112,10 @@ function Dossiers() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Dossiers de réponse"
-        subtitle="Un dossier par appel d'offres, ou par entreprise qui demande un devis."
+        intro="Un dossier par appel d'offres, ou par entreprise qui demande un devis."
         icon="bids"
         color="blue"
         actions={
@@ -223,7 +223,7 @@ function Row({
   const action = useAction();
   return (
     <li
-      className={`relative grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-4 gap-y-2 px-5 py-3 hover:bg-blue-50/60 ${GRID} ${tableRow}`}
+      className={`relative grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-4 gap-y-1.5 px-4 py-3 @2xl/page:gap-y-2 @2xl/page:px-5 hover:bg-blue-50/60 ${GRID} ${tableRow}`}
     >
       <div className="min-w-0">
         {/* the whole line opens the dossier */}
@@ -254,11 +254,11 @@ function Row({
           onNotice={onNotice}
         />
       </div>
-      <div className="col-span-2 min-w-0 @2xl/page:col-span-1">
+      <div className="col-span-2 flex min-w-0 items-center gap-3 @2xl/page:col-span-1 @2xl/page:block">
         <div
           role="img"
           aria-label={`${stands.done} étapes faites sur ${stands.total}`}
-          className="flex w-28 gap-1 py-1"
+          className="flex w-16 shrink-0 gap-1 py-1 @2xl/page:w-28"
         >
           {Array.from({ length: stands.total }, (_, i) => (
             <span

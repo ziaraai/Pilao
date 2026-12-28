@@ -130,11 +130,14 @@ export function Sidebar({
   modules,
   seesPrices,
   onLogout,
+  assistantPlace,
 }: {
   orgName: string;
   modules: string[];
   seesPrices: boolean;
   onLogout: () => void;
+  /** Where the assistant puts its button in the top bar of a phone. */
+  assistantPlace?: React.Ref<HTMLDivElement>;
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -142,10 +145,11 @@ export function Sidebar({
 
   return (
     <>
-      <div className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden print:hidden">
-        <Link href="/accueil" aria-label="Accueil Pilao">
+      <div className="sticky top-0 z-20 flex h-14 items-center gap-1 border-b border-slate-200 bg-white px-4 lg:hidden print:hidden">
+        <Link href="/accueil" aria-label="Accueil Pilao" className="mr-auto">
           <Logo className="h-7 w-auto" />
         </Link>
+        <div ref={assistantPlace} className="contents" />
         <button
           type="button"
           className="inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-semibold text-brand-navy hover:bg-slate-100"

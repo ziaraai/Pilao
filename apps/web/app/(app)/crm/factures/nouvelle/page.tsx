@@ -10,10 +10,10 @@ function NewInvoice() {
   const router = useRouter();
   const client = useSearchParams().get("client") ?? "";
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Nouvelle facture"
-        subtitle="Une facture libre : elle reste un brouillon tant que vous ne l'émettez pas."
+        intro="Une facture libre : elle reste un brouillon tant que vous ne l'émettez pas."
         icon="invoice"
         color="green"
       />

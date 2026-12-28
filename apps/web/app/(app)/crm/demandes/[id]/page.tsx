@@ -54,7 +54,7 @@ function Request() {
     );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <Link
         href="/crm/demandes"
         className="inline-block text-sm font-semibold text-brand-navy underline"

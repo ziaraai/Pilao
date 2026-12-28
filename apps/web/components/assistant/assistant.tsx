@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { DayBrief, Ringing, useReminders } from "@/components/assistant/brief";
 import { JoinButton, JoinedFiles } from "@/components/assistant/joined";
@@ -37,10 +38,17 @@ import { announceWritten, onAsked } from "@/lib/written";
 /** Room for the page and the conversation side by side (Tailwind's `xl`). */
 const beside = () => window.matchMedia("(min-width: 1280px)").matches;
 
+/** What opens the assistant never lies over the page (ADR-104): in the top bar on a phone, in
+ * the page's right margin (2rem) on a computer, a bubble once the margin has room for it. */
+const IN_TOP_BAR =
+  "relative inline-flex h-10 items-center gap-1.5 rounded-full bg-brand-navy px-3.5 text-sm font-semibold text-white hover:bg-[#0a2a63] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy lg:hidden";
+const IN_MARGIN =
+  "relative hidden items-center gap-2 rounded-l-lg bg-brand-navy pt-3 pr-1 pb-3 pl-1 text-[13px] leading-5 font-semibold text-white [writing-mode:vertical-rl] hover:bg-[#0a2a63] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white lg:flex min-[104rem]:mr-5 min-[104rem]:h-14 min-[104rem]:rounded-full min-[104rem]:pr-5 min-[104rem]:pl-4 min-[104rem]:text-[15px] min-[104rem]:shadow-[0_6px_20px_rgba(1,24,68,0.24)] min-[104rem]:[writing-mode:horizontal-tb] min-[104rem]:focus-visible:outline-offset-2 min-[104rem]:focus-visible:outline-brand-navy";
+
 /**
- * The assistant (ADR-070): a bubble on every page, a conversation beside the page. The screen it
+ * The assistant (ADR-070): a button on every page, a conversation beside the page. The screen it
  * opens shows on the left while the conversation stays; on a smaller screen the conversation
- * makes room and leaves its answer above the bubble.
+ * makes room and leaves its answer at the foot of the screen.
  */
 export function Assistant({
   userId,
@@ -48,12 +56,15 @@ export function Assistant({
   seesPrices,
   wide,
   onWide,
+  topBar,
 }: {
   userId: string;
   modules: string[];
   seesPrices: boolean;
   wide: boolean;
   onWide: (wide: boolean) => void;
+  /** Where its button goes in the top bar of a phone. */
+  topBar: HTMLElement | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -72,6 +83,7 @@ export function Assistant({
   const [kept, setKept] = useState<{ current: string | null } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const bubble = useRef<HTMLButtonElement>(null);
+  const top = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLElement>(null);
   const now = useRef({ open, pathname });
   const askedFrom = useRef(pathname); // the screen of the last question said in real time
@@ -119,7 +131,10 @@ export function Assistant({
     left.current = ""; // closed on purpose: no page opens by itself any more
     setOpen(false);
     onWide(false);
-    requestAnimationFrame(() => bubble.current?.focus());
+    requestAnimationFrame(() => {
+      bubble.current?.focus(); // the one shown takes it: a hidden button cannot
+      top.current?.focus();
+    });
   }
 
   /** The conversation makes room for the page: beside it, or folded with its last words. */
@@ -226,6 +241,15 @@ export function Assistant({
   }
 
   const waiting = reminders.due.length > 0; // a reminder whose time has come
+  const label = waiting
+    ? "Ouvrir l'assistant : un rappel attend"
+    : "Ouvrir l'assistant";
+  const mark = waiting && (
+    <span
+      aria-hidden
+      className="absolute -top-0.5 -left-0.5 h-4 w-4 rounded-full border-2 border-white bg-red-600"
+    />
+  );
   const started = turns.length > 0;
   const count = files.joined.length;
   // files go with a question said aloud too, in the voice that takes turns
@@ -245,10 +269,26 @@ export function Assistant({
   );
   return (
     <>
+      {!open &&
+        topBar &&
+        createPortal(
+          <button
+            ref={top}
+            type="button"
+            aria-label={label}
+            onClick={show}
+            className={IN_TOP_BAR}
+          >
+            <Icon name="assistant" className="h-5 w-5" />
+            Assistant
+            {mark}
+          </button>,
+          topBar,
+        )}
       {!open && (
-        <div className="fixed right-4 bottom-4 z-30 flex flex-col items-end gap-2 sm:right-5 sm:bottom-5 print:hidden">
+        <div className="fixed right-0 bottom-4 z-30 flex flex-col items-end gap-2 sm:bottom-5 print:hidden">
           {note && (
-            <div className="w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
+            <div className="mr-4 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
               <div className="flex items-start gap-1 pl-2.5">
                 <button
                   type="button"
@@ -315,33 +355,27 @@ export function Assistant({
             </div>
           )}
           {!note && !talking && reminders.toShow.length > 0 && (
-            <Ringing
-              reminders={reminders.toShow}
-              onDone={reminders.reload}
-              onClose={reminders.close}
-            />
+            <div className="mr-4">
+              <Ringing
+                reminders={reminders.toShow}
+                onDone={reminders.reload}
+                onClose={reminders.close}
+              />
+            </div>
           )}
           <button
             ref={bubble}
             type="button"
-            aria-label={
-              waiting
-                ? "Ouvrir l'assistant : un rappel attend"
-                : "Ouvrir l'assistant"
-            }
+            aria-label={label}
             onClick={show}
-            className="relative flex h-14 min-w-14 items-center justify-center gap-2 rounded-full bg-brand-navy text-white shadow-[0_6px_20px_rgba(1,24,68,0.24)] hover:bg-[#0a2a63] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy lg:pr-5 lg:pl-4"
+            className={IN_MARGIN}
           >
-            <Icon name="assistant" className="h-6 w-6" />
-            <span className="hidden text-[15px] font-semibold lg:inline">
-              Assistant
-            </span>
-            {waiting && (
-              <span
-                aria-hidden
-                className="absolute top-0 right-0 h-4 w-4 rounded-full border-2 border-white bg-red-600"
-              />
-            )}
+            <Icon
+              name="assistant"
+              className="h-5 w-5 min-[104rem]:h-6 min-[104rem]:w-6"
+            />
+            Assistant
+            {mark}
           </button>
         </div>
       )}

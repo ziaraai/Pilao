@@ -109,7 +109,7 @@ function Project() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <p>
         <Link
           href="/crm/chantiers"
@@ -164,7 +164,7 @@ function Project() {
         ) : (
           <div className="space-y-3 text-sm">
             <ProjectStatusBadge status={p.status} />
-            <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
+            <dl className="grid gap-x-6 gap-y-2 grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-[auto_1fr]">
               <dt className="text-slate-600">Adresse d&apos;intervention</dt>
               <dd>{p.site_name ?? "Celle du client"}</dd>
               {p.notes && (

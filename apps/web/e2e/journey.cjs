@@ -5039,6 +5039,117 @@ function fakeMicrophone() {
     "the same « ⋯ » in the CRM's lists: a quote copied, sent and taken back, deleted after a question; a contract paused and taken back, not deleted once it served; a work finished and opened again; a supplier put back; whole on a phone",
   );
 
+  // ADR-104: on a phone the first line of a list is seen without scrolling, dates and filters
+  // are folded, and the assistant hides nothing (nor on a small laptop)
+  const lists = {
+    devis: "/crm/devis?filtre=tous",
+    factures: "/crm/factures?filtre=toutes",
+    contrats: "/crm/contrats?filtre=tous",
+    clients: "/crm/clients",
+    stock: "/crm/stock",
+    commandes: "/crm/commandes?filtre=toutes",
+    dossiers: "/dossiers",
+  };
+  /** Page controls under the assistant's button, at the top and at the bottom of the page. */
+  const hidden = () =>
+    page.evaluate(async () => {
+      const opener = [...document.querySelectorAll("button")].find(
+        (b) =>
+          b.getAttribute("aria-label")?.startsWith("Ouvrir l'assistant") &&
+          b.offsetWidth,
+      );
+      if (!opener) return ["no assistant button"];
+      if (opener.closest(".sticky")) return []; // in the top bar: beside the page
+      const under = new Set();
+      for (const y of [0, document.documentElement.scrollHeight]) {
+        window.scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 150));
+        const o = opener.getBoundingClientRect();
+        for (const e of document.querySelectorAll(
+          "main a, main button, main input, main select",
+        )) {
+          const r = e.getBoundingClientRect();
+          if (
+            r.width &&
+            r.left < o.right - 1 &&
+            r.right > o.left + 1 &&
+            r.top < o.bottom &&
+            r.bottom > o.top
+          )
+            under.add(e.innerText || e.getAttribute("aria-label") || e.tagName);
+        }
+      }
+      return [...under];
+    });
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const [name, path] of Object.entries(lists)) {
+      await page.goto(WEB + path);
+      const first = page.getByRole("button", { name: /^Actions sur/ }).first();
+      await first.waitFor();
+      const at = (await first.boundingBox()).y;
+      if (at > 700)
+        throw new Error(`${name} at ${width}: the first line is at ${at}px`);
+      const wide = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      if (wide > 0) throw new Error(`${name} at ${width}: ${wide}px too wide`);
+      const under = await hidden();
+      if (under.length)
+        throw new Error(
+          `${name} at ${width}: hidden by the assistant: ${under}`,
+        );
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${WEB}/crm/devis?filtre=tous`);
+  const quotesFrom = page.getByLabel("Date du devis, à partir du");
+  await page.getByRole("button", { name: "Dates", exact: true }).waitFor();
+  if (await quotesFrom.isVisible())
+    throw new Error("the dates are not folded on a phone");
+  await page.getByRole("button", { name: "Dates", exact: true }).click();
+  await quotesFrom.fill("2099-01-01");
+  await page
+    .getByText("Chercher partout")
+    .or(page.getByText(/Aucun devis/))
+    .first()
+    .waitFor();
+  await page.getByRole("button", { name: "Effacer la recherche" }).click();
+  await page
+    .getByRole("button", { name: /^Actions sur/ })
+    .first()
+    .waitFor();
+  await page.screenshot({ path: `${S}/telephone-devis.png` });
+  await page.goto(`${WEB}/annonces?statut=tracked`);
+  const mediaCard = page.locator("li", {
+    has: page.getByRole("heading", { name: media }),
+  });
+  await mediaCard.waitFor();
+  await page.screenshot({ path: `${S}/telephone-annonces.png` });
+  if (await page.getByLabel("Score minimum").isVisible())
+    throw new Error("the filters are not folded");
+  await page.getByRole("button", { name: "Filtres", exact: true }).click();
+  await page.getByLabel("Score minimum").selectOption("80");
+  await page.getByRole("button", { name: "Filtrer", exact: true }).click();
+  await page.getByRole("button", { name: "Filtres (1)" }).waitFor();
+  await page.getByRole("button", { name: "Effacer les filtres" }).click();
+  await page.getByLabel("Rechercher une annonce").fill("médiathèque");
+  await mediaCard.getByRole("button", { name: /^Actions sur/ }).click();
+  await page.getByRole("menuitem", { name: "Qui a gagné avant ?" }).click();
+  await mediaCard.getByText("400 000 € HT").waitFor();
+  // the assistant from the top bar, and back
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  await page.getByLabel("Votre demande").waitFor();
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).waitFor();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  step(
+    "on a phone: the first line of seven lists seen at once, nothing under the assistant (on a small laptop too), dates and filters folded, the notice's other actions in « ⋯ »",
+  );
+
   // 8. Logout
   await page.getByRole("button", { name: "Déconnexion" }).click();
   await page.waitForURL(/\/connexion/);

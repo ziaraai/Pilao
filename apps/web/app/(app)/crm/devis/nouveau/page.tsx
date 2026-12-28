@@ -11,10 +11,10 @@ function NewQuote() {
   const router = useRouter();
   const client = useSearchParams().get("client") ?? "";
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Nouveau devis"
-        subtitle="Un devis forfaitaire pour un client : le Word et le PDF se préparent à l'enregistrement."
+        intro="Un devis forfaitaire pour un client : le Word et le PDF se préparent à l'enregistrement."
         icon="quotes"
         color="green"
       />

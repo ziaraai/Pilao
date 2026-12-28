@@ -769,6 +769,14 @@ En tant que chef d'entreprise, je fais ce qu'il y a à faire sur un devis, une f
 - CA6 Un client ou un article archivé se remet d'un clic sur sa ligne.
 - CA7 Sans « Voit les prix », ni menu de contrat, ni devis, ni facture, ni commande.
 
+**US-7.27 Je travaille depuis mon téléphone** (ADR-104)
+En tant que chef d'entreprise sur un chantier, je retrouve un devis, une facture ou une annonce sans défiler longtemps.
+- CA1 La première ligne d'une liste se voit sans défiler. Chaque ligne dit le nom, l'état, le client, puis les chiffres avec leur nom.
+- CA2 Le bouton « Assistant » est dans la barre du haut, à côté de « Menu ». Sur un ordinateur, il est dans la marge. Il ne couvre jamais un bouton de la page.
+- CA3 « Dates » ouvre les dates d'une liste ; « Filtres » ouvre les filtres des annonces et dit combien sont actifs. La recherche des annonces est toujours visible.
+- CA4 Une annonce montre un bouton principal ; voir l'avis, « Qui a gagné avant ? » et télécharger le DCE sont dans « ⋯ ».
+- CA5 Aucune page ne dépasse de l'écran, et les lignes d'une facture se lisent sans faire glisser le tableau.
+
 **US-6.27 Les demandes de clients, côté administration** (ADR-095, `/admin/demandes`)
 - CA1 : deux interrupteurs, éteints au départ : « Ouverte à tout le monde » et « Ouverte aussi aux particuliers » ; une adresse d'essai à copier, qui marche même fermée.
 - CA2 : la liste des demandes envoyées (métier, ville, date, état, entreprises et leur réponse), sans le nom ni les coordonnées du client ; « Arrêter » une demande, noté dans le journal.
@@ -812,9 +820,9 @@ En tant qu'utilisateur, je demande dans mon dossier « qu'est-ce qu'il y a dans 
 
 **US-8.4 La fenêtre de l'assistant**
 En tant qu'utilisateur, j'ouvre l'assistant d'un clic et je lui écris comme dans ChatGPT, sans quitter ma page.
-- CA1 Une bulle « Assistant » en bas à droite de chaque page, seulement avec le module. La fenêtre vide dit « Que puis-je faire pour vous ? » et propose quatre demandes, selon les modules et le droit « Voit les prix ».
+- CA1 Un bouton « Assistant » sur chaque page, seulement avec le module : dans la barre du haut sur un téléphone, dans la marge de droite sur un ordinateur (ADR-104). La fenêtre vide dit « Que puis-je faire pour vous ? » et propose quatre demandes, selon les modules et le droit « Voit les prix ».
 - CA2 Sur un ordinateur, la conversation est à côté de la page : la fiche demandée s'ouvre à gauche et la conversation reste. « Agrandir » lui donne toute la place. Les tableaux suivent la place qui reste à la page.
-- CA3 Sur un téléphone, la conversation prend tout l'écran ; quand une fiche s'ouvre, la réponse reste au-dessus de la bulle, avec « Continuer la conversation ».
+- CA3 Sur un téléphone, la conversation prend tout l'écran ; quand une fiche s'ouvre, la réponse reste en bas de l'écran, avec « Continuer la conversation ».
 - CA4 « Entrée » envoie, « Maj + Entrée » va à la ligne, « Échap » ferme. « Je cherche… » pendant la recherche, « Copier » sous chaque réponse, « Nouvelle conversation ».
 - CA5 La conversation reste d'une page à l'autre et après un rechargement de l'onglet ; elle est oubliée à la déconnexion.
 - CA6 Fenêtre fermée ou page changée pendant la recherche : aucune page ne s'ouvre toute seule.
@@ -831,7 +839,7 @@ En tant qu'utilisateur, je touche le micro une fois, et je parle avec Pilao comm
 - CA2 Un seul toucher ouvre la conversation. Pilao comprend seul que la personne a fini (1,2 seconde de silence après des mots), écrit la question, répond à voix haute, puis réécoute sans qu'on touche rien.
 - CA3 La barre dit à qui est le tour : « Je vous écoute » avec l'onde, « J'écris votre question… », « Je cherche… », « Je vous réponds… ». La croix (ou « Échap ») termine. La flèche envoie tout de suite, pour un lieu bruyant ; 60 secondes au plus par question.
 - CA4 Pendant la réponse, « Interrompre Pilao » rend la parole. « Couper la voix » (retenu sur l'appareil) garde les réponses écrites, et la conversation continue. Une question écrite n'a jamais de réponse lue toute seule ; « Écouter » est sous chaque réponse.
-- CA5 Sur téléphone, quand une fiche s'ouvre, la conversation continue dans la note au-dessus de la bulle, avec la même barre.
+- CA5 Sur téléphone, quand une fiche s'ouvre, la conversation continue dans la note en bas de l'écran, avec la même barre.
 - CA6 Jamais d'écoute permanente : la conversation se termine sur « merci », « stop », « au revoir » ou « c'est tout », après 8 secondes sans personne (c'est dit), quand la fenêtre se ferme, la page est quittée ou le téléphone verrouillé, et après 15 minutes.
 - CA7 Mal entendu : « Vous pouvez répéter ? », une fois ; la deuxième, la conversation s'arrête. Le service ne répond pas : « Réessayer » renvoie le même son, sans redire la question, et la conversation reprend.
 - CA8 Un prix dit en lettres (« quinze euros ») vaut un prix écrit. Le son n'est gardé nulle part ; la phrase est dans la conversation (90 jours).
@@ -912,7 +920,7 @@ En tant qu'utilisateur, je vois ce qui m'attend dès que j'ouvre l'assistant.
 **US-8.15 Rappels, mémoire et anciennes conversations** (ADR-087)
 En tant qu'utilisateur, je demande à l'assistant de me rappeler une chose, ou de la retenir.
 - CA1 « Rappelle-moi lundi à 9 h d'appeler Dupont » : l'assistant dit le jour et l'heure retenus. Sans heure : 8 h 30. Une date passée est demandée.
-- CA2 À l'heure dite : un point rouge sur la bulle, une carte avec « C'est fait », « Plus tard » et la fiche concernée, et un e-mail à la personne. « Reporte-le à mardi » le déplace.
+- CA2 À l'heure dite : un point rouge sur le bouton « Assistant », une carte avec « C'est fait », « Plus tard » et la fiche concernée, et un e-mail à la personne. « Reporte-le à mardi » le déplace.
 - CA3 « Retiens que Dupont veut ses factures le 25 » : l'assistant en tient compte à chaque question. Il ne retient rien de lui-même, ni mot de passe, ni numéro de carte. « Oublie que… » l'efface.
 - CA4 « Rappels et historique », en haut de la fenêtre : les rappels, ce qui est retenu, les conversations des 90 derniers jours ; rouvrir, supprimer. Chacun ne voit que les siens.
 

@@ -369,7 +369,7 @@ function Client() {
   const address = joinAddress(c.address_line, c.postal_code, c.city);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <p>
         <Link href="/crm/clients" className="text-sm text-brand-navy underline">
           ← Tous les clients
@@ -447,7 +447,7 @@ function Client() {
             onCancel={() => setEditing(false)}
           />
         ) : (
-          <dl className="grid gap-x-6 gap-y-3 text-sm @2xl/page:grid-cols-2">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm [overflow-wrap:anywhere] @2xl/page:gap-x-6">
             <div>
               <dt className="text-slate-600">Type</dt>
               <dd className="text-slate-900">

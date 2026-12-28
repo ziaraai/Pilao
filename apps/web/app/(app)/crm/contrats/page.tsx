@@ -15,7 +15,7 @@ import {
   NothingFound,
   useListFilters,
 } from "@/components/crm/list-filters";
-import { ListHead, ListRow, RowTitle } from "@/components/list-row";
+import { ListHead, ListRow, RowCell, RowTitle } from "@/components/list-row";
 import { useNotice } from "@/components/notice";
 import { useSeesPrices } from "@/components/prices-only";
 import { Alert, Card, Loading, PageTitle } from "@/components/ui";
@@ -48,10 +48,10 @@ function Contracts() {
   const stats = contracts.data?.stats;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Contrats"
-        subtitle={
+        intro={
           seesPrices
             ? "Vos contrats d'entretien, leur chiffre d'affaires et leurs échéances."
             : "Vos contrats d'entretien, leur rythme et leurs échéances."
@@ -71,7 +71,7 @@ function Contracts() {
       />
       {stats && (
         <div
-          className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${seesPrices ? "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-5" : "@2xl/page:grid-cols-3"}`}
+          className={`grid grid-cols-2 gap-2 @2xl/page:gap-3 ${seesPrices ? "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-5" : "@2xl/page:grid-cols-3"}`}
         >
           <StatTile
             label="Contrats actifs"
@@ -97,7 +97,14 @@ function Contracts() {
             sub="faits / prévus"
           />
           {seesPrices && (
-            <Link href="/crm/factures?filtre=en-retard" className="contents">
+            <Link
+              href="/crm/factures?filtre=en-retard"
+              className={
+                stats.late_count
+                  ? "col-span-2 grid @2xl/page:contents"
+                  : "hidden @2xl/page:contents"
+              }
+            >
               <StatTile
                 label="Factures en retard"
                 value={String(stats.late_count)}
@@ -179,47 +186,56 @@ function Contracts() {
                   )
                 }
               >
-                <RowTitle href={`/crm/contrats/${c.id}`}>{c.number}</RowTitle>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900">
+                <RowCell at="title">
+                  <RowTitle href={`/crm/contrats/${c.id}`}>{c.number}</RowTitle>
+                </RowCell>
+                <RowCell at="line">
+                  <p className="truncate font-semibold text-slate-900">
                     {c.client_name}
                   </p>
-                  <p className="truncate text-sm text-slate-700">{c.title}</p>
-                </div>
-                <div className="min-w-0 text-sm text-slate-800">
-                  <p className="truncate">
+                  <p className="truncate text-slate-700">{c.title}</p>
+                </RowCell>
+                <RowCell at="fact">
+                  <p className="hidden truncate @2xl/page:block">
                     {c.site_name ?? "Adresse du client"}
                   </p>
-                  <p className="truncate text-slate-600">
+                  <p
+                    className={`truncate @2xl/page:text-slate-600 ${c.frequency_count || c.frequency_note ? "" : "hidden @2xl/page:block"}`}
+                  >
                     {frequencyText(
                       c.frequency_count,
                       c.frequency_period,
                       c.frequency_note,
                     )}
                   </p>
-                </div>
+                </RowCell>
                 {seesPrices && (
-                  <p className="text-sm font-semibold text-slate-900 @[58rem]/page:text-right">
+                  <RowCell
+                    at="figure"
+                    right
+                    className="text-sm font-semibold text-slate-900"
+                  >
                     {formatCents(c.annual_price_cents)}
-                  </p>
+                    <span className="@[58rem]/page:hidden"> HT par an</span>
+                  </RowCell>
                 )}
-                <p
-                  className="text-sm tabular-nums text-slate-800 @[58rem]/page:text-right"
-                  title="Passages faits / prévus cette année"
+                <RowCell
+                  at="fact"
+                  label="Passages"
+                  right
+                  className="hidden text-sm text-slate-800 tabular-nums @2xl/page:block"
                 >
-                  <span className="@[58rem]/page:hidden">
-                    Passages de l&apos;année :{" "}
+                  <span title="Passages faits / prévus cette année">
+                    {c.visits_year_done} / {c.visits_year_planned}
                   </span>
-                  {c.visits_year_done} / {c.visits_year_planned}
-                </p>
-                <p className="text-sm text-slate-800">
-                  <span className="@[58rem]/page:hidden">Échéance : </span>
+                </RowCell>
+                <RowCell at="fact" label="Échéance" none={!c.term_end}>
                   {formatDay(c.term_end)}
-                </p>
-                <div className="flex flex-wrap gap-1">
+                </RowCell>
+                <RowCell at="state" className="flex flex-wrap gap-1">
                   <ContractStatusBadge status={c.status} />
                   <ContractFlagBadges flags={c.flags} />
-                </div>
+                </RowCell>
               </ListRow>
             ))}
           </ul>

@@ -55,7 +55,7 @@ export function ContractFollowUpCard({ contractId }: { contractId: string }) {
         <Loading />
       ) : (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
             <StatTile
               label="Heures prévues par mois"
               value={durationText(d.planned_minutes_per_month)}
@@ -76,7 +76,7 @@ export function ContractFollowUpCard({ contractId }: { contractId: string }) {
             />
           </div>
           {seesPrices && (
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
               <StatTile
                 label="Prix de la période HT"
                 value={formatCents(d.revenue_cents)}
@@ -133,7 +133,7 @@ export function ProjectFiguresCard({ projectId }: { projectId: string }) {
         <Loading />
       ) : (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 @2xl/page:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 @2xl/page:grid-cols-4 @2xl/page:gap-3">
             <StatTile
               label="Heures vendues"
               value={

@@ -114,7 +114,7 @@ function DayBox({
     <Input
       type="date"
       aria-label={label}
-      className="w-40"
+      className="w-full min-w-0 @2xl/page:w-40"
       value={typed}
       onChange={(e) => setTyped(e.target.value)}
     />
@@ -169,34 +169,67 @@ export function ListFilterBar({
   search: { label: string; placeholder: string };
   dates?: string; // what the dates are: « Date du devis »
 }) {
+  const [asked, setAsked] = useState(false); // « Dates » touched, on a phone
+  const showDates = asked || !!(value.from || value.to);
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = tabs.current; // on a phone, one line that slides: the open tab in sight
+    const open = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (strip && open)
+      strip.scrollLeft =
+        open.offsetLeft - (strip.clientWidth - open.offsetWidth) / 2;
+  }, [value.filter]);
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-3 @2xl/page:flex-row @2xl/page:items-center @2xl/page:justify-between">
-        <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+        <div
+          ref={tabs}
+          role="group"
+          aria-label={label}
+          className="relative -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] @2xl/page:mx-0 @2xl/page:flex-wrap @2xl/page:overflow-visible @2xl/page:p-0"
+        >
           {options.map((o) => (
             <button
               key={o.id}
               type="button"
               aria-pressed={value.filter === o.id}
               onClick={() => onChange({ filter: o.id })}
-              className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset ${value.filter === o.id ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ring-1 ring-inset ${value.filter === o.id ? "bg-brand-navy text-white ring-brand-navy" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`}
             >
               {o.label}
             </button>
           ))}
         </div>
-        <SearchBox
-          value={value.q}
-          onChange={(q) => onChange({ q })}
-          label={search.label}
-          placeholder={search.placeholder}
-        />
+        <div className="flex gap-2">
+          <SearchBox
+            value={value.q}
+            onChange={(q) => onChange({ q })}
+            label={search.label}
+            placeholder={search.placeholder}
+            className="w-full min-w-0 @2xl/page:w-72"
+          />
+          {dates && (
+            <Button
+              variant="secondary"
+              className="shrink-0 @2xl/page:hidden"
+              aria-expanded={showDates}
+              onClick={() => setAsked(!showDates)}
+            >
+              Dates
+            </Button>
+          )}
+        </div>
       </div>
       {(dates || isNarrowed(value)) && (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+        <div
+          className={`flex-wrap items-center gap-2 text-sm text-slate-700 @2xl/page:flex ${showDates || isNarrowed(value) ? "flex" : "hidden"}`}
+        >
           {dates && (
-            <>
-              <span>{dates} : du</span>
+            <div
+              className={`items-center gap-2 @2xl/page:flex ${showDates ? "flex w-full @2xl/page:w-auto" : "hidden"}`}
+            >
+              <span className="@2xl/page:hidden">Du</span>
+              <span className="hidden @2xl/page:inline">{dates} : du</span>
               <DayBox
                 value={value.from}
                 onChange={(from) => onChange({ from })}
@@ -208,7 +241,7 @@ export function ListFilterBar({
                 onChange={(to) => onChange({ to })}
                 label={`${dates}, jusqu'au`}
               />
-            </>
+            </div>
           )}
           {isNarrowed(value) && (
             <Button

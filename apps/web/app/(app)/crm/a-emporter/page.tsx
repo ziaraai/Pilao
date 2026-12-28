@@ -59,11 +59,11 @@ function Picks() {
   const picks = useApi<PickDay>(`/crm/picks?${query.toString()}`);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <div className="print:hidden">
         <PageTitle
           title="À emporter"
-          subtitle="Ce que chaque équipe charge au dépôt avant de partir, fait depuis le planning et les listes types des contrats et chantiers."
+          intro="Ce que chaque équipe charge au dépôt avant de partir, fait depuis le planning et les listes types des contrats et chantiers."
           icon="pick"
           color="green"
           actions={
@@ -77,8 +77,11 @@ function Picks() {
         À emporter — {dayText(day)}
       </h1>
 
-      <div className="flex flex-wrap items-end gap-3 print:hidden">
-        <nav aria-label="Jours" className="flex flex-wrap gap-2">
+      <div className="space-y-3 @2xl/page:flex @2xl/page:flex-wrap @2xl/page:items-end @2xl/page:gap-3 @2xl/page:space-y-0 print:hidden">
+        <nav
+          aria-label="Jours"
+          className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] @2xl/page:mx-0 @2xl/page:flex-wrap @2xl/page:p-0"
+        >
           {(picks.data?.week ?? []).map((d) => {
             const active = d.day === day;
             return (
@@ -86,7 +89,7 @@ function Picks() {
                 key={d.day}
                 href={withParams({ jour: d.day === today ? null : d.day })}
                 aria-current={active ? "page" : undefined}
-                className={`rounded-md px-3 py-1.5 text-sm font-semibold ring-1 ${
+                className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-semibold whitespace-nowrap ring-1 ${
                   active
                     ? "bg-brand-navy text-white ring-brand-navy"
                     : "bg-white text-brand-navy ring-slate-300 hover:bg-slate-50"
@@ -104,7 +107,7 @@ function Picks() {
             );
           })}
         </nav>
-        <label className="ml-auto flex items-center gap-2 text-sm text-slate-700">
+        <label className="flex items-center gap-2 text-sm text-slate-700 @2xl/page:ml-auto">
           Équipe
           <Select
             value={agent}

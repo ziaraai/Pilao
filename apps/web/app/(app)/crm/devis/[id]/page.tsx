@@ -23,7 +23,7 @@ import { useMadeFile } from "@/lib/use-made-file";
 
 function Totals({ quote }: { quote: CrmQuote }) {
   return (
-    <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+    <dl className="grid gap-x-6 gap-y-1 text-sm grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-[auto_1fr]">
       {quote.total_ht_cents == null ? (
         <>
           <dt className="text-slate-600">Montant</dt>
@@ -112,7 +112,7 @@ export default function QuotePage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <p>
         <Link href="/crm/devis" className="text-sm text-brand-navy underline">
           ← Tous les devis

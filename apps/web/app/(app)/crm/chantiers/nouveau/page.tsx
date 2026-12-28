@@ -10,10 +10,10 @@ function NewProject() {
   const router = useRouter();
   const client = useSearchParams().get("client") ?? "";
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Nouveau chantier"
-        subtitle="Un travail ponctuel : pour qui, où, quoi. Les dates se placent ensuite."
+        intro="Un travail ponctuel : pour qui, où, quoi. Les dates se placent ensuite."
         icon="projects"
         color="green"
       />

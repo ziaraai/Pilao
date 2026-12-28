@@ -75,7 +75,7 @@ function Contract() {
   if (!c) return <Loading />;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <p>
         <Link
           href="/crm/contrats"
@@ -141,7 +141,7 @@ function Contract() {
               <ContractFlagBadges flags={c.flags} />
             </div>
             {c.status === "active" && <TermText contract={c} />}
-            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+            <dl className="grid gap-x-6 gap-y-2 text-sm grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-[auto_1fr]">
               <dt className="text-slate-600">Adresse d&apos;intervention</dt>
               <dd>{c.site_name ?? "Celle du client"}</dd>
               <dt className="text-slate-600">Fréquence</dt>

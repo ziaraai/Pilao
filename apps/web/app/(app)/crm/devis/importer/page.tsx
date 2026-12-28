@@ -71,7 +71,7 @@ export default function ImportQuotesPage() {
 
   const items = waiting.data ?? [];
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <p>
         <Link href="/crm/devis" className="text-sm text-brand-navy underline">
           ← Tous les devis
@@ -79,7 +79,7 @@ export default function ImportQuotesPage() {
       </p>
       <PageTitle
         title="Importer un devis"
-        subtitle="Un devis fait avant Pilao : Pilao le lit, vous vérifiez, puis il est rangé dans vos devis avec son client."
+        intro="Un devis fait avant Pilao : Pilao le lit, vous vérifiez, puis il est rangé dans vos devis avec son client."
         icon="quotes"
         color="green"
       />

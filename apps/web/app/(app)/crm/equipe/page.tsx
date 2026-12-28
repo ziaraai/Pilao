@@ -9,7 +9,13 @@ import { AgentForm } from "@/components/crm/team-forms";
 import { useSeesPrices } from "@/components/prices-only";
 import { Archives } from "@/components/crm/archives";
 import { useQuestion } from "@/components/dialog";
-import { ListHead, ListRow, RowOwn, RowTitle } from "@/components/list-row";
+import {
+  ListHead,
+  ListRow,
+  RowOwn,
+  RowCell,
+  RowTitle,
+} from "@/components/list-row";
 import { useNotice } from "@/components/notice";
 import { RowMenu } from "@/components/row-menu";
 import {
@@ -56,10 +62,10 @@ function Team() {
     });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 @2xl/page:space-y-6">
       <PageTitle
         title="Équipe"
-        subtitle="Vos agents, leur lien personnel pour pointer sur le téléphone et les heures du mois pour la paie. Les produits sont dans Stock."
+        intro="Vos agents, leur lien personnel pour pointer sur le téléphone et les heures du mois pour la paie. Les produits sont dans Stock."
         icon="team"
         color="green"
       />
@@ -129,7 +135,7 @@ function Agents() {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex @2xl/page:justify-end">
         <Button aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
           Ajouter un agent
         </Button>
@@ -211,42 +217,34 @@ function Agents() {
                   )
                 }
               >
-                <div className="min-w-0">
+                <RowCell at="title">
                   <RowTitle
                     onOpen={() => toggle(a.id, "edit")}
                     open={open?.id === a.id && open.what === "edit"}
                   >
                     {a.name}
                   </RowTitle>
-                </div>
-                <p className="text-sm text-slate-800">
-                  {a.qualification ?? "—"}
-                </p>
-                <p className="text-sm text-slate-800">
-                  {a.phone ? (
-                    <RowOwn>
-                      <a href={`tel:${a.phone}`} className="underline">
-                        {a.phone}
-                      </a>
-                    </RowOwn>
-                  ) : (
-                    "—"
-                  )}
-                </p>
+                </RowCell>
+                <RowCell at="line" none={!a.qualification}>
+                  {a.qualification}
+                </RowCell>
+                <RowCell at="fact" none={!a.phone}>
+                  <RowOwn>
+                    <a href={`tel:${a.phone}`} className="underline">
+                      {a.phone}
+                    </a>
+                  </RowOwn>
+                </RowCell>
                 {seesPrices && (
-                  <p className="text-sm text-slate-800 @[60rem]/page:text-right">
-                    <span className="@[60rem]/page:hidden">
-                      Coût horaire :{" "}
-                    </span>
+                  <RowCell at="fact" label="Coût horaire" right>
                     {a.hourly_cost_cents !== null ? (
                       formatCents(a.hourly_cost_cents)
                     ) : (
                       <span className="text-slate-500">coût chargé</span>
                     )}
-                  </p>
+                  </RowCell>
                 )}
-                <p className="text-sm">
-                  <span className="@[60rem]/page:hidden">Lien : </span>
+                <RowCell at="fact" label="Lien" className="text-sm">
                   <RowOwn>
                     <button
                       type="button"
@@ -266,7 +264,7 @@ function Agents() {
                       )}
                     </button>
                   </RowOwn>
-                </p>
+                </RowCell>
               </ListRow>
             ))}
           </ul>
