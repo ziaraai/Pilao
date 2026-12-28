@@ -2,6 +2,7 @@
 the test plays the person: it types the code, it clicks. The program never does."""
 
 import asyncio
+import itertools
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -9,7 +10,7 @@ from typing import Any
 
 import httpx
 import pytest
-from playwright.async_api import Page
+from playwright.async_api import Page, Route
 
 from pilao_dce.browser import Browser
 from pilao_dce.outbox import Parcel
@@ -488,17 +489,36 @@ async def test_a_site_that_says_no_after_the_code(
     assert await done(task) == "closed"
 
 
+def _between(site: Site) -> list[float]:
+    pages = ("dematEnt", "avertis", "fich")
+    ours = [at for at, path in site.when if any(word in path for word in pages)]
+    assert len(ours) == 5  # the notice, the way to the code, three files
+    return [b - a for a, b in itertools.pairwise(ours)]
+
+
+async def test_the_time_counts_from_the_page_not_from_the_click(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    """A slow PC sends its first request a second after it was told to (seen on Windows)."""
+
+    async def late(route: Route) -> None:
+        await asyncio.sleep(1.2)
+        await route.continue_()
+
+    await browser.page.route("**/*dematEnt*", late)
+    _, person, task = await run(browser, tmp_path, site.aws(1), rest=1.5)
+    await person.types_the_code()
+    assert await done(task) == "complete"
+    assert min(_between(site)) >= 1.4
+
+
 async def test_the_program_leaves_time_between_two_pages(
     browser: Browser, site: Site, tmp_path: Path
 ) -> None:
     visit, person, task = await run(browser, tmp_path, site.aws(1), rest=1.5)
     await person.types_the_code()
     assert await done(task) == "complete"
-    ours = [
-        at for at, path in site.when if "dematEnt" in path or "avertis" in path or "fich" in path
-    ]
-    assert len(ours) == 5  # the notice, the way to the code, three files
-    assert min(b - a for a, b in zip(ours, ours[1:], strict=False)) >= 1.4
+    assert min(_between(site)) >= 1.4
     assert len(names(visit)) == 3
 
 

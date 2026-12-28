@@ -130,6 +130,7 @@ class Visit:
         self._tried: set[int] = set()  # pages where the files were looked for
         self._code_seen = False
         self._handled = 0  # the arrivals already counted
+        self._page = ""  # the one shown
         self._clicking = ""  # what the program asked for, as its page names it
         self._number = _number(notice.url or "")
         self._why = ""
@@ -630,6 +631,9 @@ class Visit:
         seen = await self._soon(self._browser.page.evaluate(SCAN))
         if seen is None:
             return None
+        if seen["doc"] != self._page:  # the rest begins once the page is there, not at the click
+            self._page = seen["doc"]
+            self._pace.opened(seen["url"])
         return Look(**{**seen, "elements": [Element(**e) for e in seen["elements"]]})
 
     async def _quietly(self, act: Any) -> None:
