@@ -3,8 +3,10 @@
 It is an ordinary automated browser and says so to the sites: nothing here hides it.
 """
 
+import asyncio
 import contextlib
 import json
+import logging
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -12,6 +14,7 @@ from typing import Any, Self
 
 from playwright.async_api import (
     BrowserContext,
+    CDPSession,
     Download,
     Error,
     Page,
@@ -19,8 +22,11 @@ from playwright.async_api import (
     async_playwright,
 )
 
+logger = logging.getLogger("pilao_dce")
 CHANNELS = ("msedge", "chrome")
 NO_BROWSER = "Il faut Microsoft Edge ou Google Chrome sur cet ordinateur."
+PDF = "application/pdf"
+OWN = ("edge:", "chrome:", "devtools:")  # the browser's own pages
 IN_USE = "Pilao DCE est déjà ouvert. Fermez son autre fenêtre, puis recommencez."
 
 
@@ -41,6 +47,20 @@ def _prefer(profile: Path) -> None:
     path.write_text(json.dumps(prefs), "utf-8")
 
 
+def _to_save(headers: list[dict[str, str]]) -> list[dict[str, str]] | None:
+    """The headers that make the browser save this answer. None: they are fine as they are."""
+    said = {h["name"].lower(): h["value"].strip() for h in headers}
+    if not said.get("content-type", "").lower().startswith(PDF):
+        return None
+    how = said.get("content-disposition", "")
+    if how.lower().startswith("attachment"):
+        return None
+    _, _, name = how.partition(";")
+    kept = [h for h in headers if h["name"].lower() != "content-disposition"]
+    value = f"attachment;{name}" if name else "attachment"
+    return [*kept, {"name": "Content-Disposition", "value": value}]
+
+
 class Browser:
     page: Page  # where the sites are opened, one at a time
     panel: Page  # our own page
@@ -55,6 +75,8 @@ class Browser:
         self.on_button: Callable[[str, str], None] = lambda token, action: None
         self.on_closed: Callable[[], None] = lambda: None
         self.popups: list[Page] = []
+        self._saving: dict[Page, asyncio.Task[None]] = {}
+        self._answers: set[asyncio.Task[None]] = set()
 
     async def __aenter__(self) -> Self:
         _prefer(self._profile)
@@ -110,10 +132,49 @@ class Browser:
     def _opened(self, page: Page) -> None:
         self._listen(page)
         self.popups.append(page)
+        self._saving[page] = asyncio.create_task(self._save_what_it_shows(page))
+
+    async def _save_what_it_shows(self, page: Page) -> None:
+        """Edge on Windows shows a PDF, whatever ``_prefer`` says: the site's answer is marked as
+        a file to save, on its way to the page. Nothing else of it changes."""
+        if page.url.startswith(OWN):
+            return
+        try:
+            cdp = await self.context.new_cdp_session(page)
+            main = (await cdp.send("Page.getFrameTree"))["frameTree"]["frame"]["id"]
+
+            def paused(event: dict[str, Any]) -> None:
+                task = asyncio.create_task(self._pass(cdp, event, event["frameId"] == main))
+                self._answers.add(task)
+                task.add_done_callback(self._answers.discard)
+
+            cdp.on("Fetch.requestPaused", paused)
+            pattern = {"resourceType": "Document", "requestStage": "Response"}
+            await cdp.send("Fetch.enable", {"patterns": [pattern]})
+            if not page.url.startswith("http"):
+                return
+            # a link that opens a tab: its PDF was there before us, we ask for it again
+            if await asyncio.wait_for(page.evaluate("document.contentType"), 5) == PDF:
+                async with page.expect_download(timeout=60_000) as coming:
+                    with contextlib.suppress(Error):  # « aborted »: it is being saved
+                        await page.reload(timeout=60_000)
+                await (await coming.value).path()  # a tab closed too early would cut it
+                await page.close()
+        except (Error, TimeoutError) as no:  # closed meanwhile
+            logger.info("tab: %s", str(no).splitlines()[0] if str(no) else type(no).__name__)
+
+    async def _pass(self, cdp: CDPSession, event: dict[str, Any], main: bool) -> None:
+        answer: dict[str, Any] = {"requestId": event["requestId"]}
+        status = event.get("responseStatusCode")
+        if main and status == 200 and (headers := _to_save(event.get("responseHeaders") or [])):
+            answer |= {"responseCode": status, "responseHeaders": headers}
+        with contextlib.suppress(Error):  # the page went elsewhere, or was closed
+            await cdp.send("Fetch.continueResponse", answer)
 
     async def new_page(self) -> None:
         """The person may have closed the last one."""
         self.page = await self.context.new_page()
+        await self._saving[self.page]
         self.popups = [p for p in self.popups if p is not self.page]
         page = self.page
 

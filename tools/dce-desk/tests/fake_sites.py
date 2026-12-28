@@ -152,10 +152,17 @@ class Handler(BaseHTTPRequestHandler):
             self._page(EMP, strict=False)
         elif parts.path == "/other":
             self._page(OTHER)
+        elif parts.path == "/framed":
+            self._page("""<h1>Conditions</h1><iframe src="/download/cgu.pdf"></iframe>""")
         elif parts.path.startswith("/download/"):  # a PDF the browser would open, not save
             self.server.ready.wait(10)
             self.send_response(200)
-            self.send_header("Content-Type", "application/pdf")
+            word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            kind = word if parts.path.endswith("docx") else "application/pdf"
+            self.send_header("Content-Type", kind)
+            if parts.path.endswith("inline.pdf"):
+                name = "R%C3%A8glement%20du%20lot%2015.pdf"
+                self.send_header("Content-Disposition", f"inline; filename*=UTF-8''{name}")
             self.end_headers()
             self.wfile.write(PDF + parts.path.encode())
         else:

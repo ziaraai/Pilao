@@ -181,7 +181,7 @@ async def test_another_page_in_the_panel_tab_commands_nothing(
     server.notices = [a_notice(1, page_url=site.aws(1))]
     await desk.refresh()
     panel = desk.browser.panel
-    await asyncio.sleep(0.3)  # its own page is there
+    await panel.wait_for_selector("text=Nettoyage 1")  # its own page is there
     await panel.goto(f"{site.url}/other")
     await panel.evaluate("window.pilaoDesk?.('start', '')")
     await asyncio.sleep(0.3)
