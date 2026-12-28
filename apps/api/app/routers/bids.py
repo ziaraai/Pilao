@@ -26,6 +26,7 @@ from app.schemas.bids import (
     AnalysisOut,
     AnalysisRunIn,
     BidIn,
+    BidItemOut,
     BidOut,
     BidPatch,
     BidStatus,
@@ -86,11 +87,14 @@ def create_bid(data: BidIn, ctx: CurrentAuth, db: ScopedDb) -> BidOut:
 
 
 @router.get("/bids")
-def list_bids(db: ScopedDb, status: Annotated[BidStatus | None, Query()] = None) -> list[BidOut]:
+def list_bids(
+    db: ScopedDb, status: Annotated[BidStatus | None, Query()] = None
+) -> list[BidItemOut]:
+    """Every dossier, the archived ones too (the page shows them apart), and where it stands."""
     stmt = select(Bid).order_by(Bid.deadline_at.asc().nulls_last(), Bid.created_at.desc())
     if status is not None:
         stmt = stmt.where(Bid.status == status)
-    return [BidOut.model_validate(b) for b in db.scalars(stmt)]
+    return svc.list_items(db, db.scalars(stmt).all())
 
 
 def _bid_out(db: ScopedDb, bid: Bid, sees_prices: bool) -> BidOut:
@@ -124,6 +128,17 @@ def take_deadline(bid_id: uuid.UUID, data: DeadlineIn, ctx: CurrentAuth, db: Sco
     """The date of the DCE, the former one, or the one the dossier has: the user's choice."""
     bid = bid_facts.take_deadline(db, ctx.user, _bid(db, bid_id), data.take)
     return _bid_out(db, bid, ctx.user.can_see_prices)
+
+
+@router.post("/bids/{bid_id}/archive")
+def archive_bid(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> BidOut:
+    """Put aside: out of the work of the day, everything kept (ADR-102)."""
+    return BidOut.model_validate(svc.set_archived(db, ctx.user, _bid(db, bid_id), True))
+
+
+@router.post("/bids/{bid_id}/restore")
+def restore_bid(bid_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> BidOut:
+    return BidOut.model_validate(svc.set_archived(db, ctx.user, _bid(db, bid_id), False))
 
 
 @router.delete("/bids/{bid_id}", status_code=204)

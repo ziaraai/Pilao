@@ -66,7 +66,7 @@ from app.schemas.quotes import (
     QuoteSettingsIn,
     QuoteStateOut,
 )
-from app.services import credits, numbers
+from app.services import bid_facts, credits, numbers
 from app.services import pricing as pricing_svc
 from app.services.crm_billing_settings import settings_row
 from app.services.crm_clients import ensure_bid_client
@@ -427,6 +427,7 @@ def start_quote(
             meta={"number": quote.number, "cctp": paid},
         )
     )
+    bid_facts.begun(bid)
     if paid:
         credits.charge(db, org, TASK, user_id=user.id, bid_id=bid.id, ref_id=quote.id)
     db.commit()

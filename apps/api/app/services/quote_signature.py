@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
-from app.db.models import Quote, QuoteLink
+from app.db.models import CrmContract, CrmInvoice, CrmProject, Quote, QuoteLink
 
 SIGNED = (
     "Le client a signé ce devis : il ne se modifie plus. Remettez-le en brouillon, ou copiez-le "
@@ -36,6 +36,12 @@ def refuse_if_signed(db: Session, quote: Quote) -> None:
 def take_back(db: Session, quote: Quote) -> None:
     """A quote put back in draft: its links are closed; what was answered stays."""
     db.execute(update(QuoteLink).where(QuoteLink.quote_id == quote.id).values(file_id=None))
+
+
+def made_from(db: Session, quote: Quote) -> bool:
+    """A contract, a work or an invoice came out of this quote."""
+    made = (CrmContract, CrmProject, CrmInvoice)
+    return any(db.scalar(select(m.id).where(m.quote_id == quote.id).limit(1)) for m in made)
 
 
 def signed_files(db: Session, quote_id: uuid.UUID) -> list[uuid.UUID]:

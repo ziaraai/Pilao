@@ -34,7 +34,7 @@ from app.domain.memoir_checks import marker_key
 from app.exports.commitment_fill import Facts, FilledAct, Price, fill, is_pdf, money, notes
 from app.exports.commitment_read import NothingToFill
 from app.exports.dc_forms import CANDIDACY
-from app.services import file_view, pricing
+from app.services import bid_facts, file_view, pricing
 from app.services.crm_billing_settings import settings_row
 from app.services.documents import DOCX_MIME, PDF_MIME, save_file
 from app.storage.objects import ObjectStorage
@@ -390,6 +390,7 @@ def generate(
     )
     db.add(doc)
     db.add(AuditLog(user_id=user.id, action="generate", entity="document", entity_id=doc.id))
+    bid_facts.begun(bid)
     db.flush()
     mime, extension = (PDF_MIME, "pdf") if is_pdf(out.content) else (DOCX_MIME, "docx")
     save_file(db, org, doc, out.content, filled_name(act), mime, extension, storage)

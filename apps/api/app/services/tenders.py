@@ -674,6 +674,8 @@ def track(db: Session, user: User, tender_id: uuid.UUID, *, create_bid: bool = T
     mark_viewed(match)
     if match.bid_id is not None and (bid := db.get(Bid, match.bid_id)) is not None:
         match.status = "tracked"
+        if create_bid:
+            bid.archived_at = None  # followed again: its dossier is no longer put aside
         db.commit()
         return bid if create_bid else None
     if not create_bid:

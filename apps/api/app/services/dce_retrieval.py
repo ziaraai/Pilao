@@ -469,7 +469,6 @@ def notify_update(db: Session, version: DceVersion, mailer: Mailer) -> None:
 # ---------- the daily watch (spec § 4.3) ----------------------------------------------------
 
 MAX_FAILURES = 3
-WATCHED_STATUSES = ("to_review", "in_progress")
 
 
 @dataclass(frozen=True)
@@ -495,7 +494,7 @@ def _watched(db: Session, now: datetime) -> list[Bid]:
         select(Bid)
         .join(Organization, Organization.id == Bid.org_id)
         .where(
-            Bid.status.in_(WATCHED_STATUSES),
+            bid_facts.is_open(),
             (Bid.deadline_at.is_(None)) | (Bid.deadline_at > now),
             Organization.suspended_at.is_(None),
             Organization.modules.contains(["reponse"]),

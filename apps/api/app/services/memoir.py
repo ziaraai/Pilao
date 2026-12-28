@@ -24,6 +24,7 @@ from app.db.models import (
 from app.domain import imposed_font
 from app.domain import memoir_plan as plan
 from app.schemas.memoir import OutlineIn
+from app.services import bid_facts
 from app.services.references_selection import auto_selection, select_references
 
 
@@ -127,6 +128,7 @@ def create_memoir(db: Session, user: User, bid: Bid, embedder: Embedder) -> Memo
             meta={"version": number, "outline_source": source},
         )
     )
+    bid_facts.begun(bid)
     try:
         db.commit()
     except IntegrityError:  # two "prepare" clicks at once

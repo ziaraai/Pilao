@@ -35,6 +35,7 @@ from app.db.models import (
     User,
 )
 from app.schemas.files import DownloadUrlOut
+from app.services import bid_facts
 from app.services import dce as dce_svc
 from app.services.admin.dce_pieces import WHOLE, received, together, zipped
 from app.services.jobs import set_job_status
@@ -45,7 +46,6 @@ from app.workers.queue import SHARE_JOB_TIMEOUT_SECONDS, JobQueue, will_retry
 logger = logging.getLogger("pilao.dce_share")
 
 JOB_KIND = "share_dce"
-OPEN_STATUSES = ("to_review", "in_progress")
 ALIVE = timedelta(seconds=3 * SHARE_JOB_TIMEOUT_SECONDS)  # after that: left for dead
 BUSY_RETRY_SECONDS = 120  # the dossier's DCE is being read: its forgotten files wait
 ADDED = "Pièces ajoutées.zip"
@@ -97,7 +97,7 @@ def _open_dossiers() -> Select[uuid.UUID, uuid.UUID, datetime]:
         .join(Organization, Organization.id == Bid.org_id)
         .where(
             Bid.kind == "tender",
-            Bid.status.in_(OPEN_STATUSES),
+            bid_facts.is_open(),
             Organization.suspended_at.is_(None),
             Organization.modules.contains(["reponse"]),
         )

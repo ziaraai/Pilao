@@ -36,7 +36,7 @@ class Board:
     actions: list[rules.Action]
     getting_started: list[rules.Step]  # empty once every step is done
     bids: list[tuple[rules.BidFacts, rules.Progress]]  # in progress and awaiting a result
-    all_bids: list[Bid]
+    all_bids: list[Bid]  # the archived ones too: their results count
 
 
 def _consultations(db: Session, bids: Sequence[Bid]) -> dict[uuid.UUID, dict[str, Any]]:
@@ -98,14 +98,11 @@ def _chapters(db: Session) -> dict[uuid.UUID, tuple[int, int, int]]:
     }
 
 
-def build(db: Session, org: Organization) -> Board:
-    now, today = datetime.now(UTC), today_paris()
-    bids = db.scalars(
-        select(Bid).order_by(Bid.deadline_at.asc().nulls_last(), Bid.created_at)
-    ).all()
+def facts_of(db: Session, bids: Sequence[Bid]) -> list[rules.BidFacts]:
+    """Where each dossier stands, all of them read at once (ADR-089)."""
     dce, analysis, chapters = _latest(db, DceVersion), _latest(db, DceAnalysis), _chapters(db)
     consultations = _consultations(db, bids)
-    facts = [
+    return [
         rules.BidFacts(
             id=b.id,
             title=b.title,
@@ -120,6 +117,14 @@ def build(db: Session, org: Organization) -> Board:
         )
         for b in bids
     ]
+
+
+def build(db: Session, org: Organization) -> Board:
+    now, today = datetime.now(UTC), today_paris()
+    bids = db.scalars(
+        select(Bid).order_by(Bid.deadline_at.asc().nulls_last(), Bid.created_at)
+    ).all()
+    facts = facts_of(db, [b for b in bids if b.archived_at is None])  # put aside: out of the work
     vault = vault_svc.summary(db, org, today)
     docs = [rules.DocFacts(proof_label(d), d.status, d.valid_until) for d in vault.attention]
     profile = profile_svc.get_or_create_profile(db, org)

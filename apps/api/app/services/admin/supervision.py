@@ -72,11 +72,10 @@ from app.schemas.admin import (
     TimeSavedRowOut,
     WatchItemOut,
 )
-from app.services import credits
+from app.services import bid_facts, credits
 from app.services.feedback import recent_feedback, time_saved_by_org
 
 PARIS = ZoneInfo("Europe/Paris")
-OPEN_BIDS = ("to_review", "in_progress")
 DONE_MEMOIRS = ("ready", "exported")
 MEMOIR_EXPORTS = ("memoir_docx", "memoir_pdf", "bundle_zip")
 SOURCES = ("ted", "boamp")
@@ -333,9 +332,7 @@ def overview(
         counters=CountersOut(
             organizations=len(orgs),
             active_7d=sum(1 for o in orgs if o.id in active and active[o.id] >= week),
-            bids_open=db.scalar(
-                select(func.count()).select_from(Bid).where(Bid.status.in_(OPEN_BIDS))
-            )
+            bids_open=db.scalar(select(func.count()).select_from(Bid).where(bid_facts.is_open()))
             or 0,
             memoirs_done=db.scalar(
                 select(func.count()).select_from(Memoir).where(Memoir.status.in_(DONE_MEMOIRS))

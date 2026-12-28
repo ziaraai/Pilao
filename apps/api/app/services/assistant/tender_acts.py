@@ -31,8 +31,8 @@ from app.modules import has_module
 from app.schemas.assistant import CardOut, ToolOut
 from app.schemas.bids import BidIn, BidPatch
 from app.schemas.past_awards import PastAwardOut, PastAwardsOut
-from app.services import bids as bids_svc
 from app.services import (
+    bid_facts,
     commitment,
     credits,
     dce_retrieval,
@@ -43,6 +43,7 @@ from app.services import (
     missing,
     tenders,
 )
+from app.services import bids as bids_svc
 from app.services import memoir as memoir_svc
 from app.services import past_award_searches as searches
 from app.services.assistant import arguments as arg
@@ -98,7 +99,7 @@ def new_tender(ask: Asker, args: arg.NewTender) -> ToolOut:
     if args.day is not None and args.time is None:
         return asks(ask, None, _HOUR)
     title = normalize_name(args.title)
-    for known in ask.db.scalars(select(Bid).where(Bid.status.in_(("to_review", "in_progress")))):
+    for known in ask.db.scalars(select(Bid).where(bid_facts.is_open())):
         if normalize_name(known.title) == title:
             return done_on(ask, known, "Ce dossier existe déjà : rien n'est créé.")
     limit = _limit(args.day, args.time) if args.day and args.time else None

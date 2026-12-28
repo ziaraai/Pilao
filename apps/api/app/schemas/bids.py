@@ -111,9 +111,18 @@ class BidOut(BaseModel):
     result_notes: str | None
     minutes_with_pilao: int | None = None
     minutes_usual: int | None = None
+    archived_at: datetime | None = None
     created_at: datetime
     progress: BidProgressOut | None = None  # the dossier page only, not the list
     deadline: DeadlineNoteOut | None = None  # the dossier page only too
+
+
+class BidItemOut(BidOut):
+    """A line of the list: the dossier and where it stands (as on the dashboard)."""
+
+    done: list[Literal["dce", "analysis", "memoir", "prices", "quote", "submitted"]]
+    next_step: str | None
+    waiting: bool  # Pilao is working on it
 
 
 class DceFileOut(BaseModel):

@@ -29,6 +29,7 @@ from app.db.models import (
 from app.domain.company import vat_number
 from app.domain.vault import PERSON
 from app.exports import dc_forms
+from app.services import bid_facts
 from app.services import company_data as facts
 from app.services.files import discard_object, store_generated
 from app.services.vault import usable_documents
@@ -285,6 +286,7 @@ def generate_form(
     )
     db.add(doc)
     db.add(AuditLog(user_id=user.id, action="generate", entity="document", entity_id=doc.id))
+    bid_facts.begun(bid)
     db.flush()
     save_file(
         db, org, doc, builder.to_bytes(), file_title(label, bid, "docx"), DOCX_MIME, "docx", storage

@@ -20,8 +20,6 @@ from app.db.models import (
     Bid,
     CrmClient,
     CrmContract,
-    CrmInvoice,
-    CrmProject,
     CrmSite,
     File,
     Job,
@@ -53,7 +51,13 @@ from app.services.crm_billing_settings import settings_row
 from app.services.documents import PARIS
 from app.services.files import delete_file
 from app.services.jobs import set_job_status
-from app.services.quote_signature import refuse_if_signed, signed, signed_files, take_back
+from app.services.quote_signature import (
+    made_from,
+    refuse_if_signed,
+    signed,
+    signed_files,
+    take_back,
+)
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
 
@@ -394,8 +398,7 @@ def delete_quote(db: Session, user: User, quote_id: uuid.UUID, storage: ObjectSt
         raise ApiError(409, "in_dossier", IN_DOSSIER)
     if quote.stage != "draft":
         raise ApiError(409, "quote_not_draft", NOT_DRAFT)
-    made = (CrmContract, CrmProject, CrmInvoice)
-    if any(db.scalar(select(m.id).where(m.quote_id == quote.id).limit(1)) for m in made):
+    if made_from(db, quote):
         raise ApiError(409, "quote_used", USED)
     made_files = (quote.file_id, quote.docx_file_id, quote.zip_file_id, quote.source_file_id)
     files = [f for f in made_files if f] + signed_files(db, quote.id)

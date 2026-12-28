@@ -91,7 +91,7 @@ def dashboard(ctx: CurrentAuth, db: ScopedDb) -> DashboardOut:
     ).all()
     board = svc.build(db, ctx.org)
     count = {s: sum(1 for b in board.all_bids if b.status == s) for s in ("won", "lost")}
-    submitted = sum(1 for b in board.all_bids if b.status == "submitted")
+    submitted = [b for b in board.all_bids if b.status == "submitted"]
     won, lost = count["won"], count["lost"]
     saved = feedback_svc.time_saved(db)
     out = DashboardOut(
@@ -115,10 +115,10 @@ def dashboard(ctx: CurrentAuth, db: ScopedDb) -> DashboardOut:
             for f, p in board.bids
         ],
         results=ResultsOut(
-            deposited=won + lost + submitted,
+            deposited=won + lost + len(submitted),
             won=won,
             lost=lost,
-            submitted=submitted,
+            submitted=sum(1 for b in submitted if b.archived_at is None),
             success_rate=round(won / (won + lost), 2) if won + lost else None,
             amount_won_cents=sum(
                 b.submitted_amount_cents or 0 for b in board.all_bids if b.status == "won"

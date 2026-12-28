@@ -36,7 +36,7 @@ from app.domain.to_fill import change_promise, person_said, promise_in, swap
 from app.modules import has_module
 from app.schemas.profile import EquipmentIn, FactIn, PersonIn, ReferenceIn
 from app.schemas.to_fill import ToFillRowOut
-from app.services import document_answers, missing, profile_sources
+from app.services import bid_facts, document_answers, missing, profile_sources
 from app.services.bid_answers import COMMITMENT, LINE, PROMISE, promise_key
 from app.services.company_facts import commit_to
 from app.services.document_answers import Said
@@ -114,6 +114,7 @@ class Desk:
                 meta={"key": key},
             )
         )
+        bid_facts.begun(self.bid)
         self.db.commit()
 
     def _answer(self, row: ToFillRowOut, text: str) -> None:

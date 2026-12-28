@@ -9,7 +9,7 @@ before, so that one click gives it back. Callers commit.
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -18,10 +18,17 @@ from app.domain.deadlines import differs, follows, parse_datetime
 from app.schemas.bids import DeadlineNoteOut, DeadlineTake, SourceOut
 
 DATE = "deadline_at"
+STATUS = "status"
+OPEN_STATUSES = ("to_review", "in_progress")
 # the points of the analysis that are also facts of the dossier
 FACTS = {"submission_deadline": DATE, "buyer_name": "buyer_name", "title": "title"}
 MAX_TEXT = 300
 NOTHING = "Il n'y a pas d'autre date à prendre : elle a changé entre-temps."
+
+
+def is_open() -> ColumnElement[bool]:
+    """Still to be answered: not submitted, not dropped, not put aside (ADR-102)."""
+    return and_(Bid.status.in_(OPEN_STATUSES), Bid.archived_at.is_(None))
 
 
 def _read(data: dict[str, Any] | None, key: str) -> dict[str, Any]:
@@ -142,10 +149,19 @@ def forget_comment(
 
 def typed(bid: Bid, field: str) -> None:
     """The user's own words: only they change them again."""
-    if bid.kind == "consultation":  # its facts keep their page, or nothing (ADR-056)
+    if field == STATUS:
+        _set(bid, field, bid.status, {"by": "user"})
+    elif bid.kind == "consultation":  # its facts keep their page, or nothing (ADR-056)
         _set(bid, field, getattr(bid, field), None)
     elif field in FACTS.values():
         _set(bid, field, getattr(bid, field), {"by": "user", "at": datetime.now(UTC).isoformat()})
+
+
+def begun(bid: Bid) -> None:
+    """The company answers this tender: « À étudier » becomes « En cours » by itself, unless the
+    company chose the state itself (ADR-102)."""
+    if bid.status == "to_review" and _mark(bid, STATUS).get("by") != "user":
+        bid.status = "in_progress"
 
 
 def _latest(db: Session, bid: Bid) -> DceAnalysis | None:

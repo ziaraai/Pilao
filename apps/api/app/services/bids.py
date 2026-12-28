@@ -1,10 +1,12 @@
 import uuid
-from datetime import date
+from collections.abc import Sequence
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import literal, select
 from sqlalchemy.orm import Session
 
+from app.core.errors import ApiError
 from app.db.models import (
     AuditLog,
     Bid,
@@ -19,19 +21,28 @@ from app.db.models import (
     Quote,
     User,
 )
+from app.domain import dashboard as rules
 from app.domain.consultation import placeholder_title
 from app.modules import has_module
-from app.schemas.bids import BidIn, BidPatch, BidProgressOut
-from app.services import bid_facts
+from app.schemas.bids import BidIn, BidItemOut, BidOut, BidPatch, BidProgressOut
+from app.services import bid_facts, dashboard
 from app.services import files as files_svc
 from app.services import pricing as pricing_svc
 from app.services.crm_clients import ensure_bid_client
 from app.services.dce_upload_parts import delete_parts
 from app.services.missing import documents_missing
-from app.services.quote_signature import signed_files
+from app.services.quote_signature import made_from, signed_files
 from app.services.tenders import release_matches
 from app.services.to_fill import Board
 from app.storage.objects import ObjectStorage
+
+QUOTE_SENT = (
+    "Le devis {}de ce dossier a été envoyé à son client : il ne s'efface pas. Archivez le dossier."
+)
+QUOTE_USED = (
+    "Un contrat, un chantier ou une facture vient du devis {}de ce dossier : il ne s'efface pas. "
+    "Archivez le dossier."
+)
 
 
 def create_bid(db: Session, user: User, data: BidIn) -> Bid:
@@ -75,8 +86,50 @@ def update_bid(db: Session, user: User, bid: Bid, data: BidPatch) -> Bid:
     return bid
 
 
+def list_items(db: Session, bids: Sequence[Bid]) -> list[BidItemOut]:
+    return [
+        BidItemOut(
+            **BidOut.model_validate(bid).model_dump(),
+            done=list(stands.done),
+            next_step=stands.next_step,
+            waiting=stands.waiting,
+        )
+        for bid, stands in zip(bids, map(rules.progress, dashboard.facts_of(db, bids)), strict=True)
+    ]
+
+
+def set_archived(db: Session, user: User, bid: Bid, archived: bool) -> Bid:
+    """Put a dossier aside, or back among the others. Nothing of it is lost."""
+    if (bid.archived_at is not None) == archived:
+        return bid
+    bid.archived_at = datetime.now(UTC) if archived else None
+    action = "archive" if archived else "restore"
+    db.add(AuditLog(user_id=user.id, action=action, entity="bid", entity_id=bid.id))
+    db.commit()
+    return bid
+
+
+def refuse_if_quote_stays(db: Session, bid: Bid) -> None:
+    """A quote its client received, or from which something was made, is never lost with its
+    dossier (ADR-102): the same rule as in the list of quotes."""
+    quote = db.scalar(  # its client may be signing it right now (ADR-093)
+        select(Quote).where(Quote.bid_id == bid.id).with_for_update(),
+        execution_options={"populate_existing": True},
+    )
+    if quote is None:
+        return
+    number = f"{quote.number} " if quote.number else ""
+    # « Déposé », gagné or perdu: the company says that its client has it
+    told = bid.status in ("submitted", "won", "lost") and quote.status == "ready"
+    if quote.stage != "draft" or told:
+        raise ApiError(409, "quote_sent", QUOTE_SENT.format(number))
+    if made_from(db, quote):
+        raise ApiError(409, "quote_used", QUOTE_USED.format(number))
+
+
 def delete_bid(db: Session, user: User, bid: Bid, storage: ObjectStorage) -> None:
     """Delete the bid, its DCE versions, every extracted and deposited file, and S3 objects."""
+    refuse_if_quote_stays(db, bid)
     versions = db.scalars(select(DceVersion).where(DceVersion.bid_id == bid.id)).all()
     file_ids: set[uuid.UUID] = {fid for v in versions for fid in v.source_file_ids}
     file_ids |= set(

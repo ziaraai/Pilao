@@ -74,7 +74,7 @@ from app.schemas.pricing import (
     ServicesIn,
     SheetUpdateIn,
 )
-from app.services import credits
+from app.services import bid_facts, credits
 from app.services.assistant import follow
 from app.services.files import delete_file, discard_object, store_generated
 from app.services.jobs import set_job_status
@@ -713,6 +713,7 @@ def update_sheet(db: Session, user: User, sheet: PriceSheet, data: SheetUpdateIn
             meta={"lines": len(data.entries)},
         )
     )
+    bid_facts.begun(db.get_one(Bid, locked.bid_id))
     db.commit()
     return sheet_out(db, locked)
 

@@ -59,6 +59,8 @@ class Bid(IdMixin, TimestampMixin, OrgScoped, Base):
     reference: Mapped[str | None] = mapped_column(Text)  # the buyer's consultation reference
     deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(Text, nullable=False, default="to_review")
+    # put aside (ADR-102): out of the work of the day, its files kept, back in one click
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     lot_label: Mapped[str | None] = mapped_column(Text)
     submitted_amount_cents: Mapped[int | None] = mapped_column(BigInteger)
     result_rank: Mapped[int | None] = mapped_column(Integer)

@@ -23,6 +23,7 @@ from app.domain import inbound_mail as rules
 from app.integrations.imap_mailbox import Mailbox, MailboxError
 from app.modules import has_module
 from app.platform_settings import DCE_MAIL, DCE_MAIL_PASSWORD
+from app.services import bid_facts
 from app.services import dce as dce_svc
 from app.services import files as files_svc
 from app.storage.antivirus import VirusScanner
@@ -30,7 +31,6 @@ from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
 
 logger = logging.getLogger("pilao.dce_mail")
-OPEN_STATUSES = ("to_review", "in_progress")
 _REASONS = {
     "unsupported_type": dce_svc.UNREADABLE,
     "infected_file": "virus détecté",
@@ -150,7 +150,7 @@ def _delete(db: Session, user: User | None, ids: list[uuid.UUID], storage: Objec
 
 
 def _match(db: Session, parsed: rules.ParsedMail) -> Bid | None:
-    bids = db.scalars(select(Bid).where(Bid.status.in_(OPEN_STATUSES))).all()
+    bids = db.scalars(select(Bid).where(bid_facts.is_open())).all()
     refs = [rules.DossierRef(b.id, b.reference, b.title, b.buyer_name) for b in bids]
     found = rules.match_dossier(parsed.subject, parsed.text, refs)
     return next((b for b in bids if b.id == found), None)
