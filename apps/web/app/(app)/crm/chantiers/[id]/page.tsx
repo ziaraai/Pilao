@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
 
 import { ProjectFiguresCard } from "@/components/crm/follow-up";
 import { PickItemsCard } from "@/components/crm/pick-items";
@@ -12,10 +12,13 @@ import {
 } from "@/components/crm/invoice-cards";
 import { ProjectStatusBadge } from "@/components/crm/project-badge";
 import { ProjectForm } from "@/components/crm/project-form";
+import { EndProjectDialog, ProjectMenu } from "@/components/crm/project-menu";
 import { ProjectOrdersCard } from "@/components/crm/project-orders";
 import { QuoteBillingWindow } from "@/components/crm/quote-billing";
+import { useEditing } from "@/components/crm/use-editing";
 import { VisitForm } from "@/components/crm/visit-form";
 import { VisitList } from "@/components/crm/visit-list";
+import { useNotice } from "@/components/notice";
 import { PricesOnly, useSeesPrices } from "@/components/prices-only";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -66,13 +69,25 @@ function ProjectInvoices({ project }: { project: CrmProject }) {
 }
 
 export default function ProjectPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Project />
+    </Suspense>
+  );
+}
+
+function Project() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const project = useApi<CrmProject>(`/crm/projects/${id}`);
   const agents = useApi<CrmAgent[]>("/crm/agents");
-  const [panel, setPanel] = useState<"none" | "edit" | "date">("none");
+  const [editing, setEditing] = useEditing();
+  const [addingDate, setAddingDate] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [notify, notice] = useNotice();
   const [figures, setFigures] = useState(0);
   const seesPrices = useSeesPrices();
-  const close = useAction();
+  const reopening = useAction();
 
   if (project.error && !project.data)
     return <Alert tone="danger">{project.error}</Alert>;
@@ -80,19 +95,17 @@ export default function ProjectPage() {
   if (!p) return <Loading />;
   const open = p.status === "planned" || p.status === "in_progress";
 
-  async function end(how: "finish" | "cancel") {
-    const ask =
-      how === "finish"
-        ? "Terminer le chantier ? Les dates pointées sont marquées faites, les autres sont annulées."
-        : "Annuler le chantier ? Ses dates à venir sont annulées.";
-    if (!window.confirm(ask)) return;
-    const next = await close.run(() =>
-      api<CrmProject>(`/crm/projects/${id}/${how}`, { method: "POST" }),
+  /** Its status, its dates and its hours changed. */
+  const changed = () => {
+    project.reload();
+    setFigures((n) => n + 1);
+  };
+
+  async function reopen() {
+    const next = await reopening.run(() =>
+      api<CrmProject>(`/crm/projects/${id}/reopen`, { method: "POST" }),
     );
-    if (next) {
-      project.setData(next);
-      setFigures((n) => n + 1);
-    }
+    if (next) changed();
   }
 
   return (
@@ -111,33 +124,42 @@ export default function ProjectPage() {
         icon="projects"
         color="green"
         actions={
-          <Link
-            href={`/crm/clients/${p.client_id}`}
-            className="text-sm font-semibold text-brand-navy underline"
-          >
-            Fiche du client
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/crm/clients/${p.client_id}`}
+              className="text-sm font-semibold text-brand-navy underline"
+            >
+              Fiche du client
+            </Link>
+            <ProjectMenu
+              project={p}
+              onEdit={() => setEditing(true)}
+              onDeleted={() => router.replace("/crm/chantiers")}
+              onChanged={changed}
+              onNotice={notify}
+            />
+          </div>
         }
       />
       <Card
         title="Le chantier"
         color="green"
         actions={
-          panel !== "edit" && (
-            <Button variant="secondary" onClick={() => setPanel("edit")}>
+          !editing && (
+            <Button variant="secondary" onClick={() => setEditing(true)}>
               Modifier
             </Button>
           )
         }
       >
-        {panel === "edit" ? (
+        {editing ? (
           <ProjectForm
             project={p}
             onSaved={(next) => {
               project.setData(next);
-              setPanel("none");
+              setEditing(false);
             }}
-            onCancel={() => setPanel("none")}
+            onCancel={() => setEditing(false)}
           />
         ) : (
           <div className="space-y-3 text-sm">
@@ -164,21 +186,22 @@ export default function ProjectPage() {
                 .
               </p>
             )}
-            {close.error && <Alert tone="danger">{close.error}</Alert>}
-            {open && (
-              <div className="flex flex-wrap gap-2 pt-1">
-                <Button busy={close.busy} onClick={() => end("finish")}>
+            {reopening.error && <Alert tone="danger">{reopening.error}</Alert>}
+            <div className="pt-1">
+              {open ? (
+                <Button onClick={() => setEnding(true)}>
                   Terminer le chantier
                 </Button>
+              ) : (
                 <Button
-                  variant="danger"
-                  disabled={close.busy}
-                  onClick={() => end("cancel")}
+                  variant="secondary"
+                  busy={reopening.busy}
+                  onClick={reopen}
                 >
-                  Annuler le chantier
+                  Rouvrir le chantier
                 </Button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         )}
       </Card>
@@ -188,24 +211,24 @@ export default function ProjectPage() {
         icon="planning"
         actions={
           open &&
-          panel !== "date" && (
-            <Button variant="secondary" onClick={() => setPanel("date")}>
+          !addingDate && (
+            <Button variant="secondary" onClick={() => setAddingDate(true)}>
               Ajouter une date
             </Button>
           )
         }
       >
         <div className="space-y-4">
-          {panel === "date" && agents.data && (
+          {addingDate && open && agents.data && (
             <div className="rounded-md bg-slate-50 p-4">
               <VisitForm
                 path={`/crm/projects/${id}/visits`}
                 agents={agents.data}
                 onSaved={() => {
-                  setPanel("none");
+                  setAddingDate(false);
                   project.reload();
                 }}
-                onCancel={() => setPanel("none")}
+                onCancel={() => setAddingDate(false)}
               />
             </div>
           )}
@@ -225,6 +248,15 @@ export default function ProjectPage() {
         <ProjectOrdersCard projectId={p.id} />
         <ProjectInvoices project={p} />
       </PricesOnly>
+      {ending && (
+        <EndProjectDialog
+          project={p}
+          how="finish"
+          onDone={changed}
+          onClose={() => setEnding(false)}
+        />
+      )}
+      {notice}
     </div>
   );
 }

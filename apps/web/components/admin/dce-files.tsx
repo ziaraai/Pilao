@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 
+import { useQuestion } from "@/components/dialog";
 import { SendingBar } from "@/components/sending";
 import { Alert, Button, Loading, Spinner } from "@/components/ui";
 import { UploadButton } from "@/components/upload";
@@ -71,6 +72,7 @@ export function NoticeDce({
   const dce = useAdminApi<AdminDceContents>(`${ROOT}/${notice.id}`);
   const queue = useUploads();
   const { transfers, filed } = queue;
+  const [ask, question] = useQuestion();
   const act = useAdminAction();
   const { reload } = dce;
 
@@ -129,13 +131,14 @@ export function NoticeDce({
     )
       onFinished?.(there);
   }
+  const askRemove = () =>
+    ask({
+      title: "Effacer tous les fichiers de ce DCE ?",
+      confirmLabel: "Tout effacer",
+      text: `L'annonce revient dans la liste.${d?.status === "done" ? " Ils restent dans les dossiers clients où ils sont déjà." : ""}`,
+      onConfirm: remove,
+    });
   async function remove() {
-    if (
-      !window.confirm(
-        `Effacer tous les fichiers de ce DCE ? L'annonce revient dans la liste.${d?.status === "done" ? " Ils restent dans les dossiers clients où ils sont déjà." : ""}`,
-      )
-    )
-      return;
     for (const t of mine) adminUploads.dismiss(t.key);
     if (
       await change(() => apiDone(`${ROOT}/${notice.id}`, { method: "DELETE" }))
@@ -199,18 +202,19 @@ export function NoticeDce({
                   onOpen={(f) =>
                     open(`${ROOT}/${notice.id}/files/${f.id}/download-url`)
                   }
-                  onRemove={(f) => {
-                    if (
-                      window.confirm(
-                        `Supprimer « ${nameOf(f.path)} » de ce DCE ?${d.status === "done" ? " Il reste dans les dossiers clients où il est déjà." : ""}`,
-                      )
-                    )
-                      void change(() =>
-                        apiDone(`${ROOT}/${notice.id}/files/${f.id}`, {
-                          method: "DELETE",
-                        }),
-                      );
-                  }}
+                  onRemove={(f) =>
+                    ask({
+                      title: "Supprimer ce fichier du DCE ?",
+                      confirmLabel: "Supprimer le fichier",
+                      text: `${nameOf(f.path)}${d.status === "done" ? ". Il reste dans les dossiers clients où il est déjà." : ""}`,
+                      onConfirm: () =>
+                        change(() =>
+                          apiDone(`${ROOT}/${notice.id}/files/${f.id}`, {
+                            method: "DELETE",
+                          }),
+                        ),
+                    })
+                  }
                 />
               ))}
             </div>
@@ -238,7 +242,7 @@ export function NoticeDce({
                 type="button"
                 variant="ghost"
                 disabled={act.busy}
-                onClick={() => void remove()}
+                onClick={askRemove}
               >
                 Tout effacer
               </Button>
@@ -251,6 +255,7 @@ export function NoticeDce({
           </>
         )}
       </div>
+      {question}
     </>
   );
 }

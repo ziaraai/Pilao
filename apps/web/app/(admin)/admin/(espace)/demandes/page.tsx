@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { AdminTitle, CELL, HEAD, Loaded, NUM } from "@/components/admin/ui";
+import { useQuestion } from "@/components/dialog";
 import {
   Alert,
   Badge,
@@ -30,6 +31,7 @@ const STATUS: Record<AdminRequest["status"], { label: string; tone: Tone }> = {
  * Never the client's name, phone or e-mail. */
 export default function AdminRequestsPage() {
   const data = useAdminApi<AdminRequests>("/admin/requests");
+  const [ask, question] = useQuestion();
   const action = useAdminAction();
   const [copied, setCopied] = useState(false);
 
@@ -175,18 +177,19 @@ export default function AdminRequestsPage() {
                                 variant="ghost"
                                 disabled={action.busy}
                                 aria-label={`Arrêter la demande ${r.title}`}
-                                onClick={() => {
-                                  if (
-                                    window.confirm(
-                                      `Arrêter « ${r.title} » ? Le client et les entreprises ne pourront plus rien en faire.`,
-                                    )
-                                  )
-                                    void change(() =>
-                                      api(`/admin/requests/${r.id}/stop`, {
-                                        method: "POST",
-                                      }),
-                                    );
-                                }}
+                                onClick={() =>
+                                  ask({
+                                    title: `Arrêter « ${r.title} » ?`,
+                                    confirmLabel: "Arrêter la demande",
+                                    text: "Le client et les entreprises ne pourront plus rien en faire.",
+                                    onConfirm: () =>
+                                      change(() =>
+                                        api(`/admin/requests/${r.id}/stop`, {
+                                          method: "POST",
+                                        }),
+                                      ),
+                                  })
+                                }
                               >
                                 Arrêter
                               </Button>
@@ -202,6 +205,7 @@ export default function AdminRequestsPage() {
           </>
         )}
       </Loaded>
+      {question}
     </div>
   );
 }

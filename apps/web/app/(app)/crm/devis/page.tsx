@@ -5,25 +5,22 @@ import { Suspense } from "react";
 
 import { StatTile } from "@/components/blocks";
 import { FlagBadges, StageBadge } from "@/components/crm/quote-stage";
-import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
 import {
-  Alert,
-  buttonClass,
-  Card,
-  Empty,
-  Loading,
-  PageTitle,
-  tableHead,
-  tableRow,
-} from "@/components/ui";
+  ListFilterBar,
+  NothingFound,
+  useListFilters,
+} from "@/components/crm/list-filters";
+import { QuoteMenu } from "@/components/crm/quote-menu";
+import { ListHead, ListRow, RowOwn, RowTitle } from "@/components/list-row";
+import { useNotice } from "@/components/notice";
+import { Alert, buttonClass, Card, Loading, PageTitle } from "@/components/ui";
 import { QUOTE_FILTERS, marginText, percent, quotesPath } from "@/lib/crm";
 import { formatCents, formatDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import { isNarrowed } from "@/lib/list-filters";
 import type { CrmQuote, CrmQuotes, QuoteImport } from "@/lib/types";
 
 const GRID =
-  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_7rem_minmax(7rem,auto)]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_6rem_9rem_2.5rem]";
 
 /** The amount of a quote: its total, else « prix unitaires » (a price file without totals). */
 function amount(q: CrmQuote): string {
@@ -41,7 +38,8 @@ export default function QuotesPage() {
 }
 
 function Quotes() {
-  const [filters, setFilters] = useListFilters(QUOTE_FILTERS, "tous");
+  const [filters, setFilters] = useListFilters(QUOTE_FILTERS, "en-cours");
+  const [notify, notice] = useNotice();
   const quotes = useApi<CrmQuotes>(quotesPath(filters));
   const waiting = useApi<QuoteImport[]>("/crm/quote-imports");
   const toCheck = waiting.data?.length ?? 0;
@@ -121,24 +119,26 @@ function Quotes() {
       {!quotes.data ? (
         <Loading />
       ) : quotes.data.items.length === 0 ? (
-        <Empty>
-          {isNarrowed(filters)
-            ? "Aucun devis ne correspond à cette recherche."
-            : filters.filter === "tous"
-              ? "Aucun devis : faites le premier depuis « Nouveau devis », ou importez ceux que vous avez déjà (Excel, PDF, photo)."
+        <NothingFound
+          value={filters}
+          all="tous"
+          onChange={setFilters}
+          nothing="Aucun devis ne correspond à cette recherche."
+        >
+          {filters.filter === "tous"
+            ? "Aucun devis : faites le premier depuis « Nouveau devis », ou importez ceux que vous avez déjà (Excel, PDF, photo)."
+            : filters.filter === "en-cours"
+              ? "Aucun devis en cours. Faites-en un depuis « Nouveau devis » ou « Importer un devis » ; les devis acceptés et perdus sont dans leurs onglets."
               : "Aucun devis à cette étape."}
-        </Empty>
+        </NothingFound>
       ) : (
         <Card
-          title={`Mes devis (${quotes.data.items.length})`}
+          title={`Devis (${quotes.data.items.length})`}
           color="green"
           icon="quotes"
           flush
         >
-          <div
-            aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 @[58rem]/page:grid ${GRID} ${tableHead}`}
-          >
+          <ListHead grid={GRID} wide="58rem">
             <span>Numéro</span>
             <span>Client et objet</span>
             <span>Date</span>
@@ -146,19 +146,22 @@ function Quotes() {
             <span className="text-right">Montant HT</span>
             <span className="text-right">Marge</span>
             <span>Étape</span>
-          </div>
+          </ListHead>
           <ul>
             {quotes.data.items.map((q) => (
-              <li
+              <ListRow
                 key={q.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 @[58rem]/page:items-center ${GRID} ${tableRow}`}
+                grid={GRID}
+                wide="58rem"
+                menu={
+                  <QuoteMenu
+                    quote={q}
+                    onChanged={quotes.reload}
+                    onNotice={notify}
+                  />
+                }
               >
-                <Link
-                  href={`/crm/devis/${q.id}`}
-                  className="font-semibold text-brand-navy underline"
-                >
-                  {q.number}
-                </Link>
+                <RowTitle href={`/crm/devis/${q.id}`}>{q.number}</RowTitle>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900">
                     {q.client_name ?? "Client à préciser"}
@@ -167,12 +170,14 @@ function Quotes() {
                     {q.title ?? "Devis"}
                   </p>
                   {q.bid_id && (
-                    <Link
-                      href={`/dossiers/${q.bid_id}`}
-                      className="text-xs text-brand-navy underline"
-                    >
-                      Consultation
-                    </Link>
+                    <RowOwn>
+                      <Link
+                        href={`/dossiers/${q.bid_id}`}
+                        className="text-xs text-brand-navy underline"
+                      >
+                        Consultation
+                      </Link>
+                    </RowOwn>
                   )}
                 </div>
                 <p className="text-sm text-slate-800">
@@ -196,11 +201,12 @@ function Quotes() {
                   <StageBadge stage={q.stage} />
                   <FlagBadges quote={q} />
                 </div>
-              </li>
+              </ListRow>
             ))}
           </ul>
         </Card>
       )}
+      {notice}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import {
   CONTRACT_FILTERS,
   CONTRACT_FLAG_LABELS,
   CONTRACT_STATUS_LABELS,
+  contractActions,
   contractsPath,
   frequencyText,
   KIND_LABELS,
@@ -19,6 +20,7 @@ import {
   historyLabel,
   marginText,
   percent,
+  quoteActions,
   quotesPath,
   searchKind,
 } from "./crm";
@@ -110,12 +112,16 @@ describe("crm quotes", () => {
 
   it("filters the list of quotes by stage", () => {
     expect(QUOTE_FILTERS.map((f) => f.id)).toEqual([
-      "tous",
+      "en-cours",
       "brouillons",
       "envoyes",
       "acceptes",
       "perdus",
+      "tous",
     ]);
+    expect(quotesPath({ filter: "en-cours", ...NONE })).toBe(
+      "/crm/quotes?stage=open",
+    );
     expect(quotesPath({ filter: "tous", ...NONE })).toBe("/crm/quotes");
     expect(
       quotesPath({
@@ -126,6 +132,57 @@ describe("crm quotes", () => {
       }),
     ).toBe("/crm/quotes?stage=sent&q=vitres&from=2026-12-01");
     expect(quotesPath({ filter: "inconnu", ...NONE })).toBe("/crm/quotes");
+  });
+
+  it("offers on a quote what its stage allows", () => {
+    const quote = {
+      stage: "draft",
+      status: "ready",
+      has_pdf: true,
+      bid_id: null,
+    } as const;
+    expect(quoteActions(quote)).toEqual([
+      "see",
+      "send",
+      "mark_sent",
+      "accept",
+      "lose",
+      "copy",
+      "delete",
+    ]);
+    // its document is still being made: nothing to see nor to send
+    expect(
+      quoteActions({ ...quote, status: "drafting", has_pdf: false }),
+    ).toEqual(["accept", "lose", "copy", "delete"]);
+    expect(quoteActions({ ...quote, stage: "sent" })).toEqual([
+      "see",
+      "send",
+      "accept",
+      "lose",
+      "copy",
+      "redraft",
+    ]);
+    // sent or signed: never deleted
+    expect(quoteActions({ ...quote, stage: "accepted" })).toEqual([
+      "see",
+      "contract",
+      "project",
+      "copy",
+      "redraft",
+    ]);
+    expect(quoteActions({ ...quote, stage: "lost" })).toEqual([
+      "see",
+      "copy",
+      "redraft",
+    ]);
+    // a consultation's quote is copied and deleted in its dossier
+    expect(quoteActions({ ...quote, bid_id: "b" })).toEqual([
+      "see",
+      "send",
+      "mark_sent",
+      "accept",
+      "lose",
+    ]);
   });
 });
 
@@ -162,6 +219,22 @@ describe("crm contracts", () => {
     expect(contractsPath({ filter: "tous", q: "parc" })).toBe(
       "/crm/contracts?q=parc",
     );
+  });
+
+  it("offers on a contract what its state allows", () => {
+    expect(contractActions("active")).toEqual([
+      "edit",
+      "pause",
+      "stop",
+      "delete",
+    ]);
+    expect(contractActions("paused")).toEqual([
+      "edit",
+      "resume",
+      "stop",
+      "delete",
+    ]);
+    expect(contractActions("stopped")).toEqual(["edit", "resume", "delete"]);
   });
 });
 

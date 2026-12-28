@@ -205,6 +205,7 @@ _LISTS: dict[str, _List] = {
             "received": ("livrees", "reçue"),
             "cancelled": ("annulees", "annulée"),
         },
+        "toutes",
     ),
     "client": _List(
         "/crm/clients",

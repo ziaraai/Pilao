@@ -189,7 +189,8 @@ def list_orders(
         CrmOrder.created_at.desc(),
     )
     if status:
-        query = query.where(CrmOrder.status == status)
+        wanted = ("draft", *OPEN) if status == "open" else (status,)
+        query = query.where(CrmOrder.status.in_(wanted))
     return [
         o
         for o in _outs(db, list(db.scalars(query)), today)

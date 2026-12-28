@@ -2535,6 +2535,7 @@ export type InvoiceItem = {
   total_ht_cents: number;
   total_ttc_cents: number;
   remaining_cents: number;
+  file_status: Invoice["file_status"];
   created_at: string;
 };
 export type Invoices = {

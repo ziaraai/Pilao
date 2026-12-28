@@ -8,7 +8,10 @@ import { PayrollPanel } from "@/components/crm/payroll";
 import { AgentForm } from "@/components/crm/team-forms";
 import { useSeesPrices } from "@/components/prices-only";
 import { Archives } from "@/components/crm/archives";
-import { DeleteButton } from "@/components/delete-button";
+import { useQuestion } from "@/components/dialog";
+import { ListHead, ListRow, RowOwn, RowTitle } from "@/components/list-row";
+import { useNotice } from "@/components/notice";
+import { RowMenu } from "@/components/row-menu";
 import {
   Alert,
   Badge,
@@ -17,8 +20,6 @@ import {
   Empty,
   Loading,
   PageTitle,
-  tableHead,
-  tableRow,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatCents } from "@/lib/format";
@@ -26,9 +27,9 @@ import { useApi } from "@/lib/hooks";
 import type { CrmAgent } from "@/lib/types";
 
 const AGENT_GRID =
-  "@2xl/page:grid-cols-3 @[60rem]/page:grid-cols-[minmax(0,1fr)_10rem_9rem_8rem_5rem_minmax(0,14rem)]";
+  "@2xl/page:grid-cols-3 @[60rem]/page:grid-cols-[minmax(0,1fr)_11rem_9rem_8rem_8rem_2.5rem]";
 const AGENT_GRID_WITHOUT_PRICES =
-  "@2xl/page:grid-cols-3 @[60rem]/page:grid-cols-[minmax(0,1fr)_10rem_9rem_5rem_minmax(0,14rem)]";
+  "@2xl/page:grid-cols-3 @[60rem]/page:grid-cols-[minmax(0,1fr)_11rem_9rem_8rem_2.5rem]";
 
 type Tab = "agents" | "heures";
 
@@ -102,6 +103,29 @@ function Agents() {
 
   const toggle = (id: string, what: "edit" | "link") =>
     setOpen((o) => (o?.id === id && o.what === what ? null : { id, what }));
+  const [ask, question] = useQuestion();
+  const [notify, notice] = useNotice();
+
+  /** Asked first: the link it cuts does not come back. */
+  const archive = (a: CrmAgent) =>
+    ask({
+      title: `Archiver ${a.name} ?`,
+      confirmLabel: "Archiver",
+      danger: false,
+      text: (
+        <p>
+          Son lien est coupé et ses passages à venir n&apos;ont plus
+          d&apos;agent. Ses heures restent, et vous pouvez le remettre plus tard
+          (« Agents archivés », sous la liste).
+        </p>
+      ),
+      onConfirm: async () => {
+        await api(`/crm/agents/${a.id}`, { method: "DELETE" });
+        setOpen(null);
+        agents.reload();
+        notify({ text: `${a.name} est archivé.` });
+      },
+    });
 
   return (
     <div className="space-y-4">
@@ -137,107 +161,113 @@ function Agents() {
           icon="team"
           flush
         >
-          <div
-            aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 @[60rem]/page:grid ${grid} ${tableHead}`}
-          >
+          <ListHead grid={grid} wide="60rem">
             <span>Agent</span>
             <span>Qualification</span>
             <span>Téléphone</span>
             {seesPrices && <span className="text-right">Coût horaire</span>}
             <span>Lien</span>
-            <span />
-          </div>
+          </ListHead>
           <ul>
             {agents.data.map((a) => (
-              <li key={a.id} className={tableRow}>
-                <div
-                  className={`grid gap-x-4 gap-y-1 px-5 py-3 @[60rem]/page:items-center ${grid}`}
-                >
-                  <p className="font-semibold text-slate-900">{a.name}</p>
-                  <p className="text-sm text-slate-800">
-                    {a.qualification ?? "—"}
-                  </p>
-                  <p className="text-sm text-slate-800">
-                    {a.phone ? (
-                      <a href={`tel:${a.phone}`} className="underline">
-                        {a.phone}
-                      </a>
-                    ) : (
-                      "—"
-                    )}
-                  </p>
-                  {seesPrices && (
-                    <p className="text-sm text-slate-800 @[60rem]/page:text-right">
-                      <span className="@[60rem]/page:hidden">
-                        Coût horaire :{" "}
-                      </span>
-                      {a.hourly_cost_cents !== null ? (
-                        formatCents(a.hourly_cost_cents)
-                      ) : (
-                        <span className="text-slate-500">coût chargé</span>
-                      )}
-                    </p>
-                  )}
-                  <p className="text-sm">
-                    <span className="@[60rem]/page:hidden">Lien : </span>
-                    {a.has_link ? (
-                      <Badge tone="ok">Actif</Badge>
-                    ) : (
-                      <Badge>Aucun</Badge>
-                    )}
-                  </p>
-                  <div className="flex flex-wrap gap-2 @[60rem]/page:justify-end">
-                    <Button
-                      variant="secondary"
-                      aria-expanded={open?.id === a.id && open.what === "link"}
-                      onClick={() => toggle(a.id, "link")}
-                    >
-                      Lien
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      aria-expanded={open?.id === a.id && open.what === "edit"}
-                      onClick={() => toggle(a.id, "edit")}
-                    >
-                      Modifier
-                    </Button>
-                    <DeleteButton
-                      variant="ghost"
-                      danger={false}
-                      label="Archiver"
-                      title={`Archiver ${a.name} ?`}
-                      onConfirm={async () => {
-                        await api(`/crm/agents/${a.id}`, { method: "DELETE" });
+              <ListRow
+                key={a.id}
+                grid={grid}
+                wide="60rem"
+                menu={
+                  <RowMenu
+                    label={`Actions sur ${a.name}`}
+                    items={[
+                      {
+                        label: "Son lien pour pointer",
+                        icon: "send",
+                        onSelect: () => setOpen({ id: a.id, what: "link" }),
+                      },
+                      {
+                        label: "Modifier",
+                        icon: "compose",
+                        onSelect: () => setOpen({ id: a.id, what: "edit" }),
+                      },
+                      {
+                        label: "Archiver",
+                        icon: "archive",
+                        onSelect: () => archive(a),
+                      },
+                    ]}
+                  />
+                }
+                below={
+                  open?.id !== a.id ? null : open.what === "link" ? (
+                    <AgentLinkPanel agent={a} onChange={agents.reload} />
+                  ) : (
+                    <AgentForm
+                      agent={a}
+                      onSaved={() => {
                         setOpen(null);
                         agents.reload();
                       }}
-                    >
-                      <p>
-                        Son lien est coupé et ses passages à venir n&apos;ont
-                        plus d&apos;agent. Ses heures restent, et vous pouvez le
-                        remettre plus tard (« Agents archivés », sous la liste).
-                      </p>
-                    </DeleteButton>
-                  </div>
+                      onCancel={() => setOpen(null)}
+                    />
+                  )
+                }
+              >
+                <div className="min-w-0">
+                  <RowTitle
+                    onOpen={() => toggle(a.id, "edit")}
+                    open={open?.id === a.id && open.what === "edit"}
+                  >
+                    {a.name}
+                  </RowTitle>
                 </div>
-                {open?.id === a.id && (
-                  <div className="px-5 pb-4">
-                    {open.what === "link" ? (
-                      <AgentLinkPanel agent={a} onChange={agents.reload} />
+                <p className="text-sm text-slate-800">
+                  {a.qualification ?? "—"}
+                </p>
+                <p className="text-sm text-slate-800">
+                  {a.phone ? (
+                    <RowOwn>
+                      <a href={`tel:${a.phone}`} className="underline">
+                        {a.phone}
+                      </a>
+                    </RowOwn>
+                  ) : (
+                    "—"
+                  )}
+                </p>
+                {seesPrices && (
+                  <p className="text-sm text-slate-800 @[60rem]/page:text-right">
+                    <span className="@[60rem]/page:hidden">
+                      Coût horaire :{" "}
+                    </span>
+                    {a.hourly_cost_cents !== null ? (
+                      formatCents(a.hourly_cost_cents)
                     ) : (
-                      <AgentForm
-                        agent={a}
-                        onSaved={() => {
-                          setOpen(null);
-                          agents.reload();
-                        }}
-                        onCancel={() => setOpen(null)}
-                      />
+                      <span className="text-slate-500">coût chargé</span>
                     )}
-                  </div>
+                  </p>
                 )}
-              </li>
+                <p className="text-sm">
+                  <span className="@[60rem]/page:hidden">Lien : </span>
+                  <RowOwn>
+                    <button
+                      type="button"
+                      aria-label={
+                        a.has_link
+                          ? `Lien de ${a.name}`
+                          : `Créer le lien de ${a.name}`
+                      }
+                      aria-expanded={open?.id === a.id && open.what === "link"}
+                      onClick={() => toggle(a.id, "link")}
+                      className="font-semibold text-brand-navy underline-offset-2 hover:underline"
+                    >
+                      {a.has_link ? (
+                        <Badge tone="ok">Actif</Badge>
+                      ) : (
+                        "Créer son lien"
+                      )}
+                    </button>
+                  </RowOwn>
+                </p>
+              </ListRow>
             ))}
           </ul>
         </Card>
@@ -252,6 +282,8 @@ function Agents() {
           onRestored={agents.reload}
         />
       )}
+      {question}
+      {notice}
     </div>
   );
 }

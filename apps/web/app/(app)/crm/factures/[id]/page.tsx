@@ -6,11 +6,13 @@ import { Suspense, useState } from "react";
 
 import { AssistantNote } from "@/components/crm/assistant-note";
 import {
+  CancelInvoiceDialog,
   ChorusWindow,
   ConfirmWindow,
   InvoiceStateBadge,
   PaymentWindow,
 } from "@/components/crm/invoice-actions";
+import { DeleteButton } from "@/components/delete-button";
 import { InvoiceMailWindow } from "@/components/crm/mail-window";
 import { InvoiceEditor } from "@/components/crm/invoice-editor";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
@@ -179,15 +181,6 @@ function InvoiceView() {
   async function copy() {
     const next = await post("copy");
     if (next) router.push(`/crm/factures/${next.id}`);
-  }
-  async function deletePayment(paymentId: string) {
-    if (!window.confirm("Supprimer ce paiement ?")) return;
-    const done = await act.run(() =>
-      apiDone(`/crm/invoices/${id}/payments/${paymentId}`, {
-        method: "DELETE",
-      }),
-    );
-    if (done) invoice.reload();
   }
 
   return (
@@ -431,13 +424,23 @@ function InvoiceView() {
                       {p.note ? ` · ${p.note}` : ""}
                     </span>
                     {inv.state !== "cancelled" && (
-                      <button
-                        type="button"
-                        className="text-xs text-red-700 underline"
-                        onClick={() => deletePayment(p.id)}
+                      <DeleteButton
+                        variant="ghost"
+                        title="Supprimer ce paiement ?"
+                        onConfirm={async () => {
+                          await apiDone(
+                            `/crm/invoices/${id}/payments/${p.id}`,
+                            { method: "DELETE" },
+                          );
+                          invoice.reload();
+                        }}
                       >
-                        Supprimer
-                      </button>
+                        <p>
+                          {formatCents(p.amount_cents)}, le{" "}
+                          {formatDate(p.paid_on)}. La facture redevient à
+                          encaisser pour ce montant.
+                        </p>
+                      </DeleteButton>
                     )}
                   </li>
                 ))}
@@ -502,24 +505,11 @@ function InvoiceView() {
         </ConfirmWindow>
       )}
       {open === "cancel" && (
-        <ConfirmWindow
-          id="invoice-cancel"
-          title="Annuler par un avoir"
-          confirmLabel="Annuler par un avoir"
-          danger
-          onConfirm={async () => {
-            await api<Invoice>(`/crm/invoices/${id}/cancel`, {
-              method: "POST",
-            });
-            invoice.reload();
-          }}
+        <CancelInvoiceDialog
+          invoice={inv}
+          onDone={invoice.reload}
           onClose={close}
-        >
-          <p>
-            Un avoir AV-… annule toute la facture. Pour la corriger, copiez-la
-            ensuite en brouillon.
-          </p>
-        </ConfirmWindow>
+        />
       )}
       {(open === "send" || open === "remind") && (
         <InvoiceMailWindow

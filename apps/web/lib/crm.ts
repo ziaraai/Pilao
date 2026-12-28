@@ -8,6 +8,7 @@ import type {
   ClientKind,
   ContractFlag,
   ContractStatus,
+  CrmQuote,
   LostReason,
   QuoteFlag,
   QuoteStage,
@@ -91,22 +92,56 @@ export const LOST_REASONS: { id: LostReason; label: string }[] = [
   { id: "other", label: "Autre" },
 ];
 
+/** The first tab is the one the list opens on: what is over leaves it by itself (ADR-103). */
 export const QUOTE_FILTERS: {
   id: string;
   label: string;
-  stage: QuoteStage | null;
+  stage: QuoteStage | "open" | null;
 }[] = [
-  { id: "tous", label: "Tous", stage: null },
+  { id: "en-cours", label: "En cours", stage: "open" },
   { id: "brouillons", label: "Brouillons", stage: "draft" },
   { id: "envoyes", label: "Envoyés", stage: "sent" },
   { id: "acceptes", label: "Acceptés", stage: "accepted" },
   { id: "perdus", label: "Perdus", stage: "lost" },
+  { id: "tous", label: "Tous", stage: null },
 ];
 
 /** The address of the list of quotes for its filters (an unknown tab: every quote). */
 export function quotesPath(f: ListFilters): string {
   const stage = QUOTE_FILTERS.find((o) => o.id === f.filter)?.stage;
   return apiAddress("/crm/quotes", stage ? { stage } : {}, f);
+}
+
+export type QuoteAction =
+  | "see"
+  | "send"
+  | "mark_sent"
+  | "accept"
+  | "lose"
+  | "contract"
+  | "project"
+  | "copy"
+  | "redraft"
+  | "delete";
+
+/** What « ⋯ » offers on a quote. Sent or signed, it is never deleted; a consultation's quote
+ * is copied and deleted in its dossier. */
+export function quoteActions(
+  quote: Pick<CrmQuote, "stage" | "status" | "has_pdf" | "bid_id">,
+): QuoteAction[] {
+  const { stage } = quote;
+  const ready = quote.status === "ready";
+  const waiting = stage === "draft" || stage === "sent";
+  const actions: QuoteAction[] = [];
+  if (ready && quote.has_pdf) actions.push("see");
+  if (ready && quote.has_pdf && waiting) actions.push("send");
+  if (ready && stage === "draft") actions.push("mark_sent");
+  if (waiting) actions.push("accept", "lose");
+  if (stage === "accepted") actions.push("contract", "project");
+  if (!quote.bid_id) actions.push("copy");
+  if (stage !== "draft") actions.push("redraft");
+  else if (!quote.bid_id) actions.push("delete");
+  return actions;
 }
 
 /** « 26,7 % » from basis points (2667); « — » when unknown. */
@@ -182,6 +217,17 @@ export const CONTRACT_FILTERS: {
 export function contractsPath(f: Pick<ListFilters, "filter" | "q">): string {
   const status = CONTRACT_FILTERS.find((o) => o.id === f.filter)?.status;
   return apiAddress("/crm/contracts", status ? { status } : {}, { q: f.q });
+}
+
+export type ContractAction = "edit" | "pause" | "resume" | "stop" | "delete";
+
+export function contractActions(status: ContractStatus): ContractAction[] {
+  const moves: Record<ContractStatus, ContractAction[]> = {
+    active: ["pause", "stop"],
+    paused: ["resume", "stop"],
+    stopped: ["resume"],
+  };
+  return ["edit", ...moves[status], "delete"];
 }
 
 function dayNumber(iso: string): number {

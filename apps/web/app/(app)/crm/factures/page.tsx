@@ -5,28 +5,24 @@ import { Suspense, useState } from "react";
 
 import { StatTile } from "@/components/blocks";
 import { InvoiceStateBadge } from "@/components/crm/invoice-actions";
-import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
+import { InvoiceMenu } from "@/components/crm/invoice-menu";
 import {
-  Alert,
-  Card,
-  Empty,
-  Field,
-  Input,
-  Loading,
-  PageTitle,
-  tableHead,
-  tableRow,
-} from "@/components/ui";
+  ListFilterBar,
+  NothingFound,
+  useListFilters,
+} from "@/components/crm/list-filters";
+import { ListHead, ListRow, RowTitle } from "@/components/list-row";
+import { useNotice } from "@/components/notice";
+import { Alert, Card, Field, Input, Loading, PageTitle } from "@/components/ui";
 import { API_URL } from "@/lib/api";
 import { parisToday } from "@/lib/crm-execution";
 import { formatCents, formatDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { INVOICE_FILTERS, invoicesPath } from "@/lib/invoices";
-import { isNarrowed } from "@/lib/list-filters";
 import type { Invoices } from "@/lib/types";
 
 const GRID =
-  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_7rem_minmax(7rem,auto)]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_6rem_6rem_7rem_7rem_8rem_2.5rem]";
 
 function AccountingExport() {
   const today = parisToday();
@@ -89,7 +85,8 @@ function AccountingExport() {
 }
 
 function InvoicesList() {
-  const [filters, setFilters] = useListFilters(INVOICE_FILTERS, "toutes");
+  const [filters, setFilters] = useListFilters(INVOICE_FILTERS, "en-cours");
+  const [notify, notice] = useNotice();
   const path = invoicesPath(filters);
   const invoices = useApi<Invoices>(path);
   const stats = invoices.data?.stats;
@@ -105,9 +102,10 @@ function InvoicesList() {
           <div className="flex flex-wrap gap-2">
             <a
               href={`${API_URL}${path.replace("/crm/invoices?", "/crm/invoices/export.xlsx?")}`}
+              title="Un Excel des factures affichées : l'onglet choisi et la recherche"
               className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-brand-navy ring-1 ring-inset ring-slate-400 hover:bg-slate-50"
             >
-              Exporter
+              Exporter la liste
             </a>
             <Link
               href="/crm/factures/nouvelle"
@@ -161,24 +159,26 @@ function InvoicesList() {
       {!invoices.data ? (
         <Loading />
       ) : invoices.data.items.length === 0 ? (
-        <Empty>
-          {isNarrowed(filters)
-            ? "Aucune facture ne correspond à cette recherche."
-            : filters.filter === "toutes"
-              ? "Aucune facture : faites la première depuis « Nouvelle facture », un contrat, un devis accepté ou un chantier."
+        <NothingFound
+          value={filters}
+          all="toutes"
+          onChange={setFilters}
+          nothing="Aucune facture ne correspond à cette recherche."
+        >
+          {filters.filter === "toutes"
+            ? "Aucune facture : faites la première depuis « Nouvelle facture », un contrat, un devis accepté ou un chantier."
+            : filters.filter === "en-cours"
+              ? "Rien à émettre ni à encaisser. Les factures payées et annulées sont dans « Toutes »."
               : "Aucune facture ici."}
-        </Empty>
+        </NothingFound>
       ) : (
         <Card
-          title={`Mes factures (${invoices.data.items.length})`}
+          title={`Factures (${invoices.data.items.length})`}
           color="green"
           icon="invoice"
           flush
         >
-          <div
-            aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 @[58rem]/page:grid ${GRID} ${tableHead}`}
-          >
+          <ListHead grid={GRID} wide="58rem">
             <span>Numéro</span>
             <span>Client et objet</span>
             <span>Date</span>
@@ -186,19 +186,24 @@ function InvoicesList() {
             <span className="text-right">TTC</span>
             <span className="text-right">Reste à payer</span>
             <span>État</span>
-          </div>
+          </ListHead>
           <ul>
             {invoices.data.items.map((i) => (
-              <li
+              <ListRow
                 key={i.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 @[58rem]/page:items-center ${GRID} ${tableRow}`}
+                grid={GRID}
+                wide="58rem"
+                menu={
+                  <InvoiceMenu
+                    invoice={i}
+                    onChanged={invoices.reload}
+                    onNotice={notify}
+                  />
+                }
               >
-                <Link
-                  href={`/crm/factures/${i.id}`}
-                  className="font-semibold text-brand-navy underline"
-                >
+                <RowTitle href={`/crm/factures/${i.id}`}>
                   {i.number ?? "Brouillon"}
-                </Link>
+                </RowTitle>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900">
                     {i.client_name}
@@ -222,12 +227,13 @@ function InvoicesList() {
                 <span>
                   <InvoiceStateBadge invoice={i} />
                 </span>
-              </li>
+              </ListRow>
             ))}
           </ul>
         </Card>
       )}
       <AccountingExport />
+      {notice}
     </div>
   );
 }

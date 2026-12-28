@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { useQuestion } from "@/components/dialog";
 import { PaidButton } from "@/components/paid-button";
 import {
   Alert,
@@ -59,6 +60,7 @@ export function SurfacesCard({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [ask, question] = useQuestion();
   const act = useAction();
   if (surfaces.zones !== seen && !saving && !saveError) {
     // the server's table, unless corrections are still on their way to it
@@ -93,9 +95,19 @@ export function SurfacesCard({
     push(next);
   }
 
+  async function askRead() {
+    const lost = confirmReread(zones);
+    if (!lost) return read();
+    ask({
+      title: "Lire les surfaces de nouveau ?",
+      confirmLabel: "Lire de nouveau",
+      danger: false,
+      text: lost,
+      onConfirm: read,
+    });
+  }
+
   async function read() {
-    const question = confirmReread(zones);
-    if (question && !window.confirm(question)) return;
     const next = await act.run(() =>
       api<Prices>(`/bids/${bidId}/surfaces/read`, { method: "POST" }),
     );
@@ -213,7 +225,7 @@ export function SurfacesCard({
               variant={zones.length ? "secondary" : "primary"}
               busy={act.busy}
               disabled={saving}
-              onClick={read}
+              onClick={askRead}
             />
             {!adding && zones.length < MAX_ZONES && (
               <Button variant="secondary" onClick={() => setAdding(true)}>
@@ -230,6 +242,7 @@ export function SurfacesCard({
         )}
         {act.error && <Alert tone="danger">{act.error}</Alert>}
       </div>
+      {question}
     </Card>
   );
 }

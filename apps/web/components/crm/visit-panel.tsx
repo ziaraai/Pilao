@@ -63,7 +63,6 @@ export function VisitPanel({
   };
 
   async function move(how: "cancel" | "restore" | "done") {
-    if (how === "cancel" && !window.confirm("Annuler ce passage ?")) return;
     const next = await status.run(() =>
       api<CrmVisitDetail>(`/crm/visits/${visitId}/${how}`, { method: "POST" }),
     );

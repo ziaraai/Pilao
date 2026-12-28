@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 
+import { ConfirmDialog } from "@/components/dialog";
 import { Alert, Badge, Button, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { parisToday } from "@/lib/crm-execution";
@@ -140,7 +141,7 @@ export function PaymentWindow({
   onDone,
   onClose,
 }: {
-  invoice: Invoice;
+  invoice: Pick<Invoice, "id" | "remaining_cents">;
   onDone: (invoice: Invoice) => void;
   onClose: () => void;
 }) {
@@ -238,6 +239,34 @@ export function PaymentWindow({
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** « Annuler par un avoir »: the only way back from an issued invoice. */
+export function CancelInvoiceDialog({
+  invoice,
+  onDone,
+  onClose,
+}: {
+  invoice: Pick<InvoiceItem, "id" | "number">;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      title={`Annuler la facture ${invoice.number ?? ""} par un avoir ?`}
+      confirmLabel="Annuler par un avoir"
+      onConfirm={async () => {
+        await api(`/crm/invoices/${invoice.id}/cancel`, { method: "POST" });
+        onDone();
+      }}
+      onClose={onClose}
+    >
+      <p>
+        Un avoir AV-… annule toute la facture. Pour la corriger, copiez-la
+        ensuite en brouillon.
+      </p>
+    </ConfirmDialog>
   );
 }
 

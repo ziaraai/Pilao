@@ -4,7 +4,14 @@ import type { SearchKind } from "@/lib/types";
 
 export const SEARCH_KINDS: Record<
   SearchKind,
-  { one: string; all: string; list: string; filters: boolean }
+  {
+    one: string;
+    all: string;
+    list: string;
+    filters: boolean;
+    /** The tab that shows everything, when the list opens on what is under way. */
+    every?: string;
+  }
 > = {
   client: {
     one: "Client",
@@ -17,31 +24,41 @@ export const SEARCH_KINDS: Record<
     all: "les contrats",
     list: "/crm/contrats",
     filters: true,
+    every: "tous",
   },
   project: {
     one: "Chantier",
     all: "les chantiers",
     list: "/crm/chantiers",
     filters: true,
+    every: "tous",
   },
-  quote: { one: "Devis", all: "les devis", list: "/crm/devis", filters: true },
+  quote: {
+    one: "Devis",
+    all: "les devis",
+    list: "/crm/devis",
+    filters: true,
+    every: "tous",
+  },
   invoice: {
     one: "Facture",
     all: "les factures",
     list: "/crm/factures",
     filters: true,
+    every: "toutes",
   },
   order: {
     one: "Commande",
     all: "les commandes",
     list: "/crm/commandes",
     filters: true,
+    every: "toutes",
   },
   bid: {
     one: "Dossier",
     all: "les dossiers",
     list: "/dossiers",
-    filters: false,
+    filters: true,
   },
   agent: {
     one: "Agent",
@@ -65,8 +82,7 @@ export const SEARCH_KINDS: Record<
 
 /** The list of a kind, with the same words when it can take them. */
 export function moreHref(kind: SearchKind, q: string): string {
-  const { list, filters } = SEARCH_KINDS[kind];
+  const { list, filters, every } = SEARCH_KINDS[kind];
   if (!filters) return list;
-  // the contracts open on « Actifs »: a stopped one must be found too
-  return apiAddress(list, kind === "contract" ? { filtre: "tous" } : {}, { q });
+  return apiAddress(list, every ? { filtre: every } : {}, { q });
 }

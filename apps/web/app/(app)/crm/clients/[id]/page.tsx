@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
 
 import { ClientForm } from "@/components/crm/client-form";
+import { ClientMenu } from "@/components/crm/client-menu";
 import { InvoicesCard } from "@/components/crm/invoice-cards";
 import { PricesOnly, useSeesPrices } from "@/components/prices-only";
 import { RestoreButton } from "@/components/crm/archives";
+import { useEditing } from "@/components/crm/use-editing";
 import { DeleteButton } from "@/components/delete-button";
+import { useNotice } from "@/components/notice";
 import {
   Alert,
   Badge,
@@ -138,15 +141,6 @@ function LinesCard<T extends { id: string; name: string }>({
   onChanged: () => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
-  const remove = useAction();
-
-  async function onDelete(item: T) {
-    if (!window.confirm(`Supprimer « ${item.name} » ?`)) return;
-    const done = await remove.run(() =>
-      apiDone(itemPath(item.id), { method: "DELETE" }),
-    );
-    if (done !== undefined) onChanged();
-  }
 
   const finish = () => {
     setEditing(null);
@@ -165,7 +159,6 @@ function LinesCard<T extends { id: string; name: string }>({
         )
       }
     >
-      {remove.error && <Alert tone="danger">{remove.error}</Alert>}
       {items.length === 0 && editing !== "new" && (
         <p className="text-sm text-slate-600">{emptyText}</p>
       )}
@@ -196,9 +189,16 @@ function LinesCard<T extends { id: string; name: string }>({
                 <Button variant="ghost" onClick={() => setEditing(item.id)}>
                   Modifier
                 </Button>
-                <Button variant="ghost" onClick={() => onDelete(item)}>
-                  Supprimer
-                </Button>
+                <DeleteButton
+                  variant="ghost"
+                  title={`Supprimer « ${item.name} » ?`}
+                  onConfirm={async () => {
+                    await apiDone(itemPath(item.id), { method: "DELETE" });
+                    onChanged();
+                  }}
+                >
+                  <p>{describe(item)}</p>
+                </DeleteButton>
               </div>
             </li>
           ),
@@ -273,20 +273,10 @@ function HistoryCard({
   items: CrmHistoryItem[];
   onChanged: () => void;
 }) {
-  const remove = useAction();
   const seesPrices = useSeesPrices();
-
-  async function onDelete(id: string) {
-    if (!window.confirm("Supprimer cette note ?")) return;
-    const done = await remove.run(() =>
-      apiDone(`/crm/notes/${id}`, { method: "DELETE" }),
-    );
-    if (done !== undefined) onChanged();
-  }
 
   return (
     <Card title="Historique" color="slate">
-      {remove.error && <Alert tone="danger">{remove.error}</Alert>}
       {items.length === 0 ? (
         <p className="text-sm text-slate-600">
           Rien encore : les devis, contrats, dossiers et notes de ce client
@@ -325,9 +315,18 @@ function HistoryCard({
                   )}
                 </div>
                 {h.kind === "note" && (
-                  <Button variant="ghost" onClick={() => onDelete(h.id)}>
-                    Supprimer
-                  </Button>
+                  <DeleteButton
+                    variant="ghost"
+                    title="Supprimer cette note ?"
+                    onConfirm={async () => {
+                      await apiDone(`/crm/notes/${h.id}`, { method: "DELETE" });
+                      onChanged();
+                    }}
+                  >
+                    <p className="line-clamp-4 whitespace-pre-line">
+                      {h.title}
+                    </p>
+                  </DeleteButton>
                 )}
               </li>
             );
@@ -348,16 +347,25 @@ function joinAddress(
 }
 
 export default function ClientPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Client />
+    </Suspense>
+  );
+}
+
+function Client() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const client = useApi<CrmClient>(`/crm/clients/${id}`);
-  const [editing, setEditing] = useState(false);
+  const [asked, setEditing] = useEditing();
+  const [notify, notice] = useNotice();
   const seesPrices = useSeesPrices();
 
   if (client.error && !client.data)
     return <Alert tone="danger">{client.error}</Alert>;
   const c = client.data;
   if (!c) return <Loading />;
+  const editing = asked && !c.archived_at;
   const address = joinAddress(c.address_line, c.postal_code, c.city);
 
   return (
@@ -373,23 +381,31 @@ export default function ClientPage() {
         icon="clients"
         color="green"
         actions={
-          !c.archived_at &&
-          seesPrices && (
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href={`/crm/devis/nouveau?client=${c.id}`}
-                className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-              >
-                Nouveau devis
-              </Link>
-              <Link
-                href={`/crm/contrats/nouveau?client=${c.id}`}
-                className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-brand-navy ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
-              >
-                Nouveau contrat
-              </Link>
-            </div>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            {!c.archived_at && seesPrices && (
+              <>
+                <Link
+                  href={`/crm/devis/nouveau?client=${c.id}`}
+                  className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+                >
+                  Nouveau devis
+                </Link>
+                <Link
+                  href={`/crm/contrats/nouveau?client=${c.id}`}
+                  className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-brand-navy ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
+                >
+                  Nouveau contrat
+                </Link>
+              </>
+            )}
+            <ClientMenu
+              client={c}
+              archived={c.archived_at !== null}
+              onEdit={() => setEditing(true)}
+              onChanged={client.reload}
+              onNotice={notify}
+            />
+          </div>
         }
       />
       {c.archived_at && (
@@ -482,27 +498,6 @@ export default function ClientPage() {
             )}
           </dl>
         )}
-        {!editing && !c.archived_at && (
-          <div className="mt-4 border-t border-slate-100 pt-4">
-            <DeleteButton
-              variant="ghost"
-              danger={false}
-              label="Archiver ce client"
-              confirmLabel="Archiver"
-              title={`Archiver ${c.name} ?`}
-              onConfirm={async () => {
-                await api(`/crm/clients/${id}`, { method: "DELETE" });
-                router.push("/crm/clients");
-              }}
-            >
-              <p>
-                Il quitte la liste. Ses devis, contrats et factures restent
-                consultables, et vous pouvez le remettre à tout moment (onglet «
-                Archivés »).
-              </p>
-            </DeleteButton>
-          </div>
-        )}
       </Card>
 
       <div className="grid gap-6 @[45rem]/page:grid-cols-2">
@@ -553,6 +548,7 @@ export default function ClientPage() {
 
       <NotesCard clientId={c.id} onChanged={client.reload} />
       <HistoryCard items={c.history} onChanged={client.reload} />
+      {notice}
     </div>
   );
 }

@@ -6,6 +6,7 @@
 import { apiAddress, type ListFilters } from "@/lib/list-filters";
 import type {
   CrmOrder,
+  CrmOrderLine,
   MoveKind,
   OrderStatus,
   ProductKind,
@@ -141,18 +142,45 @@ export function expectedText(
   return `${-d} jour${d < -1 ? "s" : ""} de retard`;
 }
 
+/** The first tab is the one the list opens on: what is over leaves it by itself (ADR-103). */
 export const ORDER_FILTERS: {
   id: string;
   label: string;
-  status: OrderStatus | null;
+  status: OrderStatus | "open" | null;
 }[] = [
-  { id: "toutes", label: "Tout", status: null },
+  { id: "en-cours", label: "En cours", status: "open" },
   { id: "brouillons", label: "Brouillons", status: "draft" },
   { id: "commandees", label: "Commandées", status: "ordered" },
   { id: "livrees-en-partie", label: "Livrées en partie", status: "partial" },
   { id: "livrees", label: "Livrées", status: "received" },
   { id: "annulees", label: "Annulées", status: "cancelled" },
+  { id: "toutes", label: "Toutes", status: null },
 ];
+
+export type OrderAction =
+  "edit" | "see" | "send" | "other" | "receive" | "close" | "cancel" | "delete";
+
+/** What « ⋯ » offers on an order: once something came, it is closed, no longer cancelled. */
+export function orderActions(
+  order: Pick<CrmOrder, "status" | "sent_at" | "file_status"> & {
+    lines: Pick<CrmOrderLine, "received_qty">[];
+  },
+): OrderAction[] {
+  if (order.status === "draft") return ["edit", "delete"];
+  const ready = order.file_status === "ready";
+  const open = order.status === "ordered" || order.status === "partial";
+  const came = order.lines.some((l) => Number(l.received_qty) > 0);
+  const actions: OrderAction[] = [];
+  if (ready) actions.push("see");
+  if (order.status !== "cancelled" && !order.sent_at) {
+    if (ready) actions.push("send");
+    actions.push("other");
+  }
+  if (open) actions.push("receive");
+  if (order.status === "partial") actions.push("close");
+  if (open && !came) actions.push("cancel");
+  return actions;
+}
 
 /** The address of the list of orders for its filters (an unknown tab: every order). */
 export function ordersPath(f: ListFilters): string {

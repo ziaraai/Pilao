@@ -148,7 +148,10 @@ export function InvoiceMailWindow({
   invoice,
   purpose,
   ...window
-}: Window<Invoice> & { invoice: Invoice; purpose: "send" | "reminder" }) {
+}: Window<Invoice> & {
+  invoice: Pick<Invoice, "id">;
+  purpose: "send" | "reminder";
+}) {
   const root = `/crm/invoices/${invoice.id}`;
   const reminder = purpose === "reminder";
   return (

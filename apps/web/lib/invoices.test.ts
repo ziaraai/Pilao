@@ -77,7 +77,11 @@ describe("invoices", () => {
   });
 
   it("builds the list address", () => {
+    expect(invoicesPath({ filter: "en-cours", ...NONE })).toBe(
+      "/crm/invoices?filter=open",
+    );
     expect(INVOICE_FILTERS.map((f) => f.id)).toEqual([
+      "en-cours",
       "brouillons",
       "a-encaisser",
       "en-retard",

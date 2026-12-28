@@ -1,20 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Suspense } from "react";
 
 import { ProjectStatusBadge } from "@/components/crm/project-badge";
-import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
-import { useSeesPrices } from "@/components/prices-only";
 import {
-  Alert,
-  Card,
-  Empty,
-  Loading,
-  PageTitle,
-  tableHead,
-  tableRow,
-} from "@/components/ui";
+  ListFilterBar,
+  NothingFound,
+  useListFilters,
+} from "@/components/crm/list-filters";
+import { ProjectMenu } from "@/components/crm/project-menu";
+import { ListHead, ListRow, RowTitle } from "@/components/list-row";
+import { useNotice } from "@/components/notice";
+import { useSeesPrices } from "@/components/prices-only";
+import { Alert, Card, Loading, PageTitle } from "@/components/ui";
 import {
   PROJECT_FILTERS,
   dayText,
@@ -22,11 +22,10 @@ import {
   projectsPath,
 } from "@/lib/crm-execution";
 import { useApi } from "@/lib/hooks";
-import { isNarrowed } from "@/lib/list-filters";
 import type { CrmProjects } from "@/lib/types";
 
 const GRID =
-  "@[45rem]/page:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_9rem_7rem_6rem]";
+  "@[45rem]/page:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_9rem_6rem_6rem_2.5rem]";
 
 export default function ProjectsPage() {
   return (
@@ -38,7 +37,9 @@ export default function ProjectsPage() {
 
 function Projects() {
   const seesPrices = useSeesPrices();
-  const [filters, setFilters] = useListFilters(PROJECT_FILTERS, "tous");
+  const router = useRouter();
+  const [notify, notice] = useNotice();
+  const [filters, setFilters] = useListFilters(PROJECT_FILTERS, "en-cours");
   const projects = useApi<CrmProjects>(projectsPath(filters));
   const items = projects.data?.items;
 
@@ -73,13 +74,18 @@ function Projects() {
       {!items ? (
         <Loading />
       ) : items.length === 0 ? (
-        <Empty>
-          {isNarrowed(filters)
-            ? "Aucun chantier ne correspond à cette recherche."
-            : filters.filter === "tous"
-              ? `Aucun chantier. Créez-en un${seesPrices ? ", ou « Planifier le chantier » depuis un devis accepté" : ""}.`
+        <NothingFound
+          value={filters}
+          all="tous"
+          onChange={setFilters}
+          nothing="Aucun chantier ne correspond à cette recherche."
+        >
+          {filters.filter === "tous"
+            ? `Aucun chantier. Créez-en un${seesPrices ? ", ou « Planifier le chantier » depuis un devis accepté" : ""}.`
+            : filters.filter === "en-cours"
+              ? `Aucun chantier en cours. Créez-en un${seesPrices ? ", ou « Planifier le chantier » depuis un devis accepté" : ""} ; les chantiers terminés sont dans leur onglet.`
               : "Aucun chantier dans cette liste."}
-        </Empty>
+        </NothingFound>
       ) : (
         <Card
           title={`Chantiers (${items.length})`}
@@ -87,29 +93,38 @@ function Projects() {
           icon="projects"
           flush
         >
-          <div
-            aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 @[45rem]/page:grid ${GRID} ${tableHead}`}
-          >
-            <span>Client</span>
+          <ListHead grid={GRID} wide="45rem">
             <span>Objet</span>
+            <span>Client</span>
             <span>Prochaine date</span>
             <span className="text-right">Heures pointées</span>
             <span>État</span>
-          </div>
+          </ListHead>
           <ul>
             {items.map((p) => (
-              <li
+              <ListRow
                 key={p.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 @[45rem]/page:items-center ${GRID} ${tableRow}`}
+                grid={GRID}
+                wide="45rem"
+                menu={
+                  <ProjectMenu
+                    project={p}
+                    onEdit={() =>
+                      router.push(`/crm/chantiers/${p.id}?modifier=1`)
+                    }
+                    onDeleted={() => {
+                      projects.reload();
+                      notify({ text: `« ${p.title} » est supprimé.` });
+                    }}
+                    onChanged={projects.reload}
+                    onNotice={notify}
+                  />
+                }
               >
+                <div className="min-w-0">
+                  <RowTitle href={`/crm/chantiers/${p.id}`}>{p.title}</RowTitle>
+                </div>
                 <p className="text-sm text-slate-800">{p.client_name}</p>
-                <Link
-                  href={`/crm/chantiers/${p.id}`}
-                  className="font-semibold text-brand-navy underline"
-                >
-                  {p.title}
-                </Link>
                 <p className="text-sm text-slate-800">
                   <span className="@[45rem]/page:hidden">
                     Prochaine date :{" "}
@@ -125,11 +140,12 @@ function Projects() {
                 <p>
                   <ProjectStatusBadge status={p.status} />
                 </p>
-              </li>
+              </ListRow>
             ))}
           </ul>
         </Card>
       )}
+      {notice}
     </div>
   );
 }

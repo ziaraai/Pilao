@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
@@ -10,9 +9,17 @@ import {
   OrderStateBadge,
 } from "@/components/crm/order-actions";
 import { SupplierForm } from "@/components/crm/supplier-form";
-import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
+import {
+  ListFilterBar,
+  NothingFound,
+  useListFilters,
+} from "@/components/crm/list-filters";
 import { Archives } from "@/components/crm/archives";
-import { DeleteButton } from "@/components/delete-button";
+import { useMenu } from "@/components/crm/menu-tools";
+import { OrderMenu } from "@/components/crm/order-menu";
+import { ListHead, ListRow, RowTitle } from "@/components/list-row";
+import { type Notify, useNotice } from "@/components/notice";
+import { RowMenu } from "@/components/row-menu";
 import {
   Alert,
   Badge,
@@ -21,21 +28,18 @@ import {
   Empty,
   Loading,
   PageTitle,
-  tableHead,
-  tableRow,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { parisToday } from "@/lib/crm-execution";
 import { formatCents, formatDate } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { isNarrowed } from "@/lib/list-filters";
 import { ORDER_FILTERS, ordersPath } from "@/lib/logistics";
 import type { CrmOrder, CrmSupplier, PreparedOrders } from "@/lib/types";
 
 const GRID =
-  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_8rem_7rem_7rem_8rem]";
+  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_7.5rem_7rem_6rem_8rem_2.5rem]";
 const SUPPLIER_GRID =
-  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_6rem_6rem_minmax(0,12rem)]";
+  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_5rem_6rem_2.5rem]";
 
 export default function OrdersPage() {
   return (
@@ -49,6 +53,7 @@ function Orders() {
   const router = useRouter();
   const params = useSearchParams();
   const tab = params.get("onglet") === "fournisseurs" ? "suppliers" : "orders";
+  const [notify, notice] = useNotice();
   return (
     <div className="space-y-6">
       <PageTitle
@@ -81,16 +86,17 @@ function Orders() {
         ))}
       </div>
       {tab === "orders" ? (
-        <OrderList />
+        <OrderList notify={notify} />
       ) : (
-        <Suppliers shown={params.get("fournisseur")} />
+        <Suppliers shown={params.get("fournisseur")} notify={notify} />
       )}
+      {notice}
     </div>
   );
 }
 
-function OrderList() {
-  const [filters, setFilters] = useListFilters(ORDER_FILTERS, "toutes");
+function OrderList({ notify }: { notify: Notify }) {
+  const [filters, setFilters] = useListFilters(ORDER_FILTERS, "en-cours");
   const orders = useApi<CrmOrder[]>(ordersPath(filters));
   const all = useApi<CrmOrder[]>("/crm/orders");
   const [creating, setCreating] = useState(false);
@@ -99,14 +105,18 @@ function OrderList() {
   const today = parisToday();
   const late = (all.data ?? []).filter((o) => o.late).length;
 
+  const reload = () => {
+    orders.reload();
+    all.reload();
+  };
+
   async function onPrepare() {
     const res = await prepare.run(() =>
       api<PreparedOrders>("/crm/orders/prepare", { method: "POST" }),
     );
     if (res) {
       setPrepared(res);
-      orders.reload();
-      all.reload();
+      reload();
     }
   }
 
@@ -154,13 +164,16 @@ function OrderList() {
       {!orders.data ? (
         <Loading />
       ) : orders.data.length === 0 ? (
-        <Empty>
-          {isNarrowed(filters)
-            ? "Aucune commande ne correspond à cette recherche."
-            : filters.filter === "toutes"
-              ? "Aucune commande : « Préparer les commandes » fait un brouillon par fournisseur avec les articles à commander."
-              : "Aucune commande ici."}
-        </Empty>
+        <NothingFound
+          value={filters}
+          all="toutes"
+          onChange={setFilters}
+          nothing="Aucune commande ne correspond à cette recherche."
+        >
+          {filters.filter === "toutes" || filters.filter === "en-cours"
+            ? `${filters.filter === "toutes" ? "Aucune commande" : "Aucune commande en cours"} : « Préparer les commandes » fait un brouillon par fournisseur avec les articles à commander.`
+            : "Aucune commande ici."}
+        </NothingFound>
       ) : (
         <Card
           title={`Commandes (${orders.data.length})`}
@@ -168,10 +181,7 @@ function OrderList() {
           icon="orders"
           flush
         >
-          <div
-            aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 @5xl/page:grid ${GRID} ${tableHead}`}
-          >
+          <ListHead grid={GRID} wide="64rem">
             <span>Numéro</span>
             <span>Fournisseur</span>
             <span>Destination</span>
@@ -180,22 +190,23 @@ function OrderList() {
             <span>Lignes reçues</span>
             <span className="text-right">Montant HT</span>
             <span>État</span>
-          </div>
+          </ListHead>
           <ul>
             {orders.data.map((o) => {
               const count = o.lines.length;
               const width = count ? (o.lines_received / count) * 100 : 0;
               return (
-                <li
+                <ListRow
                   key={o.id}
-                  className={`grid gap-x-4 gap-y-1 px-5 py-3 @5xl/page:items-center ${GRID} ${tableRow}`}
+                  grid={GRID}
+                  wide="64rem"
+                  menu={
+                    <OrderMenu order={o} onChanged={reload} onNotice={notify} />
+                  }
                 >
-                  <Link
-                    href={`/crm/commandes/${o.id}`}
-                    className="font-semibold text-brand-navy underline"
-                  >
+                  <RowTitle href={`/crm/commandes/${o.id}`}>
                     {o.number ?? "Brouillon"}
-                  </Link>
+                  </RowTitle>
                   <span className="truncate text-sm font-semibold text-slate-900">
                     {o.supplier.name}
                   </span>
@@ -232,7 +243,7 @@ function OrderList() {
                   <span>
                     <OrderStateBadge order={o} />
                   </span>
-                </li>
+                </ListRow>
               );
             })}
           </ul>
@@ -247,12 +258,23 @@ const bringIntoView = (row: HTMLElement | null) =>
   row?.scrollIntoView({ block: "center" });
 
 /** ``shown``: the one the search or the assistant opened. */
-function Suppliers({ shown }: { shown: string | null }) {
+function Suppliers({
+  shown,
+  notify,
+}: {
+  shown: string | null;
+  notify: Notify;
+}) {
   const suppliers = useApi<CrmSupplier[]>("/crm/suppliers");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
+  const { archive } = useMenu({
+    onChanged: suppliers.reload,
+    onNotice: notify,
+  });
   const active = (suppliers.data ?? []).filter((s) => !s.archived);
+  const edit = (id: string) => setEditing((e) => (e === id ? null : id));
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -281,71 +303,44 @@ function Suppliers({ shown }: { shown: string | null }) {
         </Empty>
       ) : (
         <Card title={`Fournisseurs (${active.length})`} color="green" flush>
-          <div
-            aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 @5xl/page:grid ${SUPPLIER_GRID} ${tableHead}`}
-          >
+          <ListHead grid={SUPPLIER_GRID} wide="64rem">
             <span>Fournisseur</span>
             <span>Contact</span>
             <span>E-mail</span>
             <span>Délai</span>
             <span>Commandes</span>
-            <span />
-          </div>
+          </ListHead>
           <ul>
             {active.map((s) => (
-              <li
+              <ListRow
                 key={s.id}
-                ref={s.id === shown ? bringIntoView : undefined}
-                className={`${tableRow} ${s.id === shown ? "bg-emerald-50" : ""}`}
-              >
-                <div
-                  className={`grid gap-x-4 gap-y-1 px-5 py-3 @5xl/page:items-center ${SUPPLIER_GRID}`}
-                >
-                  <p className="font-semibold text-slate-900">{s.name}</p>
-                  <p className="text-sm text-slate-800">
-                    {[s.contact_name, s.phone].filter(Boolean).join(" · ") ||
-                      "—"}
-                  </p>
-                  <p className="truncate text-sm text-slate-800">
-                    {s.email ?? <Badge tone="warning">sans e-mail</Badge>}
-                  </p>
-                  <p className="text-sm text-slate-800">
-                    {s.delay_days != null ? `${s.delay_days} j` : "—"}
-                  </p>
-                  <p className="text-sm text-slate-800">{s.orders}</p>
-                  <div className="flex flex-wrap gap-2 @5xl/page:justify-end">
-                    <Button
-                      variant="ghost"
-                      aria-expanded={editing === s.id}
-                      onClick={() =>
-                        setEditing((e) => (e === s.id ? null : s.id))
-                      }
-                    >
-                      Modifier
-                    </Button>
-                    <DeleteButton
-                      variant="ghost"
-                      danger={false}
-                      label="Archiver"
-                      title={`Archiver « ${s.name} » ?`}
-                      onConfirm={async () => {
-                        await api(`/crm/suppliers/${s.id}`, {
-                          method: "DELETE",
-                        });
-                        suppliers.reload();
-                      }}
-                    >
-                      <p>
-                        Il n&apos;est plus proposé. Ses commandes restent, et
-                        vous pouvez le remettre plus tard (« Fournisseurs
-                        archivés », sous la liste).
-                      </p>
-                    </DeleteButton>
-                  </div>
-                </div>
-                {editing === s.id && (
-                  <div className="px-5 pb-4">
+                grid={SUPPLIER_GRID}
+                wide="64rem"
+                rowRef={s.id === shown ? bringIntoView : undefined}
+                className={s.id === shown ? "bg-emerald-50" : ""}
+                menu={
+                  <RowMenu
+                    label={`Actions sur ${s.name}`}
+                    items={[
+                      {
+                        label: "Modifier",
+                        icon: "compose",
+                        onSelect: () => setEditing(s.id),
+                      },
+                      {
+                        label: "Archiver",
+                        icon: "archive",
+                        onSelect: () =>
+                          archive(
+                            `/crm/suppliers/${s.id}`,
+                            `« ${s.name} » est archivé : ses commandes restent.`,
+                          ),
+                      },
+                    ]}
+                  />
+                }
+                below={
+                  editing === s.id && (
                     <SupplierForm
                       supplier={s}
                       onSaved={() => {
@@ -354,9 +349,29 @@ function Suppliers({ shown }: { shown: string | null }) {
                       }}
                       onCancel={() => setEditing(null)}
                     />
-                  </div>
-                )}
-              </li>
+                  )
+                }
+              >
+                <div className="min-w-0">
+                  <RowTitle onOpen={() => edit(s.id)} open={editing === s.id}>
+                    {s.name}
+                  </RowTitle>
+                </div>
+                <p className="text-sm text-slate-800">
+                  {[s.contact_name, s.phone].filter(Boolean).join(" · ") || "—"}
+                </p>
+                <p className="truncate text-sm text-slate-800">
+                  {s.email ?? <Badge tone="warning">sans e-mail</Badge>}
+                </p>
+                <p className="text-sm text-slate-800">
+                  <span className="@5xl/page:hidden">Délai : </span>
+                  {s.delay_days != null ? `${s.delay_days} j` : "—"}
+                </p>
+                <p className="text-sm text-slate-800">
+                  <span className="@5xl/page:hidden">Commandes : </span>
+                  {s.orders}
+                </p>
+              </ListRow>
             ))}
           </ul>
         </Card>

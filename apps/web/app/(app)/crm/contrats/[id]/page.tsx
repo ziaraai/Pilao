@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
 
 import {
   ContractFlagBadges,
   ContractStatusBadge,
 } from "@/components/crm/contract-badges";
 import { ContractForm } from "@/components/crm/contract-form";
+import { ContractMenu } from "@/components/crm/contract-menu";
 import { ScheduleCard } from "@/components/crm/contract-schedule";
 import { ContractFollowUpCard } from "@/components/crm/follow-up";
 import { PickItemsCard } from "@/components/crm/pick-items";
@@ -16,6 +17,8 @@ import {
   ContractInvoiceForm,
   InvoicesCard,
 } from "@/components/crm/invoice-cards";
+import { useEditing } from "@/components/crm/use-editing";
+import { useNotice } from "@/components/notice";
 import { useSeesPrices } from "@/components/prices-only";
 import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { BILLING_LABELS, frequencyText } from "@/lib/crm";
@@ -49,11 +52,22 @@ function TermText({ contract: c }: { contract: CrmContract }) {
 }
 
 export default function ContractPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Contract />
+    </Suspense>
+  );
+}
+
+function Contract() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const contract = useApi<CrmContract>(`/crm/contracts/${id}`);
-  const [editing, setEditing] = useState(false);
+  const [asked, setEditing] = useEditing();
   const [round, setRound] = useState(0);
+  const [notify, notice] = useNotice();
   const seesPrices = useSeesPrices();
+  const editing = asked && seesPrices;
 
   if (contract.error && !contract.data)
     return <Alert tone="danger">{contract.error}</Alert>;
@@ -76,77 +90,115 @@ export default function ContractPage() {
         icon="contracts"
         color="green"
         actions={
-          <Link
-            href={`/crm/clients/${c.client_id}`}
-            className="text-sm font-semibold text-brand-navy underline"
-          >
-            Fiche du client
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/crm/clients/${c.client_id}`}
+              className="text-sm font-semibold text-brand-navy underline"
+            >
+              Fiche du client
+            </Link>
+            {seesPrices && (
+              <ContractMenu
+                contract={c}
+                onEdit={() => setEditing(true)}
+                onDeleted={() => router.replace("/crm/contrats")}
+                onChanged={() => {
+                  contract.reload();
+                  setRound((r) => r + 1); // its visits changed too
+                }}
+                onNotice={notify}
+              />
+            )}
+          </div>
         }
       />
-      <Card title="Le contrat" color="green">
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <ContractStatusBadge status={c.status} />
-            <ContractFlagBadges flags={c.flags} />
+      <Card
+        title="Le contrat"
+        color="green"
+        actions={
+          seesPrices &&
+          !editing && (
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              Modifier
+            </Button>
+          )
+        }
+      >
+        {editing ? (
+          <ContractForm
+            contract={c}
+            onSaved={(next) => {
+              contract.setData(next);
+              setEditing(false);
+              setRound((r) => r + 1);
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <ContractStatusBadge status={c.status} />
+              <ContractFlagBadges flags={c.flags} />
+            </div>
+            {c.status === "active" && <TermText contract={c} />}
+            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+              <dt className="text-slate-600">Adresse d&apos;intervention</dt>
+              <dd>{c.site_name ?? "Celle du client"}</dd>
+              <dt className="text-slate-600">Fréquence</dt>
+              <dd>
+                {frequencyText(
+                  c.frequency_count,
+                  c.frequency_period,
+                  c.frequency_note,
+                )}
+              </dd>
+              {seesPrices && (
+                <>
+                  <dt className="text-slate-600">Prix par an</dt>
+                  <dd className="font-semibold">
+                    {formatCents(c.annual_price_cents)} HT
+                  </dd>
+                  <dt className="text-slate-600">Facturation</dt>
+                  <dd>{BILLING_LABELS[c.billing]}</dd>
+                </>
+              )}
+              <dt className="text-slate-600">Début</dt>
+              <dd>{formatDate(c.starts_on)}</dd>
+              <dt className="text-slate-600">Échéance</dt>
+              <dd>{formatDate(c.term_end)}</dd>
+              {c.notes && (
+                <>
+                  <dt className="text-slate-600">Remarques</dt>
+                  <dd className="whitespace-pre-line">{c.notes}</dd>
+                </>
+              )}
+            </dl>
+            {((c.quote_id && seesPrices) || c.bid_id) && (
+              <p className="text-sm text-slate-700">
+                Vient{" "}
+                {c.quote_id && seesPrices ? (
+                  <Link
+                    href={`/crm/devis/${c.quote_id}`}
+                    className="text-brand-navy underline"
+                  >
+                    du devis accepté
+                  </Link>
+                ) : (
+                  <Link
+                    href={`/dossiers/${c.bid_id}`}
+                    className="text-brand-navy underline"
+                  >
+                    du marché gagné
+                  </Link>
+                )}
+                .
+              </p>
+            )}
           </div>
-          {c.status === "active" && <TermText contract={c} />}
-          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
-            <dt className="text-slate-600">Adresse d&apos;intervention</dt>
-            <dd>{c.site_name ?? "Celle du client"}</dd>
-            <dt className="text-slate-600">Fréquence</dt>
-            <dd>
-              {frequencyText(
-                c.frequency_count,
-                c.frequency_period,
-                c.frequency_note,
-              )}
-            </dd>
-            {seesPrices && (
-              <>
-                <dt className="text-slate-600">Prix par an</dt>
-                <dd className="font-semibold">
-                  {formatCents(c.annual_price_cents)} HT
-                </dd>
-                <dt className="text-slate-600">Facturation</dt>
-                <dd>{BILLING_LABELS[c.billing]}</dd>
-              </>
-            )}
-            <dt className="text-slate-600">Début</dt>
-            <dd>{formatDate(c.starts_on)}</dd>
-            <dt className="text-slate-600">Échéance</dt>
-            <dd>{formatDate(c.term_end)}</dd>
-            {c.notes && (
-              <>
-                <dt className="text-slate-600">Remarques</dt>
-                <dd className="whitespace-pre-line">{c.notes}</dd>
-              </>
-            )}
-          </dl>
-          {((c.quote_id && seesPrices) || c.bid_id) && (
-            <p className="text-sm text-slate-700">
-              Vient{" "}
-              {c.quote_id && seesPrices ? (
-                <Link
-                  href={`/crm/devis/${c.quote_id}`}
-                  className="text-brand-navy underline"
-                >
-                  du devis accepté
-                </Link>
-              ) : (
-                <Link
-                  href={`/dossiers/${c.bid_id}`}
-                  className="text-brand-navy underline"
-                >
-                  du marché gagné
-                </Link>
-              )}
-              .
-            </p>
-          )}
-        </div>
+        )}
       </Card>
       <ScheduleCard
+        key={`schedule-${c.status}`}
         contractId={c.id}
         status={c.status}
         onChanged={() => setRound((r) => r + 1)}
@@ -154,41 +206,14 @@ export default function ContractPage() {
       <PickItemsCard contractId={c.id} />
       <ContractFollowUpCard key={round} contractId={c.id} />
       {seesPrices && (
-        <>
-          <InvoicesCard
-            query={`contract_id=${c.id}`}
-            empty="Aucune facture : chaque nuit, Pilao prépare le brouillon d'une période due."
-          >
-            <ContractInvoiceForm contractId={c.id} />
-          </InvoicesCard>
-          <Card
-            title="Modifier le contrat"
-            color="green"
-            actions={
-              !editing && (
-                <Button variant="secondary" onClick={() => setEditing(true)}>
-                  Modifier
-                </Button>
-              )
-            }
-          >
-            {editing ? (
-              <ContractForm
-                contract={c}
-                onSaved={(next) => {
-                  contract.setData(next);
-                  setEditing(false);
-                }}
-                onCancel={() => setEditing(false)}
-              />
-            ) : (
-              <p className="text-sm text-slate-700">
-                Prix, fréquence, dates, préavis, état (actif, en pause, arrêté).
-              </p>
-            )}
-          </Card>
-        </>
+        <InvoicesCard
+          query={`contract_id=${c.id}`}
+          empty="Aucune facture : chaque nuit, Pilao prépare le brouillon d'une période due."
+        >
+          <ContractInvoiceForm contractId={c.id} />
+        </InvoicesCard>
       )}
+      {notice}
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { SendLink } from "@/components/crm/send-link";
+import { useQuestion } from "@/components/dialog";
 import { Alert, Button } from "@/components/ui";
 import { api, apiDone } from "@/lib/api";
 import { agentMessage } from "@/lib/crm-execution";
@@ -20,15 +21,19 @@ export function AgentLinkPanel({
   onChange: () => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [ask, question] = useQuestion();
   const action = useAction();
 
+  const replace = () =>
+    ask({
+      title: `Faire un nouveau lien pour ${agent.name} ?`,
+      confirmLabel: "Faire un nouveau lien",
+      danger: false,
+      text: "L'ancien lien ne marchera plus.",
+      onConfirm: make,
+    });
+
   async function make() {
-    if (
-      agent.has_link &&
-      !url &&
-      !window.confirm("Faire un nouveau lien ? L'ancien lien ne marchera plus.")
-    )
-      return;
     const res = await action.run(() =>
       api<{ url: string }>(`/crm/agents/${agent.id}/link`, { method: "POST" }),
     );
@@ -38,21 +43,17 @@ export function AgentLinkPanel({
     }
   }
 
-  async function cut() {
-    if (
-      !window.confirm(
-        `Couper le lien de ${agent.name} ? Sa page ne s'ouvrira plus.`,
-      )
-    )
-      return;
-    const ok = await action.run(() =>
-      apiDone(`/crm/agents/${agent.id}/link`, { method: "DELETE" }),
-    );
-    if (ok !== undefined) {
-      setUrl(null);
-      onChange();
-    }
-  }
+  const cut = () =>
+    ask({
+      title: `Couper le lien de ${agent.name} ?`,
+      confirmLabel: "Couper le lien",
+      text: "Sa page ne s'ouvrira plus.",
+      onConfirm: async () => {
+        await apiDone(`/crm/agents/${agent.id}/link`, { method: "DELETE" });
+        setUrl(null);
+        onChange();
+      },
+    });
 
   return (
     <div className="space-y-3 rounded-md bg-slate-50 p-4 text-sm">
@@ -86,7 +87,10 @@ export function AgentLinkPanel({
         <p className="text-slate-700">Aucun lien pour le moment.</p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button onClick={make} busy={action.busy}>
+        <Button
+          onClick={agent.has_link && !url ? replace : make}
+          busy={action.busy}
+        >
           {agent.has_link || url ? "Nouveau lien" : "Créer le lien"}
         </Button>
         {(agent.has_link || url) && (
@@ -95,6 +99,7 @@ export function AgentLinkPanel({
           </Button>
         )}
       </div>
+      {question}
     </div>
   );
 }

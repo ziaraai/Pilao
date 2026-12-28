@@ -226,3 +226,14 @@ def test_another_company_sees_no_order(make_client: Factory, outbox: Outbox, db:
 def test_orders_need_the_crm(make_client: Factory, outbox: Outbox, db: Session) -> None:
     c = crm_company(make_client, outbox, db, modules=("reponse",))
     assert c.get("/crm/orders").json()["error"]["code"] == "module_disabled"
+
+
+def test_the_orders_under_way(make_client: Factory, outbox: Outbox, db: Session) -> None:
+    c = crm_company(make_client, outbox, db)
+    draft, placed, cancelled = (draft_with_line(c) for _ in range(3))
+    for order in (placed, cancelled):
+        assert c.post(f"/crm/orders/{order}/place").status_code == 200
+    assert c.post(f"/crm/orders/{cancelled}/cancel").status_code == 200
+    shown = c.get("/crm/orders", params={"status": "open"})
+    assert shown.status_code == 200, shown.text
+    assert {o["id"] for o in shown.json()} == {draft, placed}

@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 
+import { useQuestion } from "@/components/dialog";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { api, apiDone } from "@/lib/api";
 import { centsToInput, formatCents, parseEuros } from "@/lib/format";
@@ -65,7 +66,7 @@ export function OrderEditor({
   const [lines, setLines] = useState<LineDraft[]>(() => fromOrder(order));
   const [picked, setPicked] = useState("");
   const save = useAction();
-  const remove = useAction();
+  const [ask, question] = useQuestion();
 
   const set = (k: string, patch: Partial<LineDraft>) =>
     setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...patch } : l)));
@@ -178,17 +179,21 @@ export function OrderEditor({
     if (res) onSaved(res);
   }
 
-  async function place() {
+  function place() {
     if (lines.length === 0) {
       save.setError("Ajoutez au moins une ligne avant de passer la commande.");
       return;
     }
-    if (
-      !window.confirm(
-        "Passer la commande ? Elle prend son numéro, ses lignes ne changent plus et le bon de commande se prépare. Rien ne part au fournisseur sans votre clic.",
-      )
-    )
-      return;
+    ask({
+      title: "Passer la commande ?",
+      confirmLabel: "Passer la commande",
+      danger: false,
+      text: "Elle prend son numéro, ses lignes ne changent plus et le bon de commande se prépare. Rien ne part au fournisseur sans votre clic.",
+      onConfirm: placeNow,
+    });
+  }
+
+  async function placeNow() {
     const saved = await saveDraft();
     if (!saved) return;
     const placed = await save.run(() =>
@@ -197,222 +202,223 @@ export function OrderEditor({
     if (placed) onSaved(placed);
   }
 
-  async function onDelete() {
-    if (!window.confirm("Supprimer ce brouillon ?")) return;
-    const ok = await remove.run(() =>
-      apiDone(`/crm/orders/${order.id}`, { method: "DELETE" }),
-    );
-    if (ok) onDeleted();
-  }
+  const onDelete = () =>
+    ask({
+      title: "Supprimer ce brouillon de commande ?",
+      confirmLabel: "Supprimer le brouillon",
+      text: "Rien n'est parti chez le fournisseur.",
+      onConfirm: async () => {
+        await apiDone(`/crm/orders/${order.id}`, { method: "DELETE" });
+        onDeleted();
+      },
+    });
 
   return (
-    <form onSubmit={submit} className="space-y-5">
-      {(save.error || remove.error) && (
-        <Alert tone="danger">{save.error ?? remove.error}</Alert>
-      )}
-      <div className="grid gap-4 @2xl/page:grid-cols-3">
-        <Field label="Fournisseur" htmlFor="order-supplier">
-          <Select
-            id="order-supplier"
-            value={supplier}
-            onChange={(e) => setSupplier(e.target.value)}
-          >
-            {supplierChoices.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Livrer" htmlFor="order-destination">
-          <Select
-            id="order-destination"
-            value={destination}
-            onChange={(e) =>
-              setDestination(e.target.value as CrmOrder["destination"])
-            }
-          >
-            <option value="depot">Au dépôt</option>
-            <option value="project">Sur un chantier</option>
-          </Select>
-        </Field>
-        {destination === "project" && (
-          <Field
-            label="Chantier"
-            htmlFor="order-project"
-            hint="L'achat compte dans sa marge, pas dans le stock."
-          >
+    <>
+      <form onSubmit={submit} className="space-y-5">
+        {save.error && <Alert tone="danger">{save.error}</Alert>}
+        <div className="grid gap-4 @2xl/page:grid-cols-3">
+          <Field label="Fournisseur" htmlFor="order-supplier">
             <Select
-              id="order-project"
-              value={project}
-              onChange={(e) => setProject(e.target.value)}
+              id="order-supplier"
+              value={supplier}
+              onChange={(e) => setSupplier(e.target.value)}
             >
-              <option value="">Choisir…</option>
-              {openProjects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.client_name} — {p.title}
+              {supplierChoices.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
                 </option>
               ))}
             </Select>
           </Field>
-        )}
-        <Field label="Adresse de livraison" htmlFor="order-address">
-          <Textarea
-            id="order-address"
-            rows={2}
-            maxLength={500}
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-          />
-        </Field>
-        <Field label="Date souhaitée" htmlFor="order-expected">
-          <Input
-            id="order-expected"
-            type="date"
-            value={expected}
-            onChange={(e) => setExpected(e.target.value)}
-          />
-        </Field>
-        <Field label="Note pour le fournisseur" htmlFor="order-note">
-          <Textarea
-            id="order-note"
-            rows={2}
-            maxLength={2000}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </Field>
-      </div>
-
-      <div className="space-y-2">
-        <h3 className="text-sm font-bold text-slate-900">
-          Lignes ({lines.length})
-        </h3>
-        {lines.length === 0 && (
-          <p className="text-sm text-slate-600">
-            Ajoutez un article du stock ou une ligne libre.
-          </p>
-        )}
-        <ul className="space-y-2">
-          {lines.map((l, i) => (
-            <li
-              key={l.key}
-              className="grid gap-2 rounded-md border border-slate-200 p-3 @2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[minmax(0,1fr)_7rem_6rem_6rem_7rem_6rem_auto] @2xl/page:items-end"
+          <Field label="Livrer" htmlFor="order-destination">
+            <Select
+              id="order-destination"
+              value={destination}
+              onChange={(e) =>
+                setDestination(e.target.value as CrmOrder["destination"])
+              }
             >
-              <Field label="Désignation" htmlFor={`${l.key}-label`}>
-                <Input
-                  id={`${l.key}-label`}
-                  value={l.label}
-                  maxLength={300}
-                  onChange={(e) => set(l.key, { label: e.target.value })}
-                />
-              </Field>
-              <Field label="Référence" htmlFor={`${l.key}-ref`}>
-                <Input
-                  id={`${l.key}-ref`}
-                  value={l.supplier_ref}
-                  maxLength={100}
-                  onChange={(e) => set(l.key, { supplier_ref: e.target.value })}
-                />
-              </Field>
-              <Field label="Unité" htmlFor={`${l.key}-unit`}>
-                <Input
-                  id={`${l.key}-unit`}
-                  value={l.unit}
-                  maxLength={30}
-                  onChange={(e) => set(l.key, { unit: e.target.value })}
-                />
-              </Field>
-              <Field label="Quantité" htmlFor={`${l.key}-qty`}>
-                <Input
-                  id={`${l.key}-qty`}
-                  inputMode="decimal"
-                  value={l.quantity}
-                  onChange={(e) => set(l.key, { quantity: e.target.value })}
-                />
-              </Field>
-              <Field label="Prix unitaire HT" htmlFor={`${l.key}-price`}>
-                <Input
-                  id={`${l.key}-price`}
-                  inputMode="decimal"
-                  value={l.price}
-                  onChange={(e) => set(l.key, { price: e.target.value })}
-                />
-              </Field>
-              <p className="pb-2 text-sm font-semibold @[58rem]/page:text-right">
-                {(() => {
-                  const q = qtyInput(l.quantity);
-                  const c = parseEuros(l.price);
-                  return q && q !== "invalid" && c !== null
-                    ? formatCents(lineTotal(q, c))
-                    : "—";
-                })()}
-              </p>
-              <Button
-                variant="ghost"
-                type="button"
-                aria-label={`Retirer la ligne ${i + 1}`}
-                onClick={() =>
-                  setLines((ls) => ls.filter((x) => x.key !== l.key))
-                }
-              >
-                Retirer
-              </Button>
-            </li>
-          ))}
-        </ul>
-        {lines.length < MAX_LINES && (
-          <div className="flex flex-wrap items-end gap-2">
-            <Field label="Article du stock" htmlFor="order-pick">
+              <option value="depot">Au dépôt</option>
+              <option value="project">Sur un chantier</option>
+            </Select>
+          </Field>
+          {destination === "project" && (
+            <Field
+              label="Chantier"
+              htmlFor="order-project"
+              hint="L'achat compte dans sa marge, pas dans le stock."
+            >
               <Select
-                id="order-pick"
-                value={picked}
-                onChange={(e) => setPicked(e.target.value)}
-                className="w-72"
+                id="order-project"
+                value={project}
+                onChange={(e) => setProject(e.target.value)}
               >
                 <option value="">Choisir…</option>
-                {ownFirst.map((p) => (
+                {openProjects.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.supplier_id === supplier ? "" : " (autre fournisseur)"}
+                    {p.client_name} — {p.title}
                   </option>
                 ))}
               </Select>
             </Field>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={addArticle}
-              disabled={!picked}
-            >
-              Ajouter un article
-            </Button>
-            <Button type="button" variant="ghost" onClick={addFree}>
-              Ligne libre
-            </Button>
-          </div>
-        )}
-        <p className="text-right text-base font-bold text-slate-900">
-          Total HT : {formatCents(total)}
-        </p>
-      </div>
+          )}
+          <Field label="Adresse de livraison" htmlFor="order-address">
+            <Textarea
+              id="order-address"
+              rows={2}
+              maxLength={500}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </Field>
+          <Field label="Date souhaitée" htmlFor="order-expected">
+            <Input
+              id="order-expected"
+              type="date"
+              value={expected}
+              onChange={(e) => setExpected(e.target.value)}
+            />
+          </Field>
+          <Field label="Note pour le fournisseur" htmlFor="order-note">
+            <Textarea
+              id="order-note"
+              rows={2}
+              maxLength={2000}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </Field>
+        </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="secondary" busy={save.busy}>
-          Enregistrer
-        </Button>
-        <Button type="button" onClick={place} busy={save.busy}>
-          Passer la commande
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={onDelete}
-          busy={remove.busy}
-        >
-          Supprimer le brouillon
-        </Button>
-      </div>
-    </form>
+        <div className="space-y-2">
+          <h3 className="text-sm font-bold text-slate-900">
+            Lignes ({lines.length})
+          </h3>
+          {lines.length === 0 && (
+            <p className="text-sm text-slate-600">
+              Ajoutez un article du stock ou une ligne libre.
+            </p>
+          )}
+          <ul className="space-y-2">
+            {lines.map((l, i) => (
+              <li
+                key={l.key}
+                className="grid gap-2 rounded-md border border-slate-200 p-3 @2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[minmax(0,1fr)_7rem_6rem_6rem_7rem_6rem_auto] @2xl/page:items-end"
+              >
+                <Field label="Désignation" htmlFor={`${l.key}-label`}>
+                  <Input
+                    id={`${l.key}-label`}
+                    value={l.label}
+                    maxLength={300}
+                    onChange={(e) => set(l.key, { label: e.target.value })}
+                  />
+                </Field>
+                <Field label="Référence" htmlFor={`${l.key}-ref`}>
+                  <Input
+                    id={`${l.key}-ref`}
+                    value={l.supplier_ref}
+                    maxLength={100}
+                    onChange={(e) =>
+                      set(l.key, { supplier_ref: e.target.value })
+                    }
+                  />
+                </Field>
+                <Field label="Unité" htmlFor={`${l.key}-unit`}>
+                  <Input
+                    id={`${l.key}-unit`}
+                    value={l.unit}
+                    maxLength={30}
+                    onChange={(e) => set(l.key, { unit: e.target.value })}
+                  />
+                </Field>
+                <Field label="Quantité" htmlFor={`${l.key}-qty`}>
+                  <Input
+                    id={`${l.key}-qty`}
+                    inputMode="decimal"
+                    value={l.quantity}
+                    onChange={(e) => set(l.key, { quantity: e.target.value })}
+                  />
+                </Field>
+                <Field label="Prix unitaire HT" htmlFor={`${l.key}-price`}>
+                  <Input
+                    id={`${l.key}-price`}
+                    inputMode="decimal"
+                    value={l.price}
+                    onChange={(e) => set(l.key, { price: e.target.value })}
+                  />
+                </Field>
+                <p className="pb-2 text-sm font-semibold @[58rem]/page:text-right">
+                  {(() => {
+                    const q = qtyInput(l.quantity);
+                    const c = parseEuros(l.price);
+                    return q && q !== "invalid" && c !== null
+                      ? formatCents(lineTotal(q, c))
+                      : "—";
+                  })()}
+                </p>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  aria-label={`Retirer la ligne ${i + 1}`}
+                  onClick={() =>
+                    setLines((ls) => ls.filter((x) => x.key !== l.key))
+                  }
+                >
+                  Retirer
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {lines.length < MAX_LINES && (
+            <div className="flex flex-wrap items-end gap-2">
+              <Field label="Article du stock" htmlFor="order-pick">
+                <Select
+                  id="order-pick"
+                  value={picked}
+                  onChange={(e) => setPicked(e.target.value)}
+                  className="w-72"
+                >
+                  <option value="">Choisir…</option>
+                  {ownFirst.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.supplier_id === supplier ? "" : " (autre fournisseur)"}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={addArticle}
+                disabled={!picked}
+              >
+                Ajouter un article
+              </Button>
+              <Button type="button" variant="ghost" onClick={addFree}>
+                Ligne libre
+              </Button>
+            </div>
+          )}
+          <p className="text-right text-base font-bold text-slate-900">
+            Total HT : {formatCents(total)}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="secondary" busy={save.busy}>
+            Enregistrer
+          </Button>
+          <Button type="button" onClick={place} busy={save.busy}>
+            Passer la commande
+          </Button>
+          <Button type="button" variant="ghost" onClick={onDelete}>
+            Supprimer le brouillon
+          </Button>
+        </div>
+      </form>
+      {question}
+    </>
   );
 }

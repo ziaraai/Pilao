@@ -27,6 +27,7 @@ export const LATE_LABEL = "En retard";
 
 export const INVOICE_FILTERS: { id: string; label: string; filter: string }[] =
   [
+    { id: "en-cours", label: "En cours", filter: "open" }, // where the list opens
     { id: "brouillons", label: "Brouillons", filter: "draft" },
     { id: "a-encaisser", label: "À encaisser", filter: "to_collect" },
     { id: "en-retard", label: "En retard", filter: "late" },

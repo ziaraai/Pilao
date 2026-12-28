@@ -34,7 +34,8 @@ router = APIRouter(
 Queue = Annotated[JobQueue, Depends(get_job_queue)]
 Storage = Annotated[ObjectStorage, Depends(get_storage)]
 MailerDep = Annotated[Mailer, Depends(get_mailer)]
-OrderStatus = Literal["draft", "ordered", "partial", "received", "cancelled"]
+# open: a draft, or something still to receive
+OrderFilter = Literal["open", "draft", "ordered", "partial", "received", "cancelled"]
 
 
 # ---------- suppliers -----------------------------------------------------------------------
@@ -75,7 +76,7 @@ def restore_supplier(supplier_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> 
 def list_orders(
     _: CurrentAuth,
     db: ScopedDb,
-    status: Annotated[OrderStatus | None, Query()] = None,
+    status: Annotated[OrderFilter | None, Query()] = None,
     q: Search = None,
     start: From = None,
     end: To = None,

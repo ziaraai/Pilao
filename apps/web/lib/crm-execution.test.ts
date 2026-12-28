@@ -26,6 +26,7 @@ import {
   mapsHref,
   mondayOf,
   parseDuration,
+  projectActions,
   projectsPath,
   scheduleSummary,
   visitTone,
@@ -81,12 +82,32 @@ describe("labels and filters", () => {
   });
 
   it("filters the works", () => {
-    expect(PROJECT_FILTERS.map((f) => f.id)[0]).toBe("tous");
+    expect(PROJECT_FILTERS.map((f) => f.id)).toEqual([
+      "en-cours",
+      "termines",
+      "annules",
+      "tous",
+    ]);
+    expect(projectsPath({ filter: "en-cours", ...NONE })).toBe(
+      "/crm/projects?status=open",
+    );
     expect(projectsPath({ filter: "tous", ...NONE })).toBe("/crm/projects");
     expect(
       projectsPath({ filter: "termines", ...NONE, to: "2026-12-31" }),
     ).toBe("/crm/projects?status=done&to=2026-12-31");
     expect(projectsPath({ filter: "inconnu", ...NONE })).toBe("/crm/projects");
+  });
+
+  it("offers on a work what its state allows", () => {
+    for (const status of ["planned", "in_progress"] as const)
+      expect(projectActions(status)).toEqual([
+        "edit",
+        "finish",
+        "cancel",
+        "delete",
+      ]);
+    for (const status of ["done", "cancelled"] as const)
+      expect(projectActions(status)).toEqual(["edit", "reopen", "delete"]);
   });
 });
 

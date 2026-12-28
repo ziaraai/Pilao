@@ -1,34 +1,29 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { ClientForm } from "@/components/crm/client-form";
 import { useSeesPrices } from "@/components/prices-only";
 import { ExcelImport, TemplateLink } from "@/components/profile/excel-import";
-import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
-import { RestoreButton } from "@/components/crm/archives";
+import { ClientMenu } from "@/components/crm/client-menu";
 import {
-  Alert,
-  Button,
-  Card,
-  Empty,
-  Loading,
-  PageTitle,
-  tableHead,
-  tableRow,
-} from "@/components/ui";
+  ListFilterBar,
+  NothingFound,
+  useListFilters,
+} from "@/components/crm/list-filters";
+import { ListHead, ListRow, RowOwn, RowTitle } from "@/components/list-row";
+import { useNotice } from "@/components/notice";
+import { Alert, Button, Card, Loading, PageTitle } from "@/components/ui";
 import { CLIENT_FILTERS, KIND_LABELS, clientsPath } from "@/lib/crm";
 import { formatCents } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import { isNarrowed } from "@/lib/list-filters";
 import type { CrmClientItem } from "@/lib/types";
 
 const GRID =
-  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_8rem_8rem_5rem_5rem_7rem_7rem_7rem]";
+  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_7rem_8rem_4rem_4.5rem_7rem_7rem_7rem_2.5rem]";
 const GRID_WITHOUT_PRICES =
-  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_10rem_10rem_7rem_7rem]";
+  "@2xl/page:grid-cols-3 @5xl/page:grid-cols-[minmax(0,1fr)_10rem_10rem_7rem_7rem_2.5rem]";
 
 /** The panel open on arrival: the CRM's first steps link to « nouveau » and « importer ». */
 function panelFrom(params: URLSearchParams): "none" | "new" | "import" {
@@ -51,6 +46,8 @@ function Clients() {
   const router = useRouter();
   const params = useSearchParams();
   const [filters, setFilters] = useListFilters(CLIENT_FILTERS, "tous");
+  const [notify, notice] = useNotice();
+  const archived = filters.filter === "archives";
   const [panel, setPanel] = useState(() => panelFrom(params));
   const clients = useApi<CrmClientItem[]>(clientsPath(filters));
   const toggle = (p: "new" | "import") =>
@@ -122,26 +119,26 @@ function Clients() {
       {!clients.data ? (
         <Loading />
       ) : clients.data.length === 0 ? (
-        <Empty>
-          {isNarrowed(filters)
-            ? "Aucun client ne correspond à cette recherche."
-            : filters.filter === "tous"
-              ? "Ajoutez votre premier client ou importez votre liste."
-              : filters.filter === "archives"
-                ? "Aucun client archivé."
-                : "Aucun client ici."}
-        </Empty>
+        <NothingFound
+          value={filters}
+          all="tous"
+          onChange={setFilters}
+          nothing="Aucun client ne correspond à cette recherche."
+        >
+          {filters.filter === "tous"
+            ? "Ajoutez votre premier client ou importez votre liste."
+            : archived
+              ? "Aucun client archivé."
+              : "Aucun client ici."}
+        </NothingFound>
       ) : (
         <Card
-          title={`${filters.filter === "archives" ? "Clients archivés" : "Mes clients"} (${clients.data.length})`}
+          title={`${archived ? "Clients archivés" : "Mes clients"} (${clients.data.length})`}
           color="green"
           icon="clients"
           flush
         >
-          <div
-            aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 @5xl/page:grid ${grid} ${tableHead}`}
-          >
+          <ListHead grid={grid} wide="64rem">
             <span>Client</span>
             <span>Ville</span>
             <span>Téléphone</span>
@@ -154,39 +151,39 @@ function Clients() {
                 <span className="text-right">À encaisser</span>
               </>
             )}
-          </div>
+          </ListHead>
           <ul>
             {clients.data.map((c) => (
-              <li
+              <ListRow
                 key={c.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 @5xl/page:items-center ${grid} ${tableRow}`}
+                grid={grid}
+                wide="64rem"
+                menu={
+                  <ClientMenu
+                    client={c}
+                    archived={archived}
+                    onEdit={() =>
+                      router.push(`/crm/clients/${c.id}?modifier=1`)
+                    }
+                    onChanged={clients.reload}
+                    onNotice={notify}
+                  />
+                }
               >
                 <div className="min-w-0">
-                  <Link
-                    href={`/crm/clients/${c.id}`}
-                    className="font-semibold text-brand-navy underline"
-                  >
-                    {c.name}
-                  </Link>
+                  <RowTitle href={`/crm/clients/${c.id}`}>{c.name}</RowTitle>
                   <p className="text-xs text-slate-600">
                     {KIND_LABELS[c.kind]}
                   </p>
-                  {filters.filter === "archives" && (
-                    <div className="mt-2">
-                      <RestoreButton
-                        path={`/crm/clients/${c.id}`}
-                        name={c.name}
-                        onRestored={clients.reload}
-                      />
-                    </div>
-                  )}
                 </div>
                 <p className="text-sm text-slate-800">{c.city ?? "—"}</p>
                 <p className="text-sm text-slate-800">
                   {c.phone ? (
-                    <a href={`tel:${c.phone}`} className="underline">
-                      {c.phone}
-                    </a>
+                    <RowOwn>
+                      <a href={`tel:${c.phone}`} className="underline">
+                        {c.phone}
+                      </a>
+                    </RowOwn>
                   ) : (
                     "—"
                   )}
@@ -225,11 +222,12 @@ function Clients() {
                     </p>
                   </>
                 )}
-              </li>
+              </ListRow>
             ))}
           </ul>
         </Card>
       )}
+      {notice}
     </div>
   );
 }

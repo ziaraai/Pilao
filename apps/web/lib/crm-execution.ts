@@ -62,17 +62,26 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   cancelled: "Annulé",
 };
 
+/** The first tab is the one the list opens on: what is over leaves it by itself (ADR-103). */
 export const PROJECT_FILTERS: {
   id: string;
   label: string;
-  status: ProjectStatus | null;
+  status: ProjectStatus | "open" | null;
 }[] = [
-  { id: "tous", label: "Tous", status: null },
-  { id: "a-venir", label: "À venir", status: "planned" },
-  { id: "en-cours", label: "En cours", status: "in_progress" },
+  { id: "en-cours", label: "En cours", status: "open" },
   { id: "termines", label: "Terminés", status: "done" },
   { id: "annules", label: "Annulés", status: "cancelled" },
+  { id: "tous", label: "Tous", status: null },
 ];
+
+export type ProjectAction = "edit" | "finish" | "cancel" | "reopen" | "delete";
+
+export function projectActions(status: ProjectStatus): ProjectAction[] {
+  const open = status === "planned" || status === "in_progress";
+  return open
+    ? ["edit", "finish", "cancel", "delete"]
+    : ["edit", "reopen", "delete"];
+}
 
 export function projectsPath(f: ListFilters): string {
   const status = PROJECT_FILTERS.find((o) => o.id === f.filter)?.status;

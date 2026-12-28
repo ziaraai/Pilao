@@ -175,7 +175,7 @@ export function lineOptions(
 /** Reading again replaces the zones read: asked first. Null when nothing would be lost. */
 export function confirmReread(zones: Zone[]): string | null {
   return zones.some((z) => z.file)
-    ? "Relire les surfaces ? Les zones lues sont remplacées, avec vos corrections. Celles ajoutées à la main restent."
+    ? "Les zones lues sont remplacées, avec vos corrections. Celles ajoutées à la main restent."
     : null;
 }
 

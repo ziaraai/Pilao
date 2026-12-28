@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { Icon } from "@/components/icon";
 
@@ -10,7 +10,16 @@ export type NoticeText = {
   undo?: () => void;
 };
 
+export type Notify = (notice: NoticeText) => void;
+
 const SHOWN_MS = 12_000;
+
+/** What a page says at its foot: how to say it, and where it shows. */
+export function useNotice(): [Notify, ReactNode] {
+  const [notice, setNotice] = useState<NoticeText | null>(null);
+  const hush = useCallback(() => setNotice(null), []);
+  return [setNotice, <Notice key="notice" notice={notice} onClose={hush} />];
+}
 
 /** « C'est archivé. Annuler »: what was just done, at the foot of the screen, for a while. */
 export function Notice({

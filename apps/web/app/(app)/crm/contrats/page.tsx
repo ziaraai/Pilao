@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Suspense } from "react";
 
 import { StatTile } from "@/components/blocks";
@@ -8,28 +9,26 @@ import {
   ContractFlagBadges,
   ContractStatusBadge,
 } from "@/components/crm/contract-badges";
-import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
-import { useSeesPrices } from "@/components/prices-only";
+import { ContractMenu } from "@/components/crm/contract-menu";
 import {
-  Alert,
-  Card,
-  Empty,
-  Loading,
-  PageTitle,
-  tableHead,
-  tableRow,
-} from "@/components/ui";
+  ListFilterBar,
+  NothingFound,
+  useListFilters,
+} from "@/components/crm/list-filters";
+import { ListHead, ListRow, RowTitle } from "@/components/list-row";
+import { useNotice } from "@/components/notice";
+import { useSeesPrices } from "@/components/prices-only";
+import { Alert, Card, Loading, PageTitle } from "@/components/ui";
 import { CONTRACT_FILTERS, contractsPath, frequencyText } from "@/lib/crm";
 import { formatCents, formatDate } from "@/lib/format";
 import { parisToday } from "@/lib/crm-execution";
 import { useApi } from "@/lib/hooks";
-import { isNarrowed } from "@/lib/list-filters";
 import type { CrmContracts } from "@/lib/types";
 
 const GRID =
-  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_8rem_6rem_7rem_minmax(7rem,auto)]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_8rem_6rem_6rem_8rem_2.5rem]";
 const GRID_WITHOUT_PRICES =
-  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_7rem_minmax(7rem,auto)]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_6rem_6rem_8rem_2.5rem]";
 
 export default function ContractsPage() {
   return (
@@ -40,6 +39,8 @@ export default function ContractsPage() {
 }
 
 function Contracts() {
+  const router = useRouter();
+  const [notify, notice] = useNotice();
   const seesPrices = useSeesPrices();
   const grid = seesPrices ? GRID : GRID_WITHOUT_PRICES;
   const [filters, setFilters] = useListFilters(CONTRACT_FILTERS, "actifs");
@@ -123,26 +124,26 @@ function Contracts() {
       {!contracts.data ? (
         <Loading />
       ) : contracts.data.items.length === 0 ? (
-        <Empty>
-          {isNarrowed(filters)
-            ? "Aucun contrat ne correspond à cette recherche."
-            : filters.filter === "actifs" || filters.filter === "tous"
-              ? seesPrices
-                ? "Aucun contrat : créez-le depuis « Nouveau contrat », un devis accepté ou un marché gagné."
-                : "Aucun contrat."
-              : "Aucun contrat dans cet état."}
-        </Empty>
+        <NothingFound
+          value={filters}
+          all="tous"
+          onChange={setFilters}
+          nothing="Aucun contrat ne correspond à cette recherche."
+        >
+          {filters.filter === "actifs" || filters.filter === "tous"
+            ? seesPrices
+              ? "Aucun contrat : créez-le depuis « Nouveau contrat », un devis accepté ou un marché gagné."
+              : "Aucun contrat."
+            : "Aucun contrat dans cet état."}
+        </NothingFound>
       ) : (
         <Card
-          title={`Mes contrats (${contracts.data.items.length})`}
+          title={`Contrats (${contracts.data.items.length})`}
           color="green"
           icon="contracts"
           flush
         >
-          <div
-            aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 @[58rem]/page:grid ${grid} ${tableHead}`}
-          >
+          <ListHead grid={grid} wide="58rem">
             <span>Numéro</span>
             <span>Client et prestation</span>
             <span>Adresse · fréquence</span>
@@ -152,19 +153,33 @@ function Contracts() {
             </span>
             <span>Échéance</span>
             <span>État</span>
-          </div>
+          </ListHead>
           <ul>
             {contracts.data.items.map((c) => (
-              <li
+              <ListRow
                 key={c.id}
-                className={`grid gap-x-4 gap-y-1 px-5 py-3 @[58rem]/page:items-center ${grid} ${tableRow}`}
+                grid={grid}
+                wide="58rem"
+                menu={
+                  seesPrices && (
+                    <ContractMenu
+                      contract={c}
+                      onEdit={() =>
+                        router.push(`/crm/contrats/${c.id}?modifier=1`)
+                      }
+                      onDeleted={() => {
+                        contracts.reload();
+                        notify({
+                          text: `Le contrat ${c.number} est supprimé.`,
+                        });
+                      }}
+                      onChanged={contracts.reload}
+                      onNotice={notify}
+                    />
+                  )
+                }
               >
-                <Link
-                  href={`/crm/contrats/${c.id}`}
-                  className="font-semibold text-brand-navy underline"
-                >
-                  {c.number}
-                </Link>
+                <RowTitle href={`/crm/contrats/${c.id}`}>{c.number}</RowTitle>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900">
                     {c.client_name}
@@ -205,11 +220,12 @@ function Contracts() {
                   <ContractStatusBadge status={c.status} />
                   <ContractFlagBadges flags={c.flags} />
                 </div>
-              </li>
+              </ListRow>
             ))}
           </ul>
         </Card>
       )}
+      {notice}
     </div>
   );
 }

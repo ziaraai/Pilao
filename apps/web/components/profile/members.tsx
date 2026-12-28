@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { useQuestion } from "@/components/dialog";
 import {
   Alert,
   Badge,
@@ -32,6 +33,7 @@ export function Members() {
   const [notice, setNotice] = useState<string | null>(null);
   const inviting = useAction();
   const acting = useAction();
+  const [ask, question] = useQuestion();
 
   async function onInvite(e: React.FormEvent) {
     e.preventDefault();
@@ -162,18 +164,26 @@ export function Members() {
                     variant="danger"
                     disabled={acting.busy}
                     onClick={() => {
-                      const what =
-                        m.status === "active"
-                          ? `Retirer l'accès de ${m.email} ? Son travail reste dans les dossiers.`
-                          : `Annuler l'invitation de ${m.email} ?`;
-                      if (!window.confirm(what)) return;
-                      act(
-                        () =>
-                          api(`/organization/members/${m.id}`, {
-                            method: "DELETE",
-                          }),
-                        `Accès de ${m.email} retiré.`,
-                      );
+                      const active = m.status === "active";
+                      ask({
+                        title: active
+                          ? `Retirer l'accès de ${m.email} ?`
+                          : `Annuler l'invitation de ${m.email} ?`,
+                        confirmLabel: active
+                          ? "Retirer l'accès"
+                          : "Annuler l'invitation",
+                        text: active
+                          ? "Son travail reste dans les dossiers."
+                          : "Le lien reçu par e-mail ne marchera plus.",
+                        onConfirm: () =>
+                          act(
+                            () =>
+                              api(`/organization/members/${m.id}`, {
+                                method: "DELETE",
+                              }),
+                            `Accès de ${m.email} retiré.`,
+                          ),
+                      });
                     }}
                   >
                     {m.status === "active" ? "Retirer" : "Annuler"}
@@ -259,6 +269,7 @@ export function Members() {
           </Alert>
         )}
       </div>
+      {question}
     </Card>
   );
 }

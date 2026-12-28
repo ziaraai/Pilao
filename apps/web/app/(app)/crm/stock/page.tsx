@@ -4,7 +4,12 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 
 import { StatTile } from "@/components/blocks";
-import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
+import {
+  ListFilterBar,
+  NothingFound,
+  useListFilters,
+} from "@/components/crm/list-filters";
+import { useMenu } from "@/components/crm/menu-tools";
 import {
   AdjustForm,
   ArticleForm,
@@ -14,22 +19,20 @@ import {
 } from "@/components/crm/stock-forms";
 import { ProfileLines } from "@/components/crm/profile-lines";
 import { useSeesPrices } from "@/components/prices-only";
-import { RestoreButton } from "@/components/crm/archives";
-import { DeleteButton } from "@/components/delete-button";
+import { ListHead, ListRow, RowTitle } from "@/components/list-row";
+import { type Notify, useNotice } from "@/components/notice";
+import { type MenuItem, RowMenu } from "@/components/row-menu";
 import {
   Alert,
   Badge,
   Button,
   Card,
-  Empty,
   Loading,
   PageTitle,
-  tableHead,
-  tableRow,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
-import { isNarrowed, matchesWords } from "@/lib/list-filters";
+import { matchesWords } from "@/lib/list-filters";
 import {
   qtyText,
   quantityText,
@@ -46,7 +49,7 @@ import type {
 } from "@/lib/types";
 
 const GRID =
-  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[minmax(0,1fr)_5rem_7rem_5rem_6rem_6rem_7rem]";
+  "@2xl/page:grid-cols-3 @[58rem]/page:grid-cols-[minmax(0,1fr)_5rem_7rem_4.5rem_5.5rem_6rem_8rem_2.5rem]";
 
 type Panel = "edit" | "count" | "moves" | "adjust";
 
@@ -67,6 +70,7 @@ function Stock() {
   const [counting, setCounting] = useState(false);
   const [counted, setCounted] = useState<number | null>(null);
   const [open, setOpen] = useState<{ id: string; what: Panel } | null>(null);
+  const [notify, notice] = useNotice();
   const prepare = useAction();
   const [prepared, setPrepared] = useState<PreparedOrders | null>(null);
 
@@ -224,13 +228,16 @@ function Stock() {
       {!stock.data ? (
         <Loading />
       ) : rows.length === 0 ? (
-        <Empty>
-          {isNarrowed(filters)
-            ? "Aucun article ne correspond à cette recherche."
-            : filter === "all"
-              ? "Ajoutez vos articles (sacs, papier, nettoyant, matériel) : où ils sont rangés, combien il y en a, quand commander."
-              : "Aucun article ici."}
-        </Empty>
+        <NothingFound
+          value={filters}
+          all="tout"
+          onChange={setFilters}
+          nothing="Aucun article ne correspond à cette recherche."
+        >
+          {filter === "all"
+            ? "Ajoutez vos articles (sacs, papier, nettoyant, matériel) : où ils sont rangés, combien il y en a, quand commander."
+            : "Aucun article ici."}
+        </NothingFound>
       ) : (
         <Card
           title={`Articles (${rows.length})`}
@@ -238,10 +245,7 @@ function Stock() {
           icon="stock"
           flush
         >
-          <div
-            aria-hidden="true"
-            className={`hidden gap-x-4 px-5 py-2 @[58rem]/page:grid ${GRID} ${tableHead}`}
-          >
+          <ListHead grid={GRID} wide="58rem">
             <span>Article</span>
             <span>Rangement</span>
             <span className="text-right">Au dépôt</span>
@@ -249,7 +253,7 @@ function Stock() {
             <span className="text-right">Besoin 7 j</span>
             <span className="text-right">En commande</span>
             <span>État</span>
-          </div>
+          </ListHead>
           <ul>
             {rows.map((r) => (
               <Row
@@ -258,11 +262,13 @@ function Stock() {
                 open={open?.id === r.product.id ? open.what : null}
                 onToggle={(what) => toggle(r.product.id, what)}
                 onDone={done}
+                onNotice={notify}
               />
             ))}
           </ul>
         </Card>
       )}
+      {notice}
     </div>
   );
 }
@@ -290,147 +296,138 @@ function Row({
   open,
   onToggle,
   onDone,
+  onNotice,
 }: {
   row: StockRow;
   open: Panel | null;
   onToggle: (what: Panel) => void;
   onDone: () => void;
+  onNotice: Notify;
 }) {
   const p = row.product;
   const equipment = p.kind === "equipment";
   const negative = Number(p.stock_qty) < 0;
+  const { archive, restore } = useMenu({ onChanged: onDone, onNotice });
+  const path = `/crm/products/${p.id}`;
+  const moves: MenuItem = {
+    label: "Voir les mouvements",
+    icon: "history",
+    onSelect: () => onToggle("moves"),
+  };
+  const items: MenuItem[] = p.archived
+    ? [
+        moves,
+        {
+          label: "Remettre",
+          icon: "restore",
+          onSelect: () =>
+            restore(path, `« ${p.name} » est de nouveau en stock.`),
+        },
+      ]
+    : [
+        {
+          label: "Modifier",
+          icon: "compose",
+          onSelect: () => onToggle("edit"),
+        },
+        { label: "Compter", icon: "check", onSelect: () => onToggle("count") },
+        ...(equipment
+          ? []
+          : [
+              {
+                label: "Corriger la quantité",
+                icon: "minus",
+                onSelect: () => onToggle("adjust"),
+              } as const,
+            ]),
+        moves,
+        {
+          label: "Archiver",
+          icon: "archive",
+          onSelect: () =>
+            archive(
+              path,
+              `« ${p.name} » est archivé : il quitte le stock et les listes « à emporter ».`,
+            ),
+        },
+      ];
+
   return (
-    <li className={tableRow}>
-      <div
-        className={`grid gap-x-4 gap-y-1 px-5 py-3 @[58rem]/page:items-center ${GRID}`}
-      >
-        <div className="min-w-0">
-          <p className="font-semibold text-slate-900">
-            {p.name} {equipment && <Badge tone="info">Matériel</Badge>}
-          </p>
-          {(p.supplier_name || p.supplier_ref) && (
-            <p className="truncate text-sm text-slate-600">
-              {[p.supplier_name, p.supplier_ref].filter(Boolean).join(" · ")}
-            </p>
-          )}
-        </div>
-        <p className="text-sm text-slate-800">
-          <span className="@[58rem]/page:hidden">Rangement : </span>
-          {p.storage ?? "—"}
-        </p>
-        <p
-          className={`text-sm font-semibold @[58rem]/page:text-right ${negative ? "text-red-700" : "text-slate-900"}`}
-        >
-          <span className="font-normal @[58rem]/page:hidden">Au dépôt : </span>
-          {quantityText(p.stock_qty, p.unit)}
-        </p>
-        <p className="text-sm text-slate-800 @[58rem]/page:text-right">
-          <span className="@[58rem]/page:hidden">Seuil : </span>
-          {p.alert_qty ? qtyText(p.alert_qty) : "—"}
-        </p>
-        <p className="text-sm text-slate-800 @[58rem]/page:text-right">
-          <span className="@[58rem]/page:hidden">Besoin sur 7 jours : </span>
-          {Number(row.need) ? qtyText(row.need) : "—"}
-        </p>
-        <p className="text-sm text-slate-800 @[58rem]/page:text-right">
-          <span className="@[58rem]/page:hidden">En commande : </span>
-          {Number(row.on_order) ? qtyText(row.on_order) : "—"}
-        </p>
-        <p className="text-sm">
-          {row.state !== "ok" && !p.archived && (
-            <Badge tone={stockStateTone(row.state)}>
-              {STOCK_STATE_LABELS[row.state]}
-              {row.suggested ? ` · ${qtyText(row.suggested)}` : ""}
-            </Badge>
-          )}
-          {p.archived && <Badge>Archivé</Badge>}
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2 px-5 pb-3">
-        {!p.archived && (
-          <>
-            <Button
-              variant="ghost"
-              aria-expanded={open === "edit"}
-              onClick={() => onToggle("edit")}
-            >
-              Modifier
-            </Button>
-            <Button
-              variant="ghost"
-              aria-expanded={open === "count"}
-              onClick={() => onToggle("count")}
-            >
-              Compter
-            </Button>
-          </>
-        )}
-        <Button
-          variant="ghost"
-          aria-expanded={open === "moves"}
-          onClick={() => onToggle("moves")}
-        >
-          Mouvements
-        </Button>
-        {!p.archived && !equipment && (
-          <Button
-            variant="ghost"
-            aria-expanded={open === "adjust"}
-            onClick={() => onToggle("adjust")}
-          >
-            Corriger
-          </Button>
-        )}
-        {p.archived ? (
-          <RestoreButton
-            path={`/crm/products/${p.id}`}
-            name={p.name}
-            onRestored={onDone}
+    <ListRow
+      grid={GRID}
+      wide="58rem"
+      menu={<RowMenu label={`Actions sur ${p.name}`} items={items} />}
+      below={
+        open === "edit" ? (
+          <ArticleForm
+            product={p}
+            onSaved={onDone}
+            onCancel={() => onToggle("edit")}
           />
-        ) : (
-          <DeleteButton
-            variant="ghost"
-            danger={false}
-            label="Archiver"
-            title={`Archiver « ${p.name} » ?`}
-            onConfirm={async () => {
-              await api(`/crm/products/${p.id}`, { method: "DELETE" });
-              onDone();
-            }}
+        ) : open === "count" ? (
+          <CountForm
+            product={p}
+            onSaved={onDone}
+            onCancel={() => onToggle("count")}
+          />
+        ) : open === "adjust" ? (
+          <AdjustForm
+            product={p}
+            onSaved={onDone}
+            onCancel={() => onToggle("adjust")}
+          />
+        ) : open === "moves" ? (
+          <MovesList product={p} />
+        ) : null
+      }
+    >
+      <div className="min-w-0">
+        <p>
+          <RowTitle
+            onOpen={() => onToggle(open ?? (p.archived ? "moves" : "edit"))}
+            open={open !== null}
           >
-            <p>
-              Il quitte le stock et les listes « à emporter ». Ses mouvements
-              restent, et vous pouvez le remettre à tout moment (filtre «
-              Archivés »).
-            </p>
-          </DeleteButton>
+            {p.name}
+          </RowTitle>{" "}
+          {equipment && <Badge tone="info">Matériel</Badge>}
+        </p>
+        {(p.supplier_name || p.supplier_ref) && (
+          <p className="truncate text-sm text-slate-600">
+            {[p.supplier_name, p.supplier_ref].filter(Boolean).join(" · ")}
+          </p>
         )}
       </div>
-      {open && (
-        <div className="px-5 pb-4">
-          {open === "edit" ? (
-            <ArticleForm
-              product={p}
-              onSaved={onDone}
-              onCancel={() => onToggle("edit")}
-            />
-          ) : open === "count" ? (
-            <CountForm
-              product={p}
-              onSaved={onDone}
-              onCancel={() => onToggle("count")}
-            />
-          ) : open === "adjust" ? (
-            <AdjustForm
-              product={p}
-              onSaved={onDone}
-              onCancel={() => onToggle("adjust")}
-            />
-          ) : (
-            <MovesList product={p} />
-          )}
-        </div>
-      )}
-    </li>
+      <p className="text-sm text-slate-800">
+        <span className="@[58rem]/page:hidden">Rangement : </span>
+        {p.storage ?? "—"}
+      </p>
+      <p
+        className={`text-sm font-semibold @[58rem]/page:text-right ${negative ? "text-red-700" : "text-slate-900"}`}
+      >
+        <span className="font-normal @[58rem]/page:hidden">Au dépôt : </span>
+        {quantityText(p.stock_qty, p.unit)}
+      </p>
+      <p className="text-sm text-slate-800 @[58rem]/page:text-right">
+        <span className="@[58rem]/page:hidden">Seuil : </span>
+        {p.alert_qty ? qtyText(p.alert_qty) : "—"}
+      </p>
+      <p className="text-sm text-slate-800 @[58rem]/page:text-right">
+        <span className="@[58rem]/page:hidden">Besoin sur 7 jours : </span>
+        {Number(row.need) ? qtyText(row.need) : "—"}
+      </p>
+      <p className="text-sm text-slate-800 @[58rem]/page:text-right">
+        <span className="@[58rem]/page:hidden">En commande : </span>
+        {Number(row.on_order) ? qtyText(row.on_order) : "—"}
+      </p>
+      <p className="text-sm">
+        {row.state !== "ok" && !p.archived && (
+          <Badge tone={stockStateTone(row.state)}>
+            {STOCK_STATE_LABELS[row.state]}
+            {row.suggested ? ` · ${qtyText(row.suggested)}` : ""}
+          </Badge>
+        )}
+        {p.archived && <Badge>Archivé</Badge>}
+      </p>
+    </ListRow>
   );
 }

@@ -6,6 +6,10 @@ import { useState } from "react";
 
 import { QuoteMailWindow } from "@/components/crm/mail-window";
 import {
+  LoseQuoteDialog,
+  RedraftQuoteDialog,
+} from "@/components/crm/quote-menu";
+import {
   QuoteClientPanel,
   signedByClient,
 } from "@/components/crm/quote-client";
@@ -14,12 +18,7 @@ import { api } from "@/lib/api";
 import { LOST_REASONS, QUOTE_FLAG_LABELS, STAGE_LABELS } from "@/lib/crm";
 import { formatDate } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import type {
-  CrmClientItem,
-  CrmQuote,
-  LostReason,
-  QuoteStage,
-} from "@/lib/types";
+import type { CrmClientItem, CrmQuote, QuoteStage } from "@/lib/types";
 
 const STAGE_TONE = {
   draft: "neutral",
@@ -56,26 +55,21 @@ export function QuoteStagePanel({
   onChanged: (quote: CrmQuote) => void;
 }) {
   const router = useRouter();
-  const [losing, setLosing] = useState(false);
+  const [asking, setAsking] = useState<"lose" | "redraft" | null>(null);
   const [copying, setCopying] = useState(false);
   const [mailing, setMailing] = useState(false);
   const [copyTo, setCopyTo] = useState(quote.client_id ?? "");
   const clients = useApi<CrmClientItem[]>(copying ? "/crm/clients" : null);
-  const [reason, setReason] = useState<LostReason | "">("");
   const action = useAction();
 
-  async function move(stage: QuoteStage, lost_reason?: LostReason) {
+  async function move(stage: QuoteStage) {
     const next = await action.run(() =>
       api<CrmQuote>(`/crm/quotes/${quote.id}/stage`, {
         method: "PUT",
-        json: { stage, lost_reason: lost_reason ?? null },
+        json: { stage, lost_reason: null },
       }),
     );
-    if (next) {
-      setLosing(false);
-      setReason("");
-      onChanged(next);
-    }
+    if (next) onChanged(next);
   }
 
   async function makeContract() {
@@ -161,11 +155,7 @@ export function QuoteStagePanel({
             >
               Accepté
             </Button>
-            <Button
-              variant="secondary"
-              aria-expanded={losing}
-              onClick={() => setLosing(!losing)}
-            >
+            <Button variant="secondary" onClick={() => setAsking("lose")}>
               Perdu
             </Button>
           </>
@@ -192,15 +182,7 @@ export function QuoteStagePanel({
           <Button
             variant="ghost"
             busy={action.busy}
-            onClick={() => {
-              if (
-                !signedByClient(quote) ||
-                window.confirm(
-                  "Le client a signé ce devis. Le remettre en brouillon ? Il devra le signer de nouveau ; la copie signée est gardée.",
-                )
-              )
-                void move("draft");
-            }}
+            onClick={() => setAsking("redraft")}
           >
             Remettre en brouillon
           </Button>
@@ -247,31 +229,20 @@ export function QuoteStagePanel({
           )}
         </div>
       )}
-      {losing && (
-        <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-3">
-          <Field label="Pourquoi est-il perdu ?" htmlFor="lost-reason">
-            <Select
-              id="lost-reason"
-              value={reason}
-              onChange={(e) => setReason(e.target.value as LostReason)}
-            >
-              <option value="">Choisir…</option>
-              {LOST_REASONS.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Button
-            variant="danger"
-            busy={action.busy}
-            disabled={!reason}
-            onClick={() => reason && move("lost", reason)}
-          >
-            Marquer comme perdu
-          </Button>
-        </div>
+      {asking === "lose" && (
+        <LoseQuoteDialog
+          quote={quote}
+          onDone={onChanged}
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {asking === "redraft" && (
+        <RedraftQuoteDialog
+          quote={quote}
+          signed={signedByClient(quote)}
+          onDone={onChanged}
+          onClose={() => setAsking(null)}
+        />
       )}
       {action.error && <Alert tone="danger">{action.error}</Alert>}
       {mailing && (

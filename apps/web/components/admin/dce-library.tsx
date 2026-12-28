@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 
 import { NoticeDce } from "@/components/admin/dce-files";
 import { CELL, HEAD, NUM } from "@/components/admin/ui";
+import { useQuestion } from "@/components/dialog";
 import {
   Alert,
   Badge,
@@ -421,6 +422,7 @@ export function Collected({
   onRemove: (n: AdminDceNotice) => void;
 }) {
   const [onlyNew, setOnlyNew] = useState(true);
+  const [ask, question] = useQuestion();
   return (
     <Card
       title="Récupérés"
@@ -512,14 +514,14 @@ export function Collected({
                       className="px-2.5 py-1 text-xs"
                       disabled={busy}
                       aria-label={`Retirer le DCE de « ${n.title} »`}
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            "Retirer ce DCE ? Le fichier est effacé et l'annonce revient dans la liste. Il reste dans les dossiers clients où il est déjà.",
-                          )
-                        )
-                          onRemove(n);
-                      }}
+                      onClick={() =>
+                        ask({
+                          title: "Retirer ce DCE ?",
+                          confirmLabel: "Retirer le DCE",
+                          text: "Le fichier est effacé et l'annonce revient dans la liste. Il reste dans les dossiers clients où il est déjà.",
+                          onConfirm: () => onRemove(n),
+                        })
+                      }
                     >
                       Retirer
                     </Button>
@@ -531,6 +533,7 @@ export function Collected({
           <More n={d.counts.done - d.done.length} />
         </div>
       )}
+      {question}
     </Card>
   );
 }
@@ -549,6 +552,7 @@ export function RobotCard({
   onStart: () => void;
   onMakeRoom: () => void;
 }) {
+  const [ask, question] = useQuestion();
   return (
     <Card title="Le robot" color="sky">
       {d.full && (
@@ -564,14 +568,14 @@ export function RobotCard({
               type="button"
               variant="secondary"
               disabled={busy}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Effacer du serveur ${d.removable} DCE déjà téléchargé${d.removable > 1 ? "s" : ""}, tous métiers ? Ils ne seront plus proposés aux entreprises (ceux déjà dans leurs dossiers y restent). Gardez bien vos ZIP.`,
-                  )
-                )
-                  onMakeRoom();
-              }}
+              onClick={() =>
+                ask({
+                  title: `Effacer du serveur ${d.removable} DCE déjà téléchargé${d.removable > 1 ? "s" : ""} ?`,
+                  confirmLabel: "Effacer du serveur",
+                  text: "Tous métiers. Ils ne seront plus proposés aux entreprises (ceux déjà dans leurs dossiers y restent). Gardez bien vos ZIP.",
+                  onConfirm: onMakeRoom,
+                })
+              }
             >
               Libérer la place ({d.removable})
             </Button>
@@ -632,6 +636,7 @@ export function RobotCard({
           )}
         </div>
       )}
+      {question}
     </Card>
   );
 }

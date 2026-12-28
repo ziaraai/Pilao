@@ -1,9 +1,9 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { Button, Input } from "@/components/ui";
+import { Button, Empty, Input } from "@/components/ui";
 import {
   isDay,
   isNarrowed,
@@ -118,6 +118,38 @@ function DayBox({
       value={typed}
       onChange={(e) => setTyped(e.target.value)}
     />
+  );
+}
+
+/** An empty list: why, and « Chercher partout » when the words were looked for in one tab. */
+export function NothingFound({
+  value,
+  all,
+  onChange,
+  nothing,
+  children,
+}: {
+  value: ListFilters;
+  /** The tab that shows everything. */
+  all: string;
+  onChange: Change;
+  /** « Aucun devis ne correspond à cette recherche. » */
+  nothing: string;
+  /** What to say when nothing was looked for. */
+  children: ReactNode;
+}) {
+  if (!isNarrowed(value)) return <Empty>{children}</Empty>;
+  return (
+    <Empty>
+      {nothing}
+      {value.filter !== all && (
+        <span className="mt-3 block">
+          <Button variant="secondary" onClick={() => onChange({ filter: all })}>
+            Chercher partout
+          </Button>
+        </span>
+      )}
+    </Empty>
   );
 }
 

@@ -6,7 +6,9 @@ import {
   expectedText,
   groupPicks,
   MOVE_LABELS,
+  ORDER_FILTERS,
   ORDER_STATUS_LABELS,
+  orderActions,
   orderStateLabel,
   partsText,
   pickDayLabel,
@@ -198,5 +200,46 @@ describe("pickLoadPath", () => {
   it("sends the agent the page shows, so the answer stays on that agent", () => {
     expect(pickLoadPath("")).toBe("/crm/picks/load");
     expect(pickLoadPath("a-1")).toBe("/crm/picks/load?agent_id=a-1");
+  });
+});
+
+describe("orders", () => {
+  it("opens on the orders under way", () => {
+    expect(ORDER_FILTERS[0].id).toBe("en-cours");
+    expect(ordersPath({ filter: "en-cours", ...NONE })).toBe(
+      "/crm/orders?status=open",
+    );
+    expect(ordersPath({ filter: "toutes", ...NONE })).toBe("/crm/orders");
+  });
+
+  it("offers on an order what its state allows", () => {
+    const placed = {
+      status: "ordered",
+      sent_at: null,
+      file_status: "ready",
+      lines: [{ received_qty: "0.00" }],
+    } as const;
+    const with_ = (fields: object) =>
+      orderActions({ ...placed, lines: [...placed.lines], ...fields });
+    expect(with_({ status: "draft", file_status: "none" })).toEqual([
+      "edit",
+      "delete",
+    ]);
+    expect(with_({})).toEqual(["see", "send", "other", "receive", "cancel"]);
+    expect(with_({ sent_at: "2026-12-28", file_status: "making" })).toEqual([
+      "receive",
+      "cancel",
+    ]);
+    expect(
+      with_({
+        status: "partial",
+        sent_at: "2026-12-28",
+        lines: [{ received_qty: "2.00" }],
+      }),
+    ).toEqual(["see", "receive", "close"]);
+    expect(with_({ status: "received", sent_at: "2026-12-28" })).toEqual([
+      "see",
+    ]);
+    expect(with_({ status: "cancelled" })).toEqual(["see"]);
   });
 });

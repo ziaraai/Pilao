@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Alert, Button } from "@/components/ui";
 import { useAction } from "@/lib/hooks";
@@ -121,4 +121,34 @@ export function ConfirmDialog({
       {children}
     </FormDialog>
   );
+}
+
+export type Question = {
+  title: string;
+  /** What is lost, and what stays. */
+  text?: ReactNode;
+  confirmLabel?: string;
+  danger?: boolean;
+  /** Throws when it did not work: the window says why. */
+  onConfirm: () => unknown;
+};
+
+/** Pilao's own question, in place of the browser's: how to ask it, and where it shows. */
+export function useQuestion(): [(question: Question) => void, ReactNode] {
+  const [question, setQuestion] = useState<Question | null>(null);
+  return [
+    setQuestion,
+    question && (
+      <ConfirmDialog
+        key="question"
+        title={question.title}
+        confirmLabel={question.confirmLabel}
+        danger={question.danger}
+        onConfirm={async () => question.onConfirm()}
+        onClose={() => setQuestion(null)}
+      >
+        {question.text}
+      </ConfirmDialog>
+    ),
+  ];
 }

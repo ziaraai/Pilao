@@ -129,13 +129,13 @@ const FROM: Record<Origin, Held> = {
   },
   contract: {
     label: "Contrat",
-    href: "/crm/contrats",
+    href: "/crm/contrats?filtre=tous",
     change: null,
     fields: "none",
   },
   project: {
     label: "Chantier",
-    href: "/crm/chantiers",
+    href: "/crm/chantiers?filtre=tous",
     change: null,
     fields: "none",
   },
