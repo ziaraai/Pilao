@@ -3,6 +3,7 @@ comes after the code on the real ones is not known: several shapes are played he
 
 import io
 import threading
+import time
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -118,6 +119,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         self.server.asked.append(self.path)
+        self.server.when.append((time.monotonic(), self.path))
         parts = urlsplit(self.path)
         query = {k: v[0] for k, v in parse_qs(parts.query).items()}
         n, action = query.get("IDM", "1"), query.get("fuseaction", "")
@@ -127,6 +129,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.end_headers()
             self.wfile.write(self.server.robots.encode())
+        elif parts.path == "/entreprises-comptebloque.htm":
+            self._page("<h1>PAGE D'OPPOSITION AWS</h1>")
+        elif self.server.closed == 302 and parts.path.startswith("/mpiaws/"):
+            self.send_response(302)
+            self.send_header("Location", "/entreprises-comptebloque.htm")
+            self.end_headers()
+        elif self.server.closed and parts.path.startswith("/mpiaws/"):
+            self._page("Trop de demandes", self.server.closed)
         elif parts.path.startswith("/captcha/"):
             self._file("c.png", PNG, "image/png")
         elif action == "dematEnt.login":
@@ -191,6 +201,8 @@ class Site(ThreadingHTTPServer):
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
         self.asked: list[str] = []
+        self.when: list[tuple[float, str]] = []
+        self.closed = 0  # 302: sent to the page of AWS that says no; 429: too many requests
         self.forms: list[dict[str, str]] = []
         self.robots: str | None = None
         self.ready = threading.Event()  # cleared: a file takes its time

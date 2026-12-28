@@ -3,7 +3,7 @@
 import json
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
 
@@ -39,6 +39,7 @@ class Settings:
     address: str = ADDRESS
     trade: str = "cleaning"
     site: str = ""  # every site
+    closed: dict[str, str] = field(default_factory=dict)  # sites that refused the program: platform
 
     @classmethod
     def load(cls, folder: Path) -> Self:
@@ -50,12 +51,14 @@ class Settings:
         for name in ("key", "address", "trade", "site"):
             if isinstance(kept.get(name), str):
                 setattr(found, name, kept[name])
+        if isinstance(kept.get("closed"), dict):
+            found.closed = {str(site): str(kind) for site, kind in kept["closed"].items()}
         found.address = os.environ.get("PILAO_DCE_ADDRESS") or found.address
         return found
 
     def save(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
-        kept = {n: getattr(self, n) for n in ("key", "address", "trade", "site")}
+        kept = {n: getattr(self, n) for n in ("key", "address", "trade", "site", "closed")}
         path = self.folder / "settings.json"
         path.write_text(json.dumps(kept, ensure_ascii=False, indent=1), "utf-8")
         if sys.platform != "win32":

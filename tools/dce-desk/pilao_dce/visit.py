@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import math
 import re
 import secrets
 import time
@@ -25,6 +26,7 @@ from pilao_dce.browser import Browser
 from pilao_dce.files import free_path, is_web_page, real_name, safe_name
 from pilao_dce.links import Element, choose, separate
 from pilao_dce.outbox import Parcel
+from pilao_dce.pace import Pace
 from pilao_dce.pilao import Notice
 from pilao_dce.robots import Robots
 
@@ -34,6 +36,7 @@ BAR = (resources("pilao_dce") / "bar.js").read_text("utf-8")
 SHOWN = "document.readyState === 'complete' && !!document.body?.innerText.trim()"
 
 _NUMBER = re.compile(r"[?&]IDM=(\w+)", re.IGNORECASE)  # the consultation, in AWS's addresses
+_NO = re.compile(r"/entreprises-comptebloque\b", re.IGNORECASE)  # AWS, to a program it refuses
 KNOWN = ("aws", "e_marchespublics")  # the sites whose way to the code we know
 TICK = 0.15
 HOPS = 8  # pages between the code and the files, and back
@@ -54,7 +57,8 @@ TONES = {"code": "code", "asks": "asks", "guide": "asks"}
 
 
 class Left(Exception):
-    """The person decided: « complete », « draft », « later », « skip », « stop »."""
+    """The person decided: « complete », « draft », « later », « skip », « stop ». Or the site did:
+    « closed », it does not want the program any more."""
 
     def __init__(self, action: str) -> None:
         self.action = action
@@ -91,12 +95,14 @@ class Visit:
         patience: float = 3,  # a page that fills in after it opened
         start_patience: float = 60,  # a ZIP the site prepares before it sends it
         changed: Callable[[], None] = lambda: None,
+        pace: Pace | None = None,
     ) -> None:
         self._browser, self._robots = browser, robots
         self.notice, self.parcel = notice, parcel
         self._place, self._countdown, self._patience = place, countdown, patience
         self._start_patience = start_patience
         self._changed = changed
+        self._pace = pace or Pace()
         self.stage: Stage = "opening"
         self.said: dict[str, Any] = {}
         self.missed: list[str] = []  # files seen that did not come
@@ -127,7 +133,7 @@ class Visit:
         finally:
             self._browser.on_download = lambda download: None
             self._browser.on_button = lambda token, action: None
-        if action in ("complete", "draft"):
+        if action in ("complete", "draft", "closed"):
             await asyncio.gather(*self._arrivals, return_exceptions=True)
         else:
             for task in self._arrivals:
@@ -158,8 +164,11 @@ class Visit:
             await page.goto("about:blank")
             return
         self._clicks = await self._robots.allow(url)
+        await self._rest(url)
         try:
-            await page.goto(url, wait_until="domcontentloaded", timeout=45_000)
+            answer = await page.goto(url, wait_until="domcontentloaded", timeout=45_000)
+            if answer is not None and answer.status in (403, 429):
+                raise Left("closed")
         except Error as no:
             if "Download is starting" not in no.message:
                 logger.info("no page: %s", no.message.splitlines()[0])
@@ -212,6 +221,8 @@ class Visit:
         self._went.add(look.doc)
         self._number = _number(look.url) or self._number
         page = self._browser.page
+        if look.way["away"]:
+            await self._rest(look.url)
         try:
             if look.way["tab"]:
                 await page.click('[data-pilao="tab"]', timeout=5000)
@@ -272,6 +283,7 @@ class Visit:
         target = urljoin(look.url, found.href)
         if target.startswith("http") and not await self._robots.allow(target):
             return False
+        await self._rest(target if target.startswith("http") else look.url)
         page, before = self._browser.page, len(self._arrivals)
         self._browser.popups.clear()
         try:
@@ -291,6 +303,7 @@ class Visit:
             if now and now.doc != look.doc:
                 if now.code or now.way or choose(self._ours(now), now.url):
                     return None
+                self._pace.opened(look.url)
                 await self._quietly(page.go_back(wait_until="domcontentloaded", timeout=15_000))
                 return False
         return False
@@ -480,11 +493,21 @@ class Visit:
             "token": self._token,
         }
 
+    async def _rest(self, url: str) -> None:
+        """Before each page or file the program opens by itself."""
+        while (left := self._pace.left(url)) > 0:
+            wait = f"Pilao attend {math.ceil(left)} s entre deux pages, pour ménager le site."
+            self._say(self.stage, wait)
+            await self._tick()
+        self._pace.opened(url)
+
     async def _tick(self) -> None:
         """The bar as it stands, a short rest, what the person asked."""
         page = self._browser.page
         if page.is_closed():
             raise Left("stop")
+        if _NO.search(page.url):
+            raise Left("closed")
         await self._soon(page.evaluate(BAR, self.said))
         await asyncio.sleep(TICK)
         action = self._action

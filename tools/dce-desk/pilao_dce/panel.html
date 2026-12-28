@@ -47,6 +47,9 @@
   tr[data-state="refused"] .state { color: #a32710; }
   tr[data-state="now"] { background: #eafcf6; }
   tr[data-state="draft"] .state { color: #7a5500; }
+  tr[data-state="closed"] { color: var(--soft); }
+  #closed .note { font-weight: 400; }
+  #closed p { color: inherit; margin: 4px 0 10px; }
   .urgent { color: #a32710; font-weight: 600; }
   footer { display: flex; gap: 18px; align-items: center; color: var(--soft); font-size: 14px;
     flex-wrap: wrap; }
@@ -68,6 +71,7 @@
     </form>
   </section>
   <div id="desk" hidden>
+    <div id="closed"></div>
     <div id="message" class="note good" role="status" hidden></div>
     <section class="card">
       <h1 id="count"></h1>
@@ -101,6 +105,7 @@
   const STATES = {
     todo: "À prendre", now: "En cours", to_send: "Envoi à Pilao…", given: "Donné aux entreprises",
     draft: "En brouillon dans Pilao", refused: "À revoir", taking: "À prendre",
+    closed: "Accès fermé par le site",
   };
   let changing = false;
 
@@ -137,6 +142,21 @@
     $("desk").hidden = noKey;
     $("message").hidden = !s.message;
     $("message").textContent = s.message;
+    $("closed").replaceChildren(...s.closed.map(([site, contact]) => {
+      const box = document.createElement("div");
+      box.className = "note bad";
+      const what = document.createElement("b");
+      what.textContent = `${site} a fermé l'accès au programme. Pilao n'y va plus.`;
+      const todo = document.createElement("p");
+      todo.textContent = "N'essayez pas depuis un autre ordinateur ni un autre réseau. "
+        + `Demandez au site ce qu'il autorise${contact ? ` : ${contact}` : ""}.`;
+      const button = document.createElement("button");
+      button.textContent = "Le site a donné son accord";
+      button.disabled = s.running;
+      button.onclick = () => ask("reopen", site);
+      box.append(what, todo, button);
+      return box;
+    }));
     options($("trade"), s.trades, s.trade);
     const all = s.sites.reduce((n, [, c]) => n + c, 0);
     options($("site"), [["", `Tous (${all})`], ...s.sites.map(([name, c]) => [name, `${name} (${c})`])],
@@ -159,7 +179,7 @@
       const state = cell(row, STATES[r.state] ?? r.state, "state");
       if (r.why) small(state, r.why);
       const act = cell(row, "", "act");
-      if (!s.running && r.state !== "given" && r.state !== "to_send") {
+      if (!s.running && !["given", "to_send", "closed"].includes(r.state)) {
         const button = document.createElement("button");
         button.textContent = "Ouvrir";
         button.setAttribute("aria-label", `Ouvrir ${r.title}`);

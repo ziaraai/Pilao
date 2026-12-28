@@ -42,6 +42,7 @@ async def desk(
         robots=Robots(httpx.AsyncClient(trust_env=False)),
         countdown=0.05,
         patience=1.5,
+        rest=0,
     )
     task = asyncio.create_task(found.run())
     yield found
@@ -202,3 +203,39 @@ async def test_an_unexpected_answer_is_said_and_the_list_can_be_read_again(
     await panel.click("button:has-text('Actualiser')")
     await panel.wait_for_selector("text=Nettoyage 1")
     assert await panel.locator("text=Un problème inattendu").count() == 0
+
+
+async def test_a_site_that_says_no_is_not_opened_again(
+    desk: Desk, server: FakePilao, settings: Settings, site: Site
+) -> None:
+    other = f"{site.url}/other"
+    server.notices = [
+        a_notice(1, page_url=site.aws(1)),
+        a_notice(2, page_url=site.aws(2)),
+        a_notice(3, page_url=other, platform="other", site="Autre"),
+    ]
+    site.closed = 302
+    await desk.refresh()
+    desk.start()
+    await until(lambda: not desk.running)
+    panel = desk.browser.panel
+    await panel.wait_for_selector("text=a fermé l'accès au programme")
+    await panel.wait_for_selector("text=support-entreprises@aws-france.com")
+    await panel.wait_for_selector("text=1 DCE à prendre")
+    assert await panel.locator("tr[data-state=closed]").count() == 2
+    assert await panel.locator("tr[data-state=closed] button").count() == 0
+    assert list(desk.root.iterdir()) == []
+
+    asked = len(site.asked)
+    desk.start(a_notice(2)["id"])  # even asked for by name
+    await until(lambda: desk.current == a_notice(3)["id"] or not desk.running)
+    assert not any(a.startswith("/mpiaws/") for a in site.asked[asked:])
+    if desk.visit is not None:
+        desk.visit.press("stop")
+    await until(lambda: not desk.running)
+    assert "AWS (marches-publics.info)" in Settings.load(settings.folder).closed  # next start too
+
+    site.closed = 0
+    await panel.click("text=Le site a donné son accord")
+    await panel.wait_for_selector("text=3 DCE à prendre")
+    assert Settings.load(settings.folder).closed == {}

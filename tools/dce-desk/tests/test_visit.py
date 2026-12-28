@@ -11,6 +11,7 @@ from playwright.async_api import Page
 
 from pilao_dce.browser import Browser
 from pilao_dce.outbox import Parcel
+from pilao_dce.pace import Pace
 from pilao_dce.pilao import Notice
 from pilao_dce.robots import Robots
 from pilao_dce.visit import Visit
@@ -46,6 +47,7 @@ async def run(
     platform: str = "aws",
     countdown: float = 0.05,
     home_only: bool = False,
+    rest: float = 0,
 ) -> tuple[Visit, Person, asyncio.Task[str]]:
     notice = Notice.read(a_notice(page_url=url, platform=platform, home_only=home_only))
     parcel = Parcel.open(tmp_path / "Pilao DCE", notice)
@@ -58,6 +60,7 @@ async def run(
         countdown=countdown,
         patience=1.5,
         start_patience=6,
+        pace=Pace(rest),
     )
     return visit, Person(visit, browser.page), asyncio.create_task(visit.run())
 
@@ -398,3 +401,39 @@ async def test_a_site_that_does_not_answer_is_said(browser: Browser, tmp_path: P
     assert "ne répond pas" in said["text"]
     await person.says("later")
     assert await done(task) == "later"
+
+
+@pytest.mark.parametrize("how", [302, 403, 429])
+async def test_a_site_that_says_no_is_left_at_once(
+    browser: Browser, site: Site, tmp_path: Path, how: int
+) -> None:
+    """The page AWS shows to a program that opened too many of its pages (seen on 2026-12-28)."""
+    site.closed = how
+    visit, _, task = await run(browser, tmp_path, site.aws(1))
+    assert await done(task) == "closed"
+    assert len([a for a in site.asked if a.startswith("/mpiaws/")]) == 1  # not tried again
+    assert names(visit) == []
+
+
+async def test_a_site_that_says_no_after_the_code(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    _, person, task = await run(browser, tmp_path, site.aws(1))
+    await person.until("code")
+    site.closed = 302
+    await browser.page.goto(site.aws(1))
+    assert await done(task) == "closed"
+
+
+async def test_the_program_leaves_time_between_two_pages(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(1), rest=1.5)
+    await person.types_the_code()
+    assert await done(task) == "complete"
+    ours = [
+        at for at, path in site.when if "dematEnt" in path or "avertis" in path or "fich" in path
+    ]
+    assert len(ours) == 5  # the notice, the way to the code, three files
+    assert min(b - a for a, b in zip(ours, ours[1:], strict=False)) >= 1.4
+    assert len(names(visit)) == 3

@@ -15,12 +15,14 @@ from playwright.async_api import Error
 from pilao_dce import VERSION
 from pilao_dce.browser import Browser
 from pilao_dce.outbox import NOTE, Outbox, Parcel
+from pilao_dce.pace import REST, Pace
 from pilao_dce.pilao import BadKey, Notice, Pilao, Refused, web_client
 from pilao_dce.robots import Robots
 from pilao_dce.settings import Settings
 from pilao_dce.visit import Visit
 
 logger = logging.getLogger("pilao_dce")
+CONTACTS = {"aws": "support-entreprises@aws-france.com"}  # given by the site's own page
 PANEL = Path(str(resources("pilao_dce") / "panel.html"))
 
 
@@ -34,10 +36,12 @@ class Desk:
         robots: Robots | None = None,
         countdown: float = 5,
         patience: float = 3,
+        rest: float = REST,
     ) -> None:
         self.browser, self.settings, self.root = browser, settings, root
         self._connect, self._countdown, self._patience = connect, countdown, patience
         self._robots = robots or Robots(web_client())
+        self._pace = Pace(rest)
         self.notices: list[Notice] = []
         self._trades: list[tuple[str, str]] = []
         self.current: str | None = None
@@ -150,7 +154,7 @@ class Desk:
             return "now", ""
         parcel = next((p for p in self.outbox.parcels if p.id == notice.id), None)
         if parcel is None:
-            return "todo", ""
+            return "closed" if notice.site in self.settings.closed else "todo", ""
         return parcel.state, parcel.problem or ""
 
     def start(self, first: str = "") -> None:
@@ -158,7 +162,11 @@ class Desk:
             self._work = self._watched(self._go_through(first))
 
     async def _go_through(self, first: str) -> None:
-        left = [n for n in self._chosen() if self._state(n)[0] == "todo" or n.id == first]
+        left = [
+            n
+            for n in self._chosen()
+            if self._state(n)[0] == "todo" or (n.id == first and n.site not in self.settings.closed)
+        ]
         at = next((i for i, n in enumerate(left) if n.id == first), 0)
         left, self._taken, self._message = left[at:], 0, ""
         try:
@@ -193,21 +201,25 @@ class Desk:
             place=place,
             countdown=self._countdown,
             patience=self._patience,
+            pace=self._pace,
         )
         self.show()
         action = await self.visit.run()
         logger.info("%s: %s, %d files", notice.id, action, len(parcel.files()))
-        if action in ("complete", "draft") and parcel.files():
+        if action == "closed":  # until the person says that the site agrees
+            self.settings.closed[notice.site] = notice.platform
+            self.settings.save()
+        if action in ("complete", "draft", "closed") and parcel.files():
             parcel.close(complete=action == "complete")
             self._taken += 1
             self.outbox.add(parcel)
-            return True
+            return action != "closed"
         if not parcel.files():
             _remove(parcel)
         if action == "skip":
             await self.outbox.pilao.skip(notice.id)
             self.notices = [n for n in self.notices if n.id != notice.id]
-        return action != "stop"
+        return action not in ("stop", "closed")
 
     # ---------- the panel -------------------------------------------------------------------
 
@@ -237,6 +249,10 @@ class Desk:
             await self.refresh()
         elif action == "site" and not self.running:
             self.settings.site = value
+            self.settings.save()
+            self.show()
+        elif action == "reopen" and not self.running:
+            self.settings.closed.pop(value, None)
             self.settings.save()
             self.show()
         elif action == "start":
@@ -275,6 +291,10 @@ class Desk:
             "problem": self._key_problem,
             "message": self._message,
             "offline": self._offline,
+            "closed": [
+                [site, CONTACTS.get(platform, "")]
+                for site, platform in self.settings.closed.items()
+            ],
             "loading": self._loading,
             "running": self.running and self.current is not None,
             "sending": len(self.outbox.waiting),

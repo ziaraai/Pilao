@@ -1,6 +1,6 @@
 [project]
 name = "pilao-dce"
-version = "1.0.0"
+version = "1.1.0"
 description = "Pilao DCE : on tape le code du captcha, le programme prend les fichiers et les envoie à Pilao."
 requires-python = ">=3.12"
 dependencies = ["httpx>=0.28", "playwright==1.63.0"]
