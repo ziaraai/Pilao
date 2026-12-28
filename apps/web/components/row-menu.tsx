@@ -12,7 +12,7 @@ export type MenuItem = {
   onSelect: () => void;
 };
 
-const WIDTH = 232;
+const WIDTH = 256;
 const ITEM = 40;
 
 /** Under the button, or above it at the foot of the screen; never cut by the table. */

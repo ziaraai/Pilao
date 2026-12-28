@@ -36,7 +36,7 @@ export function ContractMenu({
     edit: { label: "Modifier", icon: "compose", onSelect: onEdit },
     pause: {
       label: "Mettre en pause",
-      icon: "stop",
+      icon: "pause",
       onSelect: () =>
         now(
           () => setStatus(c.id, "paused"),
@@ -46,7 +46,7 @@ export function ContractMenu({
     },
     resume: {
       label: "Reprendre",
-      icon: "start",
+      icon: "restore",
       onSelect: () =>
         now(
           () => setStatus(c.id, "active"),

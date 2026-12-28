@@ -46,6 +46,7 @@ export type IconName =
   | "listen"
   | "mute"
   | "stop"
+  | "pause"
   | "minus"
   | "back"
   | "up"
@@ -250,6 +251,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
   ),
   mute: (
     <path d="M4.5 9.5v5h3.2L12.5 19V5L7.7 9.5ZM16.5 9.8l4.4 4.4M20.9 9.8l-4.4 4.4" />
+  ),
+  pause: (
+    <>
+      <path d="M9 6v12" />
+      <path d="M15 6v12" />
+    </>
   ),
   stop: (
     <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
