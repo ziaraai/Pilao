@@ -24,6 +24,9 @@ jobs:
       - run: uv run --frozen ruff check .
       - run: uv run --frozen black --check .
       - run: uv run --frozen mypy
+      - name: What this Edge does with a PDF (temporary)
+        continue-on-error: true
+        run: uv run --frozen python -m tests.look_at_edge
       - name: Tests, with this PC's Edge
         run: uv run --frozen pytest -q -n 2
       - name: One .exe
