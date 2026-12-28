@@ -4788,12 +4788,12 @@ function fakeMicrophone() {
   await admin.setViewportSize({ width: 1280, height: 900 });
   // ADR-105: the Windows program, with the key of this page. The sites are stand-ins, a script
   // types the code in place of the person; the list, the files and « DCE complet » are real
-  const school = `Nettoyage du collège ${n}`;
+  const school = "Nettoyage du collège"; // « notice » adds the number of this run
   fs.writeFileSync(
     `${S}/annonces-programme.json`,
     JSON.stringify([
       forAll(31, school, 6, `${byHand}31`),
-      forAll(32, `${school}, vitrerie`, 7, `${byHand}32`),
+      forAll(32, `${school}, vitres`, 7, `${byHand}32`),
     ]),
   );
   execFileSync(
@@ -4823,8 +4823,8 @@ function fakeMicrophone() {
     throw new Error(`the Windows program: ${sent}`);
   await admin.reload();
   await program.getByText(/Utilisée pour la dernière fois/).waitFor();
-  await keptDce.getByText(school, { exact: true }).waitFor();
-  await keptDce.getByText(`${school}, vitrerie`, { exact: true }).waitFor();
+  await keptDce.getByText(`${school} ${n}`, { exact: true }).waitFor();
+  await keptDce.getByText(`${school}, vitres ${n}`, { exact: true }).waitFor();
   await program.getByRole("button", { name: "Fermer la clé" }).click();
   await admin
     .getByRole("dialog")
