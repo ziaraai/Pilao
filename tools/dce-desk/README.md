@@ -2,7 +2,7 @@
 
 Le programme pour Windows de l'administration de Pilao (ADR-105). Sur un site à captcha, une personne tape le code de l'image ; le programme télécharge ensuite les fichiers du DCE, les range et les envoie à Pilao, puis ouvre l'annonce suivante.
 
-Il ne lit, ne résout et ne contourne aucun captcha, respecte le robots.txt de chaque site et ne cache pas qu'il est un navigateur piloté.
+Il ne lit, ne résout et ne contourne aucun captcha, respecte le robots.txt de chaque site et ne cache pas qu'il est un navigateur piloté. Il laisse deux minutes entre deux DCE d'un même site et dix secondes entre deux pages ; un site qui lui ferme la porte n'est plus ouvert avant son accord.
 
 ```bash
 uv sync

@@ -20,7 +20,7 @@ Dans « Tous les DCE » (ADR-063), les annonces des sites à captcha se prennent
 - **robots.txt lu en direct** pour chaque site. S'il interdit la page (achatpublic.com), ou s'il ne répond pas, le programme ne clique sur rien : il garde seulement ce que la personne télécharge.
 - Une seule page à la fois, au rythme de la personne.
 - Il ne clique jamais sur : s'identifier, s'inscrire, déposer un pli, poser une question, payer, ni sur un bouton d'envoi de formulaire, sauf celui qui s'appelle lui-même « Télécharger ». Il ne remplit aucun champ, ne coche aucune case (les lots d'un marché se choisissent à la main, puis le programme reprend).
-- Une annonce n'est donnée aux entreprises (« DCE complet ») toute seule que si le programme connaît le site, a trouvé des fichiers et les a tous pris. Sinon, c'est la personne qui le dit.
+- Une annonce n'est donnée aux entreprises (« DCE complet ») toute seule que si le programme connaît le site, a trouvé des fichiers, les a tous pris et y voit le RC et le CCTP. Sinon, c'est la personne qui le dit.
 - La clé ne sert qu'à la liste et au dépôt des DCE : jamais aux entreprises, aux réglages ou aux comptes. Une par administrateur, montrée une fois, gardée en empreinte, fermée d'un clic, journalisée.
 
 ## Choix

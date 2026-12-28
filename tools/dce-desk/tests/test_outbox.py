@@ -149,7 +149,7 @@ def test_the_same_notice_finds_its_folder_again(tmp_path: Path) -> None:
 def test_the_note_kept_beside_the_files_holds_no_key(tmp_path: Path) -> None:
     kept = parcel(tmp_path, RC=b"%PDF rc")
     text = (kept.folder / "_pilao.json").read_text("utf-8")
-    assert set(json.loads(text)) == {"id", "title", "state", "complete", "sent", "problem"}
+    assert set(json.loads(text)) == {"id", "title", "state", "complete", "sent", "problem", "holds"}
 
 
 def test_only_a_secure_address() -> None:

@@ -2,6 +2,7 @@
 the test plays the person: it types the code, it clicks. The program never does."""
 
 import asyncio
+import time
 from pathlib import Path
 from typing import Any
 
@@ -115,7 +116,7 @@ async def test_the_files_one_by_one_when_the_zip_does_not_come(
     visit, person, task = await run(browser, tmp_path, site.aws(6))
     await person.types_the_code()
     assert await done(task) == "complete"
-    assert names(visit) == ["RC.pdf"]
+    assert names(visit) == ["RC.pdf", "unknown.pdf"]
 
 
 async def test_one_more_page_before_the_files(browser: Browser, site: Site, tmp_path: Path) -> None:
@@ -437,3 +438,75 @@ async def test_the_program_leaves_time_between_two_pages(
     assert len(ours) == 5  # the notice, the way to the code, three files
     assert min(b - a for a, b in zip(ours, ours[1:], strict=False)) >= 1.4
     assert len(names(visit)) == 3
+
+
+async def test_what_was_taken_is_said(browser: Browser, site: Site, tmp_path: Path) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(1), countdown=30)
+    await person.types_the_code()
+    said = await person.until("leaving")
+    assert "3 fichiers pris (RC, CCTP)" in said["text"]
+    assert visit.holds() == "3 fichiers : RC, CCTP"
+    await person.says("next")
+    assert await done(task) == "complete"
+
+
+async def test_without_a_cctp_it_is_never_complete_alone(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(11))
+    await person.types_the_code()
+    said = await person.until("asks")
+    assert names(visit) == ["Annexe 1.pdf", "RC.pdf"]
+    assert "Pas vu : CCTP" in said["text"] and said["buttons"][0] == "draft"
+    await person.says("complete")  # the person looked: there is none
+    assert await done(task) == "complete"
+
+
+async def test_a_zip_cut_on_its_way_did_not_come(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(12))
+    await person.types_the_code()
+    await until_quiet(person)
+    assert names(visit) == [] and visit.missed != []
+    await person.says("later")
+    assert await done(task) == "later"
+
+
+async def until_quiet(person: Person) -> None:
+    async with asyncio.timeout(20):
+        while person.visit.stage not in ("asks", "guide") or not person.visit.missed:
+            await asyncio.sleep(0.02)
+
+
+async def test_a_file_the_person_takes_that_is_cut_is_said(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(4))
+    await person.types_the_code()
+    await person.until("asks")
+    await browser.page.evaluate("location.href = '/mpiaws/index.cfm?fuseaction=dce.fichier&id=cut'")
+    async with asyncio.timeout(20):
+        while visit.missed != ["DCE.zip"]:
+            await asyncio.sleep(0.02)
+    assert names(visit) == []
+    await person.says("later")
+    assert await done(task) == "later"
+
+
+async def test_the_rest_begins_once_the_file_is_there(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    """A big ZIP takes its time: the next click still waits after it."""
+    site.ready.clear()
+    _, person, task = await run(browser, tmp_path, site.aws(13), rest=1.5)
+    await person.types_the_code()
+    async with asyncio.timeout(20):
+        while not any("id=slow" in path for _, path in site.when):
+            await asyncio.sleep(0.02)
+    await asyncio.sleep(2)
+    site.ready.set()
+    there = time.monotonic()
+    assert await done(task) == "complete"
+    after = [at for at, path in site.when if "id=noname" in path]
+    assert after and after[0] - there >= 1.4

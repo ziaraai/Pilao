@@ -30,6 +30,7 @@ class Parcel:
     complete: bool = False
     sent: list[str] = field(default_factory=list)
     problem: str | None = None
+    holds: str = ""  # « 3 fichiers : RC, CCTP »
 
     @classmethod
     def load(cls, folder: Path) -> Self:
@@ -59,6 +60,7 @@ class Parcel:
             "complete": self.complete,
             "sent": self.sent,
             "problem": self.problem,
+            "holds": self.holds,
         }
         path = self.folder / NOTE
         beside = path.with_suffix(".tmp")

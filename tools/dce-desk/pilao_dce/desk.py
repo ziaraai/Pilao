@@ -15,7 +15,7 @@ from playwright.async_api import Error
 from pilao_dce import VERSION
 from pilao_dce.browser import Browser
 from pilao_dce.outbox import NOTE, Outbox, Parcel
-from pilao_dce.pace import REST, Pace
+from pilao_dce.pace import BETWEEN, REST, Pace
 from pilao_dce.pilao import BadKey, Notice, Pilao, Refused, web_client
 from pilao_dce.robots import Robots
 from pilao_dce.settings import Settings
@@ -37,11 +37,12 @@ class Desk:
         countdown: float = 5,
         patience: float = 3,
         rest: float = REST,
+        between: float = BETWEEN,
     ) -> None:
         self.browser, self.settings, self.root = browser, settings, root
         self._connect, self._countdown, self._patience = connect, countdown, patience
         self._robots = robots or Robots(web_client())
-        self._pace = Pace(rest)
+        self.pace = Pace(rest, between)
         self.notices: list[Notice] = []
         self._trades: list[tuple[str, str]] = []
         self.current: str | None = None
@@ -155,7 +156,7 @@ class Desk:
         parcel = next((p for p in self.outbox.parcels if p.id == notice.id), None)
         if parcel is None:
             return "closed" if notice.site in self.settings.closed else "todo", ""
-        return parcel.state, parcel.problem or ""
+        return parcel.state, parcel.problem or parcel.holds
 
     def start(self, first: str = "") -> None:
         if not self.running:
@@ -201,7 +202,7 @@ class Desk:
             place=place,
             countdown=self._countdown,
             patience=self._patience,
-            pace=self._pace,
+            pace=self.pace,
         )
         self.show()
         action = await self.visit.run()
@@ -210,6 +211,7 @@ class Desk:
             self.settings.closed[notice.site] = notice.platform
             self.settings.save()
         if action in ("complete", "draft", "closed") and parcel.files():
+            parcel.holds = self.visit.holds()
             parcel.close(complete=action == "complete")
             self._taken += 1
             self.outbox.add(parcel)

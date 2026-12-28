@@ -69,10 +69,17 @@ AFTER = {
 <a href="/mpiaws/index.cfm?fuseaction=dce.liste">Page suivante</a>""",
     # what a page of the site may list of other contracts
     9: f"""<a href="{AVIS}&IDM=77">DCE</a> <a href="{F}rc&IDM=77">Télécharger</a>""",
+    # every file comes, and there is no CCTP among them
+    11: f"""<a href="{F}rc">RC.pdf</a> <a href="{F}annexe">Annexe 1.pdf</a>""",
+    # a ZIP cut on its way
+    12: f"""<a href="{F}cut">Tout télécharger (ZIP)</a>""",
+    # a file that takes its time, then another
+    13: f"""<a href="{F}slow">RC.pdf</a> <a href="{F}noname">CCTP.pdf</a>""",
     # an empty file in place of the DCE
     10: "",
     # the ZIP of everything fails, the files are there
-    6: f"""<a href="{F}expired">Tout télécharger (ZIP)</a><a href="{F}rc">RC.pdf</a>""",
+    6: f"""<a href="{F}expired">Tout télécharger (ZIP)</a><a href="{F}rc">RC.pdf</a>
+<a href="{F}noname">CCTP.pdf</a>""",
 }
 
 EMP = """<ul><li><a href="#tabs-1" onclick="tab(1)">AVIS</a></li>
@@ -151,6 +158,20 @@ class Handler(BaseHTTPRequestHandler):
                 self._file("RC.pdf", PDF)
             elif what == "noname":
                 self._file("unknown", PDF + b"cctp")
+            elif what == "annexe":
+                self._file("Annexe 1.pdf", PDF + b"annexe")
+            elif what == "cut":
+                self._file("DCE.zip", dce_zip()[:-40])
+            elif what == "slow":  # it begins to come, and is not all there yet
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition", 'attachment; filename="RC.pdf"')
+                self.send_header("Content-Length", str(len(PDF) + 5000))
+                self.end_headers()
+                self.wfile.write(PDF + b" " * 3000)
+                self.wfile.flush()
+                self.server.ready.wait(10)
+                self.wfile.write(b" " * 2000)
             elif what == "zip":
                 self._file("DCE.zip", dce_zip())
             else:

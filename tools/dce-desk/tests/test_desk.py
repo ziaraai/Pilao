@@ -9,6 +9,7 @@ import pytest
 
 from pilao_dce.browser import Browser
 from pilao_dce.desk import Desk
+from pilao_dce.pace import Pace
 from pilao_dce.pilao import Pilao
 from pilao_dce.robots import Robots
 from pilao_dce.settings import Settings
@@ -43,6 +44,7 @@ async def desk(
         countdown=0.05,
         patience=1.5,
         rest=0,
+        between=0,
     )
     task = asyncio.create_task(found.run())
     yield found
@@ -81,6 +83,8 @@ async def test_two_notices_the_person_only_types_two_codes(
     assert server.finished == [one, two]
     await panel.wait_for_selector("text=2 DCE pris")
     assert await panel.locator("tr[data-state=given]").count() == 2
+    await panel.wait_for_selector("text=3 fichiers : RC, CCTP")
+    await panel.wait_for_selector("text=1 fichier : RC, CCTP")  # the ZIP is opened
 
 
 async def test_without_a_key_the_panel_asks_for_it(
@@ -239,3 +243,55 @@ async def test_a_site_that_says_no_is_not_opened_again(
     await panel.click("text=Le site a donné son accord")
     await panel.wait_for_selector("text=3 DCE à prendre")
     assert Settings.load(settings.folder).closed == {}
+
+
+async def test_time_passes_between_two_dce_of_one_site(
+    desk: Desk, server: FakePilao, site: Site
+) -> None:
+    server.notices = [
+        a_notice(1, page_url=site.aws(1)),
+        a_notice(2, page_url=site.aws(2)),
+    ]
+    desk.pace = Pace(rest=0, between=4)
+    await desk.refresh()
+    desk.start()
+    await until(lambda: desk.current == a_notice(1)["id"])
+    await types_the_code(desk)
+    await until(lambda: desk.current == a_notice(2)["id"])
+    last = max(at for at, path in site.when if path.startswith("/mpiaws/"))
+    page = desk.browser.page
+    await until(
+        lambda: desk.visit is not None and "Prochain DCE dans" in desk.visit.said.get("text", "")
+    )
+    assert page.url == "about:blank"  # a file clicked there would go to the wrong notice
+    await until(lambda: desk.visit is not None and desk.visit.stage == "code")
+    opened = min(at for at, path in site.when if at > last and path.startswith("/mpiaws/"))
+    assert opened - last >= 3.9
+    assert desk.visit is not None
+    desk.visit.press("stop")
+    await until(lambda: not desk.running)
+
+
+async def test_another_site_does_not_wait(desk: Desk, server: FakePilao, site: Site) -> None:
+    other = f"http://localhost:{site.server_address[1]}/other"
+    server.notices = [
+        a_notice(1, page_url=site.aws(1)),
+        a_notice(2, page_url=other, platform="other", site="Autre"),
+        a_notice(3, page_url=site.aws(3)),
+    ]
+    desk.pace = Pace(rest=0, between=60)
+    await desk.refresh()
+    desk.start()
+    await until(lambda: desk.visit is not None and desk.visit.stage == "code")
+    assert desk.visit is not None
+    desk.visit.press("later")
+    await until(lambda: any(path == "/other" for _, path in site.when))
+    await until(lambda: desk.current == a_notice(2)["id"])
+    desk.visit.press("later")
+    await until(lambda: desk.current == a_notice(3)["id"])
+    await until(
+        lambda: desk.visit is not None
+        and "Prochain DCE dans 1 min" in desk.visit.said.get("text", "")
+    )
+    desk.visit.press("stop")  # the person never waits for the button
+    await until(lambda: not desk.running)
