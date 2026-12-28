@@ -33,7 +33,7 @@ class Desk:
         connect: Callable[[str, str], Pilao] = Pilao,
         robots: Robots | None = None,
         countdown: float = 5,
-        patience: float = 8,
+        patience: float = 3,
     ) -> None:
         self.browser, self.settings, self.root = browser, settings, root
         self._connect, self._countdown, self._patience = connect, countdown, patience

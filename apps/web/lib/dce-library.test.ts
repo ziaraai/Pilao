@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DESK_PROGRAM_URL,
+  deskKeyLine,
   archivePath,
   askedNotice,
   deadlineLabel,
@@ -197,5 +199,24 @@ describe("Tous les DCE", () => {
     expect(archivePath("cleaning", 30, true)).toBe(
       "/admin/dce-library/archive?trade=cleaning&days=30&only_new=true",
     );
+  });
+});
+
+describe("Programme pour Windows", () => {
+  it("dit où en est la clé, sans jamais la montrer", () => {
+    expect(deskKeyLine({ created_at: null, used_at: null })).toBe(
+      "Aucune clé pour le moment.",
+    );
+    const made = "2026-12-28T09:30:00Z";
+    expect(deskKeyLine({ created_at: made, used_at: null })).toMatch(
+      /^Clé créée le 28\/12.*10:30\. Pas encore utilisée\.$/,
+    );
+    expect(
+      deskKeyLine({ created_at: made, used_at: "2026-12-28T11:05:00Z" }),
+    ).toMatch(/Utilisée pour la dernière fois le 28\/12.*12:05\.$/);
+  });
+
+  it("se télécharge toujours à la même adresse", () => {
+    expect(DESK_PROGRAM_URL).toMatch(/^https:\/\/.*\/Pilao-DCE\.exe$/);
   });
 });

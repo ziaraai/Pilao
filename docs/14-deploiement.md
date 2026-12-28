@@ -156,6 +156,12 @@ Les fichiers de « Tous les DCE » (dossier `library/`, ADR-063) ne sont **pas**
 - ClamAV accepte 1 100 Mo et 14 minutes par fichier (`infra/server/docker-compose.yml`). Pendant la vérification d'un gros DCE, compter jusqu'à 2,5 Go de mémoire pour lui seul.
 - La collecte part chaque soir à 20 h 10 UTC par le service `scheduler`, le nettoyage à 2 h 27 UTC.
 
+### Le programme pour Windows (ADR-105)
+
+- `.github/workflows/dce-desk.yml` travaille quand `tools/dce-desk/` change : tests sur un vrai Windows avec Edge, un seul `Pilao-DCE.exe` (PyInstaller), ouvert une fois pour vérifier. Depuis la branche par défaut, il remplace le fichier de la version GitHub `pilao-dce`, celui du bouton « Télécharger le programme ». Le dépôt GitHub doit rester public pour que ce lien marche ; sinon, servir le fichier depuis le serveur.
+- Une nouvelle version : changer `VERSION` (`pilao_dce/__init__.py`) et `version` (`pyproject.toml`). L'exploitant retélécharge le fichier ; la clé et les réglages restent sur son PC (`%LOCALAPPDATA%\Pilao DCE`).
+- Un souci chez l'exploitant : `journal.txt` dans ce même dossier (sans la clé), et `_page.html` dans le dossier de l'annonce quand aucun fichier n'a été reconnu.
+
 ### Robot de récupération des DCE (ADR-045)
 
 - L'image de l'API, du worker et du planificateur contient Chromium (sa version sans écran, dans `/opt/pw-browsers`, ≈ 300 Mo de plus) ; le job `images` de la CI vérifie qu'il démarre.

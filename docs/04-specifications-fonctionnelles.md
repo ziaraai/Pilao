@@ -781,6 +781,16 @@ En tant que chef d'entreprise sur un chantier, je retrouve un devis, une facture
 - CA1 : deux interrupteurs, éteints au départ : « Ouverte à tout le monde » et « Ouverte aussi aux particuliers » ; une adresse d'essai à copier, qui marche même fermée.
 - CA2 : la liste des demandes envoyées (métier, ville, date, état, entreprises et leur réponse), sans le nom ni les coordonnées du client ; « Arrêter » une demande, noté dans le journal.
 
+**US-6.28 Le programme pour Windows** (ADR-105, carte « Programme pour Windows » de `/admin/dce`)
+En tant qu'exploitant, je veux seulement taper le code des sites à captcha, et que le reste se fasse seul.
+- CA1 : la carte donne le programme à télécharger et la clé : créée d'un clic, montrée une seule fois avec « Copier la clé », remplacée ou fermée après une question ; la date de création et de dernière utilisation.
+- CA2 : le programme montre les annonces à prendre à la main, dans l'ordre de la page, par métier et par site. « Commencer » ouvre la première, va seul jusqu'au code (AWS, e-marchespublics) et met le curseur dans la case. Il ne lit ni ne tape jamais le code.
+- CA3 : dès que le code est validé, il télécharge tous les fichiers, les range dans `Documents\Pilao DCE`, les envoie à Pilao, donne le DCE aux entreprises et ouvre l'annonce suivante après cinq secondes ; « Attendre » l'arrête. Un code refusé se retape.
+- CA4 : un marché en lots : la personne choisit les lots, le programme reprend ensuite. Un fichier qui ne vient pas est nommé, et « Garder en brouillon » passe devant « C'est complet ».
+- CA5 : sur un site inconnu, ou qui refuse les programmes, il ne clique sur rien : tout ce que la personne télécharge est gardé et envoyé de la même façon. « Plus tard », « Mettre de côté » et « Arrêter » restent possibles à tout moment.
+- CA6 : une coupure d'Internet ou une fermeture ne perd rien : l'envoi reprend seul. Un fichier refusé par l'antivirus est dit, et le DCE n'est pas donné.
+- CA7 : la clé fermée, remplacée ou celle d'un administrateur désactivé ne marche plus aussitôt ; elle n'ouvre rien d'autre que la liste et le dépôt des DCE. Création et fermeture sont au journal.
+
 ---
 
 ## Module 8 — Assistant (ADR-069 à ADR-087)

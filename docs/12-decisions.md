@@ -736,7 +736,7 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **La place est comptée** : la base et les fichiers sont sur le même disque. Le robot s'arrête à **20 Go** de DCE, ou quand il reste moins de **5 Go** sur le disque ; « Libérer la place » efface du serveur, sur un clic, ceux déjà téléchargés. La bibliothèque ne va pas dans la sauvegarde de nuit (14 copies) : elle se reprend.
   - **« Seulement les nouveaux »** : un DCE n'est marqué téléchargé qu'une fois le dernier octet du ZIP envoyé.
   - Dépôts, annonces passées ou remises, lancements et réglages sont au journal de l'administration.
-- **Alternatives écartées** : un programme sur l'ordinateur de l'exploitant (à installer, ordinateur allumé) ; un service qui résout les captchas (contraire à la règle 5) ; donner ces DCE aux clients (Q17, avis d'un juriste d'abord ; **décidé depuis** pour la phase de test, ADR-064) ; acheter les DCE à un agrégateur (à revoir si la part à la main gêne).
+- **Alternatives écartées** : un programme sur l'ordinateur de l'exploitant (à installer, ordinateur allumé ; **fait depuis** à sa demande, ADR-105) ; un service qui résout les captchas (contraire à la règle 5) ; donner ces DCE aux clients (Q17, avis d'un juriste d'abord ; **décidé depuis** pour la phase de test, ADR-064) ; acheter les DCE à un agrégateur (à revoir si la part à la main gêne).
 - **Statut** : en ligne le 22/12. Limite connue : un DCE modifié par l'acheteur après sa récupération n'est pas repris (« Retirer » le remet dans la liste).
 
 ## ADR-064 — Quel DCE prendre d'abord, qui l'attend, et le DCE donné à toutes les entreprises
@@ -1373,3 +1373,20 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Mesuré** (téléphone de 390 px, mêmes données) : première ligne des contrats à 468 px au lieu de 953, des devis à 576 au lieu de 889 ; une ligne de devis de 112 px au lieu de 205. Sur 26 pages, 55 défauts relevés (boutons cachés, textes coupés, pages trop larges) au départ, aucun à la fin.
 - **Limites** : le tableau des surfaces et le fichier de prix se font encore défiler de côté sur un téléphone, ils se remplissent mieux sur un ordinateur. L'administration de la plateforme n'est pas concernée.
 - **Statut** : fait.
+
+## ADR-105 — « Pilao DCE », un programme pour Windows : la personne tape le code, le programme prend les fichiers
+
+- **Date** : 2026-12-28
+- **Contexte** : dans « Tous les DCE », les sites à captcha se prennent à la main (AWS : 78 des 100 derniers liens de nettoyage relevés ce jour-là). Seul le code demande une personne ; ouvrir la page, chercher le retrait anonyme, enregistrer chaque fichier, revenir les déposer et passer à la suivante, non. L'exploitant demande : « on ne contourne pas le captcha, je le tape moi-même ; ensuite le programme télécharge directement ». L'ADR-063 avait écarté un programme sur son ordinateur ; cette décision revient dessus à sa demande. Conception : `docs/superpowers/specs/2026-12-28-programme-dce-windows-design.md`.
+- **Décision** :
+  - **Un seul fichier à ouvrir**, `Pilao-DCE.exe` (`tools/dce-desk/`, Python, Playwright, PyInstaller), avec le navigateur Edge ou Chrome déjà sur le PC. Rien d'autre à installer, aucune donnée d'entreprise dedans.
+  - **Le code est tapé par la personne, toujours.** Le programme va jusqu'à la case et y met le curseur. Il ne lit pas l'image, ne remplit rien, n'appelle aucun service, et ne cache pas qu'il est un navigateur piloté.
+  - **robots.txt lu en direct** : un site qui refuse les programmes (achatpublic), ou qui ne répond pas, n'est touché par aucun clic du programme ; il garde seulement ce que la personne télécharge.
+  - **Il ne clique que sur ce qui ressemble à un fichier du DCE** (`links.py`) : jamais s'identifier, déposer, poser une question, payer. Le ZIP complet passe avant les fichiers séparés.
+  - **« DCE complet » tout seul seulement quand c'est sûr** : site connu, fichiers trouvés, tous pris ; et cinq secondes pour dire « Attendre ». Sinon la personne décide, « Garder en brouillon » en premier quand un fichier manque.
+  - **Les mêmes règles que la page** : même liste, même ordre (ADR-064), mêmes morceaux de 2 Mo et même antivirus (ADR-065, ADR-067). Les fichiers restent aussi dans `Documents\Pilao DCE`, un dossier par annonce ; une coupure ou une fermeture ne perd rien.
+  - **Une clé à part** (`/admin/dce-desk-key`, migration 0071), une par administrateur : elle ne donne que la liste et le dépôt des DCE, sous `/dce-desk`, jamais `/admin`. Montrée une fois, gardée en empreinte, fermée d'un clic ; elle s'éteint avec le compte.
+  - **Fait et essayé sur un vrai Windows par GitHub** (`.github/workflows/dce-desk.yml`), puis donné au bouton « Télécharger le programme » depuis la branche par défaut seulement.
+- **Alternatives écartées** : une extension de navigateur (magasin d'extensions, gros fichiers difficiles) ; un navigateur sur le serveur montré dans l'administration (le site verrait le serveur, pas la personne) ; un service qui résout les captchas (contraire à la règle 5).
+- **Limites** : la page d'AWS après le code n'a pas pu être vue avant le premier vrai essai ; une page non comprise est gardée (`_page.html`) pour corriger les règles. Le captcha de Google sur e-marchespublics peut être plus exigeant dans ce navigateur. Le programme n'est pas signé : Windows avertit à la première ouverture.
+- **Statut** : fait, à essayer sur les vrais sites.

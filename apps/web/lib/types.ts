@@ -1799,6 +1799,12 @@ export type AdminDceLibrary = {
   uploads: AdminDceUpload[]; // of every trade
 } & Record<AdminDceList, AdminDceNotice[]>;
 
+/** The key of the Windows program « Pilao DCE » (ADR-105): never the key itself. */
+export type AdminDceDeskKey = {
+  created_at: string | null; // null: no key
+  used_at: string | null;
+};
+
 /** A file after its last part (ADR-065): being checked, or refused; or left halfway. */
 export type AdminDceUpload = Omit<DceUpload, "status"> & {
   status: "receiving" | "checking" | "error";

@@ -97,6 +97,8 @@ export const AUDIT_LABELS: Record<string, string> = {
   dce_library_reset: "Annonce remise dans la liste (Tous les DCE)",
   dce_library_collected: "Robot des DCE lancé à la main",
   dce_library_cleared: "DCE déjà téléchargés effacés du serveur",
+  dce_desk_key_created: "Clé du programme des DCE créée",
+  dce_desk_key_closed: "Clé du programme des DCE fermée",
 };
 
 export function auditLabel(action: string): string {

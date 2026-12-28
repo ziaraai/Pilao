@@ -50,7 +50,6 @@ KNOWN = frozenset(
         ".shp",
         ".gpx",
         ".mpp",
-        ".split",
     )
 )
 _BY_START = (

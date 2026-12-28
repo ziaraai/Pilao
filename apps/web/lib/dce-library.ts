@@ -2,6 +2,7 @@
 
 import { formatDateTimeShort } from "./format";
 import type {
+  AdminDceDeskKey,
   AdminDceFile,
   AdminDceFileKind,
   AdminDceLibrary,
@@ -28,6 +29,18 @@ export const RANKS: { value: AdminDceRank; label: string }[] = [
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n > 1 ? many : one}`;
+
+/** The Windows program (ADR-105): always its last version. */
+export const DESK_PROGRAM_URL =
+  "https://github.com/ziaraai/pilao/releases/download/pilao-dce/Pilao-DCE.exe";
+
+export function deskKeyLine(key: AdminDceDeskKey): string {
+  if (!key.created_at) return "Aucune clé pour le moment.";
+  const used = key.used_at
+    ? `Utilisée pour la dernière fois le ${formatDateTimeShort(key.used_at)}.`
+    : "Pas encore utilisée.";
+  return `Clé créée le ${formatDateTimeShort(key.created_at)}. ${used}`;
+}
 
 /** Why a notice is where it is in the list. */
 export function reasonOf(n: AdminDceNotice): string | null {

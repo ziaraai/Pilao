@@ -42,6 +42,7 @@ AWS_CODE = """<h1>RETRAIT DE DOSSIER DE CONSULTATION DES ENTREPRISES</h1>{wrong}
 <input type="submit" name="identifie" value="RETRAIT IDENTIFIE"></form>"""
 
 F = "/mpiaws/index.cfm?fuseaction=dce.fichier&id="
+AVIS = "/mpiaws/index.cfm?fuseaction=dce.avertissement"
 AFTER = {
     # three files, one under a wrong name, and links that must stay untouched
     1: f"""<table><tr><td><a href="{F}rc">RC.pdf</a></td></tr>
@@ -62,6 +63,13 @@ AFTER = {
 <label><input type="checkbox" name="lot" value="1">Lot 1</label>
 <label><input type="checkbox" name="lot" value="2">Lot 2</label>
 <input type="submit" value="Valider"></form>""",
+    # one does not come, and there are more files on the next page
+    8: f"""<a href="{F}rc">RC.pdf</a> <a href="{F}expired">CCTP.pdf</a>
+<a href="/mpiaws/index.cfm?fuseaction=dce.liste">Page suivante</a>""",
+    # what a page of the site may list of other contracts
+    9: f"""<a href="{AVIS}&IDM=77">DCE</a> <a href="{F}rc&IDM=77">Télécharger</a>""",
+    # an empty file in place of the DCE
+    10: "",
     # the ZIP of everything fails, the files are there
     6: f"""<a href="{F}expired">Tout télécharger (ZIP)</a><a href="{F}rc">RC.pdf</a>""",
 }
@@ -137,6 +145,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._file("DCE.zip", dce_zip())
             else:
                 self._page("<h1>Session expirée</h1>")
+        elif parts.path == "/home":  # the site's search, with a file that is not ours
+            self._page(f"""<a href="{F}rc&IDM=77">Télécharger</a>
+<a href="/mpiaws/index.cfm?fuseaction=dematEnt.login&type=DCE&IDM=1">Nettoyage</a>""")
         elif parts.path == "/emp":
             self._page(EMP, strict=False)
         elif parts.path == "/other":
@@ -158,6 +169,8 @@ class Handler(BaseHTTPRequestHandler):
         n = parse_qs(parts.query).get("IDM", ["1"])[0]
         if parts.path == "/dce/captcha":
             self._file("DCE_1.zip", dce_zip())
+        elif form.get("captchaVal", "").upper() == CODE and n == "10":
+            self._file("DCE.zip", b"")
         elif form.get("captchaVal", "").upper() == CODE:
             self._page(AFTER[int(n)])
         else:

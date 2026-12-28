@@ -40,9 +40,14 @@ class Person:
 
 
 async def run(
-    browser: Browser, tmp_path: Path, url: str, platform: str = "aws", countdown: float = 0.05
+    browser: Browser,
+    tmp_path: Path,
+    url: str,
+    platform: str = "aws",
+    countdown: float = 0.05,
+    home_only: bool = False,
 ) -> tuple[Visit, Person, asyncio.Task[str]]:
-    notice = Notice.read(a_notice(page_url=url, platform=platform))
+    notice = Notice.read(a_notice(page_url=url, platform=platform, home_only=home_only))
     parcel = Parcel.open(tmp_path / "Pilao DCE", notice)
     visit = Visit(
         browser,
@@ -146,6 +151,78 @@ async def test_a_file_that_does_not_come_waits_for_the_person(
     assert visit.stage == "asks" and len(site.asked) == asked  # it does not try for ever
     await person.says("draft")
     assert await done(task) == "draft"
+
+
+async def test_what_did_not_come_is_not_forgotten_on_the_next_page(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(8))
+    await person.types_the_code()
+    await person.until("asks")
+    await person.page.click("text=Page suivante")
+    async with asyncio.timeout(15):
+        while len(names(visit)) < 3:
+            await asyncio.sleep(0.02)
+    said = await person.until("asks")
+    await asyncio.sleep(0.6)
+    assert not task.done()  # never « complete » by itself
+    assert "CCTP.pdf" in said["text"] and said["buttons"][0] == "draft"
+    await person.says("later")
+    await done(task)
+
+
+async def test_another_contract_of_the_site_is_never_touched(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(9))
+    await person.types_the_code()
+    await person.until("asks")
+    await person.says("take")
+    await asyncio.sleep(0.6)
+    assert names(visit) == [] and not [p for p in site.asked if "IDM=77" in p]
+    await person.says("later")
+    await done(task)
+
+
+async def test_the_person_finds_the_consultation_then_it_goes_on_alone(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    """The notice only gives the site's home page."""
+    url = f"{site.url}/home"
+    visit, person, task = await run(browser, tmp_path, url, home_only=True)
+    said = await person.until("asks")
+    assert "Cherchez la consultation" in said["text"]
+    assert not [p for p in site.asked if "dce.fichier" in p]  # nothing taken on a home page
+    await person.page.click("text=Nettoyage")
+    await person.types_the_code()
+    assert await done(task) == "complete"
+    assert len(names(visit)) == 3
+
+
+async def test_an_empty_answer_is_not_a_dce(browser: Browser, site: Site, tmp_path: Path) -> None:
+    """With a file kept from an earlier try: that one alone is not the whole DCE."""
+    visit, person, task = await run(browser, tmp_path, site.aws(10))
+    (visit.parcel.folder / "RC.pdf").write_bytes(b"%PDF-1.4 before")
+    await person.types_the_code()
+    said = await person.until("asks")
+    assert said["buttons"][0] == "draft"
+    await asyncio.sleep(0.3)
+    assert not task.done()
+    await person.says("later")
+    await done(task)
+
+
+async def test_a_file_robots_txt_forbids_is_left_to_the_person(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    site.robots = "User-agent: *\nDisallow: /download"
+    visit, person, task = await run(browser, tmp_path, f"{site.url}/other", "other")
+    await person.until("guide")
+    await person.says("take")
+    await asyncio.sleep(1)
+    assert names(visit) == [] and not [p for p in site.asked if "/download" in p]
+    await person.says("later")
+    await done(task)
 
 
 async def test_what_the_person_downloads_is_taken_when_nothing_is_recognised(

@@ -156,3 +156,19 @@ def test_only_a_secure_address() -> None:
     with pytest.raises(ValueError):
         Pilao("http://app.pilao.pro/api", KEY)
     Pilao("http://localhost:8000", KEY)
+
+
+async def test_a_server_error_is_said_and_never_blocks_the_next_dce(
+    server: FakePilao, tmp_path: Path
+) -> None:
+    server.broken = ID
+    outbox = Outbox(tmp_path, pilao(server))
+    outbox.add(parcel(tmp_path, RC=b"%PDF rc"))
+    second = Parcel.open(tmp_path, Notice.read(a_notice(2)))
+    (second.folder / "CCTP.pdf").write_bytes(b"%PDF cctp")
+    second.close(complete=True)
+    outbox.add(second)
+    await emptied(outbox)
+    first = outbox.parcels[0]
+    assert first.state == "refused" and "500" in (first.problem or "")
+    assert second.state == "given"

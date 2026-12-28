@@ -51,6 +51,8 @@ pilao/
 │       │   └── workers/     run.py (les ouvriers), jobs.py, queue.py, cron.py
 │       ├── alembic/
 │       └── tests/           unit/, api/, ai/ (cas de test des prompts), fixtures/
+├── tools/
+│   └── dce-desk/                        # « Pilao DCE », le programme pour Windows des sites à captcha (ADR-105)
 ├── infra/
 │   ├── docker-compose.yml               # postgres(pgvector), redis, minio
 │   └── deploy/                          # à définir (Scaleway / OVHcloud)

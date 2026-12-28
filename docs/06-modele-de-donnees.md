@@ -36,7 +36,9 @@ platform_admins (
   totp_last_step bigint,             -- dernier pas de temps accepté : un code ne sert qu'une fois
   recovery_codes jsonb default '[]', -- empreintes SHA-256 des codes de secours restants
   setup_token_hash char(64) unique, setup_expires_at timestamptz,   -- lien d'activation, 30 min
-  last_login_at timestamptz, disabled_at timestamptz
+  last_login_at timestamptz, disabled_at timestamptz,
+  desk_key_hash char(64) unique,     -- la clé du programme Windows « Pilao DCE » (ADR-105, migration 0071), jamais la clé
+  desk_key_created_at timestamptz, desk_key_used_at timestamptz
 )
 platform_admin_sessions ( id, admin_id -> platform_admins cascade, token_hash char(64) unique,
                           expires_at, revoked_at, user_agent, ip inet )         -- 12 h

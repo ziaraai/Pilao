@@ -4786,6 +4786,56 @@ function fakeMicrophone() {
   if (wide > 0) throw new Error(`« Tous les DCE » is ${wide} px too wide`);
   await admin.keyboard.press("Escape");
   await admin.setViewportSize({ width: 1280, height: 900 });
+  // ADR-105: the Windows program, with the key of this page. The sites are stand-ins, a script
+  // types the code in place of the person; the list, the files and « DCE complet » are real
+  const school = `Nettoyage du lycée ${n}`;
+  fs.writeFileSync(
+    `${S}/annonces-programme.json`,
+    JSON.stringify([
+      forAll(31, school, 6, `${byHand}31`),
+      forAll(32, `${school}, vitrerie`, 7, `${byHand}32`),
+    ]),
+  );
+  execFileSync(
+    PY,
+    ["-m", "app.cli", "load-tenders", `${S}/annonces-programme.json`],
+    { cwd: `${__dirname}/../../api` },
+  );
+  await admin.reload();
+  const program = admin.getByRole("region", { name: "Programme pour Windows" });
+  await program.getByText("Aucune clé pour le moment.").waitFor();
+  await program.getByRole("button", { name: "Créer la clé" }).click();
+  const deskKey = (
+    await program.getByTestId("dce-desk-key").innerText()
+  ).trim();
+  await program.screenshot({ path: `${S}/admin-dce-programme.png` });
+  const DESK = `${__dirname}/../../../tools/dce-desk`;
+  const sent = execFileSync(
+    `${DESK}/.venv/bin/python`,
+    ["-m", "tests.against_pilao", "http://localhost:8000", school],
+    {
+      cwd: DESK,
+      env: { ...process.env, PILAO_DCE_KEY: deskKey },
+      timeout: 90000,
+    },
+  ).toString();
+  if ((sent.match(/^given · /gm) ?? []).length !== 2)
+    throw new Error(`the Windows program: ${sent}`);
+  await admin.reload();
+  await program.getByText(/Utilisée pour la dernière fois/).waitFor();
+  await keptDce.getByText(school, { exact: true }).waitFor();
+  await keptDce.getByText(`${school}, vitrerie`, { exact: true }).waitFor();
+  await program.getByRole("button", { name: "Fermer la clé" }).click();
+  await admin
+    .getByRole("dialog")
+    .getByRole("button", { name: "Fermer la clé" })
+    .click();
+  await program.getByText("Aucune clé pour le moment.").waitFor();
+  const shut = await fetch("http://localhost:8000/dce-desk", {
+    headers: { Authorization: `Bearer ${deskKey}` },
+  });
+  if (shut.status !== 401) throw new Error(`a closed key: ${shut.status}`);
+  step("the Windows program: key, two notices taken and given, key closed");
   // the client: the DCE is in the dossier, its analysis waits for a click
   current = page;
   await page.goto(`${nurseryBid}?onglet=dce`);

@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import re
 import secrets
 import time
 from collections.abc import Callable
@@ -16,6 +17,7 @@ from dataclasses import dataclass
 from importlib.resources import files as resources
 from pathlib import Path
 from typing import Any, Literal, NoReturn
+from urllib.parse import urljoin
 
 from playwright.async_api import Download, Error
 
@@ -30,6 +32,7 @@ logger = logging.getLogger("pilao_dce")
 SCAN = (resources("pilao_dce") / "scan.js").read_text("utf-8")
 BAR = (resources("pilao_dce") / "bar.js").read_text("utf-8")
 
+_NUMBER = re.compile(r"[?&]IDM=(\w+)", re.IGNORECASE)  # the consultation, in AWS's addresses
 KNOWN = ("aws", "e_marchespublics")  # the sites whose way to the code we know
 TICK = 0.15
 HOPS = 8  # pages between the code and the files, and back
@@ -101,9 +104,11 @@ class Visit:
         self._hashes: dict[tuple[int, str], str] = {}
         self._clicks = False  # the site lets a program click
         self._went: set[str] = set()  # documents where the way was taken
-        self._focused: set[str] = set()
+        self._coded: set[str] = set()  # documents where the code was asked
         self._tried: set[int] = set()  # pages where the files were looked for
         self._code_seen = False
+        self._handled = 0  # the arrivals already counted
+        self._number = _number(notice.url or "")
         self._why = ""
 
     # ---------- the notice ------------------------------------------------------------------
@@ -167,18 +172,24 @@ class Visit:
             if self._busy():
                 self._say_taking()
                 continue
-            if self._arrivals:  # the site sent the files as soon as the code was typed
-                return bool(self.parcel.files())
+            if fresh := self._arrivals[self._handled :]:  # sent as soon as the code was typed
+                self._handled = len(self._arrivals)
+                if not all(task.result() for task in fresh):
+                    self.missed.append("le fichier envoyé par le site")
+                return not self._missing()
             look = await self._look()
             if look is None:
                 continue
+            if self._elsewhere(look):
+                return False
             if look.way and look.doc not in self._went:
                 await self._take_the_way(look)
                 since = time.monotonic()
             elif look.code:
                 self._code_seen, since = True, time.monotonic()
-                if look.field and look.doc not in self._focused:
-                    self._focused.add(look.doc)
+                asked = look.doc in self._coded
+                self._coded.add(look.doc)
+                if look.field and not asked:
                     await self._quietly(
                         self._browser.page.focus('[data-pilao="code"]', timeout=1000)
                     )
@@ -197,6 +208,7 @@ class Visit:
         page of AWS has a code too, for those who sign in: not the one to type."""
         assert look.way is not None
         self._went.add(look.doc)
+        self._number = _number(look.url) or self._number
         page = self._browser.page
         try:
             if look.way["tab"]:
@@ -219,39 +231,44 @@ class Visit:
         self._say("opening", "Pilao cherche les fichiers…")
         self._tried.add(look.content)
         until = time.monotonic() + self._patience
-        while not (chosen := choose(look.elements, look.url)):
+        while not (chosen := choose(self._ours(look), look.url)):
             if time.monotonic() > until:
                 await self._keep_the_page()
                 return False
             await self._tick()
             look = await self._look() or look
             self._tried.add(look.content)
-        missed = await self._take_each(chosen)
-        if missed is None:
+        missed, moved = await self._take_each(chosen)
+        if missed and len(chosen) == 1 and (rest := separate(self._ours(look), look.url)):
+            chosen = [*chosen, *rest]
+            missed, moved = await self._take_each(rest)
+        again = {e.label for e in chosen}
+        self.missed = [*(m for m in self.missed if m not in again), *missed]
+        self._handled = len(self._arrivals)
+        if moved:
             return None
-        if missed and len(chosen) == 1 and (rest := separate(look.elements, look.url)):
-            missed = await self._take_each(rest)
-            if missed is None:
-                return None
-        self.missed = missed
-        return not missed and bool(self.parcel.files())
+        return not self._missing() and bool(self.parcel.files())
 
-    async def _take_each(self, chosen: list[Element]) -> list[str] | None:
-        missed = []
+    async def _take_each(self, chosen: list[Element]) -> tuple[list[str], bool]:
+        """What did not come, and whether a click led to another page with files."""
+        missed: list[str] = []
         for n, element in enumerate(chosen, 1):
             self._say("taking", f"Pilao télécharge les fichiers : {n} sur {len(chosen)}…")
             came = await self._take(element)
             if came is None:
-                return None
+                return missed + [e.label for e in chosen[n:]], True
             if not came:
                 missed.append(element.label)
-        return missed
+        return missed, False
 
     async def _take(self, wanted: Element) -> bool | None:
         """One click, as a person would. None: another page with files came instead."""
         look = await self._look_until_there()
         found = next((e for e in look.elements if _same(e, wanted)), None) if look else None
         if look is None or found is None:
+            return False
+        target = urljoin(look.url, found.href)
+        if target.startswith("http") and not await self._robots.allow(target):
             return False
         page, before = self._browser.page, len(self._arrivals)
         self._browser.popups.clear()
@@ -270,7 +287,7 @@ class Visit:
                 return False
             now = await self._look()
             if now and now.doc != look.doc:
-                if now.code or now.way or choose(now.elements, now.url):
+                if now.code or now.way or choose(self._ours(now), now.url):
                     return None
                 await self._quietly(page.go_back(wait_until="domcontentloaded", timeout=15_000))
                 return False
@@ -332,6 +349,21 @@ class Visit:
         self._hashes[same] = path.name
         return True
 
+    def _missing(self) -> list[str]:
+        """What did not come, less what the person has taken since."""
+        there = {path.name.casefold() for path in self.parcel.files()}
+        return [m for m in self.missed if m.casefold() not in there]
+
+    def _elsewhere(self, look: Look) -> bool:
+        """The page of another consultation of the site."""
+        there = _number(look.url)
+        return None not in (there, self._number) and there != self._number
+
+    def _ours(self, look: Look) -> list[Element]:
+        """What the page gives, less what belongs to another consultation (a search page)."""
+        mine = (None, self._number)
+        return [e for e in look.elements if _number(urljoin(look.url, e.href)) in mine]
+
     def _know_the_folder(self) -> None:
         for path in self.parcel.files():
             self._hashes[_fingerprint(path)] = path.name
@@ -362,10 +394,15 @@ class Visit:
     async def _more(self) -> bool:
         """The person went on (chose the lots…): this page has the code, or files."""
         look = await self._look()
-        if look is None or look.content in self._tried or len(self._tried) > HOPS:
+        if look is None or self._elsewhere(look) or len(self._tried) > HOPS:
             return False
-        new_code = look.code and look.doc not in self._focused
-        return new_code or bool(choose(look.elements, look.url))
+        if look.way and look.doc not in self._went:
+            return True
+        if look.code:
+            return look.doc not in self._coded
+        if look.content in self._tried or not (self._code_seen or self._went):
+            return False
+        return bool(choose(self._ours(look), look.url))
 
     async def _ask(self, alone: bool) -> None:
         """Until the person decides. ``alone``: the program goes on when there is more."""
@@ -377,15 +414,18 @@ class Visit:
                 look = await self._look_until_there()
                 if look is not None:
                     self._why = ""
+                    if self.notice.home_only:  # the person says it is this one
+                        self._number = _number(look.url) or self._number
                     await self._take_all(look)
                     if not self.parcel.files():
-                        self._why = "Aucun fichier reconnu sur cette page."
+                        self._why = "Aucun fichier pris sur cette page."
             else:
                 more = ["take"] if self._clicks else []
                 if alone and await self._more():
+                    self._handled = len(self._arrivals)
                     return
                 if count:
-                    sure = ("draft", "complete") if self.missed else ("complete", "draft")
+                    sure = ("draft", "complete") if self._missing() else ("complete", "draft")
                     self._say("asks", self._summary(count), *sure, *more)
                 else:
                     known = self._clicks and self.notice.platform in KNOWN
@@ -393,8 +433,8 @@ class Visit:
             await self._tick()
 
     def _summary(self, count: int) -> str:
-        if self.missed:
-            return f"{_count(count)}. Pas venu : {', '.join(self.missed)}. Cliquez dessus."
+        if missing := self._missing():
+            return f"{_count(count)}. Pas venu : {', '.join(missing)}. Cliquez dessus."
         return f"{_count(count)}. Il en manque ? Cliquez dessus, Pilao les garde."
 
     def _advice(self) -> str:
@@ -402,6 +442,8 @@ class Visit:
             first = self._why
         elif not self._clicks:
             first = "Ce site refuse les programmes : cliquez vous-même."
+        elif self.notice.home_only and not self._code_seen:
+            first = "Cherchez la consultation et ouvrez-la."
         elif self.notice.platform in KNOWN:
             first = "Rien à prendre sur cette page. Choisissez les lots si le site le demande."
         else:
@@ -468,6 +510,11 @@ class Visit:
     async def _quietly(self, act: Any) -> None:
         with contextlib.suppress(Error):
             await act
+
+
+def _number(address: str) -> str | None:
+    found = _NUMBER.search(address)
+    return found[1] if found else None
 
 
 def _same(a: Element, b: Element) -> bool:

@@ -75,6 +75,9 @@ describe("administration", () => {
     expect(auditLabel("organization_suspended")).toBe("Entreprise suspendue");
     expect(auditLabel("user_removed")).toBe("Utilisateur retiré");
     expect(auditLabel("login_failed")).toBe("Connexion refusée");
+    expect(auditLabel("dce_desk_key_created")).toBe(
+      "Clé du programme des DCE créée",
+    );
     expect(auditLabel("something_new")).toBe("something_new");
     expect(auditLabel("module_enabled")).toBe("Module activé");
     expect(auditLabel("module_disabled")).toBe("Module désactivé");

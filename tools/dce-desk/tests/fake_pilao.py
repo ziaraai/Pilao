@@ -22,6 +22,7 @@ class FakePilao:
         self.refuse: str | None = None  # a file name the antivirus refuses
         self.checks = 0  # how many times the DCE still answers « being checked »
         self.cuts = 0  # how many of the next requests are lost
+        self.broken: str | None = None  # a notice whose « DCE complet » fails, always
         self.parts = 0
         self.asked: list[str] = []
 
@@ -74,6 +75,8 @@ class FakePilao:
             there = sorted(self.uploads[key]["parts"])
             return httpx.Response(201, json={"id": key, "part_bytes": PART, "received": there})
         if m := re.fullmatch(r"/dce-desk/([^/]+)/finish", path):
+            if m[1] == self.broken:
+                return httpx.Response(500, text="Internal Server Error")
             if not self.files.get(m[1]):
                 return self._refusal(409, "no_file", "Déposez d'abord les fichiers du DCE.")
             self.finished.append(m[1])

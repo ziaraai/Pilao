@@ -1,0 +1,62 @@
+# « Pilao DCE », the Windows program for the sites with a code (ADR-105): tested on a real
+# Windows with its own Edge, packed into one .exe that is tried too, then given to the
+# administration's download button when it comes from the default branch.
+name: Pilao DCE (Windows)
+on:
+  push:
+    paths: ["tools/dce-desk/**", ".github/workflows/dce-desk.yml"]
+  workflow_dispatch:
+concurrency:
+  group: dce-desk-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  program:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { working-directory: tools/dce-desk, shell: pwsh } }
+    env: { PYTHONUTF8: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run --frozen ruff check .
+      - run: uv run --frozen black --check .
+      - run: uv run --frozen mypy
+      - name: Tests, with this PC's Edge
+        run: uv run --frozen pytest -q -n 2
+      - name: One .exe
+        run: uv run --frozen pyinstaller --noconfirm Pilao-DCE.spec
+      - name: The .exe opens its window
+        run: |
+          $done = Start-Process dist/Pilao-DCE.exe -ArgumentList "--essai" -PassThru
+          if (-not $done.WaitForExit(180000)) { $done.Kill(); throw "The program does not close" }
+          Get-Content "$env:LOCALAPPDATA/Pilao DCE/journal.txt"
+          Get-Content "$env:LOCALAPPDATA/Pilao DCE/essai.txt"
+          if ($done.ExitCode -ne 0) { throw "Exit code $($done.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pilao-DCE
+          path: tools/dce-desk/dist/Pilao-DCE.exe
+          if-no-files-found: error
+          retention-days: 14
+  release:
+    needs: program
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Pilao-DCE }
+      - name: The file behind « Télécharger le programme »
+        run: |
+          gh release view pilao-dce > /dev/null 2>&1 || gh release create pilao-dce \
+            --target "$GITHUB_SHA" --latest=false --title "Pilao DCE (Windows)" \
+            --notes "Le programme pour Windows de l'administration de Pilao. Toujours la dernière version."
+          gh release upload pilao-dce Pilao-DCE.exe --clobber

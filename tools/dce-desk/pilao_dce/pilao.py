@@ -95,7 +95,8 @@ class Pilao:
         self.on_wait = on_wait  # True: no connection, we try again; False: it is back
 
     async def _ask(self, method: str, path: str, **sent: Any) -> httpx.Response:
-        """Until Pilao answers: a cut or a restart of the server only takes time."""
+        """Until Pilao answers: a cut or a restart of the server only takes time. An error of its
+        own (500) that comes back every time is said, the next DCE must not wait for it."""
         tries = 0
         while True:
             try:
@@ -108,7 +109,8 @@ class Pilao:
                 )
             except httpx.TransportError:
                 res = None
-            if res is not None and res.status_code < 500 and res.status_code != 429:
+            broken = res is not None and res.status_code == 500 and tries >= len(self._pauses)
+            if res is not None and ((res.status_code < 500 and res.status_code != 429) or broken):
                 if tries:
                     self.on_wait(False)
                 break

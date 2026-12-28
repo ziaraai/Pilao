@@ -119,6 +119,7 @@ Reste à faire :
 - [x] P4-24 Commenter l'analyse : un point relu par l'IA et corrigé sur place, annuler, garder sa version, toute l'analyse relancée avec le commentaire (US-3.2 bis, ADR-068)
 - [x] P4-25 Les commentaires repris à chaque nouvelle analyse : corrections remises par Pilao, réponse à chaque commentaire, « Noter pour plus tard », DCE qui change, dernier commentaire qui l'emporte (US-3.2 bis, ADR-074)
 - [x] P4-26 Le dossier suit le DCE et les commentaires : date limite reportée appliquée avec sa page et reprise en un clic, acheteur et objet, mémoire rédigé avec les commentaires, dossiers déjà analysés corrigés (US-3.2 ter, ADR-075)
+- [x] P4-27 « Pilao DCE », le programme pour Windows des sites à captcha : la personne tape le code, le programme prend les fichiers et les envoie (US-6.28, ADR-105). Reste : le premier essai sur les vrais sites, page d'AWS après le code et captcha d'e-marchespublics
 
 ## Module CRM (ADR-058)
 

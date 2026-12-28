@@ -10,6 +10,7 @@ import {
   OtherNotices,
   RobotCard,
 } from "@/components/admin/dce-library";
+import { DceDeskCard } from "@/components/admin/dce-desk-card";
 import { UploadsElsewhere } from "@/components/admin/dce-files";
 import { AdminTitle, Loaded, Tile } from "@/components/admin/ui";
 import { Alert, Loading } from "@/components/ui";
@@ -208,6 +209,7 @@ function DceLibrary() {
                   );
                 }}
               />
+              <DceDeskCard />
               <Collected
                 d={d}
                 busy={act.busy}
