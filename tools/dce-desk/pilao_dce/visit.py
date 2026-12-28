@@ -1,0 +1,479 @@
+"""One notice, from its page to its files.
+
+The program goes alone as far as the code, waits while the person types it, then takes every file.
+It never reads, fills or passes a captcha. Where it is not sure, it says so and lets the person
+click: everything they download is kept too.
+"""
+
+import asyncio
+import contextlib
+import hashlib
+import logging
+import secrets
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from importlib.resources import files as resources
+from pathlib import Path
+from typing import Any, Literal, NoReturn
+
+from playwright.async_api import Download, Error
+
+from pilao_dce.browser import Browser
+from pilao_dce.files import free_path, is_web_page, real_name, safe_name
+from pilao_dce.links import Element, choose, separate
+from pilao_dce.outbox import Parcel
+from pilao_dce.pilao import Notice
+from pilao_dce.robots import Robots
+
+logger = logging.getLogger("pilao_dce")
+SCAN = (resources("pilao_dce") / "scan.js").read_text("utf-8")
+BAR = (resources("pilao_dce") / "bar.js").read_text("utf-8")
+
+KNOWN = ("aws", "e_marchespublics")  # the sites whose way to the code we know
+TICK = 0.15
+HOPS = 8  # pages between the code and the files, and back
+
+Stage = Literal["opening", "guide", "code", "taking", "asks", "leaving"]
+LABELS = {
+    "complete": "C'est complet",
+    "draft": "Garder en brouillon",
+    "take": "Prendre les fichiers de cette page",
+    "wait": "Attendre",
+    "next": "Suivante",
+    "later": "Plus tard",
+    "skip": "Mettre de côté",
+    "stop": "Arrêter",
+}
+TONES = {"code": "code", "asks": "asks", "guide": "asks"}
+
+
+class Left(Exception):
+    """The person decided: « complete », « draft », « later », « skip », « stop »."""
+
+    def __init__(self, action: str) -> None:
+        self.action = action
+
+
+@dataclass(frozen=True)
+class Look:
+    doc: str
+    url: str
+    code: bool
+    field: bool
+    way: dict[str, bool] | None
+    elements: list[Element]
+
+    @property
+    def content(self) -> int:
+        """The same page loaded again (back from a dead link) is not a new one."""
+        return hash((self.url, *((e.tag, e.text, e.href) for e in self.elements)))
+
+
+def _count(n: int) -> str:
+    return "1 fichier pris" if n == 1 else f"{n} fichiers pris"
+
+
+class Visit:
+    def __init__(
+        self,
+        browser: Browser,
+        robots: Robots,
+        notice: Notice,
+        parcel: Parcel,
+        place: str = "",
+        countdown: float = 5,
+        patience: float = 3,  # a page that fills in after it opened
+        start_patience: float = 60,  # a ZIP the site prepares before it sends it
+        changed: Callable[[], None] = lambda: None,
+    ) -> None:
+        self._browser, self._robots = browser, robots
+        self.notice, self.parcel = notice, parcel
+        self._place, self._countdown, self._patience = place, countdown, patience
+        self._start_patience = start_patience
+        self._changed = changed
+        self.stage: Stage = "opening"
+        self.said: dict[str, Any] = {}
+        self.missed: list[str] = []  # files seen that did not come
+        self._token = secrets.token_hex(16)
+        self._action: str | None = None
+        self._arrivals: list[asyncio.Task[bool]] = []
+        self._hashes: dict[tuple[int, str], str] = {}
+        self._clicks = False  # the site lets a program click
+        self._went: set[str] = set()  # documents where the way was taken
+        self._focused: set[str] = set()
+        self._tried: set[int] = set()  # pages where the files were looked for
+        self._code_seen = False
+        self._why = ""
+
+    # ---------- the notice ------------------------------------------------------------------
+
+    async def run(self) -> str:
+        self._browser.on_download = self._arrived
+        self._browser.on_button = self._pressed
+        self._browser.popups.clear()
+        action = "stop"
+        try:
+            await self._through()
+        except Left as left:
+            action = left.action
+        finally:
+            self._browser.on_download = lambda download: None
+            self._browser.on_button = lambda token, action: None
+        if action in ("complete", "draft"):
+            await asyncio.gather(*self._arrivals, return_exceptions=True)
+        else:
+            for task in self._arrivals:
+                task.cancel()
+            await asyncio.gather(*self._arrivals, return_exceptions=True)
+        for rest in self.parcel.folder.glob("_*.part"):
+            rest.unlink(missing_ok=True)
+        return action
+
+    async def _through(self) -> NoReturn:
+        await asyncio.to_thread(self._know_the_folder)
+        await self._open()
+        alone = self._clicks and self.notice.platform in KNOWN
+        while True:  # until the person leaves the notice, or every file came
+            if alone and await self._to_the_files():
+                await self._leave()
+            await self._ask(alone)
+
+    async def _open(self) -> None:
+        self._say("opening", "Ouverture de la page…")
+        if self._browser.page.is_closed():
+            await self._browser.new_page()
+        page = self._browser.page
+        await page.bring_to_front()
+        url = self.notice.url
+        if url is None:
+            self._why = "Cette annonce ne donne aucun lien : cherchez la consultation."
+            await page.goto("about:blank")
+            return
+        self._clicks = await self._robots.allow(url)
+        try:
+            await page.goto(url, wait_until="domcontentloaded", timeout=45_000)
+        except Error as no:
+            if "Download is starting" not in no.message:
+                logger.info("no page: %s", no.message.splitlines()[0])
+                self._why = "Le site ne répond pas."
+                self._clicks = False
+
+    async def _to_the_files(self) -> bool:
+        """True: every file came. False: the person has to look."""
+        since = time.monotonic()
+        while True:
+            await self._tick()
+            if self._busy():
+                self._say_taking()
+                continue
+            if self._arrivals:  # the site sent the files as soon as the code was typed
+                return bool(self.parcel.files())
+            look = await self._look()
+            if look is None:
+                continue
+            if look.way and look.doc not in self._went:
+                await self._take_the_way(look)
+                since = time.monotonic()
+            elif look.code:
+                self._code_seen, since = True, time.monotonic()
+                if look.field and look.doc not in self._focused:
+                    self._focused.add(look.doc)
+                    await self._quietly(
+                        self._browser.page.focus('[data-pilao="code"]', timeout=1000)
+                    )
+                self._say("code", "Tapez le code de l'image, puis validez. Pilao prend la suite.")
+            elif look.content in self._tried or not (self._code_seen or self._went):
+                if time.monotonic() - since > self._patience:
+                    return False
+            else:
+                came = await self._take_all(look)
+                if came is not None or len(self._tried) > HOPS:
+                    return bool(came)
+                since = time.monotonic()
+
+    async def _take_the_way(self, look: Look) -> None:
+        """« retirer le DCE en mode anonyme », then the page or the box with the code. The first
+        page of AWS has a code too, for those who sign in: not the one to type."""
+        assert look.way is not None
+        self._went.add(look.doc)
+        page = self._browser.page
+        try:
+            if look.way["tab"]:
+                await page.click('[data-pilao="tab"]', timeout=5000)
+            await page.click('[data-pilao="way"]', timeout=5000)
+        except Error:
+            return
+        away = look.way["away"]
+        until = time.monotonic() + self._patience * (3 if away else 0.5)
+        while time.monotonic() < until and not self._arrivals:
+            await self._tick()
+            now = await self._look()
+            if now and (now.doc != look.doc or (now.code and not away)):
+                return
+
+    # ---------- the files -------------------------------------------------------------------
+
+    async def _take_all(self, look: Look) -> bool | None:
+        """Every file of this page. None: a click led to another page that has some."""
+        self._say("opening", "Pilao cherche les fichiers…")
+        self._tried.add(look.content)
+        until = time.monotonic() + self._patience
+        while not (chosen := choose(look.elements, look.url)):
+            if time.monotonic() > until:
+                await self._keep_the_page()
+                return False
+            await self._tick()
+            look = await self._look() or look
+            self._tried.add(look.content)
+        missed = await self._take_each(chosen)
+        if missed is None:
+            return None
+        if missed and len(chosen) == 1 and (rest := separate(look.elements, look.url)):
+            missed = await self._take_each(rest)
+            if missed is None:
+                return None
+        self.missed = missed
+        return not missed and bool(self.parcel.files())
+
+    async def _take_each(self, chosen: list[Element]) -> list[str] | None:
+        missed = []
+        for n, element in enumerate(chosen, 1):
+            self._say("taking", f"Pilao télécharge les fichiers : {n} sur {len(chosen)}…")
+            came = await self._take(element)
+            if came is None:
+                return None
+            if not came:
+                missed.append(element.label)
+        return missed
+
+    async def _take(self, wanted: Element) -> bool | None:
+        """One click, as a person would. None: another page with files came instead."""
+        look = await self._look_until_there()
+        found = next((e for e in look.elements if _same(e, wanted)), None) if look else None
+        if look is None or found is None:
+            return False
+        page, before = self._browser.page, len(self._arrivals)
+        self._browser.popups.clear()
+        try:
+            await page.click(f'[data-pilao="{found.n}"]', timeout=8000, no_wait_after=True)
+        except Error:
+            return False
+        until = time.monotonic() + self._start_patience
+        while time.monotonic() < until:
+            await self._tick()
+            if len(self._arrivals) > before:
+                while not self._arrivals[before].done():
+                    await self._tick()
+                return self._arrivals[before].result()
+            if await self._popup_is_a_page():
+                return False
+            now = await self._look()
+            if now and now.doc != look.doc:
+                if now.code or now.way or choose(now.elements, now.url):
+                    return None
+                await self._quietly(page.go_back(wait_until="domcontentloaded", timeout=15_000))
+                return False
+        return False
+
+    async def _look_until_there(self) -> Look | None:
+        until = time.monotonic() + self._patience
+        while time.monotonic() < until:
+            if look := await self._look():
+                return look
+            await self._tick()
+        return None
+
+    async def _popup_is_a_page(self) -> bool:
+        """A link opened a tab that shows a page, not a file: closed."""
+        for popup in list(self._browser.popups):
+            if popup.is_closed():
+                self._browser.popups.remove(popup)
+                continue
+            try:
+                shown = popup.url != "about:blank" and await popup.evaluate(
+                    "document.readyState === 'complete' && !!document.body?.innerText.trim()"
+                )
+            except Error:
+                continue
+            if shown:
+                self._browser.popups.remove(popup)
+                await self._quietly(popup.close())
+                return True
+        return False
+
+    def _arrived(self, download: Download) -> None:
+        self._arrivals.append(asyncio.create_task(self._keep(download)))
+
+    async def _keep(self, download: Download) -> bool:
+        """Into the notice's folder, under its real name, once."""
+        folder = self.parcel.folder
+        raw = folder / f"_{secrets.token_hex(6)}.part"
+        try:
+            await download.save_as(raw)
+        except Error as no:
+            logger.info("download failed: %s", no.message.splitlines()[0])
+            return False
+        name = safe_name(download.suggested_filename)
+        kept = await asyncio.to_thread(self._put_away, raw, name)
+        self._changed()
+        return kept
+
+    def _put_away(self, raw: Path, name: str) -> bool:
+        if not raw.stat().st_size or is_web_page(name, raw):
+            raw.unlink()
+            return False
+        same = _fingerprint(raw)
+        if same in self._hashes:  # clicked twice, or taken the last time
+            raw.unlink()
+            return True
+        path = free_path(self.parcel.folder, real_name(name, raw))
+        raw.replace(path)
+        self._hashes[same] = path.name
+        return True
+
+    def _know_the_folder(self) -> None:
+        for path in self.parcel.files():
+            self._hashes[_fingerprint(path)] = path.name
+
+    async def _keep_the_page(self) -> None:
+        """Nothing recognised: the page is kept beside the files, to correct the rules."""
+        try:
+            html = await self._browser.page.content()
+        except Error:
+            return
+        (self.parcel.folder / "_page.html").write_text(html, "utf-8")
+
+    # ---------- the person ------------------------------------------------------------------
+
+    async def _leave(self) -> None:
+        """Every file is there: the next notice, unless the person stops it."""
+        end, there = time.monotonic() + self._countdown, len(self._arrivals)
+        while (left := end - time.monotonic()) > 0:
+            if len(self._arrivals) != there or self._busy():
+                end, there = time.monotonic() + self._countdown, len(self._arrivals)
+            text = f"{_count(len(self.parcel.files()))}. Annonce suivante dans {int(left) + 1} s."
+            self._say("leaving", text, "next", "wait")
+            await self._tick()
+            if self._pick("wait"):
+                return
+        raise Left("complete")
+
+    async def _more(self) -> bool:
+        """The person went on (chose the lots…): this page has the code, or files."""
+        look = await self._look()
+        if look is None or look.content in self._tried or len(self._tried) > HOPS:
+            return False
+        new_code = look.code and look.doc not in self._focused
+        return new_code or bool(choose(look.elements, look.url))
+
+    async def _ask(self, alone: bool) -> None:
+        """Until the person decides. ``alone``: the program goes on when there is more."""
+        while True:
+            count = len(self.parcel.files())
+            if self._busy():
+                self._say_taking()
+            elif self._pick("take"):
+                look = await self._look_until_there()
+                if look is not None:
+                    self._why = ""
+                    await self._take_all(look)
+                    if not self.parcel.files():
+                        self._why = "Aucun fichier reconnu sur cette page."
+            else:
+                more = ["take"] if self._clicks else []
+                if alone and await self._more():
+                    return
+                if count:
+                    sure = ("draft", "complete") if self.missed else ("complete", "draft")
+                    self._say("asks", self._summary(count), *sure, *more)
+                else:
+                    known = self._clicks and self.notice.platform in KNOWN
+                    self._say("asks" if known else "guide", self._advice(), *more, "skip")
+            await self._tick()
+
+    def _summary(self, count: int) -> str:
+        if self.missed:
+            return f"{_count(count)}. Pas venu : {', '.join(self.missed)}. Cliquez dessus."
+        return f"{_count(count)}. Il en manque ? Cliquez dessus, Pilao les garde."
+
+    def _advice(self) -> str:
+        if self._why:
+            first = self._why
+        elif not self._clicks:
+            first = "Ce site refuse les programmes : cliquez vous-même."
+        elif self.notice.platform in KNOWN:
+            first = "Rien à prendre sur cette page. Choisissez les lots si le site le demande."
+        else:
+            first = "Allez jusqu'aux fichiers."
+        reference = f" Référence : {self.notice.reference}." if self.notice.reference else ""
+        return f"{first}{reference} Pilao garde tout ce que vous téléchargez."
+
+    def press(self, action: str) -> None:
+        self._action = action
+
+    def _pressed(self, token: str, action: str) -> None:
+        if secrets.compare_digest(token.encode(), self._token.encode()) and action in LABELS:
+            self.press(action)
+
+    def _pick(self, action: str) -> bool:
+        if self._action != action:
+            return False
+        self._action = None
+        return True
+
+    # ---------- the page --------------------------------------------------------------------
+
+    def _busy(self) -> bool:
+        return any(not task.done() for task in self._arrivals)
+
+    def _say_taking(self) -> None:
+        self._say("taking", "Pilao télécharge les fichiers…")
+
+    def _say(self, stage: Stage, text: str, *buttons: str) -> None:
+        self.stage = stage
+        shown = [*buttons, "later", "stop"]
+        who = self.notice.buyer_name or self.notice.site
+        self.said = {
+            "where": " · ".join(t for t in (self._place, who) if t),
+            "text": text,
+            "tone": TONES.get(stage, ""),
+            "main": bool(buttons),
+            "buttons": shown,
+            "labels": [[b, LABELS[b]] for b in shown],
+            "token": self._token,
+        }
+
+    async def _tick(self) -> None:
+        """The bar as it stands, a short rest, what the person asked."""
+        page = self._browser.page
+        if page.is_closed():
+            raise Left("stop")
+        await self._quietly(page.evaluate(BAR, self.said))
+        await asyncio.sleep(TICK)
+        action = self._action
+        if action in ("complete", "draft", "later", "skip", "next", "stop"):
+            raise Left("complete" if action == "next" else action)
+
+    async def _look(self) -> Look | None:
+        """None while the page is changing."""
+        try:
+            seen = await self._browser.page.evaluate(SCAN)
+        except Error:
+            return None
+        if seen is None:
+            return None
+        return Look(**{**seen, "elements": [Element(**e) for e in seen["elements"]]})
+
+    async def _quietly(self, act: Any) -> None:
+        with contextlib.suppress(Error):
+            await act
+
+
+def _same(a: Element, b: Element) -> bool:
+    return (a.tag, a.text, a.href, a.onclick) == (b.tag, b.text, b.href, b.onclick)
+
+
+def _fingerprint(path: Path) -> tuple[int, str]:
+    with path.open("rb") as f:
+        return path.stat().st_size, hashlib.file_digest(f, "sha256").hexdigest()

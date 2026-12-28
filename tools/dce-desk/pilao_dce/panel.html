@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8" />
+<title>Pilao DCE</title>
+<style>
+  :root { --navy: #011844; --green: #0bdea5; --ink: #14223d; --soft: #5c6a83; --line: #dfe5ee;
+    --paper: #f5f7fa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  header { background: var(--navy); color: #fff; padding: 18px 28px; display: flex;
+    align-items: baseline; gap: 12px; }
+  header b { font-size: 22px; letter-spacing: -.01em; }
+  header b i { color: var(--green); font-style: normal; }
+  header span { opacity: .75; font-size: 14px; }
+  main { max-width: 1060px; margin: 0 auto; padding: 28px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 22px;
+    margin-bottom: 18px; }
+  h1 { font-size: 21px; margin: 0 0 6px; }
+  p { margin: 0 0 14px; color: var(--soft); max-width: 68ch; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
+  label { display: grid; gap: 5px; font-size: 14px; font-weight: 600; }
+  select, input { font: inherit; padding: 10px 12px; border: 1px solid #b9c4d6; border-radius: 9px;
+    background: #fff; color: inherit; min-width: 210px; }
+  #key { width: min(480px, 80vw); }
+  button { font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 9px; cursor: pointer;
+    border: 1px solid #b9c4d6; background: #fff; color: var(--ink); }
+  button.main { background: var(--green); border-color: var(--green); color: var(--navy);
+    padding: 12px 26px; font-size: 17px; }
+  button.link { border: 0; background: none; padding: 6px 4px; color: #0b4fb3;
+    text-decoration: underline; }
+  button:disabled, select:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid #4b8bff; outline-offset: 2px; }
+  .grow { flex: 1; }
+  .note { padding: 11px 16px; border-radius: 10px; margin-bottom: 18px; font-weight: 600; }
+  .bad { background: #ffe8e4; color: #8c1d0b; }
+  .good { background: #dcfbf1; color: #04553f; }
+  .wait { background: #fff3cf; color: #654600; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 13px; color: var(--soft); padding: 0 10px 8px; }
+  td { padding: 11px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+  td small { color: var(--soft); display: block; }
+  td.day { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  td.act { text-align: right; white-space: nowrap; }
+  .state { font-weight: 600; font-size: 14px; }
+  tr[data-state="given"] .state { color: #04704f; }
+  tr[data-state="refused"] .state { color: #a32710; }
+  tr[data-state="now"] { background: #eafcf6; }
+  tr[data-state="draft"] .state { color: #7a5500; }
+  .urgent { color: #a32710; font-weight: 600; }
+  footer { display: flex; gap: 18px; align-items: center; color: var(--soft); font-size: 14px;
+    flex-wrap: wrap; }
+  [hidden] { display: none !important; }
+</style>
+<header><b>Pilao <i>DCE</i></b><span id="version"></span></header>
+<main>
+  <div id="offline" class="note wait" role="status" hidden>
+    Pas de connexion avec Pilao. Le programme réessaie tout seul, rien n'est perdu.
+  </div>
+  <section id="ask" class="card" hidden>
+    <h1>Collez la clé du programme</h1>
+    <p>Dans Pilao : Administration, « Tous les DCE », « Programme pour Windows », « Créer la clé ».
+      Une seule fois sur cet ordinateur.</p>
+    <div id="problem" class="note bad" role="alert" hidden></div>
+    <form class="row" id="keyform">
+      <label>Clé<input id="key" type="password" autocomplete="off" spellcheck="false" required /></label>
+      <button class="main">Continuer</button>
+    </form>
+  </section>
+  <div id="desk" hidden>
+    <div id="message" class="note good" role="status" hidden></div>
+    <section class="card">
+      <h1 id="count"></h1>
+      <p>Vous tapez le code de l'image. Le programme télécharge les fichiers, les range, les envoie à
+        Pilao et ouvre l'annonce suivante.</p>
+      <div class="row">
+        <label>Métier<select id="trade"></select></label>
+        <label>Site<select id="site"></select></label>
+        <span class="grow"></span>
+        <button id="refresh">Actualiser</button>
+        <button id="stop" hidden>Arrêter</button>
+        <button id="start" class="main">Commencer</button>
+      </div>
+    </section>
+    <section class="card" id="listcard">
+      <table>
+        <thead><tr><th>Date limite</th><th>Annonce</th><th>Site</th><th>État</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+    <footer>
+      <span id="sending"></span>
+      <button class="link" id="folder">Ouvrir le dossier des fichiers</button>
+      <button class="link" id="change">Changer la clé</button>
+    </footer>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const ask = (action, value = "") => window.pilaoDesk?.(action, value);
+  const STATES = {
+    todo: "À prendre", now: "En cours", to_send: "Envoi à Pilao…", given: "Donné aux entreprises",
+    draft: "En brouillon dans Pilao", refused: "À revoir", taking: "À prendre",
+  };
+  let changing = false;
+
+  function options(select, pairs, value) {
+    const now = JSON.stringify(pairs);
+    if (select.dataset.now !== now) {
+      select.dataset.now = now;
+      select.replaceChildren(...pairs.map(([v, text]) => new Option(text, v)));
+    }
+    select.value = value;
+  }
+  function cell(row, text, name) {
+    const td = row.insertCell();
+    if (name) td.className = name;
+    td.textContent = text;
+    return td;
+  }
+  function small(td, text, name = "") {
+    const el = document.createElement("small");
+    el.textContent = text;
+    el.className = name;
+    td.append(el);
+  }
+  const day = new Intl.DateTimeFormat("fr-FR",
+    { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+
+  window.show = (s) => {
+    $("version").textContent = `version ${s.version}`;
+    $("offline").hidden = !s.offline;
+    const noKey = !s.key || changing;
+    $("ask").hidden = !noKey;
+    $("problem").hidden = !s.problem;
+    $("problem").textContent = s.problem;
+    $("desk").hidden = noKey;
+    $("message").hidden = !s.message;
+    $("message").textContent = s.message;
+    options($("trade"), s.trades, s.trade);
+    const all = s.sites.reduce((n, [, c]) => n + c, 0);
+    options($("site"), [["", `Tous (${all})`], ...s.sites.map(([name, c]) => [name, `${name} (${c})`])],
+      s.sites.some(([name]) => name === s.site) ? s.site : "");
+    $("trade").disabled = $("site").disabled = $("refresh").disabled = s.running || s.loading;
+    $("start").hidden = s.running;
+    $("stop").hidden = !s.running;
+    $("start").disabled = !s.todo || s.loading;
+    $("count").textContent = s.loading ? "Lecture de la liste…"
+      : s.todo ? `${s.todo} DCE à prendre` : "Aucun DCE à prendre";
+    $("listcard").hidden = !s.rows.length;
+    $("sending").textContent = s.sending ? `Envoi en cours : ${s.sending}` : "";
+    $("rows").replaceChildren(...s.rows.map((r) => {
+      const row = document.createElement("tr");
+      row.dataset.state = r.state;
+      const when = cell(row, r.deadline ? day.format(new Date(r.deadline)) : "Sans date", "day");
+      if (r.rank === "urgent") small(when, "Urgent", "urgent");
+      small(cell(row, r.title), r.buyer);
+      cell(row, r.site);
+      const state = cell(row, STATES[r.state] ?? r.state, "state");
+      if (r.why) small(state, r.why);
+      const act = cell(row, "", "act");
+      if (!s.running && r.state !== "given" && r.state !== "to_send") {
+        const button = document.createElement("button");
+        button.textContent = "Ouvrir";
+        button.setAttribute("aria-label", `Ouvrir ${r.title}`);
+        button.onclick = () => ask("start", r.id);
+        act.append(button);
+      }
+      return row;
+    }));
+  };
+
+  $("keyform").onsubmit = (e) => {
+    e.preventDefault();
+    changing = false;
+    ask("key", $("key").value);
+    $("key").value = "";
+  };
+  $("trade").onchange = (e) => ask("trade", e.target.value);
+  $("site").onchange = (e) => ask("site", e.target.value);
+  $("start").onclick = () => ask("start");
+  $("stop").onclick = () => ask("stop");
+  $("refresh").onclick = () => ask("refresh");
+  $("folder").onclick = () => ask("folder");
+  $("change").onclick = () => { changing = true; $("ask").hidden = false; $("desk").hidden = true; $("key").focus(); };
+  ask("ready");
+</script>
+</html>

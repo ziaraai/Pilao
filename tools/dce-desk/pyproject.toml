@@ -1,0 +1,35 @@
+[project]
+name = "pilao-dce"
+version = "1.0.0"
+description = "Pilao DCE : on tape le code du captcha, le programme prend les fichiers et les envoie à Pilao."
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.28", "playwright==1.63.0"]
+
+[dependency-groups]
+dev = ["black>=25", "mypy>=1.17", "pyinstaller>=6.15", "pytest>=8", "pytest-asyncio>=1", "pytest-xdist>=3", "ruff>=0.13"]
+
+[tool.uv]
+package = false
+
+[tool.black]
+line-length = 100
+target-version = ["py312"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+strict = true
+files = ["pilao_dce", "tests"]
+explicit_package_bases = true
+mypy_path = "."
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]

@@ -1,0 +1,272 @@
+"""One notice, from its page to its files: a real browser, two sites shaped like the real ones, and
+the test plays the person: it types the code, it clicks. The program never does."""
+
+import asyncio
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from playwright.async_api import Page
+
+from pilao_dce.browser import Browser
+from pilao_dce.outbox import Parcel
+from pilao_dce.pilao import Notice
+from pilao_dce.robots import Robots
+from pilao_dce.visit import Visit
+from tests.fake_pilao import a_notice
+from tests.fake_sites import CODE, Site
+
+
+class Person:
+    """What the person sees and does, on the page and on the bar."""
+
+    def __init__(self, visit: Visit, page: Page) -> None:
+        self.visit, self.page = visit, page
+
+    async def until(self, stage: str) -> dict[str, Any]:
+        async with asyncio.timeout(20):
+            while self.visit.stage != stage:
+                await asyncio.sleep(0.02)
+        return self.visit.said
+
+    async def types_the_code(self, code: str = CODE) -> None:
+        await self.until("code")
+        await self.page.fill("#texteCaptcha", code)
+        await self.page.press("#texteCaptcha", "Enter")
+
+    async def says(self, action: str) -> None:
+        self.visit.press(action)
+
+
+async def run(
+    browser: Browser, tmp_path: Path, url: str, platform: str = "aws", countdown: float = 0.05
+) -> tuple[Visit, Person, asyncio.Task[str]]:
+    notice = Notice.read(a_notice(page_url=url, platform=platform))
+    parcel = Parcel.open(tmp_path / "Pilao DCE", notice)
+    visit = Visit(
+        browser,
+        Robots(httpx.AsyncClient(trust_env=False)),
+        notice,
+        parcel,
+        place="1 / 3",
+        countdown=countdown,
+        patience=1.5,
+        start_patience=6,
+    )
+    return visit, Person(visit, browser.page), asyncio.create_task(visit.run())
+
+
+async def done(task: "asyncio.Task[str]") -> str:
+    async with asyncio.timeout(20):
+        return await task
+
+
+def names(visit: Visit) -> list[str]:
+    return [p.name for p in visit.parcel.files()]
+
+
+async def test_the_person_types_the_code_and_every_file_comes(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(1))
+    await person.until("code")
+    # it went there alone, wrote nothing, and put the cursor where the code goes
+    assert await person.page.input_value("#texteCaptcha") == ""
+    assert await person.page.evaluate("document.activeElement.id") == "texteCaptcha"
+    assert site.forms == []
+    await person.types_the_code()
+    assert await done(task) == "complete"
+    assert names(visit) == ["DCE.zip", "RC.pdf", "unknown.pdf"]
+    assert visit.missed == []
+    assert not any("/trap" in path or "/doc/" in path for path in site.asked)
+    assert [f["captchaVal"] for f in site.forms] == [CODE]
+
+
+async def test_a_wrong_code_is_typed_again(browser: Browser, site: Site, tmp_path: Path) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(1))
+    await person.types_the_code("RATÉ")
+    await person.page.wait_for_selector("text=Code incorrect")
+    assert visit.stage == "code"
+    await person.types_the_code()
+    assert await done(task) == "complete"
+
+
+async def test_the_zip_of_everything_is_enough(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(2))
+    await person.types_the_code()
+    assert await done(task) == "complete"
+    assert names(visit) == ["DCE.zip"]
+
+
+async def test_the_files_one_by_one_when_the_zip_does_not_come(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(6))
+    await person.types_the_code()
+    assert await done(task) == "complete"
+    assert names(visit) == ["RC.pdf"]
+
+
+async def test_one_more_page_before_the_files(browser: Browser, site: Site, tmp_path: Path) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(5))
+    await person.types_the_code()
+    assert await done(task) == "complete"
+    assert len(names(visit)) == 3
+
+
+async def test_the_person_chooses_the_lots_then_the_files_come_alone(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    """AWS sends a contract in lots to such a page after its code (« dce.verifLotsDCE »)."""
+    visit, person, task = await run(browser, tmp_path, site.aws(7))
+    await person.types_the_code()
+    said = await person.until("asks")
+    assert "lots" in said["text"]
+    assert not await person.page.is_checked("text=Lot 1")
+    await person.page.check("text=Lot 1")
+    await person.page.click("text=Valider")
+    assert await done(task) == "complete"
+    assert len(names(visit)) == 3
+
+
+async def test_a_file_that_does_not_come_waits_for_the_person(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(3))
+    await person.types_the_code()
+    said = await person.until("asks")
+    assert names(visit) == ["RC.pdf"] and visit.missed == ["CCTP.pdf"]
+    assert "CCTP.pdf" in said["text"]
+    assert said["buttons"][0] == "draft"  # not « complete » first when a file is missing
+    asked = len(site.asked)
+    await asyncio.sleep(0.6)
+    assert visit.stage == "asks" and len(site.asked) == asked  # it does not try for ever
+    await person.says("draft")
+    assert await done(task) == "draft"
+
+
+async def test_what_the_person_downloads_is_taken_when_nothing_is_recognised(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(4))
+    await person.types_the_code()
+    await person.until("asks")
+    assert names(visit) == []
+    page = visit.parcel.folder / "_page.html"
+    assert "Vos documents" in page.read_text("utf-8")  # to correct the rules later
+    await person.page.click("text=cliquez ici")
+    async with asyncio.timeout(10):
+        while names(visit) != ["RC.pdf"]:
+            await asyncio.sleep(0.02)
+    await person.says("complete")
+    assert await done(task) == "complete"
+
+
+async def test_the_second_site_hides_the_way_in_a_tab(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, f"{site.url}/emp", "e_marchespublics")
+    await person.until("code")
+    assert site.forms == []
+    await person.page.click("#human")  # the site sends the ZIP at once, its page does not change
+    assert await done(task) == "complete"
+    assert names(visit) == ["DCE_1.zip"]
+
+
+async def test_where_robots_are_refused_nothing_is_clicked(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    site.robots = "User-agent: *\nDisallow: /"
+    visit, person, task = await run(browser, tmp_path, site.aws(1))
+    said = await person.until("guide")
+    await asyncio.sleep(0.5)
+    assert [p for p in site.asked if "avertissement" in p] == []
+    assert "take" not in said["buttons"]  # not even on demand
+    # the person goes there alone, and what they download is kept
+    await person.page.click("text=mode anonyme")
+    await person.page.fill("#texteCaptcha", CODE)
+    await person.page.press("#texteCaptcha", "Enter")
+    await person.page.click("text=RC.pdf")
+    async with asyncio.timeout(10):
+        while names(visit) != ["RC.pdf"]:
+            await asyncio.sleep(0.02)
+    assert len([p for p in site.asked if "dce.fichier" in p]) == 1
+    await person.says("complete")
+    assert await done(task) == "complete"
+
+
+async def test_an_unknown_site_waits_for_the_order(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, f"{site.url}/other", "other")
+    said = await person.until("guide")
+    assert "take" in said["buttons"] and names(visit) == []
+    await person.says("take")
+    said = await person.until("asks")  # it never says « complete » alone there
+    assert names(visit) == ["cctp.pdf", "rc.pdf"]  # PDF saved, not opened in a tab
+    assert "complete" in said["buttons"]
+    await person.says("complete")
+    assert await done(task) == "complete"
+
+
+@pytest.mark.parametrize("action", ["later", "skip"])
+async def test_a_notice_is_left(browser: Browser, site: Site, tmp_path: Path, action: str) -> None:
+    _, person, task = await run(browser, tmp_path, site.aws(1))
+    await person.until("code")
+    await person.says(action)
+    assert await done(task) == action
+
+
+async def test_the_person_can_stop_the_countdown(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    _, person, task = await run(browser, tmp_path, site.aws(1), countdown=30)
+    await person.types_the_code()
+    said = await person.until("leaving")
+    assert "3 fichiers" in said["text"]
+    await person.says("wait")
+    await person.until("asks")
+    await person.says("complete")
+    assert await done(task) == "complete"
+
+
+async def test_the_same_file_twice_is_kept_once(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(1), countdown=30)
+    await person.types_the_code()
+    await person.until("leaving")
+    await person.page.click("text=RC.pdf")
+    await asyncio.sleep(1)
+    assert names(visit) == ["DCE.zip", "RC.pdf", "unknown.pdf"]
+    await person.says("complete")
+    await done(task)
+
+
+async def test_the_bar_is_on_the_page_and_its_buttons_work(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    """Even where the site forbids inline styles; and the site cannot press them itself."""
+    visit, person, task = await run(browser, tmp_path, site.aws(1))
+    await person.until("code")
+    host = person.page.locator("#pilao-dce-bar")
+    await host.wait_for()
+    box = await host.bounding_box()
+    assert box is not None and box["y"] == 0 and box["height"] >= 40
+    await person.page.evaluate("window.pilaoDce('guess', 'later')")
+    await asyncio.sleep(0.2)
+    assert not task.done()
+    # the last button is « Arrêter »
+    await person.page.mouse.click(box["x"] + box["width"] - 40, box["y"] + box["height"] / 2)
+    assert await done(task) == "stop"
+
+
+async def test_a_site_that_does_not_answer_is_said(browser: Browser, tmp_path: Path) -> None:
+    _, person, task = await run(browser, tmp_path, "http://127.0.0.1:9/dce")
+    said = await person.until("guide")
+    assert "ne répond pas" in said["text"]
+    await person.says("later")
+    assert await done(task) == "later"
