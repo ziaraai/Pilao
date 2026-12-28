@@ -167,7 +167,7 @@ async def test_files_left_from_the_last_time_go_at_the_start(
 
 
 async def test_no_connection_is_said(desk: Desk, server: FakePilao) -> None:
-    server.cuts = 60
+    server.cuts = 1_000_000  # until we say so, however slow the panel is to open
     task = asyncio.create_task(desk.refresh())
     await desk.browser.panel.wait_for_selector("text=Pas de connexion")
     server.cuts = 0

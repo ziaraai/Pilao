@@ -289,6 +289,57 @@ async def test_an_unknown_site_waits_for_the_order(
     assert await done(task) == "complete"
 
 
+async def test_the_person_can_stop_while_the_site_prepares_a_file(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    site.ready.clear()
+    _, person, task = await run(browser, tmp_path, f"{site.url}/other", "other")
+    await person.until("guide")
+    await person.says("take")
+    await person.until("taking")
+    await asyncio.sleep(0.5)  # the click is made, the site answers nothing yet
+    await person.says("stop")
+    async with asyncio.timeout(3):
+        assert await task == "stop"
+    site.ready.set()
+
+
+async def test_a_file_that_never_comes_is_said(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    site.ready.clear()  # each click has 6 seconds here, a minute in the program
+    visit, person, task = await run(browser, tmp_path, f"{site.url}/other", "other")
+    await person.until("guide")
+    await person.says("take")
+    await person.until("taking")
+    said = await person.until("guide")
+    assert "Aucun fichier" in said["text"] and names(visit) == []
+    await person.says("later")
+    assert await done(task) == "later"
+    site.ready.set()
+
+
+async def test_a_page_of_the_browser_itself_is_left_alone(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    """Edge opens its own page of downloads, and never lets a program close it."""
+    site.ready.clear()
+    visit, person, task = await run(browser, tmp_path, f"{site.url}/other", "other")
+    await person.until("guide")
+    await person.says("take")
+    await person.until("taking")
+    await asyncio.sleep(0.5)  # the click is made, the file is on its way
+    own = await browser.context.new_page()
+    await own.goto("chrome://version")
+    await asyncio.sleep(3)
+    site.ready.set()
+    await person.until("asks")
+    assert names(visit) == ["cctp.pdf", "rc.pdf"] and visit.missed == []
+    assert not own.is_closed()
+    await person.says("complete")
+    assert await done(task) == "complete"
+
+
 @pytest.mark.parametrize("action", ["later", "skip"])
 async def test_a_notice_is_left(browser: Browser, site: Site, tmp_path: Path, action: str) -> None:
     _, person, task = await run(browser, tmp_path, site.aws(1))

@@ -31,11 +31,13 @@ from pilao_dce.robots import Robots
 logger = logging.getLogger("pilao_dce")
 SCAN = (resources("pilao_dce") / "scan.js").read_text("utf-8")
 BAR = (resources("pilao_dce") / "bar.js").read_text("utf-8")
+SHOWN = "document.readyState === 'complete' && !!document.body?.innerText.trim()"
 
 _NUMBER = re.compile(r"[?&]IDM=(\w+)", re.IGNORECASE)  # the consultation, in AWS's addresses
 KNOWN = ("aws", "e_marchespublics")  # the sites whose way to the code we know
 TICK = 0.15
 HOPS = 8  # pages between the code and the files, and back
+ANSWER = 1.0  # a page answers nothing while its site prepares a file: we do not wait for it
 
 Stage = Literal["opening", "guide", "code", "taking", "asks", "leaving"]
 LABELS = {
@@ -302,20 +304,15 @@ class Visit:
         return None
 
     async def _popup_is_a_page(self) -> bool:
-        """A link opened a tab that shows a page, not a file: closed."""
+        """A link opened a tab that shows a page, not a file: closed. Never a page of the browser
+        itself: Edge opens its list of downloads at the first file, and does not let us close it."""
         for popup in list(self._browser.popups):
             if popup.is_closed():
                 self._browser.popups.remove(popup)
                 continue
-            try:
-                shown = popup.url != "about:blank" and await popup.evaluate(
-                    "document.readyState === 'complete' && !!document.body?.innerText.trim()"
-                )
-            except Error:
-                continue
-            if shown:
+            if popup.url.startswith("http") and await self._soon(popup.evaluate(SHOWN)):
                 self._browser.popups.remove(popup)
-                await self._quietly(popup.close())
+                await self._soon(popup.close())
                 return True
         return False
 
@@ -370,11 +367,8 @@ class Visit:
 
     async def _keep_the_page(self) -> None:
         """Nothing recognised: the page is kept beside the files, to correct the rules."""
-        try:
-            html = await self._browser.page.content()
-        except Error:
-            return
-        (self.parcel.folder / "_page.html").write_text(html, "utf-8")
+        if html := await self._soon(self._browser.page.content()):
+            (self.parcel.folder / "_page.html").write_text(html, "utf-8")
 
     # ---------- the person ------------------------------------------------------------------
 
@@ -491,7 +485,7 @@ class Visit:
         page = self._browser.page
         if page.is_closed():
             raise Left("stop")
-        await self._quietly(page.evaluate(BAR, self.said))
+        await self._soon(page.evaluate(BAR, self.said))
         await asyncio.sleep(TICK)
         action = self._action
         if action in ("complete", "draft", "later", "skip", "next", "stop"):
@@ -499,10 +493,7 @@ class Visit:
 
     async def _look(self) -> Look | None:
         """None while the page is changing."""
-        try:
-            seen = await self._browser.page.evaluate(SCAN)
-        except Error:
-            return None
+        seen = await self._soon(self._browser.page.evaluate(SCAN))
         if seen is None:
             return None
         return Look(**{**seen, "elements": [Element(**e) for e in seen["elements"]]})
@@ -510,6 +501,12 @@ class Visit:
     async def _quietly(self, act: Any) -> None:
         with contextlib.suppress(Error):
             await act
+
+    async def _soon(self, act: Any) -> Any:
+        """What the page answers, or None: the person's buttons never wait for a site."""
+        with contextlib.suppress(Error, TimeoutError):
+            return await asyncio.wait_for(act, ANSWER)
+        return None
 
 
 def _number(address: str) -> str | None:

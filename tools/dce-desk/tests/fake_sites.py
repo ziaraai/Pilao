@@ -153,6 +153,7 @@ class Handler(BaseHTTPRequestHandler):
         elif parts.path == "/other":
             self._page(OTHER)
         elif parts.path.startswith("/download/"):  # a PDF the browser would open, not save
+            self.server.ready.wait(10)
             self.send_response(200)
             self.send_header("Content-Type", "application/pdf")
             self.end_headers()
@@ -185,6 +186,8 @@ class Site(ThreadingHTTPServer):
         self.asked: list[str] = []
         self.forms: list[dict[str, str]] = []
         self.robots: str | None = None
+        self.ready = threading.Event()  # cleared: a file takes its time
+        self.ready.set()
         self.url = f"http://127.0.0.1:{self.server_port}"
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
