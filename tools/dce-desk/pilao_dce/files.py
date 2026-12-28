@@ -141,3 +141,18 @@ def free_path(folder: Path, name: str) -> Path:
         path = folder / f"{Path(name).stem} ({n}){Path(name).suffix}"
         n += 1
     return path
+
+
+_NAMELESS = re.compile(
+    r"^(unknown|index|download|t[ée]l[ée]charg\w*|fichiers?|file|getfile|document|sans.?nom)?\W*\d*$",
+    re.IGNORECASE,
+)
+
+
+def told_name(given: str, label: str) -> str:
+    """The name of the site's page when the file comes as « unknown »."""
+    if not label or not _NAMELESS.match(Path(given).stem):
+        return given
+    return safe_name(
+        re.sub(r"\W*\d+([.,]\d+)?\s*([kmg]?o|[kmg]b|octets)\b.*$", "", label, flags=re.I)
+    )

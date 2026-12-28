@@ -50,6 +50,16 @@
   tr[data-state="closed"] { color: var(--soft); }
   #closed .note { font-weight: 400; }
   #closed p { color: inherit; margin: 4px 0 10px; }
+  .tabs { display: flex; gap: 8px; margin: 0 0 14px; }
+  .tabs button { border-radius: 99px; padding: 8px 18px; }
+  .tabs button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .tabs button:disabled { opacity: .6; }
+  .sites { flex-wrap: wrap; margin: 18px 0 0; }
+  .sites button { padding: 6px 14px; font-size: 15px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details ul { margin: 8px 0 4px; padding-left: 20px; color: var(--soft); font-size: 14px;
+    overflow-wrap: anywhere; }
+  .miss { color: #a32710; font-weight: 600; }
   .urgent { color: #a32710; font-weight: 600; }
   footer { display: flex; gap: 18px; align-items: center; color: var(--soft); font-size: 14px;
     flex-wrap: wrap; }
@@ -79,12 +89,23 @@
         Pilao et ouvre l'annonce suivante.</p>
       <div class="row">
         <label>Métier<select id="trade"></select></label>
-        <label>Site<select id="site"></select></label>
         <span class="grow"></span>
         <button id="refresh">Actualiser</button>
         <button id="stop" hidden>Arrêter</button>
         <button id="start" class="main">Commencer</button>
       </div>
+      <div class="tabs sites" id="sites" role="group" aria-label="Site"></div>
+    </section>
+    <div class="tabs" role="group" aria-label="Liste">
+      <button id="totake" aria-pressed="true"></button>
+      <button id="taken" aria-pressed="false"></button>
+    </div>
+    <section class="card" id="tookcard" hidden>
+      <p id="tooksum"></p>
+      <table>
+        <thead><tr><th>Pris le</th><th>Annonce</th><th>Documents</th><th>Envoi à Pilao</th></tr></thead>
+        <tbody id="took"></tbody>
+      </table>
     </section>
     <section class="card" id="listcard">
       <table>
@@ -103,11 +124,23 @@
   const $ = (id) => document.getElementById(id);
   const ask = (action, value = "") => window.pilaoDesk?.(action, value);
   const STATES = {
-    todo: "À prendre", now: "En cours", to_send: "Envoi à Pilao…", given: "Donné aux entreprises",
+    todo: "À prendre", now: "En cours", to_send: "Envoi à Pilao…", given: "Envoyé, donné aux entreprises",
     draft: "En brouillon dans Pilao", refused: "À revoir", taking: "À prendre",
     closed: "Accès fermé par le site",
   };
-  let changing = false;
+  const SENT = {
+    to_send: "Envoi en cours", given: "Envoyé, donné aux entreprises",
+    draft: "Envoyé, en brouillon", refused: "Pas envoyé",
+  };
+  let changing = false, tab = "totake", last = null;
+  const open = new Set();  // the lists of documents left open
+
+  // the person works elsewhere: Windows tells them when it is their turn
+  window.call = (title, body) => {
+    if (Notification.permission !== "granted") return;
+    const note = new Notification(title, { body, tag: "pilao-dce", renotify: true, requireInteraction: true });
+    note.onclick = () => { window.focus(); ask("front"); note.close(); };
+  };
 
   function options(select, pairs, value) {
     const now = JSON.stringify(pairs);
@@ -132,7 +165,46 @@
   const day = new Intl.DateTimeFormat("fr-FR",
     { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 
+  function tookRow(t) {
+    const row = document.createElement("tr");
+    row.dataset.state = t.state;
+    cell(row, t.at ? day.format(new Date(t.at)) : "", "day");
+    small(cell(row, t.title), [t.buyer, t.site].filter(Boolean).join(" · "));
+    const docs = cell(row, "");
+    const list = document.createElement("details");
+    list.open = open.has(t.id);
+    list.ontoggle = () => (list.open ? open.add(t.id) : open.delete(t.id));
+    const sum = document.createElement("summary");
+    sum.textContent = t.holds;
+    const names = document.createElement("ul");
+    names.append(...t.docs.map((name) => {
+      const one = document.createElement("li");
+      one.textContent = name;
+      return one;
+    }));
+    list.append(sum, names);
+    docs.append(list);
+    if (t.unseen.length) small(docs, `Pas vu : ${t.unseen.join(", ")}`, "miss");
+    const state = cell(row, SENT[t.state] ?? t.state, "state");
+    if (t.state === "to_send") small(state, `${t.sent} sur ${t.files} fichier${t.files > 1 ? "s" : ""}`);
+    if (t.why) small(state, t.why);
+    return row;
+  }
+  function tabs(s) {
+    const sent = s.took.filter((t) => t.state === "given" || t.state === "draft").length;
+    $("totake").textContent = `À prendre (${s.todo})`;
+    $("taken").textContent = `Pris (${s.took.length})`;
+    for (const id of ["totake", "taken"]) $(id).setAttribute("aria-pressed", String(tab === id));
+    $("listcard").hidden = tab !== "totake" || !s.rows.length;
+    $("tookcard").hidden = tab !== "taken";
+    $("tooksum").textContent = s.took.length
+      ? `Sur cet ordinateur : ${s.took.length} DCE pris, ${sent} envoyé${sent > 1 ? "s" : ""} à Pilao. Cliquez sur les documents pour voir la liste.`
+      : "Rien de pris sur cet ordinateur pour le moment.";
+    $("took").replaceChildren(...s.took.map(tookRow));
+  }
+
   window.show = (s) => {
+    last = s;
     $("version").textContent = `version ${s.version}`;
     $("offline").hidden = !s.offline;
     const noKey = !s.key || changing;
@@ -159,15 +231,24 @@
     }));
     options($("trade"), s.trades, s.trade);
     const all = s.sites.reduce((n, [, c]) => n + c, 0);
-    options($("site"), [["", `Tous (${all})`], ...s.sites.map(([name, c]) => [name, `${name} (${c})`])],
-      s.sites.some(([name]) => name === s.site) ? s.site : "");
-    $("trade").disabled = $("site").disabled = $("refresh").disabled = s.running || s.loading;
+    const only = s.sites.some(([name]) => name === s.site) ? s.site : "";
+    $("sites").hidden = s.sites.length < 2;
+    $("sites").replaceChildren(...[["", all], ...s.sites].map(([name, c]) => {
+      const pill = document.createElement("button");
+      pill.textContent = `${name ? name.split(" (")[0] : "Tous"} (${c})`;
+      pill.title = name;
+      pill.setAttribute("aria-pressed", String(name === only));
+      pill.disabled = s.running || s.loading;
+      pill.onclick = () => ask("site", name);
+      return pill;
+    }));
+    $("trade").disabled = $("refresh").disabled = s.running || s.loading;
     $("start").hidden = s.running;
     $("stop").hidden = !s.running;
     $("start").disabled = !s.todo || s.loading;
     $("count").textContent = s.loading ? "Lecture de la liste…"
       : s.todo ? `${s.todo} DCE à prendre` : "Aucun DCE à prendre";
-    $("listcard").hidden = !s.rows.length;
+    tabs(s);
     $("sending").textContent = s.sending ? `Envoi en cours : ${s.sending}` : "";
     $("rows").replaceChildren(...s.rows.map((r) => {
       const row = document.createElement("tr");
@@ -197,7 +278,7 @@
     $("key").value = "";
   };
   $("trade").onchange = (e) => ask("trade", e.target.value);
-  $("site").onchange = (e) => ask("site", e.target.value);
+  for (const id of ["totake", "taken"]) $(id).onclick = () => { tab = id; if (last) tabs(last); };
   $("start").onclick = () => ask("start");
   $("stop").onclick = () => ask("stop");
   $("refresh").onclick = () => ask("refresh");

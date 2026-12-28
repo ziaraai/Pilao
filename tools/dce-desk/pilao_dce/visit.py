@@ -23,11 +23,11 @@ from urllib.parse import urljoin
 from playwright.async_api import Download, Error
 
 from pilao_dce.browser import Browser
-from pilao_dce.files import free_path, is_web_page, real_name, safe_name
-from pilao_dce.links import Element, choose, separate
+from pilao_dce.files import free_path, is_web_page, real_name, safe_name, told_name
+from pilao_dce.links import Element, choose, file_name, listed, separate
 from pilao_dce.outbox import Parcel
 from pilao_dce.pace import Pace
-from pilao_dce.pieces import NEEDED, inside, named, whole
+from pilao_dce.pieces import NEEDED, absent, described, named, whole
 from pilao_dce.pilao import Notice
 from pilao_dce.robots import Robots
 
@@ -72,6 +72,9 @@ class Look:
     code: bool
     field: bool
     way: dict[str, bool] | None
+    boxes: list[bool]  # the lots, or the files to choose: ticked or not
+    go: str | None  # where their button leads
+    names: list[str]  # every file the page names
     elements: list[Element]
 
     @property
@@ -83,10 +86,6 @@ class Look:
 def _clock(seconds: float) -> str:
     minutes, rest = divmod(math.ceil(seconds), 60)
     return f"{minutes} min {rest:02} s" if minutes else f"{rest} s"
-
-
-def _count(n: int) -> str:
-    return "1 fichier" if n == 1 else f"{n} fichiers"
 
 
 class Visit:
@@ -102,6 +101,8 @@ class Visit:
         start_patience: float = 60,  # a ZIP the site prepares before it sends it
         changed: Callable[[], None] = lambda: None,
         pace: Pace | None = None,
+        call: Callable[[str], None] = lambda text: None,
+        away: float = 20,  # the person does something else after so long
     ) -> None:
         self._browser, self._robots = browser, robots
         self.notice, self.parcel = notice, parcel
@@ -109,10 +110,14 @@ class Visit:
         self._start_patience = start_patience
         self._changed = changed
         self._pace = pace or Pace()
+        self._call, self._away, self._turn = call, away, time.monotonic()
         self.stage: Stage = "opening"
         self.said: dict[str, Any] = {}
         self.missed: list[str] = []  # files seen that did not come
-        self._names: list[str] = []  # of what came: the files, those in the ZIPs, their links
+        self._labels: list[str] = []  # the links of what came
+        self._listed: list[str] = []  # the files named by the pages where we took some
+        self._docs: list[str] = []  # what came, ZIPs opened
+        self._holds = ""
         self._token = secrets.token_hex(16)
         self._action: str | None = None
         self._arrivals: list[asyncio.Task[bool]] = []
@@ -120,10 +125,12 @@ class Visit:
         self._clicks = False  # the site lets a program click
         self._went: set[str] = set()  # documents where the way was taken
         self._coded: set[str] = set()  # documents where the code was asked
+        self._ticked: set[str] = set()  # documents where the lots were ticked
+        self._chosen: set[str] = set()  # and sent
         self._tried: set[int] = set()  # pages where the files were looked for
         self._code_seen = False
         self._handled = 0  # the arrivals already counted
-        self._clicking = False  # what comes now was asked by the program
+        self._clicking = ""  # what the program asked for, as its page names it
         self._number = _number(notice.url or "")
         self._why = ""
 
@@ -175,7 +182,9 @@ class Visit:
         if self._pace.left(url, next_dce=True) > 1:  # no file of the last notice can be clicked
             await page.goto("about:blank")
         while (left := self._pace.left(url, next_dce=True)) > 0:
-            self._say("opening", f"Prochain DCE dans {_clock(left)}, pour ménager le site.")
+            self._say(
+                "opening", f"Prochain DCE dans {_clock(left)}. Une notification vous préviendra."
+            )
             await self._tick()
         self._pace.opened(url)
         try:
@@ -207,6 +216,9 @@ class Visit:
             if look.way and look.doc not in self._went:
                 await self._take_the_way(look)
                 since = time.monotonic()
+            elif self._to_tick(look):
+                await self._tick_all(look)
+                since = time.monotonic()
             elif look.code:
                 self._code_seen, since = True, time.monotonic()
                 asked = look.doc in self._coded
@@ -216,6 +228,9 @@ class Visit:
                         self._browser.page.focus('[data-pilao="code"]', timeout=1000)
                     )
                 self._say("code", "Tapez le code de l'image, puis validez. Pilao prend la suite.")
+            elif self._to_send(look):
+                await self._send_the_boxes(look)
+                since = time.monotonic()
             elif look.content in self._tried or not (self._code_seen or self._went):
                 if time.monotonic() - since > self._patience:
                     return False
@@ -248,6 +263,42 @@ class Visit:
             if now and (now.doc != look.doc or (now.code and not away)):
                 return
 
+    def _to_tick(self, look: Look) -> bool:
+        here = self._code_seen or bool(self._went)
+        return here and not all(look.boxes) and look.doc not in self._ticked
+
+    async def _tick_all(self, look: Look) -> None:
+        """Every lot: the DCE is for all the companies."""
+        self._ticked.add(look.doc)
+        self._say("opening", "Pilao coche tous les lots…")
+        for n in range(len(look.boxes)):
+            box = f'[data-pilao-box="{n}"]'
+            await self._quietly(self._browser.page.check(box, timeout=2000))
+
+    def _to_send(self, look: Look) -> bool:
+        """The page of the lots, before the one of the files."""
+        return (
+            bool(look.boxes)
+            and all(look.boxes)
+            and look.go is not None
+            and look.doc not in self._chosen
+            and not choose(self._ours(look), look.url)
+        )
+
+    async def _send_the_boxes(self, look: Look) -> None:
+        self._chosen.add(look.doc)
+        target = urljoin(look.url, look.go or "")
+        if target.startswith("http") and not await self._robots.allow(target):
+            return
+        await self._rest(look.url)
+        await self._quietly(self._browser.page.click("[data-pilao-go]", timeout=5000))
+        until = time.monotonic() + self._patience * 3
+        while time.monotonic() < until and not self._arrivals:
+            await self._tick()
+            now = await self._look()
+            if now and now.doc != look.doc:
+                return
+
     # ---------- the files -------------------------------------------------------------------
 
     async def _take_all(self, look: Look) -> bool | None:
@@ -262,10 +313,14 @@ class Visit:
             await self._tick()
             look = await self._look() or look
             self._tried.add(look.content)
-        missed, moved = await self._take_each(chosen)
-        if missed and len(chosen) == 1 and (rest := separate(self._ours(look), look.url)):
-            chosen = [*chosen, *rest]
-            missed, moved = await self._take_each(rest)
+        self._listed += listed(look.names)
+        missed, moved = await self._take_each(chosen, look)
+        if len(chosen) == 1 and not moved and (rest := separate(self._ours(look), look.url)):
+            if not missed:  # the ZIP of everything came: is everything in it?
+                rest = [e for e in rest if (n := file_name(e.text)) and absent([n], self._docs)]
+            if rest:
+                chosen = [*chosen, *rest]
+                missed, moved = await self._take_each(rest, look)
         again = {e.label for e in chosen}
         self.missed = [*(m for m in self.missed if m not in again), *missed]
         self._handled = len(self._arrivals)
@@ -273,34 +328,37 @@ class Visit:
             return None
         return not self._missing() and bool(self.parcel.files())
 
-    async def _take_each(self, chosen: list[Element]) -> tuple[list[str], bool]:
+    async def _take_each(self, chosen: list[Element], look: Look) -> tuple[list[str], bool]:
         """What did not come, and whether a click led to another page with files."""
         missed: list[str] = []
         for n, element in enumerate(chosen, 1):
             self._say("taking", f"Pilao télécharge les fichiers : {n} sur {len(chosen)}…")
-            came = await self._take(element)
-            self._clicking = False
+            before = [e for e in look.elements if e.n < element.n and _same(e, element)]
+            came = await self._take(element, len(before))
+            self._clicking = ""
             if came is None:
                 return missed + [e.label for e in chosen[n:]], True
             if came:
-                self._names.append(element.label)
+                self._labels.append(element.label)
             else:
                 missed.append(element.label)
         return missed, False
 
-    async def _take(self, wanted: Element) -> bool | None:
-        """One click, as a person would. None: another page with files came instead."""
+    async def _take(self, wanted: Element, nth: int) -> bool | None:
+        """One click, as a person would. None: another page with files came instead. ``nth``: a
+        page may have the same « Télécharger » on every line."""
         look = await self._look_until_there()
-        found = next((e for e in look.elements if _same(e, wanted)), None) if look else None
-        if look is None or found is None:
+        same = [e for e in look.elements if _same(e, wanted)] if look else []
+        if look is None or len(same) <= nth:
             return False
+        found = same[nth]
         target = urljoin(look.url, found.href)
         if target.startswith("http") and not await self._robots.allow(target):
             return False
         await self._rest(target if target.startswith("http") else look.url)
         page, before = self._browser.page, len(self._arrivals)
         self._browser.popups.clear()
-        self._clicking = True
+        self._clicking = file_name(found.label) or found.label
         try:
             await page.click(f'[data-pilao="{found.n}"]', timeout=8000, no_wait_after=True)
         except Error:
@@ -353,7 +411,7 @@ class Visit:
         name, ours = safe_name(download.suggested_filename), self._clicking
         try:
             await download.save_as(raw)
-            kept = await asyncio.to_thread(self._put_away, raw, name)
+            kept = await asyncio.to_thread(self._put_away, raw, told_name(name, ours))
         except Error as no:
             logger.info("download failed: %s", no.message.splitlines()[0])
             kept = False
@@ -375,7 +433,7 @@ class Visit:
         path = free_path(self.parcel.folder, real_name(name, raw))
         raw.replace(path)
         self._hashes[same] = path.name
-        self._names += inside(path)
+        self._describe()
         return True
 
     def _missing(self) -> list[str]:
@@ -383,19 +441,25 @@ class Visit:
         there = {path.name.casefold() for path in self.parcel.files()}
         return [m for m in self.missed if m.casefold() not in there]
 
-    def _unseen(self) -> list[str]:
-        """The pieces every DCE has, and that no name says."""
-        there = named(self._names)
-        return [piece for piece in NEEDED if piece not in there]
+    def _describe(self) -> None:
+        self._docs, self._holds = described(self.parcel.files(), self._labels)
 
-    def holds(self) -> str:
-        """« 3 fichiers : RC, CCTP », kept on the panel."""
-        count, there = _count(len(self.parcel.files())), named(self._names)
-        return f"{count} : {', '.join(there)}" if there else count
+    def _unseen(self) -> list[str]:
+        """What the page names and that did not come, and the pieces every DCE has."""
+        held = [*self._docs, *self._labels, *(p.name for p in self.parcel.files())]
+        there = named(held)
+        return [*(p for p in NEEDED if p not in there), *absent(self._listed, held)]
+
+    def close(self, complete: bool) -> None:
+        """The notice's folder is ready to leave, with what the panel says of it."""
+        self._describe()
+        self.parcel.docs, self.parcel.holds = self._docs, self._holds
+        self.parcel.unseen = [*self._missing(), *self._unseen()]
+        self.parcel.close(complete)
 
     def _taken(self) -> str:
-        taken, there = f"{_count(len(self.parcel.files()))} pris", named(self._names)
-        return f"{taken} ({', '.join(there)})" if there else taken
+        docs, _, pieces = self._holds.partition(" : ")
+        return f"{docs} ({pieces})" if pieces else docs
 
     def _elsewhere(self, look: Look) -> bool:
         """The page of another consultation of the site."""
@@ -410,7 +474,7 @@ class Visit:
     def _know_the_folder(self) -> None:
         for path in self.parcel.files():
             self._hashes[_fingerprint(path)] = path.name
-            self._names += inside(path)
+        self._describe()
 
     async def _keep_the_page(self) -> None:
         """Nothing recognised: the page is kept beside the files, to correct the rules."""
@@ -439,6 +503,8 @@ class Visit:
             return False
         if look.way and look.doc not in self._went:
             return True
+        if self._to_tick(look) or (look.doc in self._ticked and self._to_send(look)):
+            return True
         if look.code:
             return look.doc not in self._coded
         if look.content in self._tried or not (self._code_seen or self._went):
@@ -457,6 +523,9 @@ class Visit:
                     self._why = ""
                     if self.notice.home_only:  # the person says it is this one
                         self._number = _number(look.url) or self._number
+                    if look.boxes and not all(look.boxes):
+                        await self._tick_all(look)
+                        look = await self._look_until_there() or look
                     await self._take_all(look)
                     if not self.parcel.files():
                         self._why = "Aucun fichier pris sur cette page."
@@ -476,9 +545,9 @@ class Visit:
 
     def _summary(self) -> str:
         if missing := self._missing():
-            return f"{self._taken()}. Pas venu : {', '.join(missing)}. Cliquez dessus."
+            return f"{self._taken()}. Pas venu : {_some(missing)}. Cliquez dessus."
         if unseen := self._unseen():
-            return f"{self._taken()}. Pas vu : {', '.join(unseen)}. Regardez si le site le donne."
+            return f"{self._taken()}. Pas vu : {_some(unseen)}. Regardez si le site le donne."
         return f"{self._taken()}. Il en manque ? Cliquez dessus, Pilao les garde."
 
     def _advice(self) -> str:
@@ -489,7 +558,7 @@ class Visit:
         elif self.notice.home_only and not self._code_seen:
             first = "Cherchez la consultation et ouvrez-la."
         elif self.notice.platform in KNOWN:
-            first = "Rien à prendre sur cette page. Choisissez les lots si le site le demande."
+            first = "Rien à prendre sur cette page. Si le site demande les lots, prenez-les tous."
         else:
             first = "Allez jusqu'aux fichiers."
         reference = f" Référence : {self.notice.reference}." if self.notice.reference else ""
@@ -518,6 +587,11 @@ class Visit:
 
     def _say(self, stage: Stage, text: str, *buttons: str) -> None:
         self.stage = stage
+        if stage in ("code", "asks", "guide"):  # the person's turn: called if they went away
+            now = time.monotonic()
+            if now - self._turn > self._away:
+                self._call(text)
+            self._turn = now
         shown = [*buttons, "later", "stop"]
         who = self.notice.buyer_name or self.notice.site
         self.said = {
@@ -572,6 +646,11 @@ class Visit:
 def _number(address: str) -> str | None:
     found = _NUMBER.search(address)
     return found[1] if found else None
+
+
+def _some(names: list[str]) -> str:
+    more = len(names) - 4
+    return ", ".join(names[:4]) + (f" et {more} autre{'s' * (more > 1)}" if more > 0 else "")
 
 
 def _same(a: Element, b: Element) -> bool:

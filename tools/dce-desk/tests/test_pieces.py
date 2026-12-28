@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pilao_dce.pieces import inside, named, whole
+from pilao_dce.pieces import absent, described, inside, named, whole
 
 
 def zipped(**files: bytes) -> bytes:
@@ -71,3 +71,25 @@ def test_a_zip_cut_on_its_way_is_not_whole(tmp_path: Path) -> None:
     assert not whole(path)
     path.write_bytes(b"%PDF not a zip")
     assert whole(path)  # nothing to check
+
+
+def test_what_the_site_lists_and_that_did_not_come() -> None:
+    held = ["DCE/Reglement de consultation.pdf", "DCE/CCTP lot 1.pdf", "26-12 Annexe 1.xlsx"]
+    listed = ["Règlement de consultation.pdf", "2. Annexe 1.xlsx", "CCTP lot 1.pdf"]
+    assert absent(listed, held) == []
+    assert absent([*listed, "CCTP lot 2.pdf", "BPU.xlsx"], held) == ["CCTP lot 2.pdf", "BPU.xlsx"]
+    assert absent(["RC.pdf"], ["2026 RC v2.pdf"]) == []
+    assert absent(["Plan RDC.pdf"], ["RC.pdf"]) == ["Plan RDC.pdf"]
+
+
+def test_a_zip_is_said_with_what_it_holds(tmp_path: Path) -> None:
+    """« 1 fichier » worried the person: eight documents were in it."""
+    path = tmp_path / "DCE.zip"
+    path.write_bytes(zipped(**{"a/": b"", "a/RC.pdf": b"x", "a/CCTP.pdf": b"y", "Plan.pdf": b"z"}))
+    docs, text = described([path])
+    assert docs == ["a/RC.pdf", "a/CCTP.pdf", "Plan.pdf"]
+    assert text == "3 documents dans 1 ZIP : RC, CCTP"
+    alone = tmp_path / "RC.pdf"
+    alone.write_bytes(b"%PDF")
+    assert described([alone]) == (["RC.pdf"], "1 document : RC")
+    assert described([path, alone])[1] == "4 documents : RC, CCTP"

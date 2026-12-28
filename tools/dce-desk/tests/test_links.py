@@ -3,7 +3,7 @@ ask a question or pay."""
 
 from typing import Any
 
-from pilao_dce.links import Element, choose
+from pilao_dce.links import Element, choose, file_name
 
 PAGE = "https://www.marches-publics.info/mpiaws/index.cfm?fuseaction=dce.cnxAnonyme&IDM=1"
 
@@ -86,3 +86,23 @@ def test_a_piece_named_without_extension_when_nothing_better_is_there() -> None:
         "Pièces communes",
     ]
     assert taken(*page, el("DCE.zip", "/x/4")) == ["DCE.zip"]
+
+
+def test_links_that_only_differ_by_their_script_are_all_files() -> None:
+    """« href="javascript:void(0)" » on every line: only the first one was taken."""
+    void = [
+        el("RC.pdf", "javascript:void(0)", onclick="get(1)"),
+        el("CCTP.pdf", "javascript:void(0)", onclick="get(2)"),
+        el("BPU.xlsx", "javascript:;", onclick="get(3)"),
+        el("CCAP.pdf", "/page", onclick="get(4);return false"),
+        el("AE.docx", "/page", onclick="get(5);return false"),
+    ]
+    assert taken(*void) == ["RC.pdf", "CCTP.pdf", "BPU.xlsx", "CCAP.pdf", "AE.docx"]
+    assert taken(void[0], el("Télécharger", "javascript:void(0)", onclick="get(1)")) == ["RC.pdf"]
+    same = el("Télécharger", "#")  # its script is not written on it
+    assert taken(same, same, same) == ["Télécharger"] * 3
+
+
+def test_the_name_of_a_file_in_a_text() -> None:
+    assert file_name("CCTP lot 1.docx (1.2 Mo)") == "CCTP lot 1.docx"
+    assert file_name("Télécharger") is None

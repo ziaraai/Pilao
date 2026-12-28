@@ -84,7 +84,7 @@ async def test_a_closed_program_goes_on_at_the_next_start(
     (tmp_path / "Mes notes").mkdir()  # a folder of the person's
     outbox = Outbox(tmp_path, pilao(server))
     outbox.recover()
-    assert [p.title for p in outbox.parcels] == ["Nettoyage 1"]
+    assert [p.title for p in outbox.waiting] == ["Nettoyage 1"]
     await emptied(outbox)
     assert list(server.files[ID]) == ["RC.pdf"] and server.finished == [ID]
 
@@ -149,7 +149,7 @@ def test_the_same_notice_finds_its_folder_again(tmp_path: Path) -> None:
 def test_the_note_kept_beside_the_files_holds_no_key(tmp_path: Path) -> None:
     kept = parcel(tmp_path, RC=b"%PDF rc")
     text = (kept.folder / "_pilao.json").read_text("utf-8")
-    assert set(json.loads(text)) == {"id", "title", "state", "complete", "sent", "problem", "holds"}
+    assert "key" not in json.loads(text)
 
 
 def test_only_a_secure_address() -> None:

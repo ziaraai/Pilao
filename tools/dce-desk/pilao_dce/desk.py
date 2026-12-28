@@ -5,6 +5,7 @@ import contextlib
 import logging
 import os
 import sys
+from collections import Counter
 from collections.abc import Callable, Coroutine
 from importlib.resources import files as resources
 from pathlib import Path
@@ -13,6 +14,7 @@ from typing import Any
 from playwright.async_api import Error
 
 from pilao_dce import VERSION
+from pilao_dce.browser import PANEL as ADDRESS
 from pilao_dce.browser import Browser
 from pilao_dce.outbox import NOTE, Outbox, Parcel
 from pilao_dce.pace import BETWEEN, REST, Pace
@@ -22,6 +24,7 @@ from pilao_dce.settings import Settings
 from pilao_dce.visit import Visit
 
 logger = logging.getLogger("pilao_dce")
+OTHERS, MANY = "Autres sites", 10
 CONTACTS = {"aws": "support-entreprises@aws-france.com"}  # given by the site's own page
 PANEL = Path(str(resources("pilao_dce") / "panel.html"))
 
@@ -38,11 +41,12 @@ class Desk:
         patience: float = 3,
         rest: float = REST,
         between: float = BETWEEN,
+        away: float = 20,
     ) -> None:
         self.browser, self.settings, self.root = browser, settings, root
         self._connect, self._countdown, self._patience = connect, countdown, patience
         self._robots = robots or Robots(web_client())
-        self.pace = Pace(rest, between)
+        self.pace, self._away = Pace(rest, between), away
         self.notices: list[Notice] = []
         self._trades: list[tuple[str, str]] = []
         self.current: str | None = None
@@ -52,6 +56,7 @@ class Desk:
         self._asks: set[asyncio.Task[None]] = set()
         self._closed = asyncio.Event()
         self._key_problem = ""
+        self._again: set[str] = set()
         self._message = ""
         self._offline = self._loading = False
         self._taken = 0
@@ -74,7 +79,7 @@ class Desk:
         self.browser.on_closed = self._closed.set
         panel = self.browser.panel
         await panel.expose_binding("pilaoDesk", self._asked)
-        await panel.goto(PANEL.as_uri())
+        await self.browser.open_panel(PANEL.read_text("utf-8"))
         await panel.bring_to_front()
         self.outbox.recover()
         self._send()
@@ -128,6 +133,7 @@ class Desk:
         self._loading = True
         self.show()
         self.outbox.pilao = self._pilao()
+        given = {p.id for p in self.outbox.parcels if p.state == "given"}
         try:
             found = await self.outbox.pilao.to_take(self.settings.trade)
         except BadKey as no:
@@ -137,6 +143,7 @@ class Desk:
         else:
             self._key_problem = ""
             self._trades, self.notices = found.trades, found.notices
+            self._again = given & {n.id for n in found.notices}  # removed from Pilao since
             self._send()
         finally:
             self._loading = False
@@ -145,16 +152,21 @@ class Desk:
     # ---------- the notices -----------------------------------------------------------------
 
     def _chosen(self) -> list[Notice]:
-        sites = {n.site for n in self.notices}
-        only = self.settings.site if self.settings.site in sites else ""
-        return [n for n in self.notices if not only or n.site == only]
+        groups = _groups(self.notices)
+        only = self.settings.site if self.settings.site in dict(groups) else ""
+        alone = {name for name, _ in groups} - {OTHERS}
+        return [
+            n
+            for n in self.notices
+            if not only or n.site == only or (only == OTHERS and n.site not in alone)
+        ]
 
     def _state(self, notice: Notice) -> tuple[str, str]:
         """Where a notice stands on the panel, and why."""
         if notice.id == self.current:
             return "now", ""
         parcel = next((p for p in self.outbox.parcels if p.id == notice.id), None)
-        if parcel is None:
+        if parcel is None or (parcel.state == "given" and notice.id in self._again):
             return "closed" if notice.site in self.settings.closed else "todo", ""
         return parcel.state, parcel.problem or parcel.holds
 
@@ -174,6 +186,9 @@ class Desk:
             for n, notice in enumerate(left, 1):
                 if not await self._one(notice, f"{n} / {len(left)}"):
                     break
+            else:
+                if self._taken:
+                    self._call("Pilao DCE", f"Terminé : {self._taken} DCE pris.")
         except Refused as no:
             self._message = no.message
         except Error as gone:  # the window closed under us
@@ -203,6 +218,8 @@ class Desk:
             countdown=self._countdown,
             patience=self._patience,
             pace=self.pace,
+            call=lambda text: self._call(notice.buyer_name or notice.title, text),
+            away=self._away,
         )
         self.show()
         action = await self.visit.run()
@@ -210,9 +227,9 @@ class Desk:
         if action == "closed":  # until the person says that the site agrees
             self.settings.closed[notice.site] = notice.platform
             self.settings.save()
+            self._call(notice.site, "Le site a fermé l'accès au programme.")
         if action in ("complete", "draft", "closed") and parcel.files():
-            parcel.holds = self.visit.holds()
-            parcel.close(complete=action == "complete")
+            self.visit.close(complete=action == "complete")
             self._taken += 1
             self.outbox.add(parcel)
             return action != "closed"
@@ -232,7 +249,7 @@ class Desk:
 
     def _asked(self, source: dict[str, Any], action: object, value: object) -> None:
         """A button of the panel, and of nothing else that this tab could show."""
-        if source["frame"].url.split("#")[0] != PANEL.as_uri():
+        if source["frame"].url.split("#")[0] != f"{ADDRESS}/":
             return
         task = self._watched(self._do(str(action), str(value)))
         self._asks.add(task)
@@ -264,13 +281,43 @@ class Desk:
         elif action == "refresh" and not self.running:
             self._message = ""
             await self.refresh()
+        elif action == "front":
+            await self.browser.page.bring_to_front()
         elif action == "folder":
             _open_folder(self.root)
 
+    def _call(self, title: str, text: str) -> None:
+        """A notification of Windows: the person works elsewhere until it is their turn."""
+        task = asyncio.create_task(self._notify(title, text))
+        self._asks.add(task)
+        task.add_done_callback(self._asks.discard)
+
+    async def _notify(self, title: str, text: str) -> None:
+        with contextlib.suppress(Error):
+            await self.browser.panel.evaluate("(a) => window.call?.(...a)", [title, text])
+
+    def _took(self) -> list[dict[str, Any]]:
+        """« Pris »: what was taken on this PC, the last first, and whether it is at Pilao."""
+        taken = [p for p in self.outbox.parcels if p.state != "taking"]
+        return [
+            {
+                "id": p.id,
+                "at": p.at,
+                "title": p.title,
+                "buyer": p.buyer,
+                "site": p.site,
+                "holds": p.holds,
+                "docs": p.docs,
+                "unseen": p.unseen,
+                "state": p.state,
+                "why": p.problem or "",
+                "sent": len(p.sent),
+                "files": len(p.files()) if p.state == "to_send" else len(p.sent),
+            }
+            for p in sorted(taken, key=lambda p: p.at, reverse=True)
+        ]
+
     def show(self) -> None:
-        sites: dict[str, int] = {}
-        for n in self.notices:
-            sites[n.site] = sites.get(n.site, 0) + 1
         chosen = self._chosen()
         rows = []
         for n in chosen:
@@ -303,7 +350,8 @@ class Desk:
             "trade": self.settings.trade,
             "trades": self._trades,
             "site": self.settings.site,
-            "sites": sorted(sites.items(), key=lambda s: -s[1]),
+            "sites": _groups(self.notices),
+            "took": self._took(),
             "todo": sum(1 for r in rows if r["state"] == "todo"),
             "rows": rows,
             "folder": str(self.root),
@@ -315,6 +363,16 @@ class Desk:
     async def _draw(self, said: dict[str, Any]) -> None:
         with contextlib.suppress(Error):  # closed, or being loaded: it asks when it is ready
             await self.browser.panel.evaluate("(said) => window.show?.(said)", said)
+
+
+def _groups(notices: list[Notice]) -> list[tuple[str, int]]:
+    """The sites with many notices, one by one; the small ones together."""
+    counts = Counter(n.site for n in notices).most_common()
+    if len(counts) <= 3:
+        return counts
+    big = [(site, n) for site, n in counts if n >= MANY or site == "PLACE"]
+    rest = sum(n for _, n in counts) - sum(n for _, n in big)
+    return [*big, (OTHERS, rest)] if rest else big
 
 
 def _remove(parcel: Parcel) -> None:

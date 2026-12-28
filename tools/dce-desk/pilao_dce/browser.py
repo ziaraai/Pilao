@@ -19,6 +19,7 @@ from playwright.async_api import (
     Error,
     Page,
     Playwright,
+    Route,
     async_playwright,
 )
 
@@ -26,6 +27,7 @@ logger = logging.getLogger("pilao_dce")
 CHANNELS = ("msedge", "chrome")
 NO_BROWSER = "Il faut Microsoft Edge ou Google Chrome sur cet ordinateur."
 PDF = "application/pdf"
+PANEL = "https://pilao-dce.localhost"  # our own page: the browser asks nobody for it
 OWN = ("edge:", "chrome:", "devtools:")  # the browser's own pages
 IN_USE = "Pilao DCE est déjà ouvert. Fermez son autre fenêtre, puis recommencez."
 
@@ -123,6 +125,17 @@ class Browser:
                     raise NoBrowser(IN_USE) from no
                 raise
         raise NoBrowser(NO_BROWSER)
+
+    async def open_panel(self, html: str) -> None:
+        """At an address of its own: a page opened from the disk may not call the person."""
+
+        async def ours(route: Route) -> None:
+            await route.fulfill(body=html, content_type="text/html; charset=utf-8")
+
+        await self.panel.route(f"{PANEL}/**", ours)
+        with contextlib.suppress(Error):  # without it, the panel works and stays silent
+            await self.context.grant_permissions(["notifications"], origin=PANEL)
+        await self.panel.goto(f"{PANEL}/")
 
     def _listen(self, page: Page) -> None:
         page.on("download", lambda download: self.on_download(download))

@@ -5,11 +5,13 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Self
 
 from pilao_dce.files import folder_name, free_path
+from pilao_dce.pieces import NEEDED, described, named
 from pilao_dce.pilao import BadKey, Notice, Pilao, Refused
 
 logger = logging.getLogger("pilao_dce")
@@ -30,7 +32,12 @@ class Parcel:
     complete: bool = False
     sent: list[str] = field(default_factory=list)
     problem: str | None = None
-    holds: str = ""  # « 3 fichiers : RC, CCTP »
+    buyer: str = ""
+    site: str = ""
+    at: str = ""  # when it was taken
+    docs: list[str] = field(default_factory=list)  # what is in it, ZIPs opened
+    holds: str = ""  # « 8 documents dans 1 ZIP : RC, CCTP »
+    unseen: list[str] = field(default_factory=list)  # what the site names and that did not come
 
     @classmethod
     def load(cls, folder: Path) -> Self:
@@ -43,25 +50,19 @@ class Parcel:
         for found in kept(cls, root):
             if found.id == notice.id:
                 found.state, found.problem = "taking", None
+                found.buyer, found.site = notice.buyer_name or "", notice.site
                 found.save()
                 return found
         name = folder_name(notice.deadline_at, notice.buyer_name, notice.title)
         folder = free_path(root, name)
         folder.mkdir(parents=True)
         parcel = cls(folder=folder, id=notice.id, title=notice.title)
+        parcel.buyer, parcel.site = notice.buyer_name or "", notice.site
         parcel.save()
         return parcel
 
     def save(self) -> None:
-        note = {
-            "id": self.id,
-            "title": self.title,
-            "state": self.state,
-            "complete": self.complete,
-            "sent": self.sent,
-            "problem": self.problem,
-            "holds": self.holds,
-        }
+        note = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "folder"}
         path = self.folder / NOTE
         beside = path.with_suffix(".tmp")
         beside.write_text(json.dumps(note, ensure_ascii=False, indent=1), "utf-8")
@@ -77,6 +78,7 @@ class Parcel:
     def close(self, complete: bool) -> None:
         """Every file is there (or the person says so): it can go."""
         self.state, self.complete = "to_send", complete
+        self.at = datetime.now(UTC).isoformat()
         self.save()
 
 
@@ -99,8 +101,17 @@ class Outbox:
         self._more = asyncio.Event()
 
     def recover(self) -> None:
-        """What an earlier run did not finish sending."""
-        self.parcels += [p for p in kept(Parcel, self.root) if p.state == "to_send"]
+        """What was taken before, on this PC: what is not at Pilao yet leaves now."""
+        self.parcels += [p for p in kept(Parcel, self.root) if p.state != "taking"]
+        for old in self.parcels:
+            if not old.at:  # taken by the first version of the program
+                files = old.files()
+                old.docs, old.holds = described(files)
+                old.unseen = [p for p in NEEDED if p not in named(old.docs)]
+                old.at = datetime.fromtimestamp(
+                    (old.folder / NOTE).stat().st_mtime, UTC
+                ).isoformat()
+                old.save()
         self._more.set()
 
     def add(self, parcel: Parcel) -> None:

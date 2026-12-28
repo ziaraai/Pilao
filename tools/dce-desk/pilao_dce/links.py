@@ -14,6 +14,7 @@ _EXTENSION = (
     r"|tiff?|xml|p7s)\b"
 )
 _FILE = re.compile(_EXTENSION, re.IGNORECASE)
+_NOWHERE = re.compile(r"\s*(#.*|javascript:\s*(void\b.*)?;?\s*)?$", re.IGNORECASE)
 _DOWNLOAD = re.compile(r"t[ée]l[ée]charg|download|getfile|recup(?:erer)?fichier", re.IGNORECASE)
 _WHOLE = re.compile(
     r"(?=.*(?:t[ée]l[ée]charg|r[ée]cup[ée]r|\.zip|\bzip\b))"
@@ -53,10 +54,14 @@ class Element:
     title: str = ""
     onclick: str = ""
     download: bool = False
+    row: str = ""  # the rest of its line: « CCTP lot 1 » beside « Télécharger »
 
     @property
     def label(self) -> str:
-        return " ".join((self.text or self.title or self.href.rsplit("/", 1)[-1]).split())[:120]
+        own = self.text or self.title
+        if self.row and not _is_file_name(own) and not _PIECE.search(own):
+            own = self.row
+        return " ".join((own or self.href.rsplit("/", 1)[-1]).split())[:120]
 
 
 def _same_site(href: str, page: str) -> bool:
@@ -88,14 +93,15 @@ def _is_file(e: Element) -> bool:
 
 
 def _once(elements: Sequence[Element], page: str) -> list[Element]:
-    """A row often gives the same file twice: its name, and « Télécharger »."""
-    seen: set[str] = set()
+    """A row often gives the same file twice: its name, and « Télécharger ». Where the address
+    leads nowhere, only the script tells two files apart."""
+    seen = {("", "")}
     kept = []
     for e in elements:
-        target = urljoin(page, e.href) if e.href and not e.href.startswith("#") else ""
-        if target and target in seen:
+        key = ("" if _NOWHERE.match(e.href) else urljoin(page, e.href), e.onclick)
+        if key != ("", "") and key in seen:
             continue
-        seen.add(target)
+        seen.add(key)
         kept.append(e)
     return kept
 
@@ -114,3 +120,14 @@ def separate(elements: Sequence[Element], page: str) -> list[Element]:
     """The files one by one, when the ZIP of everything did not come."""
     whole = {e.n for e in choose(elements, page)}
     return choose([e for e in elements if e.n not in whole], page)
+
+
+def file_name(text: str) -> str | None:
+    """« RC.pdf » of « RC.pdf (1.2 Mo) »; None when the text names no file."""
+    found = _FILE.search(text)
+    return text[: found.end()].strip() if found else None
+
+
+def listed(names: Sequence[str]) -> list[str]:
+    """The files a page names, less what the site gives for its own use."""
+    return [name for name in names if not _HELP.search(name)]

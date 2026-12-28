@@ -6,7 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from pilao_dce.files import folder_name, free_path, is_web_page, real_name, safe_name
+from pilao_dce.files import (
+    folder_name,
+    free_path,
+    is_web_page,
+    real_name,
+    safe_name,
+    told_name,
+)
 
 
 def zipped(*names: str) -> bytes:
@@ -92,3 +99,12 @@ def test_two_files_of_the_same_name_are_both_kept(tmp_path: Path) -> None:
     assert free_path(tmp_path, "RC.pdf") == tmp_path / "RC (2).pdf"
     (tmp_path / "RC (2).pdf").touch()
     assert free_path(tmp_path, "RC.pdf") == tmp_path / "RC (3).pdf"
+
+
+def test_a_file_without_a_name_takes_the_one_of_the_page() -> None:
+    assert told_name("unknown", "CCTP lot 1") == "CCTP lot 1"
+    assert told_name("index.cfm", "Annexe 2.xlsx") == "Annexe 2.xlsx"
+    assert told_name("unknown", "CCTP lot 1 (1,2 Mo) 12/12/2026") == "CCTP lot 1"
+    assert told_name("RC.pdf", "Règlement") == "RC.pdf"
+    assert told_name("26F12.pdf", "Télécharger") == "26F12.pdf"
+    assert told_name("unknown", "") == "unknown"

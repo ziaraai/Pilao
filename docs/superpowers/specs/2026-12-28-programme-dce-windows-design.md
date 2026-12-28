@@ -18,9 +18,9 @@ Dans « Tous les DCE » (ADR-063), les annonces des sites à captcha se prennent
 
 - **Le captcha est tapé par la personne.** Le programme ne le lit pas, ne le remplit pas, n'appelle aucun service, ne le contourne pas. Il ne se déguise pas en navigateur ordinaire.
 - **robots.txt lu en direct** pour chaque site. S'il interdit la page (achatpublic.com), ou s'il ne répond pas, le programme ne clique sur rien : il garde seulement ce que la personne télécharge.
-- Une seule page à la fois, au rythme de la personne.
-- Il ne clique jamais sur : s'identifier, s'inscrire, déposer un pli, poser une question, payer, ni sur un bouton d'envoi de formulaire, sauf celui qui s'appelle lui-même « Télécharger ». Il ne remplit aucun champ, ne coche aucune case (les lots d'un marché se choisissent à la main, puis le programme reprend).
-- Une annonce n'est donnée aux entreprises (« DCE complet ») toute seule que si le programme connaît le site, a trouvé des fichiers, les a tous pris et y voit le RC et le CCTP. Sinon, c'est la personne qui le dit.
+- Une seule page à la fois ; dix secondes entre deux pages d'un site, deux minutes entre deux DCE (depuis la 1.1).
+- Il ne clique jamais sur : s'identifier, s'inscrire, déposer un pli, poser une question, payer, ni sur un bouton d'envoi de formulaire, sauf celui qui s'appelle lui-même « Télécharger ». Il ne remplit aucun champ. Il ne coche que les cases des lots ou des fichiers, toutes, puis leur bouton s'il n'y en a qu'un (depuis la 1.1, demande de l'exploitant) ; jamais une case qui accepte, atteste ou abonne.
+- Une annonce n'est donnée aux entreprises (« DCE complet ») toute seule que si le programme connaît le site, a trouvé des fichiers, les a tous pris, y voit le RC et le CCTP et tout ce que la page nomme. Sinon, c'est la personne qui le dit.
 - La clé ne sert qu'à la liste et au dépôt des DCE : jamais aux entreprises, aux réglages ou aux comptes. Une par administrateur, montrée une fois, gardée en empreinte, fermée d'un clic, journalisée.
 
 ## Choix

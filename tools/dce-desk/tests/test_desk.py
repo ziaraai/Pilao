@@ -1,6 +1,7 @@
 """The whole program: the list, the notices one after the other, the files at Pilao."""
 
 import asyncio
+import json
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
@@ -9,8 +10,9 @@ import pytest
 
 from pilao_dce.browser import Browser
 from pilao_dce.desk import Desk
+from pilao_dce.outbox import Parcel
 from pilao_dce.pace import Pace
-from pilao_dce.pilao import Pilao
+from pilao_dce.pilao import Notice, Pilao
 from pilao_dce.robots import Robots
 from pilao_dce.settings import Settings
 from tests.fake_pilao import KEY, FakePilao, a_notice
@@ -78,13 +80,16 @@ async def test_two_notices_the_person_only_types_two_codes(
         await types_the_code(desk)
     await until(lambda: not desk.running and not desk.outbox.waiting)
     one, two = a_notice(1)["id"], a_notice(2)["id"]
-    assert sorted(server.files[one]) == ["DCE.zip", "RC.pdf", "unknown.pdf"]
+    assert sorted(server.files[one]) == ["CCTP lot 1.pdf", "DCE.zip", "RC.pdf"]
     assert list(server.files[two]) == ["DCE.zip"]
     assert server.finished == [one, two]
     await panel.wait_for_selector("text=2 DCE pris")
-    assert await panel.locator("tr[data-state=given]").count() == 2
-    await panel.wait_for_selector("text=3 fichiers : RC, CCTP")
-    await panel.wait_for_selector("text=1 fichier : RC, CCTP")  # the ZIP is opened
+    assert await panel.locator("#rows tr[data-state=given]").count() == 2
+    await panel.click("text=Pris (2)")
+    await panel.wait_for_selector("text=2 DCE pris, 2 envoyés à Pilao")
+    await panel.click("text=2 documents dans 1 ZIP : RC, CCTP")
+    assert await panel.locator("#took details[open] li").all_inner_texts() == ["RC.pdf", "CCTP.pdf"]
+    assert await panel.locator("#took tr", has_text="Envoyé, donné aux entreprises").count() == 2
 
 
 async def test_without_a_key_the_panel_asks_for_it(
@@ -131,7 +136,7 @@ async def test_only_one_site_from_a_chosen_notice(
     ]
     await desk.refresh()
     panel = desk.browser.panel
-    await panel.select_option("#site", "AWS (marches-publics.info)")
+    await panel.click("#sites >> text=AWS (3)")
     assert await panel.locator("tbody tr").count() == 3
     await panel.locator("tbody tr", has_text="Nettoyage 3").get_by_role("button").click()
     await until(lambda: desk.current == a_notice(3)["id"])
@@ -153,9 +158,6 @@ async def test_the_other_trade(desk: Desk, server: FakePilao, settings: Settings
 async def test_files_left_from_the_last_time_go_at_the_start(
     browser: Browser, server: FakePilao, settings: Settings, tmp_path: Path
 ) -> None:
-    from pilao_dce.outbox import Parcel
-    from pilao_dce.pilao import Notice
-
     left = Parcel.open(tmp_path / "Pilao DCE", Notice.read(a_notice(7)))
     (left.folder / "RC.pdf").write_bytes(b"%PDF rc")
     left.close(True)
@@ -279,7 +281,7 @@ async def test_another_site_does_not_wait(desk: Desk, server: FakePilao, site: S
         a_notice(2, page_url=other, platform="other", site="Autre"),
         a_notice(3, page_url=site.aws(3)),
     ]
-    desk.pace = Pace(rest=0, between=60)
+    desk.pace = Pace(rest=0, between=100)
     await desk.refresh()
     desk.start()
     await until(lambda: desk.visit is not None and desk.visit.stage == "code")
@@ -295,3 +297,81 @@ async def test_another_site_does_not_wait(desk: Desk, server: FakePilao, site: S
     )
     desk.visit.press("stop")  # the person never waits for the button
     await until(lambda: not desk.running)
+
+
+async def test_what_was_taken_stays_in_view_after_a_restart(
+    browser: Browser, server: FakePilao, settings: Settings, tmp_path: Path
+) -> None:
+    """The notes of the first version of the program said nothing of the documents."""
+    root = tmp_path / "Pilao DCE"
+    old = Parcel.open(root, Notice.read(a_notice(5)))
+    (old.folder / "RC.pdf").write_bytes(b"%PDF rc")
+    note = {"id": old.id, "title": old.title, "state": "given", "complete": True}
+    (old.folder / "_pilao.json").write_text(json.dumps({**note, "sent": [], "problem": None}))
+    desk = Desk(
+        browser,
+        settings,
+        root,
+        connect=lambda address, key: Pilao(address, key, server.client(), poll=0.01),
+    )
+    task = asyncio.create_task(desk.run())
+    await browser.panel.click("text=Pris (1)")
+    await browser.panel.wait_for_selector("text=1 document : RC")
+    await browser.panel.wait_for_selector("text=Pas vu : CCTP")
+    desk.close()
+    await task
+
+
+async def test_a_dce_removed_from_pilao_can_be_taken_again(
+    desk: Desk, server: FakePilao, site: Site
+) -> None:
+    server.notices = [a_notice(2, page_url=site.aws(2))]
+    await desk.refresh()
+    desk.start()
+    await types_the_code(desk)
+    await until(lambda: not desk.running and not desk.outbox.waiting)
+    panel = desk.browser.panel
+    await panel.wait_for_selector("text=À prendre (0)")
+    server.finished.clear()
+    await panel.click("button:has-text('Actualiser')")
+    await panel.wait_for_selector("text=À prendre (1)")
+
+
+async def test_the_small_sites_are_together(desk: Desk, server: FakePilao) -> None:
+    names = ["AWS"] * 12 + ["PLACE"] * 2 + ["Ville A", "Ville B", "Ville B"]
+    server.notices = [a_notice(n, site=name) for n, name in enumerate(names, 1)]
+    await desk.refresh()
+    panel = desk.browser.panel
+    await panel.wait_for_selector("text=17 DCE à prendre")
+    assert await panel.locator("#sites button").all_inner_texts() == [
+        "Tous (17)",
+        "AWS (12)",
+        "PLACE (2)",
+        "Autres sites (3)",
+    ]
+    await panel.click("text=Autres sites (3)")
+    await panel.wait_for_selector("text=3 DCE à prendre")
+
+
+async def test_windows_calls_the_person(desk: Desk, server: FakePilao, site: Site) -> None:
+    server.notices = [a_notice(1, page_url=site.aws(1), buyer_name="IMFPA")]
+    await desk.refresh()
+    panel = desk.browser.panel
+    await panel.wait_for_selector("text=Nettoyage 1")
+    await panel.evaluate("""() => { window.calls = []; const Real = Notification;
+        window.Notification = class extends Real { constructor(t, o) { super(t, o);
+        this.onshow = () => calls.push(`${t} | ${o.body}`); window.one = this; } }; }""")
+    desk._away = 0
+    desk.start()
+    await until(lambda: desk.visit is not None and desk.visit.stage == "code")
+    await panel.wait_for_function("() => window.calls.length > 0")  # shown, not only asked for
+    [said] = await panel.evaluate("calls")
+    assert said.startswith("IMFPA | Tapez le code")
+    await panel.evaluate("one.onclick()")  # a click goes to the page of the code
+    assert desk.visit is not None
+    desk.visit.press("stop")
+    await until(lambda: not desk.running)
+    page = await desk.browser.context.new_page()
+    await page.goto(site.aws(1))
+    assert await page.evaluate("Notification.permission") != "granted"  # for us, not for the sites
+    await page.close()

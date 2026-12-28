@@ -7,6 +7,7 @@ import unicodedata
 import zipfile
 import zlib
 from collections.abc import Iterable
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import IO
 
@@ -41,12 +42,23 @@ def named(names: Iterable[str]) -> list[str]:
 def _names(file: Path | IO[bytes], deep: bool) -> list[str]:
     found: list[str] = []
     with zipfile.ZipFile(file) as z:
-        for name in z.namelist():
-            found.append(name)
-            if deep and name.lower().endswith(".zip"):
-                with contextlib.suppress(Exception), z.open(name) as one:
+        for entry in z.infolist():
+            if entry.is_dir():
+                continue
+            if deep and entry.filename.lower().endswith(".zip"):
+                with contextlib.suppress(Exception), z.open(entry) as one:
                     found += _names(one, deep=False)
+                    continue
+            found.append(_read(entry))
     return found
+
+
+def _read(entry: zipfile.ZipInfo) -> str:
+    """Some ZIPs hold names in UTF-8 and do not say so: « RÃ¨glement »."""
+    if not entry.flag_bits & 0x800:
+        with contextlib.suppress(UnicodeError):
+            return entry.filename.encode("cp437").decode("utf-8")
+    return entry.filename
 
 
 def inside(path: Path) -> list[str]:
@@ -69,3 +81,37 @@ def whole(path: Path) -> bool:
         return False
     except (RuntimeError, NotImplementedError):  # a password, a rare compression: we cannot say
         return True
+
+
+def described(files: list[Path], labels: Iterable[str] = ()) -> tuple[list[str], str]:
+    """Every document taken, ZIPs opened, and « 8 documents dans 1 ZIP : RC, CCTP »."""
+    docs = [name for path in files for name in inside(path)]
+    text = "1 document" if len(docs) == 1 else f"{len(docs)} documents"
+    if len(files) == 1 and files[0].suffix.lower() == ".zip":
+        text += " dans 1 ZIP"
+    there = named([*docs, *labels])
+    return docs, f"{text} : {', '.join(there)}" if there else text
+
+
+def _stem(name: str) -> str:
+    base = re.split(r"[/\\]", name)[-1]
+    return _plain(base.rpartition(".")[0] or base)
+
+
+def _alike(a: str, b: str) -> bool:
+    """The same file under two names: « 2. Annexe 1 » and « 26-12 Annexe 1 »."""
+    if f" {a} " in f" {b} " or (len(b) > 4 and f" {b} " in f" {a} "):
+        return True
+    same_numbers = re.findall(r"\d+", a) == re.findall(r"\d+", b)
+    return same_numbers and SequenceMatcher(None, a, b).ratio() > 0.85
+
+
+def absent(listed: Iterable[str], held: Iterable[str]) -> list[str]:
+    """What the site lists and that is not among what came."""
+    there = {_stem(name) for name in held}
+    out = []
+    for name in dict.fromkeys(listed):
+        wanted = re.sub(r"^\d+ (?=\D)", "", _stem(name))
+        if wanted and not any(_alike(wanted, one) for one in there):
+            out.append(name)
+    return out

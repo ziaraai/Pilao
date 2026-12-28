@@ -75,6 +75,22 @@ AFTER = {
     12: f"""<a href="{F}cut">Tout télécharger (ZIP)</a>""",
     # a file that takes its time, then another
     13: f"""<a href="{F}slow">RC.pdf</a> <a href="{F}noname">CCTP.pdf</a>""",
+    # the ZIP of everything does not hold everything the page lists
+    14: f"""<a href="{F}zip">Tout télécharger (ZIP)</a><a href="{F}rc">RC.pdf</a>
+<a href="{F}annexe">Annexe 1.pdf</a>""",
+    # a file that is written on the page, and that nothing opens
+    15: f"""<a href="{F}zip">DCE.zip</a><p>BPU lot 3.xlsx</p><p>Formats : .pdf, .zip</p>""",
+    # the same button for each file, its script is not written on it
+    16: f"""<ul><li>RC.pdf <button data-f="rc">Télécharger</button></li>
+<li>CCTP.pdf <button data-f="noname">Télécharger</button></li></ul><script>
+for (const b of document.querySelectorAll("button"))
+  b.addEventListener("click", () => {{ location.href = "{F}" + b.dataset.f; }});</script>""",
+    # boxes to tick, for the files themselves
+    17: """<form action="/mpiaws/index.cfm">
+<input type="hidden" name="fuseaction" value="dce.fichier">
+<label><input type="checkbox" name="id" value="zip">Lot 1 : DCE.zip</label>
+<label><input type="checkbox" name="ok" value="1">J'accepte de recevoir la lettre du site</label>
+<input type="submit" value="Télécharger la sélection"></form>""",
     # an empty file in place of the DCE
     10: "",
     # the ZIP of everything fails, the files are there

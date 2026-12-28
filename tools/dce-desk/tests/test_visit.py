@@ -3,6 +3,7 @@ the test plays the person: it types the code, it clicks. The program never does.
 
 import asyncio
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +50,8 @@ async def run(
     countdown: float = 0.05,
     home_only: bool = False,
     rest: float = 0,
+    call: Callable[[str], None] = lambda text: None,
+    away: float = 20,
 ) -> tuple[Visit, Person, asyncio.Task[str]]:
     notice = Notice.read(a_notice(page_url=url, platform=platform, home_only=home_only))
     parcel = Parcel.open(tmp_path / "Pilao DCE", notice)
@@ -62,6 +65,8 @@ async def run(
         patience=1.5,
         start_patience=6,
         pace=Pace(rest),
+        call=call,
+        away=away,
     )
     return visit, Person(visit, browser.page), asyncio.create_task(visit.run())
 
@@ -86,7 +91,7 @@ async def test_the_person_types_the_code_and_every_file_comes(
     assert site.forms == []
     await person.types_the_code()
     assert await done(task) == "complete"
-    assert names(visit) == ["DCE.zip", "RC.pdf", "unknown.pdf"]
+    assert names(visit) == ["CCTP lot 1.pdf", "DCE.zip", "RC.pdf"]
     assert visit.missed == []
     assert not any("/trap" in path or "/doc/" in path for path in site.asked)
     assert [f["captchaVal"] for f in site.forms] == [CODE]
@@ -116,7 +121,7 @@ async def test_the_files_one_by_one_when_the_zip_does_not_come(
     visit, person, task = await run(browser, tmp_path, site.aws(6))
     await person.types_the_code()
     assert await done(task) == "complete"
-    assert names(visit) == ["RC.pdf", "unknown.pdf"]
+    assert names(visit) == ["CCTP.pdf", "RC.pdf"]
 
 
 async def test_one_more_page_before_the_files(browser: Browser, site: Site, tmp_path: Path) -> None:
@@ -126,19 +131,76 @@ async def test_one_more_page_before_the_files(browser: Browser, site: Site, tmp_
     assert len(names(visit)) == 3
 
 
-async def test_the_person_chooses_the_lots_then_the_files_come_alone(
+async def test_every_lot_is_ticked_and_the_files_come(
     browser: Browser, site: Site, tmp_path: Path
 ) -> None:
     """AWS sends a contract in lots to such a page after its code (« dce.verifLotsDCE »)."""
     visit, person, task = await run(browser, tmp_path, site.aws(7))
     await person.types_the_code()
-    said = await person.until("asks")
-    assert "lots" in said["text"]
-    assert not await person.page.is_checked("text=Lot 1")
-    await person.page.check("text=Lot 1")
-    await person.page.click("text=Valider")
     assert await done(task) == "complete"
+    sent = [a for a in site.asked if "dce.liste" in a]
+    assert len(sent) == 1 and "lot=1" in sent[0] and "lot=2" in sent[0]
     assert len(names(visit)) == 3
+
+
+async def test_the_files_to_tick_and_nothing_else(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(17))
+    await person.types_the_code()
+    assert await done(task) == "complete"
+    [asked] = [a for a in site.asked if "dce.fichier" in a]
+    assert "id=zip" in asked and "ok=1" not in asked  # the site's letter is not for us
+    assert names(visit) == ["DCE.zip"]
+
+
+async def test_the_same_button_on_every_line(browser: Browser, site: Site, tmp_path: Path) -> None:
+    """« Télécharger » three times, all alike: each one is clicked, not three times the first."""
+    visit, person, task = await run(browser, tmp_path, site.aws(16))
+    await person.types_the_code()
+    assert await done(task) == "complete"
+    assert names(visit) == ["CCTP.pdf", "RC.pdf"]
+
+
+async def test_what_the_zip_of_everything_does_not_hold(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(14))
+    await person.types_the_code()
+    assert await done(task) == "complete"
+    assert names(visit) == ["Annexe 1.pdf", "DCE.zip"]  # RC.pdf is in the ZIP
+
+
+async def test_a_file_the_page_names_and_that_did_not_come(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    visit, person, task = await run(browser, tmp_path, site.aws(15))
+    await person.types_the_code()
+    said = await person.until("asks")
+    assert "2 documents dans 1 ZIP (RC, CCTP)" in said["text"]
+    assert "Pas vu : BPU lot 3.xlsx." in said["text"]  # and not « .pdf, .zip »
+    assert said["buttons"][0] == "draft"
+    await person.says("draft")
+    assert await done(task) == "draft"
+    visit.close(complete=False)
+    kept = Parcel.load(visit.parcel.folder)
+    assert kept.docs == ["RC.pdf", "CCTP.pdf"] and kept.unseen == ["BPU lot 3.xlsx"]
+
+
+async def test_the_person_is_called_when_it_is_their_turn(
+    browser: Browser, site: Site, tmp_path: Path
+) -> None:
+    calls: list[str] = []
+    visit, person, task = await run(browser, tmp_path, site.aws(11), call=calls.append, away=0.4)
+    await person.until("code")
+    assert len(calls) == 1 and "code" in calls[0]
+    await asyncio.sleep(1)
+    assert len(calls) == 1  # once, not for ever
+    await person.types_the_code()
+    await person.until("asks")
+    assert "Pas vu : CCTP" in calls[-1]
+    await person.says("draft")
+    assert await done(task) == "draft"
 
 
 async def test_a_file_that_does_not_come_waits_for_the_person(
@@ -358,7 +420,7 @@ async def test_the_person_can_stop_the_countdown(
     _, person, task = await run(browser, tmp_path, site.aws(1), countdown=30)
     await person.types_the_code()
     said = await person.until("leaving")
-    assert "3 fichiers" in said["text"]
+    assert "4 documents" in said["text"]
     await person.says("wait")
     await person.until("asks")
     await person.says("complete")
@@ -373,7 +435,7 @@ async def test_the_same_file_twice_is_kept_once(
     await person.until("leaving")
     await person.page.click("text=RC.pdf")
     await asyncio.sleep(1)
-    assert names(visit) == ["DCE.zip", "RC.pdf", "unknown.pdf"]
+    assert names(visit) == ["CCTP lot 1.pdf", "DCE.zip", "RC.pdf"]
     await person.says("complete")
     await done(task)
 
@@ -444,8 +506,7 @@ async def test_what_was_taken_is_said(browser: Browser, site: Site, tmp_path: Pa
     visit, person, task = await run(browser, tmp_path, site.aws(1), countdown=30)
     await person.types_the_code()
     said = await person.until("leaving")
-    assert "3 fichiers pris (RC, CCTP)" in said["text"]
-    assert visit.holds() == "3 fichiers : RC, CCTP"
+    assert "4 documents (RC, CCTP)" in said["text"]  # two files, and a ZIP of two
     await person.says("next")
     assert await done(task) == "complete"
 
