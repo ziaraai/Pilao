@@ -243,7 +243,8 @@ bids (
   facts_sources jsonb,     -- qui a changé la date, l'acheteur ou l'objet en dernier, la page, et la valeur d'avant (ADR-075)
   status text check (status in ('to_review','in_progress','submitted','won','lost','dropped')),
   lot_label text null, submitted_amount_cents bigint null,
-  result_rank int null, result_notes text null, owner_user_id uuid
+  result_rank int null, result_notes text null, owner_user_id uuid,
+  archived_at timestamptz null  -- rangé par l'entreprise, à part du statut (ADR-102, migration 0069)
 )
 
 dce_versions (

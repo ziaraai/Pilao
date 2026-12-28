@@ -1326,3 +1326,18 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : enregistrer d'office ce qui est lu (une plaque abîmée donnerait un faux modèle à un acheteur) ; un lien public à remplir sans compte (une page ouverte de plus à protéger, alors que le Word suffit) ; envoyer le Word depuis Pilao (il part de la boîte habituelle de l'entreprise) ; lire le Word rempli par l'IA (payant, et une réponse pourrait être réécrite).
 - **Limites** : un Word rempli à la main puis photographié n'est pas lu ; une question réécrite dans le Word n'est plus reconnue (Pilao la montre) ; essayé avec une fausse IA seulement, pas encore avec un vrai modèle sur de vraies plaques.
 - **Statut** : fait.
+
+## ADR-102 — Archiver n'est pas supprimer : les dossiers rangés depuis leur liste
+
+- **Date** : 2026-12-28
+- **Contexte** : demande de l'exploitant (« on ne peut pas retirer un dossier, on ne peut pas chercher un dossier »). La liste n'avait ni recherche ni action ; un dossier perdu de vue restait en haut avec sa date passée ; « Supprimer », caché dans le dossier, emportait aussi un devis déjà envoyé au client. Ailleurs, une attestation ou une ligne du profil s'effaçait d'un clic, et ce qu'on archivait dans le CRM ne revenait pas.
+- **Décision** :
+  - **L'archive est une date, pas un statut** (`bids.archived_at`, migration 0069). Un marché perdu puis archivé reste perdu : les résultats et les statistiques ne changent pas, et « Remettre » le ramène exactement où il était.
+  - **Un dossier archivé ne travaille plus** : ni tableau de bord, ni rappel, ni surveillance chaque matin, ni DCE partagé ou reçu par e-mail. Suivre de nouveau son annonce le remet.
+  - **Ce qu'un client a reçu ne s'efface pas** : un dossier dont le devis est envoyé, signé, ou à l'origine d'un contrat, d'un chantier ou d'une facture refuse la suppression (`quote_sent`, `quote_used`) et propose l'archive. La règle est sur le serveur : l'écran et l'assistant la suivent.
+  - **Le statut suit le travail** (`bid_facts.begun`) : « À étudier » devient « En cours » au premier vrai travail, sauf si l'entreprise a choisi autre chose.
+  - **Une seule façon de faire** pour tout le site : le menu « ⋯ » (`components/row-menu.tsx`), la fenêtre de confirmation (`components/dialog.tsx`), la note avec « Annuler » (`components/notice.tsx`), « Archivés » et « Remettre » (`components/crm/archives.tsx`).
+  - **La liste se cherche dans le navigateur** : une entreprise a au plus quelques centaines de dossiers, déjà lus en une fois.
+- **Alternatives écartées** : un statut « archivé » (on perdrait gagné ou perdu) ; une corbeille vidée après 30 jours (une seconde sorte de suppression à expliquer, alors que l'archive suffit) ; effacer le dossier en gardant son devis seul (le devis renvoie à des lignes et des fichiers du dossier).
+- **Limites** : le menu « ⋯ » n'est pas encore dans les listes du CRM (P2-06 octies) ; un agent remis a besoin d'un nouveau lien, l'ancien reste coupé.
+- **Statut** : fait.

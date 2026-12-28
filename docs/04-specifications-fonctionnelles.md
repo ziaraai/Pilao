@@ -372,6 +372,18 @@ En tant que chef d'entreprise, je donne à la personne qui sait un Word avec seu
 - CA6 Le Word d'un autre dossier est signalé avant d'enregistrer.
 - CA7 L'assistant donne ce Word et enregistre celui qu'on lui rend, après un « oui ».
 
+**US-4.15 Ranger ses dossiers** (ADR-102)
+En tant que chef d'entreprise, je retrouve un dossier en quelques secondes, et je le reporte, l'archive ou le supprime sans l'ouvrir.
+- CA1 Page Dossiers : quatre onglets avec leur nombre, « En cours », « Déposés », « Terminés » (gagné, perdu, abandonné) et « Archivés ». L'onglet est dans l'adresse. Le formulaire « Nouveau dossier » ne s'ouvre qu'au clic, ou tant qu'il n'y a aucun dossier.
+- CA2 Chaque ligne dit l'acheteur, l'avancement (DCE, analyse, mémoire, offre déposée), ce qu'il reste à faire, la date limite et les jours restants. Les dossiers en cours dont la date limite est passée sont à part, sous les autres, avec ce qu'il faut faire (offre envoyée, date reportée, ou archiver).
+- CA3 La recherche (intitulé, acheteur, référence ; sans accents ni majuscules) dit aussi ce qu'elle trouve dans les autres onglets, d'un clic.
+- CA4 Menu « ⋯ » sur la ligne et dans le dossier : reporter la date limite, changer le statut, renommer (intitulé et acheteur), archiver, supprimer. Un changement de statut ou un archivage s'annule pendant 12 secondes.
+- CA5 Archivé : le dossier quitte le tableau de bord, les rappels, la surveillance et la réception automatique d'un DCE ; il se lit toujours, et « Remettre » le ramène où il était. Un résultat archivé compte toujours dans les statistiques.
+- CA6 Supprimer demande toujours confirmation, avec « Archiver plutôt ». Un dossier dont le devis a été envoyé, signé, ou a donné un contrat, un chantier ou une facture ne se supprime pas : Pilao dit pourquoi et propose l'archive.
+- CA7 Le statut suit le travail : un dossier « À étudier » passe « En cours » dès qu'on prépare son mémoire, un document, ses prix, son devis ou une réponse « À remplir » (lire l'analyse ne suffit pas). Un statut choisi à la main ne bouge pas.
+- CA8 Partout ailleurs : supprimer une attestation, un document ou une ligne du profil demande confirmation ; un client, un agent, un article ou un fournisseur archivé se retrouve sous « Archivés » avec « Remettre ».
+- CA9 L'assistant archive, remet, reporte et supprime un dossier, et remet ce qui est archivé dans le CRM, après un « oui » pour ce qui ne se rattrape pas.
+
 ## Module 5 — Coffre-fort et tableau de bord
 
 **US-5.1 Dépôt d'une attestation**
