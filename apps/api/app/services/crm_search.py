@@ -124,7 +124,8 @@ def _bids(db: Session, q: str) -> Iterator[SearchItemOut]:
     for b in db.scalars(select(Bid).order_by(Bid.created_at.desc())):
         if matches(q, [b.title, b.buyer_name, b.reference]):
             word = "Consultation" if b.kind == "consultation" else "Appel d'offres"
-            detail = _line(word, BID_NAMES.get(b.status, b.status), b.buyer_name)
+            state = "archivé" if b.archived_at else BID_NAMES.get(b.status, b.status)
+            detail = _line(word, state, b.buyer_name)
             yield _item("bid", b.id, b.title, detail, f"/dossiers/{b.id}")
 
 

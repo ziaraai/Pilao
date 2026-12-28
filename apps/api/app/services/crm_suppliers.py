@@ -78,12 +78,16 @@ def one_supplier(db: Session, supplier: CrmSupplier) -> SupplierOut:
     return _out(supplier, _orders(db).get(supplier.id, 0))
 
 
-def create_supplier(db: Session, user: User, data: SupplierIn) -> SupplierOut:
+def _room_for_one_more(db: Session) -> None:
     count = (
         db.scalar(select(func.count(CrmSupplier.id)).where(CrmSupplier.archived_at.is_(None))) or 0
     )
     if count >= MAX_SUPPLIERS:
         raise ApiError(422, "suppliers_full", f"{MAX_SUPPLIERS} fournisseurs au plus.")
+
+
+def create_supplier(db: Session, user: User, data: SupplierIn) -> SupplierOut:
+    _room_for_one_more(db)
     supplier = CrmSupplier(org_id=user.org_id, **data.model_dump())
     db.add(supplier)
     db.flush()
@@ -108,3 +112,13 @@ def archive_supplier(db: Session, user: User, supplier_id: uuid.UUID) -> None:
     supplier.archived_at = supplier.archived_at or datetime.now(UTC)
     _audit(db, user, "archive", supplier)
     db.commit()
+
+
+def restore_supplier(db: Session, user: User, supplier_id: uuid.UUID) -> SupplierOut:
+    supplier = get_supplier(db, supplier_id)
+    if supplier.archived_at is not None:
+        _room_for_one_more(db)
+        supplier.archived_at = None
+        _audit(db, user, "restore", supplier)
+        db.commit()
+    return one_supplier(db, supplier)

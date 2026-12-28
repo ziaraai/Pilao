@@ -8,6 +8,7 @@ import { ClientForm } from "@/components/crm/client-form";
 import { useSeesPrices } from "@/components/prices-only";
 import { ExcelImport, TemplateLink } from "@/components/profile/excel-import";
 import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
+import { RestoreButton } from "@/components/crm/archives";
 import {
   Alert,
   Button,
@@ -122,13 +123,17 @@ function Clients() {
         <Loading />
       ) : clients.data.length === 0 ? (
         <Empty>
-          {filters.filter === "tous" && !isNarrowed(filters)
-            ? "Ajoutez votre premier client ou importez votre liste."
-            : "Aucun client ne correspond à cette recherche."}
+          {isNarrowed(filters)
+            ? "Aucun client ne correspond à cette recherche."
+            : filters.filter === "tous"
+              ? "Ajoutez votre premier client ou importez votre liste."
+              : filters.filter === "archives"
+                ? "Aucun client archivé."
+                : "Aucun client ici."}
         </Empty>
       ) : (
         <Card
-          title={`Mes clients (${clients.data.length})`}
+          title={`${filters.filter === "archives" ? "Clients archivés" : "Mes clients"} (${clients.data.length})`}
           color="green"
           icon="clients"
           flush
@@ -166,6 +171,15 @@ function Clients() {
                   <p className="text-xs text-slate-600">
                     {KIND_LABELS[c.kind]}
                   </p>
+                  {filters.filter === "archives" && (
+                    <div className="mt-2">
+                      <RestoreButton
+                        path={`/crm/clients/${c.id}`}
+                        name={c.name}
+                        onRestored={clients.reload}
+                      />
+                    </div>
+                  )}
                 </div>
                 <p className="text-sm text-slate-800">{c.city ?? "—"}</p>
                 <p className="text-sm text-slate-800">

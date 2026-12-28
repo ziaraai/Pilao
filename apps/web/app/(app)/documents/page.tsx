@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { UploadButton } from "@/components/upload";
+import { DeleteButton } from "@/components/delete-button";
 import {
   Alert,
   Badge,
@@ -201,17 +202,19 @@ export default function KnowledgePage() {
                   >
                     Modifier le type
                   </Button>
-                  <Button
-                    variant="danger"
-                    onClick={async () => {
-                      await action.run(() =>
-                        api(`/knowledge/${d.id}`, { method: "DELETE" }),
-                      );
+                  <DeleteButton
+                    title={`Supprimer « ${d.title} » ?`}
+                    confirmLabel="Supprimer définitivement"
+                    onConfirm={async () => {
+                      await api(`/knowledge/${d.id}`, { method: "DELETE" });
                       docs.reload();
                     }}
                   >
-                    Supprimer
-                  </Button>
+                    <p>
+                      Pilao ne s&apos;en servira plus pour vos prochains
+                      mémoires. Ceux déjà rédigés ne changent pas.
+                    </p>
+                  </DeleteButton>
                 </div>
               </li>
             ))}

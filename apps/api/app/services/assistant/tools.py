@@ -34,8 +34,8 @@ from app.services import (
     dashboard,
     pricing,
 )
-from app.services.assistant import arguments as arg
 from app.services.assistant import (
+    archives,
     brief,
     clients,
     comments,
@@ -67,6 +67,7 @@ from app.services.assistant import (
     web,
     word_forms,
 )
+from app.services.assistant import arguments as arg
 from app.services.assistant import draft_details as draft_details_svc
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import (
@@ -152,6 +153,8 @@ class _List:
     states: dict[str, tuple[str, str]]
 
 
+# the tabs of the page « Dossiers »: the other states are over
+_BID_TABS = {"to_review": "en-cours", "in_progress": "en-cours", "submitted": "deposes"}
 _LISTS: dict[str, _List] = {
     "quote": _List(
         "/crm/devis",
@@ -206,7 +209,11 @@ _LISTS: dict[str, _List] = {
             "individual": ("particuliers", "particulier"),
         },
     ),
-    "bid": _List("/dossiers", {k: ("", name) for k, name in BID_NAMES.items()}),
+    "bid": _List(
+        "/dossiers",
+        {k: (_BID_TABS.get(k, "termines"), name) for k, name in BID_NAMES.items()}
+        | {"archived": ("archives", "archivé")},
+    ),
     "supplier": _List(supplies.SCREEN, {}),
 }
 
@@ -349,7 +356,9 @@ def _clients(ask: Asker, a: arg.Listing, q: str | None) -> tuple[list[_Row], dic
 
 def _bids(ask: Asker, a: arg.Listing, q: str | None) -> tuple[list[_Row], dict[str, Any]]:
     query = select(Bid).order_by(Bid.deadline_at.asc().nulls_last(), Bid.created_at.desc())
-    if a.state:
+    archived = a.state == "archived"
+    query = query.where(Bid.archived_at.is_not(None) if archived else Bid.archived_at.is_(None))
+    if a.state and not archived:
         query = query.where(Bid.status == a.state)
     rows = []
     for b in ask.db.scalars(query):
@@ -391,7 +400,7 @@ _ROWS: dict[str, Callable[..., tuple[list[_Row], dict[str, Any]]]] = {
     "bid": _bids,
     "supplier": _suppliers,
 }
-_WHOLE = frozenset({"bid", "supplier"})  # their page keeps no filter in its address
+_WHOLE = frozenset({"supplier"})  # its page keeps no filter in its address
 # the lists whose rows have a date: the others would give everything for « ce mois-ci »
 _DATED = frozenset({"quote", "invoice", "project", "order", "bid"})
 
@@ -417,8 +426,9 @@ def list_records(ask: Asker, args: arg.Listing) -> ToolOut:
             known.path,
             filtre=known.states[args.state][0] if args.state else None,
             q=words,
-            du=args.start.isoformat() if args.start else None,
-            au=args.end.isoformat() if args.end else None,
+            # the page « Dossiers » has no dates to choose
+            du=args.start.isoformat() if args.start and args.kind != "bid" else None,
+            au=args.end.isoformat() if args.end and args.kind != "bid" else None,
         )
         if args.kind == "contract" and not args.state:
             href = _address(known.path, filtre="tous", q=words)  # the screen opens on « Actifs »
@@ -1194,10 +1204,18 @@ TOOLS: dict[str, Tool] = {
         "Un dossier : le résultat et le classement, le lot, le contact ; choisir entre deux "
         "dates limites ; l'adresse de la consultation ; le type d'une pièce ; les zones à "
         "nettoyer ; le contrat d'un dossier gagné ; relire les documents d'une consultation ; "
-        "supprimer le dossier.",
+        "l'archiver ou le supprimer.",
         tender_details.TenderDetails,
         tender_details.tender_details,
         _bids_open,
+        rare=True,
+    ),
+    "put_back": Tool(
+        "Remettre ce qui a été archivé (un dossier, un client, un agent, un article, un "
+        "fournisseur), ou dire ce qui est archivé.",
+        archives.PutBack,
+        archives.put_back,
+        lambda ask: ask.bids or ask.crm,
         rare=True,
     ),
     "memoir_plan": Tool(

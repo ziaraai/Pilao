@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import { Disclosure, TabPanel } from "@/components/blocks";
 import { AnalysisSection } from "@/components/dossier/analysis";
+import { BidMenu, setArchived } from "@/components/dossier/bid-menu";
 import { ConsultationOverview } from "@/components/dossier/consultation-overview";
 import { DceSection } from "@/components/dossier/dce";
 import { DeadlineNoteCard } from "@/components/dossier/deadline-note";
@@ -19,6 +20,7 @@ import { ResultSection } from "@/components/dossier/result";
 import { SourceViewer } from "@/components/dossier/source";
 import { TimeSpent } from "@/components/dossier/time-spent";
 import { ToFillStep } from "@/components/dossier/to-fill";
+import { Notice, type NoticeText } from "@/components/notice";
 import { PastAwardsPanel } from "@/components/past-awards";
 import { useSeesPrices } from "@/components/prices-only";
 import {
@@ -91,6 +93,8 @@ function Dossier() {
     focus: boolean;
   }>();
   const [before, setBefore] = useState(false); // « Qui a gagné avant ? »
+  const [notice, setNotice] = useState<NoticeText | null>(null);
+  const hush = useCallback(() => setNotice(null), []);
   const action = useAction();
   const status = useAction();
   const scrolled = useRef(0);
@@ -211,28 +215,41 @@ function Dossier() {
                 ))}
               </Select>
             </Field>
-            <Button
-              variant="danger"
-              onClick={async () => {
-                if (
-                  !window.confirm(
-                    "Supprimer ce dossier, son DCE et son analyse ?",
-                  )
-                )
-                  return;
-                const deleted = await action.run(async () => {
-                  await api(`/bids/${id}`, { method: "DELETE" });
-                  return true;
-                });
-                if (deleted) router.push("/dossiers");
+            <BidMenu
+              bid={b}
+              withStatus={false}
+              onChanged={(changed) => {
+                bid.setData({ ...b, ...changed });
+                bid.reload();
+                facts.reload(); // the opinion counts the days left
               }}
-            >
-              Supprimer
-            </Button>
+              onDeleted={() => router.push("/dossiers")}
+              onNotice={setNotice}
+            />
           </div>
         }
       />
       {action.error && <Alert tone="danger">{action.error}</Alert>}
+      {b.archived_at && (
+        <Alert tone="warning">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Ce dossier est archivé : il n&apos;est plus dans vos listes ni
+              dans vos rappels.
+            </span>
+            <Button
+              variant="secondary"
+              busy={action.busy}
+              onClick={async () => {
+                const back = await action.run(() => setArchived(b.id, false));
+                if (back) bid.setData({ ...b, ...back });
+              }}
+            >
+              Remettre
+            </Button>
+          </div>
+        </Alert>
+      )}
       {consultation ? (
         <ConsultationOverview
           key={readKey}
@@ -376,6 +393,7 @@ function Dossier() {
           </>
         )}
       </div>
+      <Notice notice={notice} onClose={hush} />
     </div>
   );
 }

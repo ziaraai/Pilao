@@ -7,6 +7,8 @@ import { useState, type FormEvent } from "react";
 import { ClientForm } from "@/components/crm/client-form";
 import { InvoicesCard } from "@/components/crm/invoice-cards";
 import { PricesOnly, useSeesPrices } from "@/components/prices-only";
+import { RestoreButton } from "@/components/crm/archives";
+import { DeleteButton } from "@/components/delete-button";
 import {
   Alert,
   Badge,
@@ -350,21 +352,7 @@ export default function ClientPage() {
   const router = useRouter();
   const client = useApi<CrmClient>(`/crm/clients/${id}`);
   const [editing, setEditing] = useState(false);
-  const archive = useAction();
   const seesPrices = useSeesPrices();
-
-  async function onArchive() {
-    if (
-      !window.confirm(
-        "Archiver ce client ? Ses devis et contrats restent consultables.",
-      )
-    )
-      return;
-    const done = await archive.run(() =>
-      apiDone(`/crm/clients/${id}`, { method: "DELETE" }),
-    );
-    if (done !== undefined) router.push("/crm/clients");
-  }
 
   if (client.error && !client.data)
     return <Alert tone="danger">{client.error}</Alert>;
@@ -406,8 +394,17 @@ export default function ClientPage() {
       />
       {c.archived_at && (
         <Alert tone="warning">
-          Client archivé le {formatDate(c.archived_at)} : il n&apos;apparaît
-          plus dans la liste, ses devis et contrats restent consultables.
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Client archivé le {formatDate(c.archived_at)} : il n&apos;apparaît
+              plus dans la liste, ses devis et contrats restent consultables.
+            </span>
+            <RestoreButton
+              path={`/crm/clients/${id}`}
+              name={c.name}
+              onRestored={client.reload}
+            />
+          </div>
         </Alert>
       )}
 
@@ -487,10 +484,23 @@ export default function ClientPage() {
         )}
         {!editing && !c.archived_at && (
           <div className="mt-4 border-t border-slate-100 pt-4">
-            {archive.error && <Alert tone="danger">{archive.error}</Alert>}
-            <Button variant="ghost" busy={archive.busy} onClick={onArchive}>
-              Archiver ce client
-            </Button>
+            <DeleteButton
+              variant="ghost"
+              danger={false}
+              label="Archiver ce client"
+              confirmLabel="Archiver"
+              title={`Archiver ${c.name} ?`}
+              onConfirm={async () => {
+                await api(`/crm/clients/${id}`, { method: "DELETE" });
+                router.push("/crm/clients");
+              }}
+            >
+              <p>
+                Il quitte la liste. Ses devis, contrats et factures restent
+                consultables, et vous pouvez le remettre à tout moment (onglet «
+                Archivés »).
+              </p>
+            </DeleteButton>
           </div>
         )}
       </Card>

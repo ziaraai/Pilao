@@ -14,13 +14,13 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { countdown, stagesOf } from "@/lib/bids";
 import { formatCents, formatDateTimeShort, formatDuration } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { type CreditLevel, creditLevel } from "@/lib/credits";
 import { hasModule } from "@/lib/modules";
 import type {
   BidProgress,
-  BidStage,
   Dashboard,
   DashboardAction,
   DashboardStep,
@@ -30,19 +30,6 @@ import type {
 } from "@/lib/types";
 
 const SHOWN = 6; // actions shown before « Voir tout »
-const STAGES: { key: BidStage; label: string }[] = [
-  { key: "dce", label: "DCE" },
-  { key: "analysis", label: "Analyse" },
-  { key: "memoir", label: "Mémoire" },
-  { key: "submitted", label: "Déposé" },
-];
-// a consultation (ADR-052): documents received, prices, quote, sent
-const CONSULTATION_STAGES: { key: BidStage; label: string }[] = [
-  { key: "dce", label: "Documents" },
-  { key: "prices", label: "Prix" },
-  { key: "quote", label: "Devis" },
-  { key: "submitted", label: "Envoyé" },
-];
 const LEVEL = {
   urgent: { dot: "bg-red-500", label: "Urgent" },
   soon: { dot: "bg-amber-400", label: "Bientôt" },
@@ -518,7 +505,7 @@ function Bids({ bids }: { bids: BidProgress[] }) {
         <Note>
           Aucun dossier en cours.{" "}
           <Link
-            href="/dossiers"
+            href="/dossiers?nouveau=1"
             className="font-semibold text-brand-navy underline"
           >
             Créer un dossier
@@ -541,26 +528,17 @@ function Bids({ bids }: { bids: BidProgress[] }) {
   );
 }
 
-function daysLeft(iso: string): number {
-  const fmt = (d: Date) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(d);
-  const day = (s: string) => Date.parse(`${s}T00:00:00Z`);
-  return Math.round((day(fmt(new Date(iso))) - day(fmt(new Date()))) / 864e5);
-}
-
 function Countdown({ bid }: { bid: BidProgress }) {
+  const [now] = useState(() => new Date());
   if (bid.status === "submitted")
     return <Badge tone="info">Résultat attendu</Badge>;
-  if (!bid.deadline_at) return null;
-  const n = daysLeft(bid.deadline_at);
-  if (n < 0) return <Badge tone="neutral">Date limite passée</Badge>;
-  const tone = n <= 3 ? "danger" : n <= 10 ? "warning" : "neutral";
-  return <Badge tone={tone}>{n === 0 ? "Aujourd'hui" : `J-${n}`}</Badge>;
+  const left = countdown(bid, now);
+  return left && <Badge tone={left.tone}>{left.text}</Badge>;
 }
 
 function BidRow({ bid }: { bid: BidProgress }) {
   const submitted = bid.status === "submitted";
-  const stages = bid.kind === "consultation" ? CONSULTATION_STAGES : STAGES;
+  const stages = stagesOf(bid.kind);
   const current = submitted
     ? null
     : stages.find((s) => !bid.done.includes(s.key))?.key;

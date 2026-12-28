@@ -237,7 +237,7 @@ def test_each_tool_needs_its_module(make_client: Factory, outbox: Outbox, db: Se
     tenders |= {"change_search", "profile_line", "change_prices", "manage_paper"}
     tenders |= {"document_settings", "line_from_file", "word_to_fill"}
     everyone = {"remind", "change_reminder", "remember"}  # the person's own (ADR-087)
-    everyone |= {"change_company", "members"}
+    everyone |= {"change_company", "members", "put_back"}
     assert offered(bids) == {"find", "list", "read", "open_page", "to_do"} | everyone | tenders
     assert use(bids, "planning")["ok"] is False
     none = crm_company(make_client, outbox, db, 3, modules=("crm",))

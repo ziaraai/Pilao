@@ -92,10 +92,14 @@ def _seen(user: User, values: dict[str, Any], amounts: Sequence[str]) -> dict[st
     return {key: value for key, value in values.items() if key not in amounts}
 
 
-def create_agent(db: Session, user: User, data: AgentIn) -> AgentOut:
+def _room_for_an_agent(db: Session) -> None:
     count = db.scalar(select(func.count(CrmAgent.id)).where(CrmAgent.archived_at.is_(None))) or 0
     if count >= MAX_AGENTS:
         raise ApiError(422, "team_full", f"{MAX_AGENTS} agents au plus.")
+
+
+def create_agent(db: Session, user: User, data: AgentIn) -> AgentOut:
+    _room_for_an_agent(db)
     agent = CrmAgent(org_id=user.org_id, **_seen(user, data.model_dump(), AGENT_AMOUNTS))
     db.add(agent)
     db.flush()
@@ -145,6 +149,18 @@ def remove_agent(db: Session, user: User, agent_id: uuid.UUID, today: date) -> N
     db.commit()
 
 
+def restore_agent(db: Session, user: User, agent_id: uuid.UUID) -> AgentOut:
+    """Back in the team; without a link nor visits: they were taken away with the archive."""
+    agent = get_agent(db, agent_id)
+    if agent.archived_at is not None:
+        _room_for_an_agent(db)
+        agent.archived_at = None
+        _audit(db, user, "restore", "crm_agent", agent)
+        profile_sources.sync_team(db)
+        db.commit()
+    return agent_out(agent)
+
+
 def new_link(db: Session, user: User, agent_id: uuid.UUID) -> AgentLinkOut:
     """A new personal link: the previous one stops working."""
     agent = get_agent(db, agent_id)
@@ -187,12 +203,16 @@ def list_products(db: Session, archived: bool = False) -> list[ProductOut]:
     ]
 
 
-def create_product(db: Session, user: User, data: ProductIn) -> ProductOut:
+def _room_for_a_product(db: Session) -> None:
     count = (
         db.scalar(select(func.count(CrmProduct.id)).where(CrmProduct.archived_at.is_(None))) or 0
     )
     if count >= MAX_PRODUCTS:
         raise ApiError(422, "products_full", f"{MAX_PRODUCTS} produits au plus.")
+
+
+def create_product(db: Session, user: User, data: ProductIn) -> ProductOut:
+    _room_for_a_product(db)
     crm_stock.check_supplier(db, data.supplier_id)
     ensure_files_belong_to_org(db, data.sheet_file_id)
     values = _seen(user, data.model_dump(exclude={"stock_qty"}), PRODUCT_AMOUNTS)
@@ -228,3 +248,13 @@ def remove_product(db: Session, user: User, product_id: uuid.UUID) -> None:
     profile_sources.sync_product(db, product)
     _audit(db, user, "archive", "crm_product", product)
     db.commit()
+
+
+def restore_product(db: Session, user: User, product_id: uuid.UUID) -> ProductOut:
+    product = get_product(db, product_id)
+    if product.archived_at is not None:
+        _room_for_a_product(db)
+        product.archived_at = None  # its line of the profile is proposed again, not written
+        _audit(db, user, "restore", "crm_product", product)
+        db.commit()
+    return crm_stock.one_product_out(db, product)

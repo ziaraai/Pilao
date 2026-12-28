@@ -42,6 +42,9 @@ from app.services import sheet_import as sheets
 from app.services.crm_billing_settings import paris_today
 from app.services.sheet_import import RowResult, Sheet, present, text
 
+ARCHIVED_ALREADY = (
+    "Ce client existe déjà, archivé : {}. Remettez-le depuis « Archivés », dans Clients."
+)
 NOT_FOUND = "Client introuvable."
 STAGE_NAMES = {"draft": "brouillon", "sent": "envoyé", "accepted": "accepté", "lost": "perdu"}
 CONTRACT_NAMES = {"active": "actif", "paused": "en pause", "stopped": "arrêté"}
@@ -88,6 +91,8 @@ def _same_siret(
         query = query.where(CrmClient.id != but)
     other = db.scalar(query.limit(1))
     if other is not None:
+        if other.archived_at is not None:
+            raise ApiError(409, "duplicate", ARCHIVED_ALREADY.format(other.name))
         raise ApiError(409, "duplicate", f"Ce client existe déjà : {other.name}.")
 
 
@@ -126,6 +131,15 @@ def archive_client(db: Session, user: User, client_id: uuid.UUID) -> None:
         client.archived_at = datetime.now(UTC)
         _audit(db, user, "archive", "crm_client", client.id)
         db.commit()
+
+
+def restore_client(db: Session, user: User, client_id: uuid.UUID) -> ClientOut:
+    client = get_client(db, client_id)
+    if client.archived_at is not None:
+        client.archived_at = None
+        _audit(db, user, "restore", "crm_client", client.id)
+        db.commit()
+    return client_out(db, client)
 
 
 def _history(db: Session, client: CrmClient) -> list[HistoryItemOut]:
@@ -211,12 +225,11 @@ def list_clients(
     kind: str | None = None,
     with_contract: bool = False,
     q: str | None = None,
+    archived: bool = False,
 ) -> list[ClientItemOut]:
-    clients = list(
-        db.scalars(
-            select(CrmClient).where(CrmClient.org_id == org_id, CrmClient.archived_at.is_(None))
-        )
-    )
+    aside = CrmClient.archived_at
+    shown = aside.is_not(None) if archived else aside.is_(None)
+    clients = list(db.scalars(select(CrmClient).where(CrmClient.org_id == org_id, shown)))
     if kind:
         clients = [c for c in clients if c.kind == kind]
     contacts = contact_names(db)

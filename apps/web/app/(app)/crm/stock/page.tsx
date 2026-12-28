@@ -14,6 +14,8 @@ import {
 } from "@/components/crm/stock-forms";
 import { ProfileLines } from "@/components/crm/profile-lines";
 import { useSeesPrices } from "@/components/prices-only";
+import { RestoreButton } from "@/components/crm/archives";
+import { DeleteButton } from "@/components/delete-button";
 import {
   Alert,
   Badge,
@@ -25,7 +27,7 @@ import {
   tableHead,
   tableRow,
 } from "@/components/ui";
-import { api, apiDone } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import { isNarrowed, matchesWords } from "@/lib/list-filters";
 import {
@@ -65,7 +67,6 @@ function Stock() {
   const [counting, setCounting] = useState(false);
   const [counted, setCounted] = useState<number | null>(null);
   const [open, setOpen] = useState<{ id: string; what: Panel } | null>(null);
-  const archive = useAction();
   const prepare = useAction();
   const [prepared, setPrepared] = useState<PreparedOrders | null>(null);
 
@@ -83,19 +84,6 @@ function Stock() {
       r.product.supplier_ref,
     ]),
   );
-
-  async function onArchive(p: CrmProduct) {
-    if (
-      !window.confirm(
-        `Archiver « ${p.name} » ? Il quitte le stock et les listes « à emporter » ; ses mouvements restent.`,
-      )
-    )
-      return;
-    const ok = await archive.run(() =>
-      apiDone(`/crm/products/${p.id}`, { method: "DELETE" }),
-    );
-    if (ok) done();
-  }
 
   async function onPrepare() {
     const res = await prepare.run(() =>
@@ -232,9 +220,7 @@ function Stock() {
         }}
       />
 
-      {(stock.error || archive.error) && (
-        <Alert tone="danger">{stock.error ?? archive.error}</Alert>
-      )}
+      {stock.error && <Alert tone="danger">{stock.error}</Alert>}
       {!stock.data ? (
         <Loading />
       ) : rows.length === 0 ? (
@@ -272,8 +258,6 @@ function Stock() {
                 open={open?.id === r.product.id ? open.what : null}
                 onToggle={(what) => toggle(r.product.id, what)}
                 onDone={done}
-                onArchive={() => onArchive(r.product)}
-                busy={archive.busy}
               />
             ))}
           </ul>
@@ -306,15 +290,11 @@ function Row({
   open,
   onToggle,
   onDone,
-  onArchive,
-  busy,
 }: {
   row: StockRow;
   open: Panel | null;
   onToggle: (what: Panel) => void;
   onDone: () => void;
-  onArchive: () => void;
-  busy: boolean;
 }) {
   const p = row.product;
   const equipment = p.kind === "equipment";
@@ -401,10 +381,29 @@ function Row({
             Corriger
           </Button>
         )}
-        {!p.archived && (
-          <Button variant="ghost" onClick={onArchive} disabled={busy}>
-            Archiver
-          </Button>
+        {p.archived ? (
+          <RestoreButton
+            path={`/crm/products/${p.id}`}
+            name={p.name}
+            onRestored={onDone}
+          />
+        ) : (
+          <DeleteButton
+            variant="ghost"
+            danger={false}
+            label="Archiver"
+            title={`Archiver « ${p.name} » ?`}
+            onConfirm={async () => {
+              await api(`/crm/products/${p.id}`, { method: "DELETE" });
+              onDone();
+            }}
+          >
+            <p>
+              Il quitte le stock et les listes « à emporter ». Ses mouvements
+              restent, et vous pouvez le remettre à tout moment (filtre «
+              Archivés »).
+            </p>
+          </DeleteButton>
         )}
       </div>
       {open && (

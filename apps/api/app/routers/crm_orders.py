@@ -63,6 +63,11 @@ def archive_supplier(supplier_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.post("/suppliers/{supplier_id}/restore")
+def restore_supplier(supplier_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> SupplierOut:
+    return suppliers.restore_supplier(db, ctx.user, supplier_id)
+
+
 # ---------- orders --------------------------------------------------------------------------
 
 

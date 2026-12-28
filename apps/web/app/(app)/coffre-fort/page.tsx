@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { UploadButton } from "@/components/upload";
+import { DeleteButton } from "@/components/delete-button";
 import {
   Alert,
   Badge,
@@ -241,9 +242,9 @@ function VaultItem({
       actions={<Badge tone={status?.tone}>{status?.label ?? doc.status}</Badge>}
     >
       {reading && <Alert tone="info">Lecture automatique en cours…</Alert>}
-      {doc.reading_status === "error" && doc.reading_error && (
-        <Alert tone="warning">{doc.reading_error}</Alert>
-      )}
+      {!doc.confirmed_at &&
+        doc.reading_status === "error" &&
+        doc.reading_error && <Alert tone="warning">{doc.reading_error}</Alert>}
       {doc.alerts.map((a) => (
         <div key={a} className="mt-2">
           <Alert tone="warning">{a}</Alert>
@@ -267,18 +268,19 @@ function VaultItem({
             <Button variant="secondary" onClick={() => setEditing(true)}>
               Modifier
             </Button>
-            <Button
-              variant="danger"
-              busy={action.busy}
-              onClick={async () => {
-                await action.run(() =>
-                  api(`/vault/${doc.id}`, { method: "DELETE" }),
-                );
+            <DeleteButton
+              title={`Supprimer « ${vaultTitle(doc)} » ?`}
+              confirmLabel="Supprimer définitivement"
+              onConfirm={async () => {
+                await api(`/vault/${doc.id}`, { method: "DELETE" });
                 onChange();
               }}
             >
-              Supprimer
-            </Button>
+              <p>
+                Le fichier est effacé, sans retour possible. Une version plus
+                récente ? Déposez-la : l&apos;ancienne peut rester.
+              </p>
+            </DeleteButton>
           </div>
         </div>
       ) : (
@@ -397,8 +399,11 @@ function VaultItem({
         </div>
       )}
       <p className="mt-2 text-xs text-slate-500">
-        {JOB_STATUS[doc.reading_status]?.label ?? doc.reading_status} · déposé
-        le {formatDate(doc.created_at)}
+        {/* once confirmed, how the reading went no longer matters */}
+        {doc.confirmed_at
+          ? "Vérifié"
+          : (JOB_STATUS[doc.reading_status]?.label ?? doc.reading_status)}{" "}
+        · déposé le {formatDate(doc.created_at)}
       </p>
     </Card>
   );

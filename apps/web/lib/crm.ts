@@ -37,6 +37,7 @@ export const CLIENT_FILTERS: {
     label: "Avec contrat",
     query: { with_contract: "true" },
   },
+  { id: "archives", label: "Archivés", query: { archived: "true" } },
 ];
 
 /** The query of the list for a filter tab (an unknown one: every client). */

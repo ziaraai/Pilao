@@ -7,6 +7,7 @@ import { useSeesPrices } from "@/components/prices-only";
 import { ExcelImport, TemplateLink } from "@/components/profile/excel-import";
 import { ItemForm } from "@/components/profile/item-form";
 import { QuickRead } from "@/components/profile/quick-read";
+import { DeleteButton } from "@/components/delete-button";
 import {
   Alert,
   Badge,
@@ -18,7 +19,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { useAction, useApi } from "@/lib/hooks";
+import { useApi } from "@/lib/hooks";
 import type { Tone } from "@/lib/labels";
 import { hasModule } from "@/lib/modules";
 import {
@@ -72,7 +73,6 @@ export function ProfileList({
   const list = useApi<ProfileItem[]>(path);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState<"typed" | "read" | null>(null);
-  const remove = useAction();
   const items = list.data?.filter((item) =>
     Object.entries(extra ?? {}).every(([key, value]) => item[key] === value),
   );
@@ -99,9 +99,7 @@ export function ProfileList({
             onImported={changed}
           />
         )}
-        {(list.error || remove.error) && (
-          <Alert tone="danger">{list.error ?? remove.error}</Alert>
-        )}
+        {list.error && <Alert tone="danger">{list.error}</Alert>}
         {items && items.length === 0 && <Empty>{emptyText}</Empty>}
         {items && items.length > 0 && (
           <ul className="-mx-5 border-y border-slate-200" aria-label={title}>
@@ -158,19 +156,20 @@ export function ProfileList({
                           {held?.fields === "count" ? "Précisions" : "Modifier"}
                         </Button>
                       )}
-                      <Button
+                      <DeleteButton
                         variant="ghost"
-                        busy={remove.busy}
-                        aria-label={`Supprimer ${name}`}
-                        onClick={async () => {
-                          await remove.run(() =>
-                            api(`${path}/${item.id}`, { method: "DELETE" }),
-                          );
+                        ariaLabel={`Supprimer ${name}`}
+                        title={`Supprimer « ${name} » ?`}
+                        onConfirm={async () => {
+                          await api(`${path}/${item.id}`, { method: "DELETE" });
                           changed();
                         }}
                       >
-                        Supprimer
-                      </Button>
+                        <p>
+                          Cette ligne quitte votre profil : vos prochains
+                          mémoires et documents ne la citeront plus.
+                        </p>
+                      </DeleteButton>
                     </div>
                   </div>
                   {editing === item.id && (

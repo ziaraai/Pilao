@@ -66,13 +66,22 @@ class ZoneChange(Arguments):
 class TenderDetails(Arguments):
     what: Words = Field(description="Le dossier. " + WHAT)
     step: Literal[
-        "edit", "deadline", "link", "file_kind", "zones", "contract", "reread", "delete"
+        "edit",
+        "deadline",
+        "link",
+        "file_kind",
+        "zones",
+        "contract",
+        "reread",
+        "archive",
+        "delete",
     ] = Field(
         description="edit : le résultat, le lot, le contact, les adresses ; deadline : choisir "
         "entre deux dates limites ; link : l'adresse de la consultation, pour le robot ; "
         "file_kind : le type d'une pièce du DCE ; zones : les surfaces à nettoyer ; contract : "
         "le contrat d'un dossier gagné ; reread : relire les documents d'une consultation "
-        "(crédits) ; delete : supprimer le dossier."
+        "(crédits) ; archive : le ranger sans rien perdre (put_back le remet) ; delete : le "
+        "supprimer définitivement."
     )
     take: DeadlineTake | None = Field(
         default=None, description="dce : la date du DCE ; former : l'ancienne ; current : garder."
@@ -219,6 +228,11 @@ def tender_details(ask: Asker, args: TenderDetails) -> ToolOut:
         text = "Contrat créé, à compléter." if made else "Son contrat existe déjà."
         facts = said(fait=text, contrat=contract.title)
         return ToolOut(ok=True, facts=facts, open=f"/crm/contrats/{contract.id}")
+    if args.step == "archive":
+        bids.set_archived(ask.db, ask.user, bid, True)
+        facts = {"fait": f"« {bid.title} » est archivé.", "a_savoir": "Il se remet en un clic."}
+        return ToolOut(ok=True, facts=facts, open="/dossiers?filtre=archives")
+    bids.refuse_if_quote_stays(ask.db, bid)  # before the question: the « oui » would not help
     question = (
         f"Je supprime définitivement le dossier « {bid.title} », avec son DCE, son mémoire et ses "
         "documents ?"

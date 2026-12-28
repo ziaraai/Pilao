@@ -16,6 +16,7 @@ BY_TOOL = {
     "change_tender": "PATCH /bids/{bid_id}",
     "tender_details": """
         DELETE /bids/{bid_id}
+        POST /bids/{bid_id}/archive
         POST /bids/{bid_id}/deadline
         PUT /bids/{bid_id}/dce/source
         PATCH /dce-files/{file_id}
@@ -209,6 +210,13 @@ BY_TOOL = {
         POST /crm/invoices/{invoice_id}/mark-sent
         POST /crm/invoices/{invoice_id}/payments
         DELETE /crm/invoices/{invoice_id}/payments/{payment_id}
+    """,
+    "put_back": """
+        POST /bids/{bid_id}/restore
+        POST /crm/clients/{client_id}/restore
+        POST /crm/agents/{agent_id}/restore
+        POST /crm/products/{product_id}/restore
+        POST /crm/suppliers/{supplier_id}/restore
     """,
     "change_supplier": """
         POST /crm/suppliers

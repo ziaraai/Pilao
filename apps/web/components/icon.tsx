@@ -28,6 +28,9 @@ export type IconName =
   | "bell"
   | "chevron"
   | "comment"
+  | "more"
+  | "archive"
+  | "restore"
   | "plus"
   | "camera"
   | "assistant"
@@ -280,6 +283,17 @@ const PATHS: Record<IconName, React.ReactNode> = {
   comment: (
     <path d="M5.5 5h13a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 4v-4h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5Z" />
   ),
+  more: (
+    <g fill="currentColor" stroke="none">
+      <circle cx="5.5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="18.5" cy="12" r="1.8" />
+    </g>
+  ),
+  archive: (
+    <path d="M4 5h16v4H4ZM5.5 9v9A1.5 1.5 0 0 0 7 19.5h10a1.5 1.5 0 0 0 1.5-1.5V9M10 12.5h4" />
+  ),
+  restore: <path d="M8.5 5 4.5 9l4 4M4.5 9H14a5.5 5.5 0 0 1 0 11H8" />,
 };
 
 export function Icon({

@@ -7,6 +7,8 @@ import { AgentLinkPanel } from "@/components/crm/agent-link";
 import { PayrollPanel } from "@/components/crm/payroll";
 import { AgentForm } from "@/components/crm/team-forms";
 import { useSeesPrices } from "@/components/prices-only";
+import { Archives } from "@/components/crm/archives";
+import { DeleteButton } from "@/components/delete-button";
 import {
   Alert,
   Badge,
@@ -18,9 +20,9 @@ import {
   tableHead,
   tableRow,
 } from "@/components/ui";
-import { apiDone } from "@/lib/api";
+import { api } from "@/lib/api";
 import { formatCents } from "@/lib/format";
-import { useAction, useApi } from "@/lib/hooks";
+import { useApi } from "@/lib/hooks";
 import type { CrmAgent } from "@/lib/types";
 
 const AGENT_GRID =
@@ -97,26 +99,9 @@ function Agents() {
     id: string;
     what: "edit" | "link";
   } | null>(null);
-  const archive = useAction();
 
   const toggle = (id: string, what: "edit" | "link") =>
     setOpen((o) => (o?.id === id && o.what === what ? null : { id, what }));
-
-  async function onArchive(a: CrmAgent) {
-    if (
-      !window.confirm(
-        `Archiver ${a.name} ? Son lien est coupé et ses passages à venir n'ont plus d'agent.`,
-      )
-    )
-      return;
-    const done = await archive.run(() =>
-      apiDone(`/crm/agents/${a.id}`, { method: "DELETE" }),
-    );
-    if (done) {
-      setOpen(null);
-      agents.reload();
-    }
-  }
 
   return (
     <div className="space-y-4">
@@ -137,9 +122,7 @@ function Agents() {
           />
         </Card>
       )}
-      {(agents.error || archive.error) && (
-        <Alert tone="danger">{agents.error ?? archive.error}</Alert>
-      )}
+      {agents.error && <Alert tone="danger">{agents.error}</Alert>}
       {!agents.data ? (
         <Loading />
       ) : agents.data.length === 0 ? (
@@ -219,13 +202,23 @@ function Agents() {
                     >
                       Modifier
                     </Button>
-                    <Button
+                    <DeleteButton
                       variant="ghost"
-                      onClick={() => onArchive(a)}
-                      disabled={archive.busy}
+                      danger={false}
+                      label="Archiver"
+                      title={`Archiver ${a.name} ?`}
+                      onConfirm={async () => {
+                        await api(`/crm/agents/${a.id}`, { method: "DELETE" });
+                        setOpen(null);
+                        agents.reload();
+                      }}
                     >
-                      Archiver
-                    </Button>
+                      <p>
+                        Son lien est coupé et ses passages à venir n&apos;ont
+                        plus d&apos;agent. Ses heures restent, et vous pouvez le
+                        remettre plus tard (« Agents archivés », sous la liste).
+                      </p>
+                    </DeleteButton>
                   </div>
                 </div>
                 {open?.id === a.id && (
@@ -248,6 +241,16 @@ function Agents() {
             ))}
           </ul>
         </Card>
+      )}
+      {agents.data && (
+        <Archives
+          id="agents-archives"
+          path="/crm/agents"
+          title="Agents archivés"
+          note="Une fois remis, donnez-leur un nouveau lien : l'ancien reste coupé."
+          version={agents.data.length}
+          onRestored={agents.reload}
+        />
       )}
     </div>
   );

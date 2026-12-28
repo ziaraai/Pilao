@@ -11,6 +11,8 @@ import {
 } from "@/components/crm/order-actions";
 import { SupplierForm } from "@/components/crm/supplier-form";
 import { ListFilterBar, useListFilters } from "@/components/crm/list-filters";
+import { Archives } from "@/components/crm/archives";
+import { DeleteButton } from "@/components/delete-button";
 import {
   Alert,
   Badge,
@@ -22,7 +24,7 @@ import {
   tableHead,
   tableRow,
 } from "@/components/ui";
-import { api, apiDone } from "@/lib/api";
+import { api } from "@/lib/api";
 import { parisToday } from "@/lib/crm-execution";
 import { formatCents, formatDate } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -249,20 +251,6 @@ function Suppliers({ shown }: { shown: string | null }) {
   const suppliers = useApi<CrmSupplier[]>("/crm/suppliers");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  const archive = useAction();
-
-  async function onArchive(s: CrmSupplier) {
-    if (
-      !window.confirm(
-        `Archiver « ${s.name} » ? Ses commandes restent ; il n'est plus proposé.`,
-      )
-    )
-      return;
-    const ok = await archive.run(() =>
-      apiDone(`/crm/suppliers/${s.id}`, { method: "DELETE" }),
-    );
-    if (ok) suppliers.reload();
-  }
 
   const active = (suppliers.data ?? []).filter((s) => !s.archived);
   return (
@@ -283,9 +271,7 @@ function Suppliers({ shown }: { shown: string | null }) {
           />
         </Card>
       )}
-      {(suppliers.error || archive.error) && (
-        <Alert tone="danger">{suppliers.error ?? archive.error}</Alert>
-      )}
+      {suppliers.error && <Alert tone="danger">{suppliers.error}</Alert>}
       {!suppliers.data ? (
         <Loading />
       ) : active.length === 0 ? (
@@ -338,13 +324,24 @@ function Suppliers({ shown }: { shown: string | null }) {
                     >
                       Modifier
                     </Button>
-                    <Button
+                    <DeleteButton
                       variant="ghost"
-                      onClick={() => onArchive(s)}
-                      disabled={archive.busy}
+                      danger={false}
+                      label="Archiver"
+                      title={`Archiver « ${s.name} » ?`}
+                      onConfirm={async () => {
+                        await api(`/crm/suppliers/${s.id}`, {
+                          method: "DELETE",
+                        });
+                        suppliers.reload();
+                      }}
                     >
-                      Archiver
-                    </Button>
+                      <p>
+                        Il n&apos;est plus proposé. Ses commandes restent, et
+                        vous pouvez le remettre plus tard (« Fournisseurs
+                        archivés », sous la liste).
+                      </p>
+                    </DeleteButton>
                   </div>
                 </div>
                 {editing === s.id && (
@@ -363,6 +360,15 @@ function Suppliers({ shown }: { shown: string | null }) {
             ))}
           </ul>
         </Card>
+      )}
+      {suppliers.data && (
+        <Archives
+          id="fournisseurs-archives"
+          path="/crm/suppliers"
+          title="Fournisseurs archivés"
+          version={suppliers.data.length}
+          onRestored={suppliers.reload}
+        />
       )}
     </div>
   );

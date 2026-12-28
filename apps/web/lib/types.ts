@@ -205,6 +205,14 @@ export type Bid = {
   progress?: DossierProgress | null;
   /** The dossier page only: what to say of its date (ADR-075). */
   deadline?: DeadlineNote | null;
+  /** Put aside from the lists, nothing lost (ADR-102). */
+  archived_at?: string | null;
+};
+/** A line of the page « Dossiers »: the dossier and where it stands (ADR-102). */
+export type BidItem = Bid & {
+  done: BidStage[];
+  next_step: string | null;
+  waiting: boolean;
 };
 export type DeadlineNote = {
   /** « moved »: Pilao applied a postponement; « differs »: the DCE gives another date. */

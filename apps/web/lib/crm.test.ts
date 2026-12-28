@@ -39,6 +39,7 @@ describe("crm clients", () => {
       "Acheteurs publics",
       "Particuliers",
       "Avec contrat",
+      "Archivés",
     ]);
   });
 
@@ -46,6 +47,7 @@ describe("crm clients", () => {
     expect(filterQuery("avec-contrat")).toEqual({ with_contract: "true" });
     expect(filterQuery("particuliers")).toEqual({ kind: "individual" });
     expect(filterQuery("publics")).toEqual({ kind: "public" });
+    expect(filterQuery("archives")).toEqual({ archived: "true" });
     expect(filterQuery("tous")).toEqual({});
     expect(filterQuery("n'importe quoi")).toEqual({});
   });

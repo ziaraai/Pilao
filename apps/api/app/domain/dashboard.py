@@ -289,7 +289,7 @@ def getting_started(
             "bid",
             "Créer votre premier dossier",
             "Déposez le DCE d'un appel d'offres : Pilao l'analyse.",
-            "/dossiers",
+            "/dossiers?nouveau=1",
             bids > 0,
         ),
     ]

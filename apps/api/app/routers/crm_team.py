@@ -32,6 +32,11 @@ def archive_agent(agent_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> Respon
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.post("/agents/{agent_id}/restore")
+def restore_agent(agent_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> AgentOut:
+    return svc.restore_agent(db, ctx.user, agent_id)
+
+
 @router.post("/agents/{agent_id}/link", status_code=status.HTTP_201_CREATED)
 def new_link(agent_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> AgentLinkOut:
     return svc.new_link(db, ctx.user, agent_id)
@@ -64,3 +69,8 @@ def update_product(
 def archive_product(product_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> Response:
     svc.remove_product(db, ctx.user, product_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/products/{product_id}/restore")
+def restore_product(product_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> ProductOut:
+    return svc.restore_product(db, ctx.user, product_id)

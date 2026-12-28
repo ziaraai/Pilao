@@ -55,7 +55,7 @@ function parisDay(date: Date): number {
 }
 
 /** Calendar days left in Paris (« dans 18 jours »), negative once passed. */
-function daysLeft(iso: string, now: Date): number {
+export function daysLeft(iso: string, now: Date): number {
   return parisDay(new Date(iso)) - parisDay(now);
 }
 

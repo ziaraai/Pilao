@@ -52,8 +52,11 @@ def list_clients(
     kind: ClientKind | None = None,
     with_contract: bool = False,
     q: Search = None,
+    archived: bool = False,
 ) -> list[ClientItemOut]:
-    return svc.list_clients(db, ctx.org.id, kind=kind, with_contract=with_contract, q=q)
+    return svc.list_clients(
+        db, ctx.org.id, kind=kind, with_contract=with_contract, q=q, archived=archived
+    )
 
 
 @router.post("/clients", status_code=status.HTTP_201_CREATED)
@@ -99,6 +102,11 @@ def update_client(
 @router.delete("/clients/{client_id}", status_code=status.HTTP_204_NO_CONTENT)
 def archive_client(client_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> None:
     svc.archive_client(db, ctx.user, client_id)
+
+
+@router.post("/clients/{client_id}/restore")
+def restore_client(client_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> ClientOut:
+    return svc.restore_client(db, ctx.user, client_id)
 
 
 @router.post("/clients/{client_id}/contacts", status_code=status.HTTP_201_CREATED)
