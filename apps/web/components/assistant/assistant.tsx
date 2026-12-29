@@ -140,8 +140,10 @@ export function Assistant({
   useEffect(() => {
     deskMoves.current = {
       come() {
+        // open already: what was said to it counts (the analysis run again leaves and comes back)
+        if (open || !beside() || isShutOnDesk()) return;
         spoke.current = false;
-        if (!open && beside() && !isShutOnDesk()) setOpen(true);
+        setOpen(true);
       },
       leave() {
         if (open && !spoke.current && !draft && files.joined.length === 0) {

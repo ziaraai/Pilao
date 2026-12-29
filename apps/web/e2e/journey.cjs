@@ -3634,7 +3634,10 @@ function fakeMicrophone() {
   await order(
     "dans le mémoire mets « intervenir sous 1 heure » au lieu de « intervenir sous 2 heures »",
   );
-  const written = page.getByText("Changé par l'assistant");
+  // (a page left stays in the browser, hidden: only what is on the screen counts)
+  const written = page
+    .getByText("Changé par l'assistant")
+    .filter({ visible: true });
   await written.first().waitFor({ timeout: 60000 }); // seen beside without any click
   await page.waitForURL(/chapitre=/); // open at the chapter that changed
   await page.waitForFunction(() => {
@@ -3650,6 +3653,7 @@ function fakeMicrophone() {
   // ADR-106: a passage touched, and only « mets … au lieu de … »: it knows which one
   const touched = page
     .locator("article[id^=chapter-] p", { hasText: "intervenir sous 1 heure" })
+    .filter({ visible: true })
     .first();
   await touched.click();
   await page
@@ -3663,7 +3667,7 @@ function fakeMicrophone() {
     .getByRole("button", { name: "Annuler", exact: true })
     .first()
     .click();
-  await written.first().waitFor({ state: "detached" });
+  await written.first().waitFor({ state: "hidden" });
   await touched.waitFor();
   // on a phone: the memoir, and the assistant in a bar at its foot
   await page.getByRole("button", { name: "Fermer", exact: true }).click();
