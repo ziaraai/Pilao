@@ -35,6 +35,7 @@ export function PointBox({
   section,
   point,
   row,
+  unseen,
   left,
   onChangeWords,
   onChange,
@@ -45,6 +46,8 @@ export function PointBox({
   point: Point;
   /** Its line of « À remplir »: how it is answered. Undefined: not read yet, or not there. */
   row: ToFillRow | undefined;
+  /** Its line speaks of amounts, and this account does not see them (ADR-066). */
+  unseen: boolean;
   /** What the whole memoir still asks once this one is settled. */
   left: number;
   /** « Changer »: say it to the assistant, or write it here. */
@@ -135,13 +138,17 @@ export function PointBox({
     question = (
       <>
         <label
-          htmlFor={other || file ? undefined : id}
+          htmlFor={other || file || unseen ? undefined : id}
           className="block text-sm text-slate-900"
         >
           Il manque : <b className="font-semibold">{point.text}</b>
         </label>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-          {file ? (
+          {unseen ? (
+            <p className="text-sm text-slate-700">
+              Demandez-le à un compte qui voit les prix.
+            </p>
+          ) : file ? (
             <Link href="/coffre-fort" className={buttonClass("secondary")}>
               Déposer l&apos;attestation
             </Link>

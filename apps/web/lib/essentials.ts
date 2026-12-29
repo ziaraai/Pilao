@@ -2,8 +2,9 @@
  * The analysis, calm (ADR-106): the opinion in a sentence, then five lines one opens. The same
  * notes as before (`lib/notes.ts`), each with its page; none is left out.
  */
+import { commentsAt } from "@/lib/analysis-comments";
 import type { Note, NoteTone } from "@/lib/notes";
-import type { Analysis } from "@/lib/types";
+import type { Analysis, AnalysisComment } from "@/lib/types";
 
 export type EssentialId = "todo" | "score" | "send" | "dates" | "watch";
 export type Essential = {
@@ -67,6 +68,17 @@ export function essentials(notes: Note[]): Essential[] {
       },
     ];
   });
+}
+
+/** Where a comment is read: under its note, else with those on the whole analysis. */
+export function lineOfComment(
+  rows: Essential[],
+  comment: AnalysisComment,
+): EssentialId | "comments" {
+  const row = rows.find((r) =>
+    r.notes.some((n) => n.point && commentsAt([comment], n.point, n.item)[0]),
+  );
+  return row?.id ?? "comments";
 }
 
 export type Opinion = {

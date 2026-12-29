@@ -70,6 +70,7 @@ Reste à faire :
 - [x] P2-06 septies Ranger ses dossiers : onglets, recherche, avancement, menu « ⋯ » (reporter, statut, renommer, archiver, supprimer), « Remettre » dans le CRM, une question avant chaque suppression (US-4.15, ADR-102). Première partie de l'amélioration des écrans demandée le 28 décembre 2026
 - [x] P2-06 octies Le même menu « ⋯ » dans les devis, factures, clients, contrats, chantiers, stock, commandes, fournisseurs et équipe ; listes ouvertes sur « En cours » ; supprimer un contrat ou un chantier créé par erreur, rouvrir un chantier ; les dernières questions du navigateur remplacées par une fenêtre de Pilao (US-7.26, ADR-103)
 - [x] P2-06 nonies Le téléphone : listes plus courtes, montants et dates avec leur nom (factures, planning), filtres des annonces repliés, bulle de l'assistant qui ne cache plus un bouton (ADR-104, US-7.27)
+- [x] P2-06 decies Mémoire et analyse plus calmes : chapitres fermés, un seul ouvert, les points à voir posés dans le texte, l'analyse en cinq lignes, l'assistant à côté qui écrit dans le document ouvert (US-4.16, ADR-106)
 - [x] P2-05 bis Dire quoi changer dans un passage du mémoire, l'IA le corrige sur place (US-4.4 bis, ADR-078)
 - [x] P2-07 Export Word avec mise en page de l'entreprise, PDF, ZIP (US-4.6)
 

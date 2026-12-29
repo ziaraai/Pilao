@@ -205,14 +205,14 @@ En haut : les quatre cases (avis Go / No-Go, montant, date limite, visite), puis
 
 Sous la barre : la carte **« Prochaine étape »**, une seule chose à faire et un seul bouton (« Récupérer le DCE », « Compléter 1 information pour le mémoire », « Remplir le bordereau de prix », « Télécharger le dossier complet »…), avec au plus trois rappels tirés de l'analyse (« À ne pas oublier » : bloquants, visite obligatoire, pièces manquantes ou qui expirent, cadre de l'acheteur, date des questions), chacun menant au bon bloc. Une fois le dossier exporté : « Déposer votre offre » (sur la plateforme et avant la date limite lues dans l'analyse) et le bouton « J'ai déposé mon offre » ; Pilao ne dépose jamais à la place de l'entreprise. Une fois déposée : « Noter le résultat » (« Marché gagné » / « Marché perdu »).
 
-**Aucune étape n'est ouverte par défaut** : son détail (le contenu des anciens onglets) s'ouvre au clic, sous la carte ; `?onglet=analyse` (liens, e-mails) ouvre une étape. Le résultat et le temps passé sont dans la dernière étape.
+**Aucune étape n'est ouverte par défaut** : son détail s'ouvre au clic. Une étape ouverte a toute la page (ADR-106) : le haut tient en une ligne (titre, acheteur, jours restants, menu « ⋯ ») et les étapes en pastilles ; la flèche ramène à la vue d'ensemble, et la suite à faire se lit au pied de l'étape. `?onglet=analyse` (liens, e-mails) ouvre une étape. Le résultat et le temps passé sont dans la dernière étape.
 
-L'**Analyse se lit en notes** : une ligne courte par chose à savoir (avis, objet, montant, durée, date limite et plateforme, visite, questions, critères, consignes du mémoire, pièces demandées, chaque point bloquant ou d'attention), chacune avec sa source cliquable ; « Voir l'analyse complète » ouvre les blocs détaillés (tableaux, exigences du CCTP, points à vérifier).
+L'**Analyse se lit en cinq lignes** (US-4.16) : l'avis d'abord, puis « Ce qu'il faut faire », « Comment on vous note », « Ce qu'il faut envoyer », « Les dates », « À surveiller », fermées, une ouverte à la fois ; dedans, une phrase courte par chose à savoir, chacune avec sa source cliquable ; « Voir l'analyse complète » ouvre les blocs détaillés (tableaux, exigences du CCTP, points à vérifier).
 
 - CA1 : un dossier neuf n'ouvre aucune étape ; la carte demande le DCE et son bouton ouvre l'étape DCE.
 - CA2 : la carte et la barre suivent le travail fait (l'étape en cours change sans recharger la page).
 - CA3 : un dossier sans bordereau n'a pas d'étape « Prix ».
-- CA4 : chaque note de l'analyse tirée du DCE garde sa source (fichier + page) ; un rappel ouvre l'analyse complète au bon bloc.
+- CA4 : chaque note de l'analyse tirée du DCE garde sa source (fichier + page) ; un rappel ouvre la bonne ligne de l'analyse.
 - CA5 : sur téléphone, les étapes passent sur deux lignes, sans élargir la page.
 
 **US-3.3 Avis Go / No-Go**
@@ -246,7 +246,7 @@ Score + explication (adéquation métier, distance, taille, délai restant, piè
 - CA3 : passages à vérifier surlignés (chiffres, noms propres, engagements, `[À COMPLÉTER]`).
 - CA4 : historique des versions du mémoire.
 
-**US-4.4 bis Dire quoi changer dans le mémoire** (ADR-078)
+**US-4.4 bis Dire quoi changer dans le mémoire** (ADR-078 ; depuis l'ADR-106, on touche le passage et on le dit à l'assistant à côté, US-4.16 ; sans le module « Assistant », la case « Corriger ce passage » reste)
 - CA1 : on touche un passage (phrase, liste, tableau, titre), on écrit ce qu'il faut changer, « Corriger ce passage ». L'IA corrige ce passage et lui seul ; le reste du chapitre ne bouge pas d'une lettre.
 - CA2 : « Commenter ce chapitre » : elle change les passages concernés, et eux seuls.
 - CA3 : sous le passage, ce que l'entreprise a demandé, ce que l'IA a répondu, et « Annuler la correction ». Le texte d'avant revient mot pour mot ; l'historique du chapitre garde les deux versions.
@@ -383,6 +383,19 @@ En tant que chef d'entreprise, je retrouve un dossier en quelques secondes, et j
 - CA7 Le statut suit le travail : un dossier « À étudier » passe « En cours » dès qu'on prépare son mémoire, un document, ses prix, son devis ou une réponse « À remplir » (lire l'analyse ne suffit pas). Un statut choisi à la main ne bouge pas.
 - CA8 Partout ailleurs : supprimer une attestation, un document ou une ligne du profil demande confirmation ; un client, un agent, un article ou un fournisseur archivé se retrouve sous « Archivés » avec « Remettre ».
 - CA9 L'assistant archive, remet, reporte et supprime un dossier, et remet ce qui est archivé dans le CRM, après un « oui » pour ce qui ne se rattrape pas.
+
+**US-4.16 Un mémoire et une analyse qui ne font pas peur, avec l'assistant à côté** (ADR-106)
+En tant que chef d'entreprise, j'ouvre mon mémoire sans voir un mur de texte, je sais ce qu'on attend de moi, et je dis à l'assistant quoi changer en voyant le texte changer.
+- CA1 Le mémoire s'ouvre fermé : un bandeau (« 4 points à voir avec vous », « Voir le premier », ou « Votre mémoire est prêt », « Télécharger »), puis une ligne par chapitre avec son numéro, son titre, sa première phrase et « 1 à voir », « changé » ou « relu ». Un seul chapitre est ouvert à la fois, et l'adresse le dit.
+- CA2 Un chapitre ouvert montre son texte seul. Un point à voir est surligné, sa question juste dessous : une information qui manque (on répond), une promesse chiffrée (« C'est vrai ? »), un chiffre ou un nom que ni le DCE ni le profil ne donnent (« C'est juste »). La réponse s'écrit dans le texte, et Pilao dit combien il en reste.
+- CA3 « C'est bon, chapitre suivant » marque le chapitre « relu » et ouvre le suivant à lire. « Relu » tombe dès que le texte change. Tous relus : « Vous avez tout relu. »
+- CA4 Le reste est une action plus loin, rien n'est retiré : « Plus sur ce chapitre » (exigences, sources, commentaires, régénérer, historique), « Exigences du CCTP » sous les chapitres, menu « ⋯ » (plan et chantiers cités, anciennes versions, tout rédiger de nouveau).
+- CA5 Sur un ordinateur, l'assistant s'ouvre à côté de l'analyse et du mémoire ; fermé, il reste fermé dans cet onglet du navigateur. Sur un téléphone, c'est une barre au pied de l'écran : écrire, parler, joindre un fichier, avec sa dernière réponse.
+- CA6 L'assistant sait quel chapitre est ouvert. Toucher un passage, ou une ligne de l'analyse, le montre au-dessus de la case : « mets deux fois par semaine » suffit alors. Une croix l'enlève.
+- CA7 Ce que l'assistant change s'écrit dans le document ouvert : l'ancien barré, le nouveau en vert, « Garder » ou « Annuler ». C'est encore là quand on revient plus tard ; « C'est bon » garde tout le chapitre.
+- CA8 On peut lui donner un document (« ajoute la fiche de notre machine ») : il le lit et l'écrit dans le chapitre.
+- CA9 L'analyse donne l'avis en une phrase avec la note, puis cinq lignes fermées ; toucher une ligne propose « Commenter » et en fait le sujet de l'assistant. « L'analyse se trompe ? » réunit les commentaires. « Voir l'analyse complète » et « Relancer l'analyse » (avec son prix, après une question) sont dans le menu « ⋯ ».
+- CA10 Avant la rédaction, le mémoire est un plan : une ligne par chapitre et un bouton, « Rédiger le mémoire ». On peut changer le plan.
 
 ## Module 5 — Coffre-fort et tableau de bord
 
@@ -832,7 +845,7 @@ En tant qu'utilisateur, je demande dans mon dossier « qu'est-ce qu'il y a dans 
 
 **US-8.4 La fenêtre de l'assistant**
 En tant qu'utilisateur, j'ouvre l'assistant d'un clic et je lui écris comme dans ChatGPT, sans quitter ma page.
-- CA1 Un bouton « Assistant » sur chaque page, seulement avec le module : dans la barre du haut sur un téléphone, dans la marge de droite sur un ordinateur (ADR-104). La fenêtre vide dit « Que puis-je faire pour vous ? » et propose quatre demandes, selon les modules et le droit « Voit les prix ».
+- CA1 Un bouton « Assistant » sur chaque page, seulement avec le module : dans la barre du haut sur un téléphone, dans la marge de droite sur un ordinateur (ADR-104). Elle s'ouvre d'elle-même à côté d'une analyse ou d'un mémoire (US-4.16). La fenêtre vide dit « Que puis-je faire pour vous ? » et propose quatre demandes, selon les modules et le droit « Voit les prix ».
 - CA2 Sur un ordinateur, la conversation est à côté de la page : la fiche demandée s'ouvre à gauche et la conversation reste. « Agrandir » lui donne toute la place. Les tableaux suivent la place qui reste à la page.
 - CA3 Sur un téléphone, la conversation prend tout l'écran ; quand une fiche s'ouvre, la réponse reste en bas de l'écran, avec « Continuer la conversation ».
 - CA4 « Entrée » envoie, « Maj + Entrée » va à la ligne, « Échap » ferme. « Je cherche… » pendant la recherche, « Copier » sous chaque réponse, « Nouvelle conversation ».

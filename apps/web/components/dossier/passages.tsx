@@ -8,6 +8,7 @@ import type { Notify } from "@/components/notice";
 import { PaidButton } from "@/components/paid-button";
 import { Alert, Button, Spinner, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMe } from "@/lib/auth";
 import {
   type Change,
   type Point,
@@ -72,6 +73,7 @@ export function Passages({
   onChange: (m: Memoir) => void;
   notify: Notify;
 }) {
+  const { me } = useMe();
   const content = section.content_md ?? "";
   const found = passages(content);
   const points = pointsOf(section);
@@ -104,6 +106,10 @@ export function Passages({
           onClose={() => setRead((ids) => new Set(ids).add(c.id))}
         />
       ));
+  const rowOf = ({ kind, key }: Point) =>
+    kind === "missing" && key
+      ? table?.rows.find((r) => r.markers.includes(key))
+      : undefined;
   const asked = (place: number | null, passage: Passage | null) =>
     points
       .filter((p) => p.place === place)
@@ -113,10 +119,9 @@ export function Passages({
           bidId={bidId}
           section={section}
           point={p}
-          row={
-            p.kind === "missing" && p.key
-              ? table?.rows.find((r) => r.markers.includes(p.key as string))
-              : undefined
+          row={rowOf(p)}
+          unseen={
+            p.kind === "missing" && !me.sees_prices && !!table && !rowOf(p)
           }
           left={left}
           onChange={onChange}
@@ -197,7 +202,8 @@ export function Passages({
             }}
           />
         )}
-        {asked(passage.place, passage)}
+        {/* one question at a time: first, does the change stay? */}
+        {!change && asked(passage.place, passage)}
         {answers(passage.place)}
       </>
     );

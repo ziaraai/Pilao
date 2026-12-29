@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { essentials, opinionOf } from "@/lib/essentials";
+import { essentials, lineOfComment, opinionOf } from "@/lib/essentials";
 import type { Note } from "@/lib/notes";
+import type { AnalysisComment } from "@/lib/types";
 
 const note = (key: string, changes: Partial<Note> = {}): Note => ({
   key,
@@ -154,5 +155,33 @@ describe("the opinion, in a sentence", () => {
 
   it("says nothing without an opinion", () => {
     expect(opinionOf({ go_no_go: null })).toBeNull();
+  });
+});
+
+describe("a comment opens the line that carries it", () => {
+  const rows = essentials([
+    note("date", { point: "submission_deadline" }),
+    note("attention-0", { point: "watch_points", item: "Pénalités" }),
+  ]);
+  const said = (changes: Partial<AnalysisComment>) =>
+    lineOfComment(rows, {
+      point: "watch_points",
+      item: "Pénalités",
+      shown_item: "Pénalités",
+      ...changes,
+    } as AnalysisComment);
+
+  it("under its note", () => {
+    expect(said({})).toBe("watch");
+    expect(
+      said({ point: "submission_deadline", item: null, shown_item: null }),
+    ).toBe("dates");
+  });
+
+  it("with the others when no note carries it", () => {
+    expect(said({ point: "all", item: null, shown_item: null })).toBe(
+      "comments",
+    );
+    expect(said({ shown_item: null })).toBe("comments"); // its item left the analysis
   });
 });

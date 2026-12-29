@@ -456,7 +456,10 @@ function Plan({
             <OutlineEditor
               memoir={memoir}
               allRefs={allRefs}
-              onSaved={onChange}
+              onSaved={(m) => {
+                setEditing(false);
+                onChange(m);
+              }}
               onCancel={() => setEditing(false)}
             />
           </div>
@@ -544,7 +547,9 @@ function Written({
   useEffect(() => {
     const row = openId && document.getElementById(`chapter-${openId}`);
     if (!row) return;
-    const point = target.point ? row.querySelector("[data-point]") : null;
+    const point = target.point
+      ? row.querySelector("[data-point], [data-change]") // a change is settled first
+      : null;
     if (point) point.scrollIntoView({ block: "center" });
     else row.scrollIntoView({ block: "start" });
   }, [openId, target]);

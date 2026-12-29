@@ -1400,3 +1400,19 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : une extension de navigateur (magasin d'extensions, gros fichiers difficiles) ; un navigateur sur le serveur montré dans l'administration (le site verrait le serveur, pas la personne) ; un service qui résout les captchas (contraire à la règle 5).
 - **Limites** : la page d'AWS après le code n'a pas pu être vue avant le premier vrai essai ; une page non comprise est gardée (`_page.html`) pour corriger les règles. Le captcha de Google sur e-marchespublics peut être plus exigeant dans ce navigateur. Le programme n'est pas signé : Windows avertit à la première ouverture.
 - **Statut** : fait, à essayer sur les vrais sites.
+
+## ADR-106 — Un mémoire et une analyse qui ne font pas peur, et l'assistant qui écrit dans le document ouvert
+
+- **Date** : 2026-12-29
+- **Contexte** : l'exploitant, sur la page du mémoire : trop de textes, trop de boutons, « ça fait peur ». Mesuré ce jour-là sur un mémoire de 81 mots : 3 100 pixels de haut, dont 750 avant le premier mot. Demande : découper, ouvrir et fermer, et travailler avec l'assistant à côté, en voyant le document changer. Maquette acceptée le 29/12. Conception : `docs/superpowers/specs/2026-12-29-memoire-et-analyse-calmes-design.md`.
+- **Décision** :
+  - **Une étape ouverte a toute la page** : le haut du dossier tient en une ligne, les étapes en pastilles ; la vue d'ensemble de l'ADR-053 est à une flèche.
+  - **Fermé d'abord, un seul ouvert à la fois** : un bandeau dit la seule chose à faire, puis une ligne par chapitre (mémoire) ou par sujet (analyse, cinq lignes). Le chapitre ouvert est dans l'adresse (`?chapitre=`) : un lien, un rechargement et l'assistant disent la même chose.
+  - **Une question est posée là où elle sert** : l'information qui manque, la promesse chiffrée, le chiffre ou le nom d'origine inconnue sont surlignés dans le texte, avec leur question dessous. Ils viennent des contrôles existants, par des règles, sans IA ni crédit. « C'est juste » retire le signalement ; un chapitre rédigé de nouveau est contrôlé de nouveau.
+  - **« Relu » vaut pour un texte précis** (`memoir_sections.read_revision`) : il tombe quand le texte change.
+  - **L'assistant est à côté** : ouvert de lui-même sur un ordinateur pour ces deux étapes, une barre au pied de l'écran sur un téléphone. Il reçoit le chapitre ouvert et le passage touché (`lib/desk.ts`, champ `about`) ; le serveur connaît ce passage mot pour mot, l'IA ne le recopie pas.
+  - **Ce qui change se voit dans le texte** : l'ancien barré, le nouveau en vert, « Garder » ou « Annuler » (`memoir_comments.kept`), encore là après avoir quitté la page. « C'est bon » garde tout le chapitre.
+  - **Rien n'est retiré** : exigences, sources, historique, régénérer, plan, anciennes versions et analyse complète sont une action plus loin. Relancer l'analyse, qui coûte des crédits, demande maintenant confirmation avec son prix.
+- **Alternatives écartées** : un résumé de chaque chapitre par l'IA (coût, erreur possible ; la première phrase du chapitre suffit) ; un éditeur comme Word dans la page ; des changements appliqués sans être montrés ; un second bouton pour ouvrir l'assistant sur ces pages.
+- **Limites** : deux personnes sur le même chapitre : le dernier texte enregistré est affiché, et une modification partie d'un texte dépassé est refusée, comme avant. Sans le module « Assistant », toucher un passage ouvre la case de l'ADR-078. Les autres étapes du dossier gardent leur forme.
+- **Statut** : fait. Change la page décrite par l'ADR-053 et l'écran de l'ADR-078 ; leurs règles restent.

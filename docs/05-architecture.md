@@ -34,7 +34,7 @@ pilao/
 │   ├── web/                               # Next.js
 │   │   ├── app/(auth)/ app/(app)/ app/(admin)/   # (admin) : l'administration de la plateforme (ADR-040)
 │   │   │   ├── dashboard/  tenders/  bids/[id]/  profile/  vault/  settings/
-│   │   ├── components/ (admin/ : coquille et blocs de l'administration ; assistant/ : la fenêtre de l'assistant ; reader/ : le lecteur de fichiers, ADR-082 ; module-gate.tsx)  lib/api.ts  lib/admin.ts  lib/modules.ts  lib/assistant.ts  lib/voice.ts
+│   │   ├── components/ (admin/ : coquille et blocs de l'administration ; assistant/ : la fenêtre de l'assistant ; dossier/ : les étapes d'un dossier, lignes fermées `calm-row.tsx`, ADR-106 ; reader/ : le lecteur de fichiers, ADR-082 ; module-gate.tsx)  lib/api.ts  lib/admin.ts  lib/modules.ts  lib/assistant.ts  lib/voice.ts
 │   └── api/                               # FastAPI + worker
 │       ├── app/
 │       │   ├── main.py

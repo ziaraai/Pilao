@@ -9,6 +9,7 @@ import {
   CommentsProvider,
   PointComment,
 } from "@/components/dossier/analysis-comments";
+import { CalmRow } from "@/components/dossier/calm-row";
 import { Essentials, ROW_ID } from "@/components/dossier/essentials";
 import { SourceLink, SourceViewer } from "@/components/dossier/source";
 import { PaidButton } from "@/components/paid-button";
@@ -21,11 +22,11 @@ import {
   Loading,
   tableRow,
 } from "@/components/ui";
-import { commentsAt, pointKey } from "@/lib/analysis-comments";
+import { pointKey } from "@/lib/analysis-comments";
 import { api } from "@/lib/api";
 import { leaveDesk, putDesk } from "@/lib/desk";
 import { type BlockId, blockSummaries, shortTitle } from "@/lib/dossier";
-import { essentials, type EssentialId } from "@/lib/essentials";
+import { essentials, type EssentialId, lineOfComment } from "@/lib/essentials";
 import { formatCents, formatDateTime } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { analysisNotes } from "@/lib/notes";
@@ -122,16 +123,30 @@ const CHANGE: Record<AnalysisChange["kind"], { label: string; tone: Tone }> = {
 };
 const CHANGES_SHOWN = 6;
 
-/** What the analysis run again says that the one before did not (ADR-077). */
-function Changes({ changes }: { changes: AnalysisChange[] }) {
+/** What the analysis run again says that the one before did not (ADR-077): a line of its own. */
+function Changes({
+  changes,
+  open,
+  onToggle,
+}: {
+  changes: AnalysisChange[];
+  open: boolean;
+  onToggle: () => void;
+}) {
   const [all, setAll] = useState(false);
   if (!changes.length) return null;
   const shown = all ? changes : changes.slice(0, CHANGES_SHOWN);
   return (
-    <Card
-      title="Ce qui a changé depuis l'analyse précédente"
-      color="amber"
+    <CalmRow
       id="analyse-changements"
+      title="Ce qui a changé depuis l'analyse précédente"
+      summary={changes.map((c) => c.label).join(", ")}
+      tag={{
+        label: `${changes.length} changement${changes.length > 1 ? "s" : ""}`,
+        tone: "warning",
+      }}
+      open={open}
+      onToggle={onToggle}
     >
       <ul className="divide-y divide-slate-100 text-sm">
         {shown.map((c, i) => (
@@ -155,9 +170,12 @@ function Changes({ changes }: { changes: AnalysisChange[] }) {
           Voir les {changes.length} changements
         </Button>
       )}
-    </Card>
+    </CalmRow>
   );
 }
+
+/** The line open on the calm page: one at a time. */
+type OpenRow = EssentialId | "comments" | "changes";
 
 export function AnalysisSection({
   bidId,
@@ -184,7 +202,7 @@ export function AnalysisSection({
   const [showAll, setShowAll] = useState(false);
   // ADR-053: the analysis reads as short notes; the full analysis is one click away
   const [full, setFull] = useState(false);
-  const [row, setRow] = useState<EssentialId | "comments" | null>(null); // the line open (ADR-106)
+  const [row, setRow] = useState<OpenRow | null>(null);
   // a link to a comment (ADR-077) opens the line of its point, else the comments
   const wanted = useSearchParams().get("commentaire");
   const [wantedSeen, setWantedSeen] = useState<string | null>(null);
@@ -214,12 +232,13 @@ export function AnalysisSection({
   const a = analysis.data;
   const readable = a?.status === "ready" && !!a.data;
   if (readable && wanted !== wantedSeen) {
-    setWantedSeen(wanted);
     const c = a.comments.find((said) => said.id === wanted);
-    const line = essentials(analysisNotes(a, new Date(), pieces)).find((r) =>
-      r.notes.some((n) => c && n.point && commentsAt([c], n.point, n.item)[0]),
-    );
-    if (c) setRow(line?.id ?? "comments");
+    // one the assistant just wrote: the address says it before the analysis is read again
+    if (c || !wanted) setWantedSeen(wanted);
+    if (c)
+      setRow(
+        lineOfComment(essentials(analysisNotes(a, new Date(), pieces)), c),
+      );
   }
   useEffect(() => {
     if (!active) return;
@@ -394,7 +413,11 @@ export function AnalysisSection({
                 />
               }
             >
-              <Changes changes={a.changes} />
+              <Changes
+                changes={a.changes}
+                open={row === "changes"}
+                onToggle={() => setRow(row === "changes" ? null : "changes")}
+              />
             </Essentials>
           </div>
         </CommentsProvider>

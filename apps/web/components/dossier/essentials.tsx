@@ -10,7 +10,7 @@ import { RowMenu } from "@/components/row-menu";
 import { Button } from "@/components/ui";
 import { commentsAt } from "@/lib/analysis-comments";
 import { useMe } from "@/lib/auth";
-import { credits } from "@/lib/credits";
+import { missing, withPrice } from "@/lib/credits";
 import { dropAbout, showPassage, useDesk } from "@/lib/desk";
 import { essentials, type EssentialId, opinionOf } from "@/lib/essentials";
 import { assisted } from "@/lib/modules";
@@ -48,21 +48,25 @@ export function Essentials({
 }: {
   analysis: Analysis;
   notes: Note[];
-  open: EssentialId | "comments" | null;
+  /** The line open; « comments » and « changes » are drawn by the page. */
+  open: EssentialId | "comments" | "changes" | null;
   onOpen: (row: EssentialId | null) => void;
   onFull: () => void;
   onRun: () => Promise<boolean>;
   /** Read again right now. */
   busy: boolean;
-  /** Between the opinion and the lines: what changed since the last analysis. */
+  /** The first line: what changed since the last analysis. */
   children?: ReactNode;
   /** The last line: what the company says of the analysis. */
   comments: ReactNode;
 }) {
-  const { me } = useMe();
+  const { me, refresh } = useMe();
   const [ask, question] = useQuestion();
   const opinion = opinionOf(a);
   const price = me.credits?.prices.dce_analysis ?? 0;
+  const short = me.credits
+    ? missing(price, me.credits.total, me.support_email)
+    : null;
   return (
     <div className="space-y-5">
       <div className="flex items-start gap-3">
@@ -89,12 +93,27 @@ export function Essentials({
                     label: "Relancer l'analyse",
                     icon: "restore" as const,
                     onSelect: () =>
-                      ask({
-                        title: "Relancer l'analyse ?",
-                        text: `Pilao relit tout le DCE et tient compte de vos commentaires.${price ? ` Cela coûte ${credits(price)}.` : ""}`,
-                        confirmLabel: "Relancer l'analyse",
-                        onConfirm: onRun,
-                      }),
+                      ask(
+                        short
+                          ? {
+                              title: "Vos crédits ne suffisent pas",
+                              text: short,
+                              confirmLabel: "Compris",
+                              onConfirm: () => {},
+                            }
+                          : {
+                              title: "Relancer l'analyse ?",
+                              text: "Pilao relit tout le DCE et tient compte de vos commentaires.",
+                              confirmLabel: withPrice(
+                                "Relancer l'analyse",
+                                price,
+                              ),
+                              onConfirm: async () => {
+                                await onRun(); // what went wrong is said above the page
+                                refresh(); // the balance shown everywhere follows
+                              },
+                            },
+                      ),
                   },
                 ]),
           ]}
@@ -115,8 +134,8 @@ export function Essentials({
           </p>
         </div>
       )}
-      {children}
       <div className="space-y-2">
+        {children}
         {essentials(notes).map((row) => (
           <CalmRow
             key={row.id}

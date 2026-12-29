@@ -422,11 +422,10 @@ function fakeMicrophone() {
   step("DCE processed in the background, pieces listed");
   // 23/11: a DCE deposited by hand waits for the go; a forgotten piece completes the version
   // (here the same ZIP again: nothing doubles), then « Lancer l'analyse »
-  await page
-    .getByRole("heading", { name: "Lancer l'analyse du DCE" })
-    .waitFor({ timeout: 60000 });
   const dceCall = page.getByRole("region", { name: "Analyse du DCE" });
-  await dceCall.getByText("Le DCE est lu : 5 pièces.").waitFor();
+  await dceCall
+    .getByText("Le DCE est lu : 5 pièces.")
+    .waitFor({ timeout: 60000 });
   if (!(await page.getByLabel(/Des pièces oubliées/).isChecked()))
     throw new Error("an addition must complete the current version by default");
   await page.setInputFiles("#dce-upload", `${S}/DCE_mairie.zip`);
@@ -444,7 +443,12 @@ function fakeMicrophone() {
     .getByRole("button", { name: /^Lancer l'analyse \(5 pièces\)/ })
     .click();
   step("DCE completed piece by piece, analysis launched on the go");
-  // The top of the page once analysed: four key facts, the next step and its reminders
+  // An open step takes the page (ADR-106); the overview, one arrow away, once analysed: four
+  // key facts, the next step and its reminders
+  const overview = page.getByRole("button", {
+    name: "Revenir à la vue d'ensemble du dossier",
+  });
+  await overview.click();
   await page
     .getByRole("heading", { name: /^Remplir \d+ informations?$/ }) // ADR-100: before the memoir
     .waitFor({ timeout: 90000 });
@@ -466,11 +470,11 @@ function fakeMicrophone() {
   )
     throw new Error("the analysed step is still the current one");
   await page.screenshot({ path: `${S}/02a-apercu.png`, fullPage: true });
-  // A reminder opens its block in the full analysis, in view
+  // A reminder opens its line of the analysis, in view
   await page.getByRole("button", { name: /Ajouter : Extrait Kbis/ }).click();
   const piecesBlock = page
     .getByRole("tabpanel", { name: "Analyse" })
-    .getByRole("button", { name: /^Pièces à fournir/ });
+    .getByRole("button", { name: /^Ce qu'il faut envoyer/ });
   await piecesBlock.and(page.locator('[aria-expanded="true"]')).waitFor();
   await page.waitForFunction(() => {
     const r = document
@@ -486,22 +490,44 @@ function fakeMicrophone() {
       .getAttribute("aria-selected")) !== "true"
   )
     throw new Error("?onglet=analyse must open the analysis tab");
-  // ADR-053: the analysis reads as short notes, each with its source; the full analysis is
-  // one click away
+  // ADR-106: the opinion, then five closed lines, one open at a time, each point with its
+  // source; the full analysis is one click away
   const analysisPanel = page.getByRole("tabpanel", { name: "Analyse" });
-  const notes = analysisPanel.getByRole("list", { name: "L'essentiel du DCE" });
-  await notes.getByText("Pièces", { exact: true }).waitFor({ timeout: 90000 });
-  await notes.getByText("Pénalités de retard prévues au CCAP").waitFor();
-  if (
-    !(await notes.getByRole("button", { name: /^\[RC\.pdf p\. 1\]/ }).count())
-  )
-    throw new Error("a note lost its source");
+  const line = (title) =>
+    analysisPanel.getByRole("article", { name: title, exact: true });
+  const openLine = async (title) => {
+    const head = line(title).getByRole("button", { name: title }).first();
+    if ((await head.getAttribute("aria-expanded")) !== "true")
+      await head.click();
+    return line(title);
+  };
+  await analysisPanel
+    .getByRole("heading", { name: /^Ce marché / })
+    .waitFor({ timeout: 90000 });
+  if (await analysisPanel.locator('article [aria-expanded="true"]').count())
+    throw new Error("a line of the analysis is open before anyone asked");
   await page.screenshot({ path: `${S}/02b-analyse-notes.png`, fullPage: true });
+  await (
+    await openLine("À surveiller")
+  )
+    .getByText("Pénalités de retard prévues au CCAP")
+    .waitFor();
+  const dates = await openLine("Les dates");
+  await dates
+    .getByRole("button", { name: /^\[RC\.pdf p\. 1\]/ })
+    .first()
+    .waitFor();
+  if (
+    (await analysisPanel
+      .locator('article > h3 > button[aria-expanded="true"]')
+      .count()) !== 1
+  )
+    throw new Error("two lines of the analysis are open at once");
   await analysisPanel
     .getByRole("button", { name: "Voir l'analyse complète" })
     .click();
   step(
-    "guided dossier: no step open, the next step and its reminders, the key facts, the analysis in notes, the step kept in the address",
+    "guided dossier: no step open, the next step and its reminders, the key facts, the analysis in five lines, the step kept in the address",
   );
   await analysisPanel
     .getByRole("button", { name: /^Avis Go \/ No-Go/ })
@@ -541,36 +567,39 @@ function fakeMicrophone() {
   await analysisPanel
     .getByRole("button", { name: "Revenir à l'essentiel" })
     .click();
-  await notes.getByText("Facultative", { exact: true }).waitFor();
-  await notes.getByRole("button", { name: "Commenter : Visite" }).click();
-  await notes
+  await openLine("Les dates");
+  await dates.getByText("Facultative", { exact: true }).waitFor();
+  await dates.getByRole("button", { name: "Commenter : Visite" }).click();
+  await dates
     .getByLabel("Votre commentaire : Visite")
     .fill("La visite est pour la toiture, pas pour nous.");
-  await notes.getByRole("button", { name: "Valider · 1 crédit" }).click();
-  await notes
+  await dates.getByRole("button", { name: "Valider · 1 crédit" }).click();
+  await dates
     .getByText("Ne vous concerne pas", { exact: true })
     .waitFor({ timeout: 60000 });
-  await notes.getByText("La visite concerne le lot toiture").waitFor();
-  await notes.getByText("Mis de côté", { exact: true }).waitFor();
+  await dates.getByText("La visite concerne le lot toiture").waitFor();
+  await dates.getByText("Mis de côté", { exact: true }).waitFor();
   // The DCE says otherwise: nothing moves until the company insists
-  await notes.getByRole("button", { name: "Commenter : Attention" }).click();
-  await notes
+  const watch = await openLine("À surveiller");
+  await watch.getByRole("button", { name: "Commenter : Attention" }).click();
+  await watch
     .getByLabel("Votre commentaire : Attention")
     .fill("Il n'y a pas de pénalités.");
-  await notes.getByRole("button", { name: "Valider · 1 crédit" }).click();
-  await notes
+  await watch.getByRole("button", { name: "Valider · 1 crédit" }).click();
+  await watch
     .getByRole("button", { name: "Garder ma version" })
     .waitFor({ timeout: 60000 });
-  await notes.getByText("Pénalités de retard prévues au CCAP").waitFor();
+  await watch.getByText("Pénalités de retard prévues au CCAP").waitFor();
   await page.screenshot({
     path: `${S}/02c-analyse-commentaires.png`,
     fullPage: true,
   });
-  await notes.getByRole("button", { name: "Retirer ce commentaire" }).click();
-  await notes
+  await watch.getByRole("button", { name: "Retirer ce commentaire" }).click();
+  await watch
     .getByRole("button", { name: "Garder ma version" })
     .waitFor({ state: "detached" });
   // ADR-074: noted for free, for the next analysis
+  const remarks = await openLine("L'analyse se trompe ?");
   await analysisPanel
     .getByRole("button", { name: "Signaler un oubli" })
     .click();
@@ -606,21 +635,22 @@ function fakeMicrophone() {
     .getByText("Elle tient compte de vos 3 commentaires", { exact: false })
     .waitFor();
   await analysisPanel
-    .getByText("Pris en compte", { exact: true })
+    .getByRole("heading", { name: /^Ce marché / })
     .waitFor({ timeout: 90000 });
+  await openLine("L'analyse se trompe ?");
+  await remarks.getByText("Pris en compte", { exact: true }).waitFor();
   await analysisPanel
     .getByText("Cette analyse a relu vos 3 commentaires : 1 est à vérifier.")
     .waitFor();
-  await notes.getByText("Ne vous concerne pas", { exact: true }).waitFor();
-  await analysisPanel
-    .getByText("Pas trouvé dans le DCE", { exact: true })
-    .waitFor();
+  await remarks.getByText("Pas trouvé dans le DCE", { exact: true }).waitFor();
   await page.screenshot({
     path: `${S}/02e-analyse-reprise.png`,
     fullPage: true,
   });
-  await notes.getByRole("button", { name: "Annuler la correction" }).click();
-  await notes.getByText("Facultative", { exact: true }).waitFor();
+  await openLine("Les dates");
+  await dates.getByText("Ne vous concerne pas", { exact: true }).waitFor();
+  await dates.getByRole("button", { name: "Annuler la correction" }).click();
+  await dates.getByText("Facultative", { exact: true }).waitFor();
   step(
     "analysis commented: a point corrected by the AI, one the DCE contradicts, a free note, the whole analysis run again: the correction stays, each comment is answered",
   );
@@ -652,10 +682,10 @@ function fakeMicrophone() {
     .getByRole("button", { name: "Préparer le plan du mémoire" })
     .click();
   await page
-    .getByText("Plan imposé par le règlement de la consultation", {
-      exact: false,
-    })
+    .getByText("Le plan demandé par l'acheteur, repris à l'identique.")
     .waitFor();
+  await page.screenshot({ path: `${S}/04-plan-calme.png`, fullPage: true });
+  await page.getByRole("button", { name: "Changer le plan" }).click();
   if (
     (await page.getByLabel("Titre du chapitre 2").inputValue()) !==
     "2. Méthodologie"
@@ -667,7 +697,7 @@ function fakeMicrophone() {
     .first()
     .waitFor();
   await page
-    .getByRole("button", { name: /^Références citées dans le mémoire/ })
+    .getByRole("button", { name: /^Vos chantiers cités en exemple/ })
     .click();
   const refBox = page.getByRole("checkbox", { name: /Nettoyage des écoles/ });
   if (!(await refBox.isChecked()))
@@ -676,63 +706,76 @@ function fakeMicrophone() {
     .getByLabel("Titre du chapitre 2")
     .fill("2. Méthodologie et organisation");
   await page.getByRole("button", { name: "Enregistrer le plan" }).click();
-  await page
-    .getByRole("button", { name: "Enregistrer le plan" })
-    .and(page.locator("[disabled]"))
-    .waitFor();
+  await page.getByText("Méthodologie et organisation").waitFor(); // read again as a plan
   await page.reload();
-  await page.getByLabel("Titre du chapitre 2").waitFor();
+  await page.getByRole("button", { name: "Changer le plan" }).click();
   if (
     (await page.getByLabel("Titre du chapitre 2").inputValue()) !==
     "2. Méthodologie et organisation"
   )
     throw new Error("outline edit not saved");
   await page.screenshot({ path: `${S}/04-plan.png`, fullPage: true });
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
   step(
     "memoir outline: imposed plan kept, requirements attached, reference selected, edit saved",
   );
 
-  // 6c. Drafting chapter by chapter (P2-03), conformity matrix (P2-04)
+  // 6c. Drafting chapter by chapter (P2-03): closed lines, then what is asked of the company
+  // where it is written (ADR-106); the requirements of the CCTP (P2-04)
   await page.getByRole("button", { name: "Rédiger le mémoire" }).click();
-  await page
-    .getByText("2 chapitres rédigés.", { exact: false })
+  const memoirPanel = page.getByRole("tabpanel", { name: "Mémoire" });
+  const chapterRow = (name) =>
+    memoirPanel.getByRole("article", { name, exact: true });
+  const openRow = async (name) => {
+    const head = chapterRow(name).locator("h3 > button");
+    if ((await head.getAttribute("aria-expanded")) !== "true")
+      await head.click();
+    return chapterRow(name);
+  };
+  await memoirPanel
+    .getByText(/^\d+ points? à voir avec vous$/)
     .waitFor({ timeout: 90000 });
+  await chapterRow("Méthodologie et organisation").waitFor();
+  if (
+    await memoirPanel
+      .locator('article > h3 > button[aria-expanded="true"]')
+      .count()
+  )
+    throw new Error("a chapter is open before anyone asked");
+  await page.screenshot({ path: `${S}/05-redaction.png`, fullPage: true });
   await page
-    .getByRole("heading", { name: "2. Méthodologie et organisation" })
-    .waitFor();
-  await page
+    .getByRole("button", { name: /^Voir (le premier|ce point)$/ })
+    .click();
+  const moyens = chapterRow("Moyens");
+  await moyens
     .locator("mark", {
       hasText: "[À COMPLÉTER : nombre d'agents affectés au site]",
     })
     .first()
     .waitFor();
-  const memoirPanel = page.getByRole("tabpanel", { name: "Mémoire" });
-  await memoirPanel.getByText("Engagement à valider").first().waitFor();
-  await memoirPanel
-    .getByRole("cell", { name: "quotidienne" })
+  await moyens.getByText("Il manque", { exact: false }).first().waitFor();
+  await moyens
+    .getByText("Vous le promettez à l'acheteur.", { exact: false })
     .first()
     .waitFor();
-  const matrixCard = page.locator("section", {
-    has: page.getByRole("heading", { name: "Matrice de conformité" }),
-  });
+  await page.screenshot({ path: `${S}/05b-chapitre.png`, fullPage: true });
+  const matrixCard = memoirPanel.locator("#bloc-conformite");
   await matrixCard.getByText("1 absente").waitFor({ timeout: 90000 });
+  await openRow("Exigences du CCTP");
   const missing = matrixCard.locator("li").first();
   if (!(await missing.textContent()).includes("CCTP-3"))
     throw new Error("missing requirement not shown first");
-  await page.screenshot({ path: `${S}/05-redaction.png`, fullPage: true });
   await missing.getByRole("button", { name: /Compléter ce point/ }).click();
   await matrixCard.getByText("3 couvertes").waitFor({ timeout: 90000 });
   await matrixCard.getByText("0 absente").waitFor();
   await matrixCard.screenshot({ path: `${S}/06-conformite.png` });
   step(
-    "memoir drafted per chapter, missing requirement listed first, « compléter ce point » covers it",
+    "memoir drafted per chapter, closed lines, « Voir le premier » opens the question where it is written; missing requirement listed first, « compléter ce point » covers it",
   );
 
   // 6d. Editing a chapter, highlighted passages, history (P2-05)
-  const moyens = page.locator("article", {
-    has: page.getByRole("heading", { name: "1. Moyens", exact: true }),
-  });
-  await moyens.getByRole("button", { name: "Modifier tout le texte" }).click();
+  await openRow("Moyens");
+  await moyens.getByRole("button", { name: "Écrire moi-même" }).click();
   await moyens
     .getByLabel("Texte du chapitre 1. Moyens")
     .fill(
@@ -741,14 +784,19 @@ function fakeMicrophone() {
   await moyens
     .getByRole("button", { name: "Enregistrer", exact: true })
     .click();
-  await moyens.getByText("Modifié par vous").waitFor();
   await moyens
     .locator("mark", { hasText: "[À COMPLÉTER : nom du chef d'équipe]" })
     .waitFor();
+  await openRow("Exigences du CCTP");
   await matrixCard
     .getByText("Le mémoire a été modifié depuis la vérification", {
       exact: false,
     })
+    .waitFor();
+  await openRow("Moyens");
+  await moyens.getByText("Plus sur ce chapitre").click();
+  await moyens
+    .getByText("Vous avez modifié ce chapitre.", { exact: false })
     .waitFor();
   await moyens.getByText("Historique (3 versions)").click();
   await moyens.getByText("Modifiée par", { exact: false }).waitFor();
@@ -757,16 +805,19 @@ function fakeMicrophone() {
     .locator("li", { hasText: "Version 2" })
     .getByRole("button", { name: "Restaurer cette version" })
     .click();
-  await moyens.getByText("Modifié par vous").waitFor({ state: "detached" });
+  await moyens
+    .getByText("Vous avez modifié ce chapitre.", { exact: false })
+    .waitFor({ state: "detached" });
   await moyens
     .getByText("Exigence CCTP-3 : nous la traitons dans ce chapitre.")
+    .first()
     .waitFor();
   step(
     "chapter edited (marker highlighted, matrix flagged outdated), earlier version restored",
   );
 
   // 6d bis. « À remplir » (ADR-100): one table, answered once, kept only when the person says so
-  await page.getByRole("tab", { name: "Mémoire" }).click(); // the steps follow the drafting
+  await overview.click(); // the steps follow the drafting
   await page
     .getByRole("heading", {
       name: /^Compléter \d+ informations? pour le mémoire$/,
@@ -805,19 +856,26 @@ function fakeMicrophone() {
     .waitFor({ timeout: 15000 });
   await fillTable.screenshot({ path: `${S}/07c-a-remplir.png` });
   await page.getByRole("tab", { name: "Mémoire" }).click();
-  await memoirPanel
-    .locator("mark", {
-      hasText: "[À COMPLÉTER : nombre d'agents affectés au site]",
-    })
-    .first()
-    .waitFor({ state: "detached", timeout: 15000 })
-    .catch(() => {
-      throw new Error("the marker is still in the chapters");
-    });
-  await memoirPanel
-    .getByText("4 agents affectés au site", { exact: false })
-    .first()
-    .waitFor();
+  await openRow("Moyens");
+  for (const name of ["Moyens", "Méthodologie et organisation"]) {
+    await chapterRow(name) // the second one opens by itself, once the first is read
+      .locator('h3 > button[aria-expanded="true"]')
+      .waitFor();
+    await chapterRow(name)
+      .getByText("4 agents affectés au site", { exact: false })
+      .first()
+      .waitFor({ timeout: 15000 })
+      .catch(() => {
+        throw new Error(`the marker is still in « ${name} »`);
+      });
+    await chapterRow(name)
+      .getByRole("button", { name: /^C'est bon/ })
+      .click();
+    await chapterRow(name).getByText("relu", { exact: true }).waitFor();
+  }
+  await memoirPanel.getByText("Vous avez tout relu.").waitFor();
+  await page.screenshot({ path: `${S}/07d-memoire-relu.png`, fullPage: true });
+  await overview.click();
   await page.getByRole("tab", { name: /Mémoire.*rédigé/ }).waitFor();
   // the steps are read again just after the answer
   await page
@@ -1091,7 +1149,7 @@ function fakeMicrophone() {
 
   // 6e ter. A passage of the memoir touched, corrected in place, then put back (ADR-078)
   await page.getByRole("tab", { name: "Mémoire" }).click();
-  const chapter = page.locator("article[id^=chapter-]").nth(1);
+  const chapter = await openRow("Méthodologie et organisation");
   const passageOf = (text) => chapter.locator("p", { hasText: text }).first();
   await passageOf("intervenir sous 2 heures").click();
   await chapter
@@ -1100,12 +1158,11 @@ function fakeMicrophone() {
       "« intervenir sous 1 heure » au lieu de « intervenir sous 2 heures »",
     );
   await chapter.getByRole("button", { name: /^Corriger ce passage/ }).click();
-  await passageOf("intervenir sous 1 heure").waitFor({ timeout: 60000 });
+  await chapter.getByText("Changé par Pilao").waitFor({ timeout: 60000 });
+  await chapter.locator("ins", { hasText: "1" }).first().waitFor(); // the new words shown
   await chapter.screenshot({ path: `${S}/memoire-corrige.png` });
-  await chapter
-    .getByRole("button", { name: "Annuler la correction" })
-    .first()
-    .click();
+  await chapter.getByRole("button", { name: "Annuler", exact: true }).click();
+  await chapter.getByText("Changé par Pilao").waitFor({ state: "detached" });
   await passageOf("intervenir sous 2 heures").waitFor();
   step("a passage of the memoir corrected as asked, then put back");
 
@@ -3519,8 +3576,9 @@ function fakeMicrophone() {
   // by e-mail after a « oui », and not before.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${bidUrl}?onglet=analyse`);
-  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
+  // ADR-106: beside the analysis and the memoir, it is there without being called
   await page.getByRole("button", { name: "Nouvelle conversation" }).click();
+  await page.getByText("J'ai lu tout le DCE.", { exact: false }).waitFor();
   const asked = []; // never faster than a person: 20 questions a minute at most (HTTP 429)
   const order = async (words) => {
     const now = Date.now();
@@ -3535,7 +3593,10 @@ function fakeMicrophone() {
     });
     await page.keyboard.press("Enter");
   };
-  const sheet = page.getByRole("list", { name: "L'essentiel du DCE" });
+  const sheet = page.getByRole("article", {
+    name: "À surveiller",
+    exact: true,
+  });
   await sheet.waitFor();
   await order("mets un commentaire sur les pénalités : pas de problème");
   await sheet.getByText("« pas de problème »").waitFor({ timeout: 20000 });
@@ -3573,18 +3634,58 @@ function fakeMicrophone() {
   await order(
     "dans le mémoire mets « intervenir sous 1 heure » au lieu de « intervenir sous 2 heures »",
   );
-  await page
-    .locator("article[id^=chapter-] p", { hasText: "intervenir sous 1 heure" })
-    .first()
-    .waitFor({ timeout: 60000 }); // seen beside without any click
+  const written = page.getByText("Changé par l'assistant");
+  await written.first().waitFor({ timeout: 60000 }); // seen beside without any click
   await page.waitForURL(/chapitre=/); // open at the chapter that changed
   await page.waitForFunction(() => {
-    const top = document
-      .querySelector("article[id^=chapter-]")
-      .getBoundingClientRect().top;
-    return top >= 0 && top < window.innerHeight / 2;
+    const change = document.querySelector("article [data-change]");
+    const top = change?.getBoundingClientRect().top ?? -1;
+    return top >= 0 && top < window.innerHeight;
   });
   await page.screenshot({ path: `${S}/assistant-memoire.png` });
+  await page
+    .getByRole("button", { name: "Garder", exact: true })
+    .first()
+    .click();
+  // ADR-106: a passage touched, and only « mets … au lieu de … »: it knows which one
+  const touched = page
+    .locator("article[id^=chapter-] p", { hasText: "intervenir sous 1 heure" })
+    .first();
+  await touched.click();
+  await page
+    .getByRole("button", { name: "Ne plus parler de ce passage" })
+    .waitFor();
+  await order(
+    "mets « intervenir sous 30 minutes » au lieu de « intervenir sous 1 heure »",
+  );
+  await written.first().waitFor({ timeout: 60000 });
+  await page
+    .getByRole("button", { name: "Annuler", exact: true })
+    .first()
+    .click();
+  await written.first().waitFor({ state: "detached" });
+  await touched.waitFor();
+  // on a phone: the memoir, and the assistant in a bar at its foot
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const footBar = page.getByRole("region", { name: "Assistant" });
+  await footBar.waitFor();
+  await touched.click();
+  await footBar
+    .getByRole("button", { name: "Ne plus parler de ce passage" })
+    .waitFor();
+  if (
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1,
+    )
+  )
+    throw new Error("the memoir widens the page on a phone");
+  await page.screenshot({ path: `${S}/assistant-memoire-telephone.png` });
+  await footBar
+    .getByRole("button", { name: "Ne plus parler de ce passage" })
+    .click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "Ouvrir l'assistant" }).click();
   await order("ouvre le CCTP à la page 2");
   await page.waitForURL("**/fichier/*?page=2");
   await onScreen(".page[data-page-number='2'] .textLayer span").waitFor({
@@ -4088,6 +4189,17 @@ function fakeMicrophone() {
     .getByText("Vous n'avez plus de crédits", { exact: false })
     .first()
     .waitFor();
+  await page.getByRole("button", { name: "Actions sur l'analyse" }).click();
+  await page.getByRole("menuitem", { name: "Relancer l'analyse" }).click();
+  await page
+    .getByRole("dialog")
+    .getByText("Il faut 2 crédits, il vous en reste 0.", { exact: false })
+    .waitFor();
+  await page.getByRole("button", { name: "Compris" }).click();
+  await page
+    .getByRole("button", { name: "Voir l'analyse complète" })
+    .first()
+    .click();
   await page
     .getByRole("button", { name: "Relancer l'analyse · 2 crédits" })
     .first()
@@ -4111,9 +4223,11 @@ function fakeMicrophone() {
   const relaunched = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/analysis"),
   ); // leaving the page before would cut the request
+  await page.getByRole("button", { name: "Actions sur l'analyse" }).click();
+  await page.getByRole("menuitem", { name: "Relancer l'analyse" }).click();
   await page
+    .getByRole("dialog")
     .getByRole("button", { name: "Relancer l'analyse · 2 crédits" })
-    .first()
     .click();
   await relaunched;
   await page.goto(`${WEB}/profil?onglet=formule`);

@@ -316,7 +316,8 @@ memoir_sections (
   sources jsonb,                                -- [{chunk_id, reference_id, ...}]
   flags jsonb,                                  -- [{type:'to_complete'|'number'|'name'|'commitment'|'length', text, term}]
   generated_by_model text, prompt_version text, edited_by_user bool default false,
-  revision int default 0                        -- version courante ; une modification part de celle-ci
+  revision int default 0,                       -- version courante ; une modification part de celle-ci
+  read_revision int null                        -- « C'est bon » : la version relue par l'entreprise (ADR-106, migration 0072) ; tombe quand le texte change
 )
 
 memoir_section_revisions (                      -- US-4.4 CA4 : tout texte qu'a eu un chapitre
@@ -399,6 +400,8 @@ memoir_comments (          -- ce que l'entreprise demande de changer dans le mé
   outcome null,            -- changed | unchanged
   answer null,             -- ce que l'IA a répondu
   change jsonb null,       -- les passages avant et après, pour « Annuler la correction »
+  kept bool,               -- « Garder » : le changement n'est plus montré dans le texte (ADR-106, migration 0072)
+  document jsonb null,     -- le document donné pour ce changement (ADR-106, migration 0072)
   undone,
   created_at, updated_at
 )

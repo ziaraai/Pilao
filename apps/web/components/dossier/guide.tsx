@@ -298,8 +298,17 @@ export function NextStepLine({
   openStep: TabId;
   onOpen: (id: TabId, anchor?: string) => void;
 }) {
-  const id = next.id;
-  if (!id || !next.action || next.result || id === openStep) return null;
+  const { id, other } = next;
+  if (!id || !next.action || next.result) return null;
+  // what is to do is on the screen: only the way to go on without waiting, when there is one
+  if (id === openStep)
+    return other ? (
+      <div className="border-t border-slate-300 pt-5">
+        <Button variant="secondary" onClick={() => onOpen(other.id)}>
+          {other.label}
+        </Button>
+      </div>
+    ) : null;
   return (
     <section
       aria-label="Prochaine étape"
