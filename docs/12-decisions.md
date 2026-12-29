@@ -1308,6 +1308,7 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
   - **Une promesse chiffrée du mémoire est acceptée ici**, par l'entreprise. Le texte accepté ne revient plus ; changé, il remplace l'ancien.
   - **Rien ne bloque** : on peut rédiger sans attendre.
 - **Alternatives écartées** : demander à l'IA les questions du DCE (payant, et des questions différentes d'une fois à l'autre) ; écrire d'office chaque réponse dans le profil (« 6 agents le matin » n'est vrai que pour un marché) ; bloquer la rédaction tant que tout n'est pas rempli.
+- **Complément (2026-12-29)** : sur un vrai dossier (42 lignes), le tableau d'un seul tenant était trop long. Un onglet par thème, un seul ouvert, avec son avancement en petit sous son nom (`components/dossier/to-fill-tabs.tsx`, `openTheme` et `nextTheme` dans `lib/to-fill.ts`) ; les trois nombres du haut restent ceux de tout le dossier et filtrent les onglets.
 - **Limites** : une demande rare du DCE n'est vue que si le mémoire la laisse `[À COMPLÉTER]` ; ce que DC1 et DC2 demandent d'autre (cases, dates) reste dans l'étape Documents ; un chapitre retouché à la main garde l'ancienne réponse, et Pilao le nomme.
 - **Statut** : fait.
 

@@ -351,7 +351,8 @@ En tant que chef d'entreprise, je vois ce que l'acheteur demande, où en est cha
 
 **US-4.13 L'étape « À remplir »** (ADR-100)
 En tant que chef d'entreprise, je réponds une seule fois, au même endroit, à tout ce que le dossier demande, et je n'y reviens pas au dossier suivant.
-- CA1 Une étape entre « Analyse » et « Mémoire » montre un seul tableau, par thème : équipe, attestations, références, produits et matériel, engagements, entreprise, ce marché. En haut, trois nombres qui filtrent : « Déjà rempli », « À compléter », « À confirmer ».
+- CA1 Une étape entre « Analyse » et « Mémoire » montre un seul tableau, un onglet par thème : équipe, attestations, références, produits et matériel, engagements, entreprise, ce marché. En haut, trois nombres qui filtrent : « Déjà rempli », « À compléter », « À confirmer ».
+- CA1 bis Un seul onglet est ouvert, le premier où il reste quelque chose à faire. Chaque onglet a son icône, sa couleur claire et, en petit, son avancement : « 11 à faire », « 3/14 » et une barre ; « complet » quand tout est rempli. Répondre à la dernière question d'un onglet n'en ouvre pas un autre : « Suite : Références, 2 à faire » y mène, au pied de l'onglet.
 - CA2 « Déjà rempli » : la valeur, son origine (profil, stock, équipe, coffre-fort, ce dossier) et « Changer ».
 - CA3 « À compléter » : une case jaune, une phrase d'aide, un exemple en gris ; quand le DCE le demande, sa phrase et sa page. Une attestation expirée n'est pas proposée : la ligne le dit, avec la date.
 - CA4 « À confirmer » : chaque promesse chiffrée du mémoire, avec « J'accepte » ou un autre texte ; « J'accepte les N engagements » quand il y en a plusieurs. Une promesse acceptée ne revient plus.

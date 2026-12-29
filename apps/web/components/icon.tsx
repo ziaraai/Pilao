@@ -55,6 +55,8 @@ export type IconName =
   | "panel"
   | "download"
   | "photo"
+  | "star"
+  | "pin"
   | "web"
   | "external";
 
@@ -71,6 +73,15 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <circle cx="11" cy="11" r="6.5" />
       <path d="m20 20-4.2-4.2" />
+    </>
+  ),
+  star: (
+    <path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8L12 3.8Z" />
+  ),
+  pin: (
+    <>
+      <path d="M12 20.5c4-4.2 6-7.5 6-10.3a6 6 0 0 0-12 0c0 2.8 2 6.1 6 10.3Z" />
+      <circle cx="12" cy="10" r="2.2" />
     </>
   ),
   bids: (

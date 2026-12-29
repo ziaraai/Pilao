@@ -35,8 +35,11 @@ export function countsOf(rows: ToFillRow[]): Record<ToFillState, number> {
 export type ShownTheme = {
   theme: ToFillTheme;
   title: string;
-  /** « 2 à faire », « complet ». */
-  left: string;
+  /** Of the whole theme, whatever the state chosen above. */
+  total: number;
+  done: number;
+  left: number;
+  /** The lines to show. */
   rows: ToFillRow[];
 };
 
@@ -54,13 +57,39 @@ export function shownThemes(
       return {
         theme,
         title: THEMES[theme],
-        left: left ? `${left} à faire` : "complet",
+        total: all.length,
+        done: all.length - left,
+        left,
         rows: all.filter(
           (r) => !filter || r.state === filter || touched.has(r.key),
         ),
       };
     })
     .filter((t) => t.rows.length > 0);
+}
+
+/** The tab to show: the one the person is in while it holds something, else the first with
+ * something to do, else the first. */
+export function openTheme(
+  shown: ShownTheme[],
+  chosen: ToFillTheme | null,
+): ShownTheme | null {
+  return (
+    shown.find((t) => t.theme === chosen) ??
+    shown.find((t) => t.left > 0) ??
+    shown[0] ??
+    null
+  );
+}
+
+/** Where to go once this tab is read: the next with something to do, then those passed over. */
+export function nextTheme(
+  shown: ShownTheme[],
+  current: ToFillTheme,
+): ShownTheme | null {
+  const at = shown.findIndex((t) => t.theme === current);
+  const others = [...shown.slice(at + 1), ...shown.slice(0, Math.max(at, 0))];
+  return others.find((t) => t.rows.some((r) => r.state !== "ok")) ?? null;
 }
 
 /** « Garder pour les prochains dossiers ? »: an answer given here, not settled yet. */

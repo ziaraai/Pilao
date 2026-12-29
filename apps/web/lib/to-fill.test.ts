@@ -5,6 +5,8 @@ import {
   countsOf,
   isPromise,
   leftText,
+  nextTheme,
+  openTheme,
   proposalText,
   shownThemes,
   toAccept,
@@ -46,7 +48,7 @@ const PROMISE = row({
 });
 
 describe("the table « À remplir »", () => {
-  it("groups the rows by theme and says what is left in each", () => {
+  it("groups the rows by theme and counts what is done and left in each", () => {
     const rows = [
       row({ key: "site_manager", state: "ok", value: "Ana Silva" }),
       row({}),
@@ -54,8 +56,8 @@ describe("the table « À remplir »", () => {
       row({ key: "training:sst", theme: "trainings", state: "ok" }),
     ];
     expect(shownThemes(rows, null, new Set())).toMatchObject([
-      { theme: "team", title: "Équipe", left: "2 à faire" },
-      { theme: "trainings", title: "Attestations", left: "complet" },
+      { theme: "team", title: "Équipe", total: 3, done: 1, left: 2 },
+      { theme: "trainings", title: "Attestations", total: 1, done: 1, left: 0 },
     ]);
     expect(countsOf(rows)).toEqual({ ok: 2, todo: 1, ask: 1 });
   });
@@ -73,6 +75,51 @@ describe("the table « À remplir »", () => {
     expect(keys("todo", [])).toEqual(["deputy"]);
     expect(keys("todo", ["site_manager"])).toEqual(["site_manager", "deputy"]);
     expect(keys("ok", [])).toEqual(["site_manager", "training:sst"]);
+  });
+
+  it("counts the whole theme, even with one state chosen", () => {
+    const rows = [row({ key: "site_manager", state: "ok" }), row({})];
+    const [team] = shownThemes(rows, "todo", new Set());
+    expect(team).toMatchObject({ total: 2, done: 1, left: 1 });
+    expect(team.rows).toHaveLength(1);
+  });
+
+  it("opens the first tab with something to do, then stays where the person is", () => {
+    const rows = [
+      row({ key: "site_manager", state: "ok" }),
+      row({ key: "references", theme: "references" }),
+      row({ key: "legal_form", theme: "company" }),
+    ];
+    const shown = shownThemes(rows, null, new Set());
+    expect(openTheme(shown, null)?.theme).toBe("references");
+    expect(openTheme(shown, "team")?.theme).toBe("team"); // complete, still theirs
+    // the state chosen above left nothing in this tab: the first one that has some
+    const todo = shownThemes(rows, "todo", new Set());
+    expect(openTheme(todo, "team")?.theme).toBe("references");
+    const ok = shownThemes(rows.slice(0, 1), null, new Set());
+    expect(openTheme(ok, null)?.theme).toBe("team"); // nothing to do: the first
+    expect(openTheme([], "team")).toBeNull();
+  });
+
+  it("leads to the next tab with something to do, and back to those passed over", () => {
+    const rows = [
+      row({}),
+      row({ key: "training:sst", theme: "trainings", state: "ok" }),
+      row({ key: "references", theme: "references" }),
+      row({ key: "legal_form", theme: "company", state: "ok" }),
+    ];
+    const shown = shownThemes(rows, null, new Set());
+    expect(nextTheme(shown, "team")?.theme).toBe("references");
+    expect(nextTheme(shown, "references")?.theme).toBe("team");
+    expect(nextTheme(shown.slice(0, 2), "team")).toBeNull(); // only this one is left
+    // among what is already filled there is nothing to go on with
+    const filled = shownThemes(
+      [...rows, row({ key: "contact:1", theme: "references", state: "ok" })],
+      "ok",
+      new Set(),
+    );
+    expect(filled.map((t) => t.theme)).toContain("references");
+    expect(nextTheme(filled, "trainings")).toBeNull();
   });
 
   it("asks to keep an answer of this dossier, once", () => {

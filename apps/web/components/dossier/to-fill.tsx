@@ -7,6 +7,11 @@ import { AskSomeone } from "@/components/ask-someone";
 import { AddToProfileDialog } from "@/components/dossier/missing-dialog";
 import { SourceLink, SourceViewer } from "@/components/dossier/source";
 import {
+  ThemeTabs,
+  themePanel,
+  themeTab,
+} from "@/components/dossier/to-fill-tabs";
+import {
   Alert,
   Button,
   buttonClass,
@@ -34,6 +39,8 @@ import {
   isPerson,
   isPromise,
   leftText,
+  nextTheme,
+  openTheme,
   proposalText,
   shownThemes,
   STATES,
@@ -45,6 +52,7 @@ import type {
   ToFillRow,
   ToFillState,
   ToFillTable,
+  ToFillTheme,
 } from "@/lib/types";
 import { announceWritten } from "@/lib/written";
 
@@ -65,13 +73,14 @@ type Open = (step: TabId, anchor?: string) => void;
 type Send = (path: string, json: object, key: string) => Promise<void>;
 
 /**
- * The step « À remplir » (ADR-100): one table for the whole dossier, by theme. What Pilao has,
- * with its origin; what is missing, answered here once; the promises to accept. An answer is
- * kept for the next tenders only on a « Oui ».
+ * The step « À remplir » (ADR-100): one table for the whole dossier, a tab for each theme. What
+ * Pilao has, with its origin; what is missing, answered here once; the promises to accept. An
+ * answer is kept for the next tenders only on a « Oui ».
  */
 export function ToFillStep({ bidId, onOpen }: { bidId: string; onOpen: Open }) {
   const table = useApi<ToFillTable>(`/bids/${bidId}/to-fill`, underWay);
   const [filter, setFilter] = useState<ToFillState | null>(null);
+  const [chosen, setChosen] = useState<ToFillTheme | null>(null);
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [left, setLeft] = useState<string[]>([]);
   const [asked, setAsked] = useState(false); // someone filled the Word: nothing may be left
@@ -95,6 +104,11 @@ export function ToFillStep({ bidId, onOpen }: { bidId: string; onOpen: Open }) {
   const counts = countsOf(data.rows);
   const all = toAccept(data.rows);
   const notice = leftText(left);
+  const themes = shownThemes(data.rows, filter, touched);
+  const tab = openTheme(themes, chosen);
+  // kept once shown: the last answer of a tab must not open another one under the hand
+  if (tab && tab.theme !== chosen) setChosen(tab.theme);
+  const next = tab && nextTheme(themes, tab.theme);
 
   function show(change: ToFillChange, keys: string[]) {
     const before = new Set(data?.rows.map((r) => r.key));
@@ -110,6 +124,16 @@ export function ToFillStep({ bidId, onOpen }: { bidId: string; onOpen: Open }) {
         ]),
     );
     announceWritten(); // the memoir, the documents and the steps hold the answer
+  }
+
+  /** From the foot of a tab to the top of the next one. */
+  function goOn(theme: ToFillTheme) {
+    setChosen(theme);
+    requestAnimationFrame(() => {
+      const to = document.getElementById(themeTab(theme));
+      to?.focus({ preventScroll: true });
+      to?.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
   }
 
   const send: Send = async (path, json, key) =>
@@ -176,14 +200,21 @@ export function ToFillStep({ bidId, onOpen }: { bidId: string; onOpen: Open }) {
               {notice && <Alert tone="warning">{notice}</Alert>}
               {accept.error && <Alert tone="danger">{accept.error}</Alert>}
             </div>
-            {shownThemes(data.rows, filter, touched).map((t) => (
-              <section key={t.theme} aria-label={t.title}>
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-slate-300 bg-slate-50 px-5 py-2">
-                  <h3 className="text-sm font-bold text-brand-navy">
-                    {t.title}
-                  </h3>
-                  <span className="flex items-center gap-4 text-xs text-slate-600">
-                    {t.theme === "commitments" && all.length > 0 && (
+            {tab && (
+              <>
+                <ThemeTabs
+                  themes={themes}
+                  current={tab.theme}
+                  onSelect={setChosen}
+                />
+                <div
+                  role="tabpanel"
+                  id={themePanel(tab.theme)}
+                  aria-labelledby={themeTab(tab.theme)}
+                  className="border-t border-slate-300"
+                >
+                  {tab.theme === "commitments" && all.length > 0 && (
+                    <div className="border-b border-slate-200 px-5 py-3">
                       <Button
                         variant="secondary"
                         busy={accept.busy}
@@ -201,28 +232,41 @@ export function ToFillStep({ bidId, onOpen }: { bidId: string; onOpen: Open }) {
                       >
                         J&apos;accepte les {all.length} engagements
                       </Button>
-                    )}
-                    {t.left}
-                  </span>
+                    </div>
+                  )}
+                  <ul
+                    key={tab.theme}
+                    aria-label={tab.title}
+                    className="divide-y divide-slate-200"
+                  >
+                    {tab.rows.map((row) => (
+                      <Row
+                        key={row.key}
+                        bidId={bidId}
+                        row={row}
+                        memoirBusy={data.memoir_busy}
+                        onSend={send}
+                        onOpen={onOpen}
+                        onReload={() => {
+                          table.reload();
+                          announceWritten();
+                        }}
+                      />
+                    ))}
+                  </ul>
+                  {next && (
+                    <div className="border-t border-slate-200 px-5 py-4">
+                      <Button
+                        variant="secondary"
+                        onClick={() => goOn(next.theme)}
+                      >
+                        Suite : {next.title}, {next.left} à faire
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                <ul className="divide-y divide-slate-200 border-t border-slate-200">
-                  {t.rows.map((row) => (
-                    <Row
-                      key={row.key}
-                      bidId={bidId}
-                      row={row}
-                      memoirBusy={data.memoir_busy}
-                      onSend={send}
-                      onOpen={onOpen}
-                      onReload={() => {
-                        table.reload();
-                        announceWritten();
-                      }}
-                    />
-                  ))}
-                </ul>
-              </section>
-            ))}
+              </>
+            )}
             {filter && counts[filter] === 0 && touched.size === 0 && (
               <p className="border-t border-slate-200 px-5 py-4 text-sm text-slate-600">
                 Rien dans cette liste.

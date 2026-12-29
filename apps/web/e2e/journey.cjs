@@ -660,6 +660,11 @@ function fakeMicrophone() {
   await page.getByRole("button", { name: "Remplir maintenant" }).click();
   const fillTable = page.locator("#a-remplir");
   const fillRow = (label) => fillTable.getByRole("listitem", { name: label });
+  // a tab for each theme, opened on the first one with something to do, how far it is under it
+  const fillTab = (name) => fillTable.getByRole("tab", { name });
+  await fillTable
+    .getByRole("tab", { selected: true, name: /^Équipe 2 à faire/ })
+    .waitFor();
   const deputy = fillRow("Suppléant du responsable");
   await deputy
     .getByRole("textbox")
@@ -669,7 +674,14 @@ function fakeMicrophone() {
   await deputy.getByRole("button", { name: "Oui" }).click();
   await deputy.getByRole("button", { name: "Oui, elle est d'accord" }).click();
   await deputy.getByText("Gardé : Profil, encadrement").waitFor();
+  await fillTab(/^Équipe 1 à faire/).waitFor();
   await page.screenshot({ path: `${S}/03b-a-remplir.png`, fullPage: true });
+  await fillTable
+    .getByRole("button", { name: /^Suite : Références, \d+ à faire$/ })
+    .click();
+  await fillRow("Trois chantiers semblables").waitFor();
+  if (await deputy.count())
+    throw new Error("« À remplir »: two tabs are shown at once");
   step(
     "« À remplir »: the deputy answered once, kept in the profile with their agreement",
   );
@@ -1873,6 +1885,7 @@ function fakeMicrophone() {
     .getByRole("tab", { name: /Analyse.*faite/ })
     .waitFor({ timeout: 90000 });
   await page.getByRole("tab", { name: "À remplir" }).click();
+  await fillTab(/^Équipe/).click();
   await fillRow("Suppléant du responsable")
     .getByText("Vient de : Profil")
     .waitFor();
