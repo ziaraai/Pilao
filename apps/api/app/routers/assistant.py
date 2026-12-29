@@ -149,7 +149,8 @@ def ask(body: MessageIn, ctx: CurrentAuth, db: ScopedDb, means: With) -> AnswerO
     """A written question: the answer, the records found and the screen to open."""
     _questions_limiter.check(str(ctx.user.id))
     asker = _asker(ctx, db, means)
-    return talk.answer(asker, body.text, body.conversation_id, body.page, body.files)
+    about = body.about if (body.about or "").strip() else None
+    return talk.answer(asker, body.text, body.conversation_id, body.page, body.files, about)
 
 
 @router.post("/files", status_code=201)
@@ -197,7 +198,9 @@ def read_aloud(entry_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> Response:
 def open_live(body: LiveIn, ctx: CurrentAuth, db: ScopedDb) -> LiveOut:
     """A live conversation (ADR-073): what the page needs to open the sound at ElevenLabs."""
     _live_limiter.check(str(ctx.user.id))
-    return live.start(db, ctx.user, ctx.session, body.conversation_id, body.page, body.transport)
+    return live.start(
+        db, ctx.user, ctx.session, body.conversation_id, body.page, body.about, body.transport
+    )
 
 
 @router.get("/live/{call_id}")
@@ -208,7 +211,7 @@ def live_state(call_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> LiveStateO
 
 @router.put("/live/{call_id}/page", status_code=204)
 def live_page(call_id: uuid.UUID, body: LivePageIn, ctx: CurrentAuth, db: ScopedDb) -> None:
-    live.moved(db, live.get(db, ctx.user, call_id), body.page)
+    live.moved(db, live.get(db, ctx.user, call_id), body.page, body.about)
 
 
 @router.post("/live/{call_id}/end", status_code=204)

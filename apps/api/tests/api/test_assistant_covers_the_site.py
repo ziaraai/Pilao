@@ -85,6 +85,9 @@ BY_TOOL = {
         PUT /memoirs/{memoir_id}/references
         POST /memoirs/{memoir_id}/conformity
         POST /memoir-sections/{section_id}/revisions/{revision_id}/restore
+        POST /memoir-sections/{section_id}/read
+        POST /memoir-sections/{section_id}/confirm
+        POST /memoir-comments/{comment_id}/keep
     """,
     "dce_mail": """
         DELETE /dce-mail/inbox/{mail_id}

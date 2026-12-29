@@ -21,6 +21,7 @@ from app.db.models import (
 )
 from app.domain.memoir_checks import count_words
 from app.schemas.memoir import (
+    ConfirmIn,
     ConformityItemOut,
     ConformityOut,
     MemoirCommentIn,
@@ -28,6 +29,7 @@ from app.schemas.memoir import (
     MemoirOut,
     MemoirVersionOut,
     OutlineIn,
+    ReadIn,
     ReferenceChoiceOut,
     ReferencesIn,
     RegenerateIn,
@@ -73,8 +75,10 @@ def comment_out(comment: MemoirComment) -> MemoirCommentOut:
         outcome=comment.outcome,
         answer=comment.answer,
         new_text=[p["after"] for p in comment.change["pieces"]] if comment.change else [],
+        old_text=[p["before"] for p in comment.change["pieces"]] if comment.change else [],
         can_undo=comment.change is not None and not comment.undone,
         undone=comment.undone,
+        kept=comment.kept,
         created_at=comment.created_at,
     )
 
@@ -143,7 +147,10 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
                 update={
                     "relaunch_free": s.id in free,
                     "comments": comments.get(s.id, []),
-                    "flags": company_data.without_promises(s.flags, held),
+                    "flags": [
+                        f | {"key": bid_answers.point_key(f)}
+                        for f in company_data.without_promises(s.flags, held)
+                    ],
                 }
             )
             for s in sections
@@ -270,6 +277,22 @@ def edit_section(
     return memoir_out(db, db.get_one(Memoir, section.memoir_id))
 
 
+@router.post("/memoir-sections/{section_id}/read")
+def read_section(section_id: uuid.UUID, data: ReadIn, ctx: CurrentAuth, db: ScopedDb) -> MemoirOut:
+    """« C'est bon, chapitre suivant » (ADR-106): read, until its text changes."""
+    section = editing.mark_read(db, ctx.user, _section(db, section_id), data.revision)
+    return memoir_out(db, db.get_one(Memoir, section.memoir_id))
+
+
+@router.post("/memoir-sections/{section_id}/confirm")
+def confirm_section(
+    section_id: uuid.UUID, data: ConfirmIn, ctx: CurrentAuth, db: ScopedDb
+) -> MemoirOut:
+    """« C'est juste » (ADR-106): a figure or a name found nowhere, that the company confirms."""
+    section = editing.confirm_terms(db, ctx.user, _section(db, section_id), data.terms)
+    return memoir_out(db, db.get_one(Memoir, section.memoir_id))
+
+
 @router.post("/memoir-sections/{section_id}/comments", status_code=202)
 def comment_section(
     section_id: uuid.UUID, data: MemoirCommentIn, ctx: CurrentAuth, db: ScopedDb, queue: Queue
@@ -283,12 +306,23 @@ def comment_section(
     return memoir_out(db, db.get_one(Memoir, section.memoir_id))
 
 
-@router.post("/memoir-comments/{comment_id}/undo")
-def undo_comment(comment_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> MemoirOut:
+def _comment(db: ScopedDb, comment_id: uuid.UUID) -> MemoirComment:
     comment = db.get(MemoirComment, comment_id)
     if comment is None:
         raise ApiError(404, "not_found", "Commentaire introuvable.")
-    section = comments_svc.undo_change(db, ctx.user, comment)
+    return comment
+
+
+@router.post("/memoir-comments/{comment_id}/keep")
+def keep_comment(comment_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> MemoirOut:
+    comment = comments_svc.keep_change(db, ctx.user, _comment(db, comment_id))
+    section = db.get_one(MemoirSection, comment.section_id)
+    return memoir_out(db, db.get_one(Memoir, section.memoir_id))
+
+
+@router.post("/memoir-comments/{comment_id}/undo")
+def undo_comment(comment_id: uuid.UUID, ctx: CurrentAuth, db: ScopedDb) -> MemoirOut:
+    section = comments_svc.undo_change(db, ctx.user, _comment(db, comment_id))
     return memoir_out(db, db.get_one(Memoir, section.memoir_id))
 
 

@@ -14,6 +14,7 @@ from app.db.models import AnalysisComment, MemoirComment
 from app.domain import analysis_carry as carry
 from app.domain import analysis_points as points
 
+FILE_SAID = 3_000  # of a file given for a chapter of the memoir
 MAX_VALUE = 1_500  # a long list is put back by Pilao: the AI is only told so
 
 
@@ -115,7 +116,11 @@ def said_of_chapter(db: Session, bid_id: uuid.UUID, chapter: str) -> str:
     for comment in comments:
         about = " ".join((comment.passage or "").split())[:300]
         text = " ".join(comment.text.split())
-        lines.append(
-            f"Sur ce chapitre{f' (« {tagless(about)} »)' if about else ''} : « {tagless(text)} »"
-        )
+        line = f"Sur ce chapitre{f' (« {tagless(about)} »)' if about else ''} : « {tagless(text)} »"
+        if comment.document:  # the file given with it (ADR-106)
+            read = " ".join(comment.document["text"].split())[:FILE_SAID]
+            line += (
+                f" ; le document donné, « {tagless(comment.document['name'])} » : {tagless(read)}"
+            )
+        lines.append(line)
     return "".join(f"\n{line}" for line in lines[-20:])

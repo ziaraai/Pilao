@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from app.core.errors import ApiError
 from app.db.models import AssistantFile, Bid, ComplianceDocument, DceVersion, File
-from app.documents.pages import quick_pages
+from app.documents.pages import PageText, quick_pages
 from app.documents.render import Busy
 from app.domain.assistant import ref_of, written_day
 from app.domain.page_search import search
@@ -353,8 +353,17 @@ def once_read(ask: Asker, work: uuid.UUID, args: dict[str, Any]) -> dict[str, An
 # ---------- only read ----------------------------------------------------------------------
 
 
-def read_file(ask: Asker, args: arg.FileToRead) -> ToolOut:
-    found = joined.named(ask, args.file)
+def _pages(ask: Asker, record: File) -> list[PageText]:
+    try:
+        with ask.means.storage.get(record.storage_key) as fileobj:
+            return quick_pages(fileobj, record.mime, joined.quick_ocr(), 3, READ_PAGES)
+    except Busy:
+        raise ApiError(503, "busy", BUSY) from None
+
+
+def one_file(ask: Asker, words: str | None) -> _Given | ToolOut:
+    """The file of these words; else the question to ask."""
+    found = joined.named(ask, words)
     if not found:
         return ToolOut(ok=False, facts={"a_demander": NONE_GIVEN})
     if len(found) > 1:
@@ -362,12 +371,20 @@ def read_file(ask: Asker, args: arg.FileToRead) -> ToolOut:
         names = [{"ref": ref_of(item.id), "nom": record.filename} for item, record in found]
         facts = {"a_demander": "Plusieurs fichiers : demandez lequel.", "choix": names}
         return ToolOut(ok=False, facts=facts, cards=cards)
-    item, record = found[0]
-    try:
-        with ask.means.storage.get(record.storage_key) as fileobj:
-            pages = quick_pages(fileobj, record.mime, joined.quick_ocr(), 3, READ_PAGES)
-    except Busy:
-        raise ApiError(503, "busy", BUSY) from None
+    return found[0]
+
+
+def text_of(ask: Asker, record: File, limit: int) -> str:
+    """What a file says, from its beginning."""
+    return "\n\n".join(p.text.strip() for p in _pages(ask, record)).strip()[:limit]
+
+
+def read_file(ask: Asker, args: arg.FileToRead) -> ToolOut:
+    given = one_file(ask, args.file)
+    if isinstance(given, ToolOut):
+        return given
+    item, record = given
+    pages = _pages(ask, record)
     page = None
     if args.words:
         passages = search(((record.filename, p.page, p.text) for p in pages), args.words, EXTRACTS)

@@ -34,6 +34,17 @@ def promise_key(sentence: str) -> str:
     return f"{PROMISE}{found[0]}:{figures}"
 
 
+def point_key(flag: dict[str, Any]) -> str | None:
+    """The line of « À remplir » a flag of the memoir is answered with (ADR-106); None: it is
+    answered in its chapter, or it asks nothing (a promise without a figure)."""
+    if flag.get("type") == "to_complete":
+        return marker_key(str(flag.get("text") or ""))
+    sentence = str(flag.get("term") or "")
+    if flag.get("type") == "commitment" and measures(sentence):
+        return promise_key(sentence)
+    return None
+
+
 def promises_in(answers: Iterable[BidAnswer]) -> list[Promise]:
     """What was accepted for this dossier: the memoir is not to be validated again for it."""
     held: list[Promise] = []

@@ -87,6 +87,12 @@ class MemoirSection(IdMixin, TimestampMixin, OrgScoped, Base):
     edited_by_user: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Number of the current revision (0 = never drafted); an edit must start from it
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # the text the company said it has read (ADR-106): another text is to be read again
+    read_revision: Mapped[int | None] = mapped_column(Integer)
+
+    @property
+    def read(self) -> bool:
+        return self.revision > 0 and self.read_revision == self.revision
 
 
 class MarkerFill(IdMixin, TimestampMixin, OrgScoped, Base):
@@ -139,6 +145,8 @@ class MemoirComment(IdMixin, TimestampMixin, OrgScoped, Base):
     passage: Mapped[str | None] = mapped_column(Text)  # null: about the whole chapter
     place: Mapped[int | None] = mapped_column(Integer)  # of the passage, when two say the same
     text: Mapped[str] = mapped_column(Text, nullable=False)
+    # {name, text}: the file given with it (ADR-106), as it was read
+    document: Mapped[dict[str, str] | None] = mapped_column(JSONB(none_as_null=True))
     status: Mapped[str] = mapped_column(Text, nullable=False, default="working")
     error: Mapped[str | None] = mapped_column(Text)
     outcome: Mapped[str | None] = mapped_column(Text)
@@ -146,6 +154,10 @@ class MemoirComment(IdMixin, TimestampMixin, OrgScoped, Base):
     # {revision, pieces: [{before, after}]}: what « Annuler » puts back
     change: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     undone: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    # « Garder » (ADR-106): the change is no longer shown in the text, word for word
+    kept: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
     created_by: Mapped[uuid.UUID | None] = mapped_column(

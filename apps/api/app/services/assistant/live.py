@@ -72,6 +72,7 @@ def start(
     session: UserSession,
     conversation_id: uuid.UUID | None,
     page: str | None,
+    about: str | None = None,
     transport: Literal["elevenlabs"] | realtime.Transport | None = None,
 ) -> LiveOut:
     """By LiveKit when it is chosen and there (ADR-094). ``transport``: the page asks for
@@ -99,6 +100,7 @@ def start(
         conversation_id=_talk(db, user, conversation_id).id,
         number=ticket.number,
         page=page,
+        about=about,
     )
     db.add(call)
     db.commit()
@@ -145,9 +147,9 @@ def state(db: Session, user: User, call: AssistantCall) -> LiveStateOut:
     )
 
 
-def moved(db: Session, call: AssistantCall, page: str | None) -> None:
-    """Another screen is open: « ce chantier » is the one on it."""
-    call.page = page
+def moved(db: Session, call: AssistantCall, page: str | None, about: str | None = None) -> None:
+    """Another screen is open: « ce chantier » is the one on it, « ça » what is touched there."""
+    call.page, call.about = page, about
     db.commit()
 
 
@@ -324,7 +326,7 @@ def _answer(ask: Asker, call: AssistantCall, said: Heard) -> Reply:
     call.answer_id, call.problem = None, None
     db.commit()
     try:
-        out = talk.answer(ask, question, call.conversation_id, call.page)
+        out = talk.answer(ask, question, call.conversation_id, call.page, about=call.about)
     except ApiError as exc:
         db.rollback()
         call.problem = exc.message

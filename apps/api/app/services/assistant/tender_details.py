@@ -33,6 +33,7 @@ from app.services import (
     dce,
     dce_retrieval,
     inbound_mail,
+    memoir_comments,
     memoir_drafting,
     memoir_editing,
     missing,
@@ -44,7 +45,14 @@ from app.services.assistant import consent
 from app.services.assistant.arguments import WHAT, Arguments, Figure, Text, Words, Yes
 from app.services.assistant.asker import Asker
 from app.services.assistant.clients import misspelled
-from app.services.assistant.dossier import KINDS, cards_of, chapter_screen, dossier_of, files_of
+from app.services.assistant.dossier import (
+    KINDS,
+    cards_of,
+    chapter_screen,
+    dossier_of,
+    files_of,
+    open_chapter,
+)
 from app.services.assistant.dossier import file_name as short_name
 from app.services.assistant.facts import credits_spent, moment, said
 from app.services.assistant.records import choose
@@ -260,12 +268,19 @@ class MemoirPlan(Arguments):
         "check",
         "versions",
         "restore",
+        "read",
+        "right",
+        "keep",
     ] = Field(
         description="show ; avant la rédaction : add, rename, size, move, remove un chapitre, "
         "references : celles à citer ; après : check : vérifier que chaque exigence est "
-        "couverte, versions d'un chapitre, restore : en reprendre une."
+        "couverte, versions d'un chapitre, restore : en reprendre une ; read : la personne l'a "
+        "relu, right : un chiffre ou un nom signalé est juste, keep : garder la dernière "
+        "correction."
     )
-    chapter: Words | None = Field(default=None, description="Le chapitre dont on parle.")
+    chapter: Words | None = Field(
+        default=None, description="Le chapitre dont on parle ; sinon, celui qui est ouvert."
+    )
     title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = Field(
         default=None, description="Le titre du nouveau chapitre, ou son nouveau titre."
     )
@@ -276,6 +291,9 @@ class MemoirPlan(Arguments):
         default_factory=list, max_length=20, description="Les clients de toutes celles à citer."
     )
     version: int | None = Field(default=None, ge=1, description="Le numéro à reprendre.")
+    right: list[Words] = Field(
+        default_factory=list, max_length=20, description="Ce que la personne dit juste."
+    )
 
 
 _ORIGINS = {"generated": "rédigée par l'IA", "edited": "corrigée", "restored": "reprise"}
@@ -435,6 +453,46 @@ def _versions(ask: Asker, bid: Bid, memoir: Memoir, args: MemoirPlan) -> ToolOut
     return out.model_copy(update={"open": chapter_screen(bid, section.id)})
 
 
+def _same(term: str, words: str) -> bool:
+    """« 4321 m² » for the figure 4321, « Dupont » for the name Jean Dupont."""
+    a, b = set(normalize_name(term).split()), set(normalize_name(words).split())
+    return bool(a and b) and (a <= b or b <= a)
+
+
+def _settle(ask: Asker, bid: Bid, memoir: Memoir, args: MemoirPlan) -> ToolOut:
+    """What the person says of a chapter they read (ADR-106)."""
+    here = None if args.chapter else open_chapter(ask, bid)
+    section = here or _chapter(_chapters(ask, memoir), args.chapter)
+    if isinstance(section, ToolOut):
+        return section
+    if args.step == "read":
+        memoir_editing.mark_read(ask.db, ask.user, section, section.revision)
+        text = "Chapitre noté comme relu."
+    elif args.step == "right":
+        asked = [str(f["term"]) for f in section.flags if f.get("type") in memoir_editing.CHECKED]
+        terms = [t for t in asked if any(_same(t, w) for w in args.right)]
+        if not terms:
+            question = "Qu'est-ce qui est juste ?" if asked else "Rien n'y est signalé."
+            return asks(ask, bid, question, signales=asked or None)
+        memoir_editing.confirm_terms(ask.db, ask.user, section, terms)
+        text = f"Noté : {', '.join(f'« {t} »' for t in terms)} est juste."
+    else:
+        last = next(
+            (
+                c
+                for c in reversed(memoir_comments.comments_of(ask.db, [section.id]))
+                if c.outcome == "changed" and not c.undone and not c.kept
+            ),
+            None,
+        )
+        if last is None:
+            return asks(ask, bid, "Aucune correction à garder dans ce chapitre.")
+        memoir_comments.keep_change(ask.db, ask.user, last)
+        text = "Correction gardée."
+    out = done_on(ask, bid, text, "memoire", chapitre=section.title)
+    return out.model_copy(update={"open": chapter_screen(bid, section.id)})
+
+
 def memoir_plan(ask: Asker, args: MemoirPlan) -> ToolOut:
     bid = dossier_of(ask, args.what)
     if isinstance(bid, ToolOut):
@@ -446,6 +504,8 @@ def memoir_plan(ask: Asker, args: MemoirPlan) -> ToolOut:
         return _show(ask, bid, memoir)
     if args.step in ("versions", "restore"):
         return _versions(ask, bid, memoir, args)
+    if args.step in ("read", "right", "keep"):
+        return _settle(ask, bid, memoir, args)
     if args.step == "references":
         return _cite(ask, bid, memoir, args)
     if args.step == "check":

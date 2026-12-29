@@ -22,7 +22,7 @@ from app.db.models import (
 )
 from app.domain import framework_amounts
 from app.domain.analysis_diff import line
-from app.domain.assistant import euros
+from app.domain.assistant import chapter_in, euros
 from app.domain.dce import normalize
 from app.domain.deadlines import parse_datetime
 from app.domain.page_search import search, stems
@@ -723,6 +723,14 @@ def chapters_named(sections: list[MemoirSection], title: str) -> list[MemoirSect
         or [s for s in sections if all(w in normalize(s.title).split() for w in wanted)]
         or [s for s in sections if all(w in normalize(s.title) for w in wanted)]
     )
+
+
+def open_chapter(ask: Asker, bid: Bid) -> MemoirSection | None:
+    """« ce chapitre »: the one open on the screen, of this dossier's latest memoir."""
+    wanted = chapter_in(ask.page)
+    if wanted is None:
+        return None
+    return next((s for s in chapters_of(ask, bid) if s.id == wanted), None)
 
 
 def chapter_screen(bid: Bid, section_id: uuid.UUID | None) -> str:

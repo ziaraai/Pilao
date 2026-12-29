@@ -23,8 +23,9 @@ from app.ai.prompts import load_prompt
 from app.core import runtime
 from app.core.errors import ApiError
 from app.core.tenancy import scope_session
-from app.db.models import AssistantConversation, AssistantEntry, File, Organization, User
+from app.db.models import AssistantConversation, AssistantEntry, Bid, File, Organization, User
 from app.domain.assistant import (
+    chapter_in,
     days_named,
     file_of,
     long_day,
@@ -50,6 +51,7 @@ from app.services.assistant import (
     web,
 )
 from app.services.assistant.asker import Asker, Means
+from app.services.assistant.dossier import open_chapter
 from app.services.assistant.records import on_screen
 from app.services.company_word import tagless
 from app.services.crm_search import by_kind
@@ -60,6 +62,8 @@ MAX_TOOLS = 8  # a dossier: read it, search its pieces, search again with other 
 HISTORY = 12  # entries of the conversation given again: about the last three questions
 FACTS_KEPT = 3000  # characters of an earlier result: enough for its references
 ARGS_KEPT = 1000
+CHAPTER_KEPT = 6000  # of the open chapter: its words are those to change
+ABOUT_KEPT = 1500  # of what the person touched there
 SCREEN_KEPT = 4000  # what Pilao knows of the open screen: a question about it needs no tool
 ANSWER_TOKENS = 1200
 FOUND = "Voici ce que j'ai trouvé."
@@ -195,10 +199,28 @@ def _history(ask: Asker, before: list[AssistantEntry]) -> str:
             lines.append(f"[outil {e.tool} {args[:ARGS_KEPT]}] {facts[:FACTS_KEPT]}")
         elif e.kind == "user":
             joined = f" [fichiers joints : {_files(e.cards)}]" if e.cards else ""
-            lines.append(f"La personne : {tagless(e.text or '')}{joined}")
+            seen = journal.about_of(e)
+            about = f" (à propos de « {tagless(seen)} »)" if seen else ""
+            lines.append(f"La personne{about} : {tagless(e.text or '')}{joined}")
         elif journal.readable(ask.user, e.text or ""):
             lines.append(f"Vous : {tagless(e.text or '')}")
     return "\n".join(lines) or "(début de la conversation)"
+
+
+def _shown_there(ask: Asker) -> str:
+    """The open chapter as it is now, and what the person touched (ADR-106): « raccourcis-le »."""
+    told = []
+    found = on_screen(ask)
+    if ask.bids and found is not None and found[0] == "bid" and chapter_in(ask.page):
+        bid = ask.db.get(Bid, uuid.UUID(found[1]))
+        chapter = open_chapter(ask, bid) if bid is not None else None
+        if chapter is not None:
+            text = tagless(chapter.content_md or "(pas encore rédigé)")[:CHAPTER_KEPT]
+            told.append(f"Chapitre ouvert à l'écran : « {tagless(chapter.title)} »\n{text}")
+    if ask.about:
+        words = " ".join(ask.about.split())[:ABOUT_KEPT]
+        told.append(f"Ce que la personne montre : « {tagless(words)} »")
+    return "".join(f"\n\n{one}" for one in told)
 
 
 def _page(ask: Asker, page: str | None) -> str:
@@ -235,7 +257,7 @@ def _messages(
         today=long_day(ask.today) or "",
         days=json.dumps(days_named(ask.today), ensure_ascii=False),
         tools=tools.written(ask),
-        page=_page(ask, page),
+        page=_page(ask, page) + _shown_there(ask),
         history=_history(ask, before),
         memory=notes.told(ask.db, ask.user),
         files=joined.described(ask, files),
@@ -468,6 +490,7 @@ def answer(
     conversation_id: uuid.UUID | None,
     page: str | None,
     files: Sequence[uuid.UUID] = (),
+    about: str | None = None,
 ) -> AnswerOut:
     given = quote_files.given(ask, files)
     talk = (
@@ -486,11 +509,11 @@ def answer(
     said = [e.text or "" for e in before if e.kind == "user"]
     # a price they asked to be remembered is one they said
     known = [n.text for n in notes.all_of(ask.db, ask.user)]
-    ask = replace(ask, talk=talk, page=page, said=(*known, *said, text))
+    ask = replace(ask, talk=talk, page=page, about=about, said=(*known, *said, text))
     messages, version = _messages(ask, text, page, before, given)
     history = str(messages[1]["content"])  # what was said before, the question, the open screen
     if again is None:
-        journal.asked(ask.db, talk, text, given)
+        journal.asked(ask.db, talk, text, given, about)
     sentence, wanted, used = _think(
         ask, messages, version, [history], consent.allowed(before, text)
     )

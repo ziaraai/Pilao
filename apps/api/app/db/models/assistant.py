@@ -153,6 +153,7 @@ class AssistantCall(IdMixin, TimestampMixin, OrgScoped, Base):
     )
     number: Mapped[str] = mapped_column(Text, nullable=False, unique=True)  # at ElevenLabs
     page: Mapped[str | None] = mapped_column(Text)  # the open screen: « ce chantier »
+    about: Mapped[str | None] = mapped_column(Text)  # what is touched on it (ADR-106)
     last_at: Mapped[datetime] = mapped_column(  # the last sign of life
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

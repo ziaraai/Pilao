@@ -27,6 +27,7 @@ from app.services.assistant.asker import PRICED
 HIDDEN_ANSWER = "Cette réponse parlait de prix : votre compte ne les voit plus."
 PAST = 50  # conversations listed: they live 90 days
 TITLE = 120
+ABOUT_KEPT = 300  # of what was touched on the screen: enough to know which one
 _MONEY = re.compile(r"[€%]")
 
 
@@ -54,10 +55,20 @@ def _add(db: Session, talk: AssistantConversation, **what: Any) -> AssistantEntr
 
 
 def asked(
-    db: Session, talk: AssistantConversation, text: str, files: Sequence[CardOut] = ()
+    db: Session,
+    talk: AssistantConversation,
+    text: str,
+    files: Sequence[CardOut] = (),
+    about: str | None = None,
 ) -> None:
     kept = [c.model_dump(mode="json") for c in files]
-    _add(db, talk, kind="user", text=text, cards=kept)
+    shown = {"about": " ".join(about.split())[:ABOUT_KEPT]} if about else None
+    _add(db, talk, kind="user", text=text, cards=kept, facts=shown)
+
+
+def about_of(entry: AssistantEntry) -> str | None:
+    """What the person had touched on the screen when they asked (ADR-106)."""
+    return (entry.facts or {}).get("about") if entry.kind == "user" else None
 
 
 def answered(
@@ -196,6 +207,7 @@ def history(db: Session, user: User, talk: AssistantConversation) -> HistoryOut:
                 cards=cards,
                 follow=follow,
                 open=e.open if follow else None,
+                about=about_of(e),
             )
         )
     return HistoryOut(id=talk.id, entries=out, pending=follow_up.pending(found))

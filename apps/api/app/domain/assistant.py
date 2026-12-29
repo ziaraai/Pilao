@@ -14,6 +14,7 @@ from decimal import Decimal
 from difflib import SequenceMatcher
 from functools import lru_cache
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from app.domain.crm import normalize_name
 from app.domain.speech import said_forms
@@ -340,6 +341,14 @@ def file_of(page: str | None) -> uuid.UUID | None:
     try:
         return uuid.UUID(found.group(1)) if found else None
     except ValueError:
+        return None
+
+
+def chapter_in(page: str | None) -> uuid.UUID | None:
+    """The chapter of the memoir open on the screen (ADR-106)."""
+    try:
+        return uuid.UUID(parse_qs(urlsplit(page or "").query)["chapitre"][0])
+    except (KeyError, ValueError):
         return None
 
 

@@ -101,12 +101,17 @@ class DoingOut(BaseModel):
     doing: Doing | None
 
 
+# Word for word: a passage of the memoir is found again by its words
+About = Annotated[str, BeforeValidator(storable), StringConstraints(max_length=20_000)]
+
+
 class MessageIn(BaseModel):
     text: Said
     conversation_id: uuid.UUID | None = None  # None: a new conversation
     page: Annotated[str, StringConstraints(max_length=500)] | None = None  # the open screen
     # what is given with it (ADR-085), sent before by ``POST /assistant/files``
     files: list[uuid.UUID] = Field(default=[], max_length=10)
+    about: About | None = None  # what they touched on the screen: a passage, a line (ADR-106)
 
 
 class GivenFileOut(BaseModel):
@@ -135,6 +140,7 @@ class EntryOut(BaseModel):
     cards: list[CardOut] = []
     follow: bool = False  # the end of a work, told by itself: the answer to no question
     open: str | None = None  # the screen of a follow-up: opened when the person waits for it
+    about: str | None = None  # what the person had touched on the screen (ADR-106)
 
 
 class HistoryOut(BaseModel):
@@ -156,6 +162,7 @@ Page = Annotated[str, StringConstraints(max_length=500)]
 class LiveIn(BaseModel):
     conversation_id: uuid.UUID | None = None  # None, or erased since: a new conversation
     page: Page | None = None
+    about: About | None = None
     # after a failure: ElevenLabs rather than LiveKit, or one of its two ways in
     transport: Literal["elevenlabs", "webrtc", "websocket"] | None = None
 
@@ -176,6 +183,7 @@ class LiveEndIn(BaseModel):
 
 class LivePageIn(BaseModel):
     page: Page | None
+    about: About | None = None  # what is touched on it (ADR-106)
 
 
 class LiveAnswerOut(BaseModel):

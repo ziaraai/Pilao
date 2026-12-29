@@ -97,8 +97,10 @@ def start_change(
     passage: str | None,
     place: int | None,
     queue: JobQueue,
+    document: dict[str, str] | None = None,
 ) -> MemoirComment:
-    """Ask for the change (in the background). ``passage``: the words of the one touched."""
+    """Ask for the change (in the background). ``passage``: the words of the one touched;
+    ``document``: the file given for it, its name and its text."""
     credits.lock_org(db, section.org_id)  # a second click waits here, then finds the first one
     db.refresh(section)
     memoir = db.get_one(Memoir, section.memoir_id, populate_existing=True)
@@ -123,6 +125,7 @@ def start_change(
         passage=passage,
         place=place,
         text=text,
+        document=document,
         status="working",
         created_by=user.id,
     )
@@ -232,6 +235,11 @@ def _change(db: Session, comment: MemoirComment) -> None:
             f'<passage n="{n}">\n{tag_safe(p.text)}\n</passage>' for n, p in enumerate(found, 1)
         ),
         comment=tag_safe(comment.text),
+        document=(
+            tag_safe(f"{comment.document['name']}\n{comment.document['text']}")
+            if comment.document
+            else "(aucun)"
+        ),
         market=market,
         company_comments=tag_safe(before),
         company_structured_json=company,
@@ -257,7 +265,8 @@ def _change(db: Session, comment: MemoirComment) -> None:
     answer = " ".join(result.data.answer.split())[:600]
     if pieces:
         locked.content_md = force_title(text, locked.title)
-        context = f"{company}\n{market}\n{before}\n{bid.title}\n{content}\n{comment.text}"
+        given = comment.document["text"] if comment.document else ""
+        context = f"{company}\n{market}\n{before}\n{bid.title}\n{content}\n{comment.text}\n{given}"
         locked.flags = flag_dicts(_flags(locked, pieces, context))
         locked.status, locked.error = "ready", None
         add_revision(
@@ -284,6 +293,23 @@ def _change(db: Session, comment: MemoirComment) -> None:
     set_job_status(db, JOB, comment.id, "done")
     follow.tell(db, comment.id, f"« {locked.title} » : {comment.answer}")
     db.commit()
+
+
+def keep_change(db: Session, user: User, comment: MemoirComment) -> MemoirComment:
+    """« Garder » (ADR-106): the change is the text now; it can still be taken back."""
+    if comment.change is None or comment.undone or comment.section_id is None:
+        raise ApiError(409, "nothing_to_keep", "Il n'y a plus rien à garder ici.")
+    comment.kept = True
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="keep_comment",
+            entity="memoir_section",
+            entity_id=comment.section_id,
+        )
+    )
+    db.commit()
+    return comment
 
 
 def undo_change(db: Session, user: User, comment: MemoirComment) -> MemoirSection:

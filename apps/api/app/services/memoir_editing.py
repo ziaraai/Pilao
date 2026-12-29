@@ -7,6 +7,8 @@ silently overwriting the newer text.
 """
 
 import uuid
+from collections.abc import Sequence
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,6 +18,12 @@ from app.db.models import AuditLog, Memoir, MemoirSection, MemoirSectionRevision
 from app.domain.memoir_checks import flag_dicts, flags_after_edit, force_title
 
 MAX_CHAPTER_CHARS = 60_000
+CHECKED = ("number", "name")  # found nowhere in what the company gave
+CONFLICT = (
+    "Ce chapitre a changé depuis que vous l'avez ouvert (nouvelle rédaction ou autre "
+    "modification). Votre texte n'a pas été enregistré : copiez-le, puis rechargez."
+)
+MOVED = "Ce chapitre vient de changer : relisez-le."
 
 
 def add_revision(
@@ -55,23 +63,69 @@ def mark_matrix_stale(memoir: Memoir) -> None:
         memoir.conformity_status = "stale"
 
 
-def _editable(
-    db: Session, section: MemoirSection, base_revision: int
-) -> tuple[Memoir, MemoirSection]:
+def _locked(db: Session, section: MemoirSection) -> tuple[Memoir, MemoirSection]:
     locked = db.get_one(MemoirSection, section.id, populate_existing=True, with_for_update=True)
     memoir = db.get_one(Memoir, locked.memoir_id)
     if memoir.status == "draft":
         raise ApiError(409, "memoir_not_generated", "Lancez d'abord la rédaction du mémoire.")
     if locked.status in ("pending", "generating"):
         raise ApiError(409, "section_busy", "Ce chapitre est en cours de rédaction.")
-    if locked.revision != base_revision:
-        raise ApiError(
-            409,
-            "edit_conflict",
-            "Ce chapitre a changé depuis que vous l'avez ouvert (nouvelle rédaction ou autre "
-            "modification). Votre texte n'a pas été enregistré : copiez-le, puis rechargez.",
-        )
     return memoir, locked
+
+
+def _editable(
+    db: Session, section: MemoirSection, base_revision: int, conflict: str = CONFLICT
+) -> tuple[Memoir, MemoirSection]:
+    memoir, locked = _locked(db, section)
+    if locked.revision != base_revision:
+        raise ApiError(409, "edit_conflict", conflict)
+    return memoir, locked
+
+
+def mark_read(db: Session, user: User, section: MemoirSection, revision: int) -> MemoirSection:
+    """« C'est bon » (ADR-106): this very text has been read by the company."""
+    _, locked = _editable(db, section, revision, MOVED)
+    if not locked.revision:
+        raise ApiError(409, "memoir_not_generated", "Ce chapitre n'est pas encore rédigé.")
+    locked.read_revision = locked.revision
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="read_chapter",
+            entity="memoir_section",
+            entity_id=locked.id,
+            meta={"revision": locked.revision},
+        )
+    )
+    db.commit()
+    return locked
+
+
+def confirm_terms(
+    db: Session, user: User, section: MemoirSection, terms: Sequence[str]
+) -> MemoirSection:
+    """« C'est juste » (ADR-106): the company says so, it is no longer to check in this chapter,
+    whichever of its versions comes back. A new draft is checked again."""
+    _, locked = _locked(db, section)
+
+    def left(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [f for f in flags if f.get("type") not in CHECKED or f.get("term") not in terms]
+
+    locked.flags = left(locked.flags)
+    versions = select(MemoirSectionRevision).where(MemoirSectionRevision.section_id == locked.id)
+    for version in db.scalars(versions):
+        version.flags = left(version.flags)
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="confirm_terms",
+            entity="memoir_section",
+            entity_id=locked.id,
+            meta={"terms": list(terms)},
+        )
+    )
+    db.commit()
+    return locked
 
 
 def edit_section(

@@ -51,9 +51,24 @@ class MemoirCommentOut(BaseModel):
     outcome: Literal["changed", "unchanged"] | None
     answer: str | None
     new_text: list[str]  # the passages as they were rewritten: where to show the answer
+    old_text: list[str]  # the same passages before, in the same order (ADR-106)
     can_undo: bool
     undone: bool
+    kept: bool
     created_at: datetime
+
+
+class ReadIn(BaseModel):
+    revision: int = Field(ge=0)  # the text on the screen
+
+
+Term = Annotated[str, StringConstraints(min_length=1, max_length=300)]
+
+
+class ConfirmIn(BaseModel):
+    """The figures and the names the company says are right."""
+
+    terms: list[Term] = Field(min_length=1, max_length=50)
 
 
 class RestoreIn(BaseModel):
@@ -97,6 +112,7 @@ class SectionOut(BaseModel):
     covered_refs: list[str]
     edited_by_user: bool
     revision: int
+    read: bool  # the company has read this very text (ADR-106)
     relaunch_free: bool = False  # lot 4: relaunching this failed chapter costs nothing
     comments: list[MemoirCommentOut] = []  # the oldest first (ADR-078)
 

@@ -961,6 +961,10 @@ class MemoirChange(Arguments):
     everywhere: Yes = Field(
         default=False, description="« Partout » : tous les chapitres qui parlent de `passage`."
     )
+    file: Words | None = Field(
+        default=None,
+        description="Le fichier joint dont il faut se servir, par sa référence.",
+    )
     undo: Yes = Field(default=False, description="Annuler la dernière correction du mémoire.")
 
 

@@ -1192,8 +1192,9 @@ TOOLS: dict[str, Tool] = {
         lambda ask: _bids_open(ask) and ask.prices,
     ),
     "change_memoir": Tool(
-        "Changer une phrase, un chiffre ou un passage du mémoire comme la personne le dit, ou "
-        "annuler la dernière correction. Le reste du texte ne bouge pas.",
+        "Changer une phrase, un chiffre ou un passage du mémoire comme la personne le dit, y "
+        "ajouter quelque chose, ce qu'il y a dans un fichier joint par exemple, ou annuler la "
+        "dernière correction. Le reste du texte ne bouge pas.",
         arg.MemoirChange,
         memoir_acts.change_memoir,
         _bids_open,
@@ -1225,7 +1226,8 @@ TOOLS: dict[str, Tool] = {
     ),
     "memoir_plan": Tool(
         "Le plan du mémoire (chapitres, longueur, références citées), la vérification des "
-        "exigences, les versions d'un chapitre.",
+        "exigences, les versions d'un chapitre ; un chapitre relu, un chiffre signalé qui est "
+        "juste, une correction gardée.",
         tender_details.MemoirPlan,
         tender_details.memoir_plan,
         _bids_open,
