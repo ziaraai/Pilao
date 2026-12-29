@@ -38,7 +38,7 @@ from app.services.assistant import follow
 from app.services.company_data import cited_references, company_data
 from app.services.jobs import set_job_status
 from app.services.knowledge import search_chunks
-from app.services.memoir_editing import add_revision
+from app.services.memoir_editing import add_revision, settle_changes
 from app.workers.queue import DRAFT_JOB_TIMEOUT_SECONDS, JobQueue
 
 logger = logging.getLogger("pilao.memoir")
@@ -213,6 +213,7 @@ def regenerate_section(
         (instruction or "").strip() or None,
     )
     memoir.status, memoir.conformity_status = "generating", "none"
+    settle_changes(db, section)
     db.add(Job(kind=JOB_SECTION, ref_id=section.id, org_id=memoir.org_id, status="pending"))
     db.add(
         AuditLog(

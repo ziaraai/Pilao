@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   memoirLine,
   nextToRead,
+  numbered,
   pendingChanges,
   pointedChapter,
   pointsLeft,
@@ -163,6 +164,11 @@ describe("a chapter in the list", () => {
         }),
       ),
     ).toBe("… dirige l'équipe.");
+    expect(
+      summaryOf(
+        section({ content_md: "## T\n\nAvec l'appui de [À COMPLÉTER : nom]." }),
+      ),
+    ).toBe("Avec l'appui de…");
     expect(summaryOf(section({ content_md: null }))).toBe("");
     expect(
       summaryOf(
@@ -182,6 +188,23 @@ describe("a chapter in the list", () => {
     expect(first("M. Durand dirige l'équipe. Il est là.")).toBe(
       "M. Durand dirige l'équipe.",
     );
+  });
+
+  it("shows the number of its title once", () => {
+    expect(numbered("3. Matériel et produits", 2)).toEqual({
+      mark: "3",
+      name: "Matériel et produits",
+    });
+    expect(numbered("2.1 Moyens humains", 4)).toEqual({
+      mark: "2.1",
+      name: "Moyens humains",
+    });
+    expect(numbered("Méthode", 1)).toEqual({ mark: "2", name: "Méthode" });
+    // a figure that is no number of chapter stays in the title
+    expect(numbered("24 heures sur 24", 0)).toEqual({
+      mark: "1",
+      name: "24 heures sur 24",
+    });
   });
 
   it("says where it stands", () => {

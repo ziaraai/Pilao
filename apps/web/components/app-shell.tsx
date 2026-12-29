@@ -15,6 +15,7 @@ import { useAction, useApi } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
 import { bannerText, creditLevel } from "@/lib/credits";
 import {
+  assisted as assistedBy,
   DEFAULT_MODULES,
   hasModule,
   redirectFor,
@@ -77,8 +78,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     credits: me.data.credits ?? null,
   };
 
-  const assisted =
-    hasModule(current.modules, "assistant") && current.terms_current !== false;
+  const assisted = assistedBy(current);
 
   async function logout() {
     forget(); // the assistant's conversation of this tab
@@ -100,7 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           assistantPlace={setTopBar}
         />
         <div
-          className={`flex min-w-0 flex-1 flex-col ${assisted && wide ? "xl:hidden" : ""}`}
+          className={`flex min-w-0 flex-1 flex-col pb-[var(--desk-bar,0px)] ${assisted && wide ? "xl:hidden" : ""}`}
         >
           <DeletionBanner />
           <CreditsBanner me={current} />

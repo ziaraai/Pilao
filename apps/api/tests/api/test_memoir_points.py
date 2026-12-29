@@ -147,6 +147,33 @@ def test_a_change_shows_the_words_before_and_is_kept(
     assert again.json()["error"]["code"] == "nothing_to_keep"
 
 
+def test_reading_the_chapter_or_drafting_it_again_settles_its_changes(
+    make_client: Factory,
+    outbox: Outbox,
+    queue: FakeQueue,
+    editor: EditorModel,  # noqa: F811
+    db: Session,
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    _, memoir = drafted_bid(c, queue)
+    section = memoir["sections"][0]
+    editor.rewrites("sous 2 heures", "Nous intervenons sous 1 heure.")
+    ask(c, section, "Sous 1 heure", "sous 2 heures")
+    queue.drain_changes()
+    now = first(c, memoir)
+    assert now["comments"][0]["kept"] is False
+    read = c.post(f"/memoir-sections/{section['id']}/read", json={"revision": now["revision"]})
+    assert read.json()["sections"][0]["comments"][0]["kept"] is True
+
+    editor.rewrites("sous 1 heure", "Nous intervenons sous 3 heures.")
+    ask(c, first(c, memoir), "Sous 3 heures", "sous 1 heure")
+    queue.drain_changes()
+    assert [x["kept"] for x in first(c, memoir)["comments"]].count(False) == 1
+    again = c.post(f"/memoir-sections/{section['id']}/regenerate", json={"instruction": "Court"})
+    assert again.status_code == 202, again.text
+    assert all(x["kept"] for x in first(c, memoir)["comments"])
+
+
 def test_another_company_never_reaches_them(
     make_client: Factory, outbox: Outbox, queue: FakeQueue, editor: EditorModel  # noqa: F811
 ) -> None:

@@ -10,11 +10,18 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
-from app.db.models import AuditLog, Memoir, MemoirSection, MemoirSectionRevision, User
+from app.db.models import (
+    AuditLog,
+    Memoir,
+    MemoirComment,
+    MemoirSection,
+    MemoirSectionRevision,
+    User,
+)
 from app.domain.memoir_checks import flag_dicts, flags_after_edit, force_title
 
 MAX_CHAPTER_CHARS = 60_000
@@ -82,12 +89,27 @@ def _editable(
     return memoir, locked
 
 
+def settle_changes(db: Session, section: MemoirSection) -> None:
+    """The chapter was read, or is drafted again: what changed in it is no longer to keep or not."""
+    db.execute(
+        update(MemoirComment)
+        .where(
+            MemoirComment.section_id == section.id,
+            MemoirComment.outcome == "changed",
+            MemoirComment.kept.is_(False),
+        )
+        .values(kept=True)
+        .execution_options(synchronize_session="fetch")
+    )
+
+
 def mark_read(db: Session, user: User, section: MemoirSection, revision: int) -> MemoirSection:
     """« C'est bon » (ADR-106): this very text has been read by the company."""
     _, locked = _editable(db, section, revision, MOVED)
     if not locked.revision:
         raise ApiError(409, "memoir_not_generated", "Ce chapitre n'est pas encore rédigé.")
     locked.read_revision = locked.revision
+    settle_changes(db, locked)
     db.add(
         AuditLog(
             user_id=user.id,

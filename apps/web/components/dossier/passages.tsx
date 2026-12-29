@@ -1,13 +1,22 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { AskButton } from "@/components/assistant/ask-button";
-import { Icon } from "@/components/icon";
+import { PointBox } from "@/components/dossier/points";
 import { MarkdownBlock, MarkdownText } from "@/components/markdown";
+import type { Notify } from "@/components/notice";
 import { PaidButton } from "@/components/paid-button";
 import { Alert, Button, Spinner, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
+import {
+  type Change,
+  type Point,
+  pointsLeft,
+  pointsOf,
+  shownChanges,
+  wordDiff,
+} from "@/lib/chapters";
+import { askChange, dropAbout, showPassage, useDesk } from "@/lib/desk";
 import { formatDateTime } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { type Highlight, parseMarkdown } from "@/lib/markdown";
@@ -20,25 +29,58 @@ import {
   placeOf,
   withPassage,
 } from "@/lib/passages";
-import type { Memoir, MemoirComment, MemoirSection } from "@/lib/types";
+import type {
+  Memoir,
+  MemoirComment,
+  MemoirSection,
+  ToFillTable,
+} from "@/lib/types";
 
-type Target = { place: number } | "chapter";
-type Props = {
-  section: MemoirSection;
-  highlights: Highlight[];
-  onChange: (m: Memoir) => void;
+/** What is to see stands out in the text; the rest of the chapter is only read. */
+const highlightsOf = (points: Point[], section: MemoirSection): Highlight[] => {
+  const asked = new Set(points.flatMap((p) => p.terms));
+  return section.flags.flatMap((f): Highlight[] => {
+    if (!f.term) return [];
+    const { term, type: kind } = f;
+    if (kind === "commitment") return f.key ? [{ term, kind }] : [];
+    if (kind !== "number" && kind !== "name") return [];
+    return asked.has(term) ? [{ term, kind }] : [];
+  });
 };
 
 /**
- * The text of a chapter, each passage of which can be touched (ADR-078): say what to change and
- * the AI changes that passage and nothing else, or write it oneself. What was asked since the
- * page was opened is answered under its passage; the rest is kept at the end of the chapter.
+ * The text of an open chapter (ADR-106): what it asks is under the passage that asks it, what
+ * was just changed shows its old and new words. Touching a passage makes it what the next words
+ * to the assistant are about; without the assistant, the same correction opens here (ADR-078).
  */
-export function Passages({ section, highlights, onChange }: Props) {
+export function Passages({
+  bidId,
+  section,
+  sections,
+  table,
+  assisted,
+  onChange,
+  notify,
+}: {
+  bidId: string;
+  section: MemoirSection;
+  /** The whole memoir: what it still asks is said after each answer. */
+  sections: MemoirSection[];
+  table: ToFillTable | undefined;
+  /** The assistant is beside: one says there what to change. */
+  assisted: boolean;
+  onChange: (m: Memoir) => void;
+  notify: Notify;
+}) {
   const content = section.content_md ?? "";
   const found = passages(content);
-  const [target, setTarget] = useState<Target | null>(null);
-  // the answers already read: those given before the page was opened, those closed since
+  const points = pointsOf(section);
+  const highlights = highlightsOf(points, section);
+  const changes = shownChanges(section);
+  const left = Math.max(0, pointsLeft(sections) - 1);
+  const about = useDesk()?.about ?? null;
+  const [target, setTarget] = useState<number | null>(null); // the panel open here
+  // the answers already read: those given before the chapter was opened, those closed since
   const [read, setRead] = useState(
     () =>
       new Set(
@@ -46,78 +88,142 @@ export function Passages({ section, highlights, onChange }: Props) {
       ),
   );
   const fresh = section.comments.filter((c) => !read.has(c.id));
-  const at = new Map(fresh.map((c) => [c.id, placeOf(c, found)]));
-  const close = (id: string) => setRead((ids) => new Set(ids).add(id));
+  // a change shows in the text itself: only what did not change it is told apart
+  const told = fresh.filter(
+    (c) => c.outcome !== "changed" || c.status !== "done" || c.undone,
+  );
+  const at = new Map(told.map((c) => [c.id, placeOf(c, found)]));
   const answers = (place: number | null) =>
-    fresh
+    told
       .filter((c) => at.get(c.id) === place)
       .map((c) => (
         <Answer
           key={c.id}
           comment={c}
-          onChange={onChange}
-          onClose={() => close(c.id)}
+          onClose={() => setRead((ids) => new Set(ids).add(c.id))}
         />
       ));
-  const panel = (passage: Passage | null) => (
-    <PassagePanel
-      key={passage ? passage.text : "chapter"}
-      section={section}
-      passage={passage}
-      onClose={() => setTarget(null)}
-      onChange={(m) => {
-        setTarget(null);
-        onChange(m);
-      }}
-    />
-  );
-  const line = (passage: Passage, children: ReactNode) => (
-    <Line
-      passage={passage}
-      open={
-        target !== null &&
-        target !== "chapter" &&
-        target.place === passage.place
-      }
-      onOpen={(open) => setTarget(open ? { place: passage.place } : null)}
-      below={
-        <>
-          {target !== null &&
-            target !== "chapter" &&
-            target.place === passage.place &&
-            panel(passage)}
-          {answers(passage.place)}
-        </>
-      }
-    >
-      {children}
-    </Line>
-  );
+  const asked = (place: number | null, passage: Passage | null) =>
+    points
+      .filter((p) => p.place === place)
+      .map((p) => (
+        <PointBox
+          key={p.id}
+          bidId={bidId}
+          section={section}
+          point={p}
+          row={
+            p.kind === "missing" && p.key
+              ? table?.rows.find((r) => r.markers.includes(p.key as string))
+              : undefined
+          }
+          left={left}
+          onChange={onChange}
+          onChangeWords={() => {
+            if (assisted) askChange(passage?.text ?? p.text);
+            else if (passage) setTarget(passage.place);
+          }}
+          notify={notify}
+        />
+      ));
+
+  // what was just written is brought into view, once
+  const box = useRef<HTMLDivElement>(null);
+  const written = [...changes.at.values()].find((c) =>
+    fresh.some((f) => f.id === c.comment.id),
+  )?.comment.id;
+  useEffect(() => {
+    if (written)
+      box.current
+        ?.querySelector(`[data-change="${written}"]`)
+        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [written]);
+
+  const line = (passage: Passage, children: ReactNode) => {
+    const change = changes.at.get(passage.place);
+    const chosen = assisted ? about === passage.text : target === passage.place;
+    return (
+      <>
+        <Line
+          passage={passage}
+          open={chosen}
+          pointed={points.some((p) => p.place === passage.place)}
+          changed={!!change}
+          onOpen={(open) => {
+            setTarget(open && !assisted ? passage.place : null);
+            if (!assisted) return;
+            if (open) showPassage(passage.text);
+            else dropAbout();
+          }}
+        >
+          {change ? (
+            <Rewritten
+              change={change}
+              passage={passage}
+              fresh={fresh.some((f) => f.id === change.comment.id)}
+            />
+          ) : (
+            children
+          )}
+        </Line>
+        {change?.last && (
+          <KeepOrUndo
+            comment={change.comment}
+            by={assisted ? "l'assistant" : "Pilao"}
+            onChange={onChange}
+          />
+        )}
+        {assisted && chosen && target !== passage.place && (
+          <button
+            type="button"
+            onClick={() => setTarget(passage.place)}
+            className="mb-2 min-h-9 text-sm font-medium text-slate-700 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-navy"
+          >
+            Écrire ce passage moi-même
+          </button>
+        )}
+        {target === passage.place && (
+          <PassagePanel
+            key={passage.text}
+            section={section}
+            passage={passage}
+            byHandOnly={assisted}
+            onClose={() => setTarget(null)}
+            onChange={(m) => {
+              setTarget(null);
+              dropAbout();
+              onChange(m);
+            }}
+          />
+        )}
+        {asked(passage.place, passage)}
+        {answers(passage.place)}
+      </>
+    );
+  };
   return (
-    <div className="space-y-2 text-sm leading-relaxed text-slate-800">
+    <div
+      ref={box}
+      className="max-w-3xl space-y-1.5 text-[15px] leading-relaxed text-slate-800"
+    >
+      {changes.removed.map(({ comment, old }) => (
+        <div key={comment.id} data-change={comment.id}>
+          <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-500">
+            <del>{old.join(" ")}</del>
+          </p>
+          <KeepOrUndo
+            comment={comment}
+            taken
+            by={assisted ? "l'assistant" : "Pilao"}
+            onChange={onChange}
+          />
+        </div>
+      ))}
+      {asked(null, null)}
+      {answers(null)}
       {grouped(found).map((group) => {
         const [passage] = group;
-        if (passage.shape === "title")
-          return (
-            <div key="title" className="space-y-2">
-              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                <MarkdownBlock block={parseMarkdown(passage.text)[0]} />
-                <button
-                  type="button"
-                  aria-expanded={target === "chapter"}
-                  onClick={() =>
-                    setTarget(target === "chapter" ? null : "chapter")
-                  }
-                  className="inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 text-xs font-semibold text-brand-navy hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand-navy"
-                >
-                  <Icon name="comment" className="h-4 w-4" />
-                  Commenter ce chapitre
-                </button>
-              </div>
-              {target === "chapter" && panel(null)}
-              {answers(null)}
-            </div>
-          );
+        if (passage.shape === "title") return null; // the line that opened it says it
         if (passage.shape !== "item")
           return (
             <div key={passage.place}>
@@ -157,70 +263,184 @@ export function Passages({ section, highlights, onChange }: Props) {
   );
 }
 
-/** One passage: touched anywhere it opens; what is missing in it asks to be completed. */
+/** One passage: touched anywhere, it is the one spoken about. */
 function Line({
   passage,
   open,
+  pointed,
+  changed,
   onOpen,
-  below,
   children,
 }: {
   passage: Passage;
   open: boolean;
+  pointed: boolean;
+  changed: boolean;
   onOpen: (open: boolean) => void;
-  below: ReactNode;
   children: ReactNode;
 }) {
-  const missing = missingIn(passage.text);
   const start = passage.text.replace(/[#*|_-]+/g, " ").trim();
-  const name =
-    missing ?? (start.length > 60 ? `${start.slice(0, 60)}…` : start);
+  const name = start.length > 60 ? `${start.slice(0, 60)}…` : start;
+  const ground = open
+    ? "bg-sky-50 ring-2 ring-sky-600"
+    : changed
+      ? "bg-emerald-50"
+      : pointed
+        ? "bg-amber-50"
+        : "hover:bg-slate-50";
   return (
-    <>
-      <div
-        onClick={() => {
-          // someone selecting words to copy them does not want the panel
-          if (!window.getSelection()?.toString()) onOpen(!open);
+    <div
+      onClick={() => {
+        // someone selecting words to copy them does not mean to touch the passage
+        if (!window.getSelection()?.toString()) onOpen(!open);
+      }}
+      className={`relative -mx-2.5 cursor-pointer rounded-md px-2.5 py-1.5 ${ground}`}
+    >
+      {children}
+      {/* for the keyboard and the readers of the screen: the text itself stays bare */}
+      <button
+        type="button"
+        aria-pressed={open}
+        aria-label={`Changer : ${name}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpen(!open);
         }}
-        className={`group -mx-2 flex cursor-pointer items-start gap-2 rounded-md px-2 py-1 hover:bg-slate-50 ${open ? "bg-slate-50 ring-1 ring-slate-200" : ""}`}
-      >
-        <div className="min-w-0 flex-1">{children}</div>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-label={`${missing ? "Compléter" : "Commenter"} : ${name}`}
-          title={missing ? undefined : "Commenter ce passage"}
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpen(!open);
-          }}
-          className={
-            missing
-              ? "inline-flex min-h-7 shrink-0 items-center rounded-md bg-amber-100 px-2 text-xs font-semibold text-amber-950 ring-1 ring-amber-300 hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-brand-navy"
-              : `inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200 hover:text-brand-navy focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-navy ${open ? "" : "opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-60"}`
-          }
-        >
-          {missing ? "Compléter" : <Icon name="comment" className="h-4 w-4" />}
-        </button>
+        className="pointer-events-none absolute inset-0 rounded-md opacity-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-navy"
+      />
+    </div>
+  );
+}
+
+/** The old words struck out, the new ones in green, written as they are read. */
+function Rewritten({
+  change,
+  passage,
+  fresh,
+}: {
+  change: Change;
+  passage: Passage;
+  /** Just written, before the reader's eyes. */
+  fresh: boolean;
+}) {
+  const added = "bg-emerald-200/70 text-emerald-950 no-underline";
+  if (passage.shape === "table")
+    return (
+      <div data-change={change.comment.id}>
+        <MarkdownBlock block={parseMarkdown(passage.text)[0]} />
       </div>
-      {below}
-    </>
+    );
+  const pieces = wordDiff(change.old, passage.text);
+  const words = pieces
+    .filter((p) => p.t === "add")
+    .reduce((n, p) => n + p.v.split(" ").length, 0);
+  const step = Math.min(70, 2500 / Math.max(words, 1)); // ms: never more than a breath
+  let said = 0;
+  return (
+    <p data-change={change.comment.id}>
+      {pieces.map((piece, i) => (
+        <span key={i}>
+          {i > 0 && " "}
+          {piece.t === "same" ? (
+            piece.v
+          ) : piece.t === "del" ? (
+            <del className="text-slate-500">{piece.v}</del>
+          ) : (
+            <ins className={`box-decoration-clone rounded px-0.5 ${added}`}>
+              {fresh
+                ? piece.v.split(" ").map((word, j) => (
+                    <span
+                      key={j}
+                      className="motion-safe:animate-[written_0.2s_ease-out_both]"
+                      style={{
+                        animationDelay: `${Math.round(said++ * step)}ms`,
+                      }}
+                    >
+                      {j > 0 && " "}
+                      {word}
+                    </span>
+                  ))
+                : piece.v}
+            </ins>
+          )}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** Under a change: it stays, or the former words come back. */
+function KeepOrUndo({
+  comment,
+  taken = false,
+  by,
+  onChange,
+}: {
+  comment: MemoirComment;
+  /** A passage taken out. */
+  taken?: boolean;
+  by: string;
+  onChange: (m: Memoir) => void;
+}) {
+  const act = useAction();
+  const send = async (what: "keep" | "undo") => {
+    const next = await act.run(() =>
+      api<Memoir>(`/memoir-comments/${comment.id}/${what}`, { method: "POST" }),
+    );
+    if (next) onChange(next);
+  };
+  const word = taken
+    ? "Retiré"
+    : comment.old_text.some(Boolean)
+      ? "Changé"
+      : "Ajouté";
+  return (
+    <div className="-mx-2.5 mb-2 rounded-md bg-emerald-50 px-2.5 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="min-w-0 flex-1 basis-40 text-sm font-semibold text-emerald-900">
+          {word} par {by}
+        </span>
+        <div className="flex gap-2">
+          <Button busy={act.busy} onClick={() => void send("keep")}>
+            Garder
+          </Button>
+          {comment.can_undo && (
+            <Button
+              variant="secondary"
+              disabled={act.busy}
+              onClick={() => void send("undo")}
+            >
+              Annuler
+            </Button>
+          )}
+        </div>
+      </div>
+      {act.error && (
+        <p role="alert" className="mt-1 text-sm text-red-800">
+          {act.error}
+        </p>
+      )}
+    </div>
   );
 }
 
 /** Say what to change (the AI writes it), or write the passage oneself. */
-function PassagePanel({
+export function PassagePanel({
   section,
   passage,
+  byHandOnly = false,
   onClose,
   onChange,
 }: {
   section: MemoirSection;
+  /** null: the whole chapter. */
   passage: Passage | null;
+  /** The assistant is beside: it is told there what to change. */
+  byHandOnly?: boolean;
   onClose: () => void;
   onChange: (m: Memoir) => void;
 }) {
-  const [byHand, setByHand] = useState(false);
+  const [byHand, setByHand] = useState(byHandOnly);
   const [text, setText] = useState("");
   const [own, setOwn] = useState(passage?.text ?? "");
   const send = useAction();
@@ -251,9 +471,6 @@ function PassagePanel({
     );
     if (next) onChange(next);
   };
-  const about = passage
-    ? `le passage « ${passage.text.replace(/\s+/g, " ").slice(0, 200)} » du chapitre « ${section.title} »`
-    : `le chapitre « ${section.title} »`;
   return (
     <div
       className="my-2 max-w-2xl space-y-2 rounded-md bg-white p-3 text-left ring-1 ring-slate-200"
@@ -331,7 +548,7 @@ function PassagePanel({
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        {passage && (
+        {passage && !byHandOnly && (
           <button
             type="button"
             onClick={() => setByHand(!byHand)}
@@ -340,13 +557,6 @@ function PassagePanel({
             {byHand ? "Dire quoi changer" : "Écrire moi-même"}
           </button>
         )}
-        <AskButton
-          question={
-            missing
-              ? `Dans le mémoire, il manque « ${missing} » (chapitre « ${section.title} »). Explique-moi ce qu'il faut et aide-moi à le remplir.`
-              : `Je veux changer ${about}. Aide-moi.`
-          }
-        />
       </div>
       {!byHand && (
         <p className="text-xs text-slate-500">
@@ -360,14 +570,12 @@ function PassagePanel({
   );
 }
 
-/** What became of a comment made since the page was opened. */
+/** What became of a request that did not change the text: under way, refused, failed. */
 function Answer({
   comment,
-  onChange,
   onClose,
 }: {
   comment: MemoirComment;
-  onChange: (m: Memoir) => void;
   onClose: () => void;
 }) {
   const failed = comment.status === "error";
@@ -382,16 +590,13 @@ function Answer({
         {becameOf(comment)}
       </p>
       {comment.status !== "working" && (
-        <div className="mt-1 flex flex-wrap items-center gap-3">
-          <Undo comment={comment} onChange={onChange} />
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex min-h-8 items-center text-xs font-semibold text-slate-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-navy"
-          >
-            Fermer
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-1 inline-flex min-h-8 items-center text-xs font-semibold text-slate-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-navy"
+        >
+          Fermer
+        </button>
       )}
     </div>
   );

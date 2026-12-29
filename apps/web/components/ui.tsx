@@ -45,6 +45,9 @@ const buttonStyles = {
   danger:
     "bg-white text-red-700 ring-1 ring-inset ring-red-300 hover:bg-red-50",
   ghost: "text-brand-navy hover:bg-slate-100",
+  /** The one thing to do, on a navy ground. */
+  bright:
+    "bg-brand-green text-brand-navy hover:bg-[#2ce9b5] focus-visible:outline-white",
 };
 
 /** A link that looks like a button: it goes to a page, it does nothing by itself. */

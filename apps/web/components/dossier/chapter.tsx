@@ -1,91 +1,146 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
-import { PaidButton } from "@/components/paid-button";
-import { ChapterComments, Passages } from "@/components/dossier/passages";
+import { CalmRow } from "@/components/dossier/calm-row";
+import {
+  ChapterComments,
+  PassagePanel,
+  Passages,
+} from "@/components/dossier/passages";
+import { Icon } from "@/components/icon";
 import { Markdown } from "@/components/markdown";
-import { Alert, Badge, Button, Field, Textarea } from "@/components/ui";
+import type { Notify } from "@/components/notice";
+import { PaidButton } from "@/components/paid-button";
+import {
+  Alert,
+  Badge,
+  Button,
+  Field,
+  Spinner,
+  Textarea,
+} from "@/components/ui";
 import { api } from "@/lib/api";
+import {
+  type ChapterState,
+  numbered,
+  pointsOf,
+  stateOf,
+  summaryOf,
+} from "@/lib/chapters";
+import { applyTool, type Tool, TOOLS } from "@/lib/editor";
 import { formatDateTime } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { FLAG_LABEL, SECTION_STATUS } from "@/lib/labels";
-import { applyTool, type Tool, TOOLS } from "@/lib/editor";
-import { chapterBody, type Highlight } from "@/lib/markdown";
-import type { Memoir, MemoirSection as Chapter, Revision } from "@/lib/types";
+import { chapterBody } from "@/lib/markdown";
+import type { NoteTone } from "@/lib/notes";
+import type {
+  Memoir,
+  MemoirSection as Chapter,
+  Revision,
+  ToFillTable,
+} from "@/lib/types";
 
-const HIGHLIGHTED = new Set(["number", "name", "commitment"]);
+const MARKS: Record<ChapterState, "plain" | "see" | "bad" | "ok"> = {
+  writing: "plain",
+  written: "plain",
+  changed: "plain",
+  points: "see",
+  failed: "bad",
+  read: "ok",
+};
 
-function highlightsOf(section: Chapter): Highlight[] {
-  return section.flags
-    .filter((f) => HIGHLIGHTED.has(f.type) && f.term)
-    .map((f) => ({
-      term: f.term as string,
-      kind: f.type as Highlight["kind"],
-    }));
+function tagOf(
+  section: Chapter,
+  state: ChapterState,
+): { label: string; tone: NoteTone } | undefined {
+  if (state === "points")
+    return { label: `${pointsOf(section).length} à voir`, tone: "warning" };
+  if (state === "failed") return { label: "à refaire", tone: "danger" };
+  if (state === "changed") return { label: "changé", tone: "ok" };
+  if (state === "read") return { label: "relu", tone: "neutral" };
+  if (section.status === "generating")
+    return { label: "en cours", tone: "neutral" };
+  return undefined;
 }
 
-/** One chapter: its text with the passages to check, its sources, edit and history. */
-export function ChapterView({
+/** One chapter of the memoir (ADR-106): a line; open, its text and nothing else around. */
+export function ChapterRow({
+  bidId,
   section,
+  index,
+  sections,
+  table,
   textOf,
+  assisted,
+  readOnly,
+  open,
+  last,
+  onToggle,
+  onRead,
   onChange,
+  notify,
 }: {
+  bidId: string;
   section: Chapter;
+  index: number;
+  sections: Chapter[];
+  table: ToFillTable | undefined;
+  /** The words of each requirement of the CCTP. */
   textOf: Record<string, string>;
+  assisted: boolean;
+  /** An earlier version of the memoir: read, not changed. */
+  readOnly: boolean;
+  open: boolean;
+  /** Nothing is left to read after it. */
+  last: boolean;
+  onToggle: () => void;
+  /** « C'est bon »: read; the next one opens. */
+  onRead: (m: Memoir) => void;
   onChange: (m: Memoir) => void;
+  notify: Notify;
 }) {
   const [editing, setEditing] = useState(false);
-  // read or changed by the assistant, which opens the memoir at it
-  const wanted = useSearchParams().get("chapitre") === section.id;
-  const card = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (wanted) card.current?.scrollIntoView({ block: "start" });
-  }, [wanted]);
-  const status = SECTION_STATUS[section.status] ?? SECTION_STATUS.pending;
-  const busy = section.status === "pending" || section.status === "generating";
-  const highlights = highlightsOf(section);
-  const flags = Object.entries(
-    section.flags.reduce<Record<string, string[]>>((by, f) => {
-      (by[f.type] ??= []).push(f.text);
-      return by;
-    }, {}),
-  );
+  const read = useAction();
+  const state = readOnly ? "written" : stateOf(section);
+  const busy = state === "writing";
+  const { mark, name } = numbered(section.title, index);
+
+  async function done() {
+    const next = await read.run(() =>
+      api<Memoir>(`/memoir-sections/${section.id}/read`, {
+        json: { revision: section.revision },
+      }),
+    );
+    if (next) onRead(next);
+  }
+
   return (
-    <article
-      ref={card}
+    <CalmRow
       id={`chapter-${section.id}`}
-      aria-busy={busy}
-      className="scroll-mt-4 space-y-3 rounded-md p-4 ring-1 ring-slate-200"
+      title={name}
+      summary={summaryOf(section)}
+      mark={{
+        tone: MARKS[state],
+        content:
+          section.status === "generating" ? (
+            <Spinner />
+          ) : state === "read" ? (
+            <Icon name="check" className="h-4 w-4" />
+          ) : (
+            mark
+          ),
+      }}
+      tag={tagOf(section, state)}
+      open={open}
+      busy={busy}
+      onToggle={onToggle}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={status.tone}>{status.label}</Badge>
-        {section.edited_by_user && <Badge tone="info">Modifié par vous</Badge>}
-        {section.criterion_ref && (
-          <span className="text-xs text-slate-500">
-            Critère : {section.criterion_ref}
-          </span>
-        )}
-        <span className="text-xs text-slate-500">
-          Budget : {section.word_budget} mots
-        </span>
-        {!busy && !editing && (
-          <Button
-            variant="secondary"
-            className="ml-auto py-1"
-            onClick={() => setEditing(true)}
-          >
-            {section.content_md
-              ? "Modifier tout le texte"
-              : "Écrire ce chapitre"}
-          </Button>
-        )}
-      </div>
       {section.error && (
-        <Alert tone={section.status === "error" ? "danger" : "info"}>
-          {section.error}
-        </Alert>
+        <div className="mb-3">
+          <Alert tone={section.status === "error" ? "danger" : "info"}>
+            {section.error}
+          </Alert>
+        </div>
       )}
       {editing ? (
         <ChapterEditor
@@ -96,119 +151,171 @@ export function ChapterView({
             onChange(m);
           }}
         />
-      ) : section.content_md ? (
-        <>
-          {busy ? (
-            <Markdown source={section.content_md} highlights={highlights} />
-          ) : (
-            <Passages
-              section={section}
-              highlights={highlights}
-              onChange={onChange}
-            />
-          )}
-          {highlights.length > 0 && <Legend />}
-        </>
-      ) : (
-        <h3 className="text-base font-semibold text-brand-navy">
-          {section.title}
-        </h3>
-      )}
-      {flags.length > 0 && (
-        <div className="rounded-md bg-amber-50 p-3 ring-1 ring-amber-200">
-          <h4 className="text-sm font-semibold text-amber-900">
-            À vérifier avant dépôt
-          </h4>
-          <dl className="mt-1 space-y-1 text-sm text-amber-950">
-            {flags.map(([type, items]) => (
-              <div key={type}>
-                <dt className="font-medium">{FLAG_LABEL[type] ?? type}</dt>
-                {items.map((text, i) => (
-                  <dd key={i} className="ml-4 list-item list-disc">
-                    {text}
-                  </dd>
-                ))}
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
-      {section.requirement_refs.length > 0 && (
-        <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
-          Exigences du chapitre :
-          {section.requirement_refs.map((ref) => (
-            <span
-              key={ref}
-              title={textOf[ref]}
-              className={`rounded-full px-2 py-0.5 font-mono ${
-                section.covered_refs.includes(ref)
-                  ? "bg-emerald-50 text-emerald-800"
-                  : "bg-slate-100 text-slate-700"
-              }`}
-            >
-              {ref}
-              {section.covered_refs.includes(ref) ? " ✓" : ""}
-            </span>
-          ))}
+      ) : !section.content_md ? (
+        <p className="text-sm text-slate-600">
+          {busy
+            ? "Pilao l'écrit. Il s'affichera ici tout seul."
+            : "Ce chapitre n'est pas encore écrit."}
         </p>
+      ) : busy || readOnly ? (
+        <Markdown source={chapterBody(section.content_md)} />
+      ) : (
+        <Passages
+          bidId={bidId}
+          section={section}
+          sections={sections}
+          table={table}
+          assisted={assisted}
+          onChange={onChange}
+          notify={notify}
+        />
       )}
-      {section.sources.length > 0 && (
-        <div className="text-xs text-slate-600">
-          <p className="font-medium">Sources de votre base documentaire :</p>
-          <ul className="ml-4 list-disc">
-            {section.sources.map((src) => (
-              <li key={src.chunk_id}>
-                {src.document}
-                {src.page ? `, p. ${src.page}` : ""}
-                {src.used_for ? ` — ${src.used_for}` : ""}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {!busy && !editing && (
-        <div className="space-y-2">
-          <ChapterComments comments={section.comments} onChange={onChange} />
-          <Regenerate section={section} onChange={onChange} />
-          {section.revision > 0 && (
-            <History
-              key={section.revision}
-              section={section}
-              onChange={onChange}
-            />
+      {!busy && !editing && !readOnly && (
+        <>
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4">
+            {section.content_md && (
+              <Button busy={read.busy} onClick={() => void done()}>
+                {last ? "C'est bon" : "C'est bon, chapitre suivant"}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              Écrire moi-même
+            </Button>
+          </div>
+          {read.error && (
+            <div className="mt-2">
+              <Alert tone="danger">{read.error}</Alert>
+            </div>
           )}
-        </div>
+          <More
+            section={section}
+            textOf={textOf}
+            assisted={assisted}
+            failed={state === "failed"}
+            onChange={onChange}
+          />
+        </>
       )}
-    </article>
+    </CalmRow>
   );
 }
 
-function Legend() {
+/** What one needs once in a while: where the chapter comes from, its versions, a new draft. */
+function More({
+  section,
+  textOf,
+  assisted,
+  failed,
+  onChange,
+}: {
+  section: Chapter;
+  textOf: Record<string, string>;
+  assisted: boolean;
+  /** Nothing was drafted: drafting it again is the thing to do. */
+  failed: boolean;
+  onChange: (m: Memoir) => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const length = section.flags.find((f) => f.type === "length");
+  const promises = section.flags.filter(
+    (f) => f.type === "commitment" && !f.key,
+  );
   return (
-    <p className="flex flex-wrap gap-3 text-xs text-slate-600">
-      <span>
-        <mark className="rounded bg-sky-100 px-1 ring-1 ring-sky-300">
-          chiffre
-        </mark>{" "}
-        ou{" "}
-        <mark className="rounded bg-violet-100 px-1 ring-1 ring-violet-300">
-          nom
-        </mark>{" "}
-        absent de vos données
-      </span>
-      <span>
-        <mark className="bg-orange-50 underline decoration-orange-400 decoration-2">
-          engagement
-        </mark>{" "}
-        à valider
-      </span>
-      <span>
-        <mark className="rounded bg-amber-100 px-1 ring-1 ring-amber-300">
-          [À COMPLÉTER]
-        </mark>{" "}
-        à remplir
-      </span>
-    </p>
+    <details open={failed} className="group/more mt-3">
+      <summary className="inline-flex min-h-10 cursor-pointer items-center gap-1 text-sm font-medium text-slate-600 hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-navy">
+        <Icon
+          name="chevron"
+          className="h-4 w-4 motion-safe:transition-transform group-open/more:rotate-90"
+        />
+        Plus sur ce chapitre
+      </summary>
+      <div className="mt-2 space-y-3 text-sm text-slate-700">
+        {(section.criterion_ref || section.edited_by_user) && (
+          <p>
+            {[
+              section.criterion_ref && `Critère : ${section.criterion_ref}.`,
+              section.edited_by_user && "Vous avez modifié ce chapitre.",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          </p>
+        )}
+        {length && <p>Longueur : {length.text}</p>}
+        {promises.length > 0 && (
+          <div>
+            <p className="font-medium">Ce que vous promettez ici</p>
+            <ul className="ml-4 list-disc">
+              {promises.map((f, i) => (
+                <li key={i}>{f.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {section.requirement_refs.length > 0 && (
+          <div>
+            <p className="font-medium">Exigences du CCTP traitées ici</p>
+            <ul className="mt-1 space-y-1">
+              {section.requirement_refs.map((ref) => (
+                <li key={ref} className="flex gap-2">
+                  <span aria-hidden className="w-4 shrink-0 text-emerald-700">
+                    {section.covered_refs.includes(ref) ? "✓" : ""}
+                  </span>
+                  <span>
+                    <span className="font-mono text-xs text-slate-500">
+                      {ref}
+                    </span>{" "}
+                    {textOf[ref]}
+                    {section.covered_refs.includes(ref) && (
+                      <span className="sr-only"> (traitée)</span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {section.sources.length > 0 && (
+          <div>
+            <p className="font-medium">Repris de vos documents</p>
+            <ul className="ml-4 list-disc">
+              {section.sources.map((src) => (
+                <li key={src.chunk_id}>
+                  {src.document}
+                  {src.page ? `, p. ${src.page}` : ""}
+                  {src.used_for ? ` : ${src.used_for}` : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {!assisted &&
+          section.content_md &&
+          (asking ? (
+            <PassagePanel
+              section={section}
+              passage={null}
+              onClose={() => setAsking(false)}
+              onChange={(m) => {
+                setAsking(false);
+                onChange(m);
+              }}
+            />
+          ) : (
+            <Button variant="secondary" onClick={() => setAsking(true)}>
+              Dire ce qu&apos;il faut changer dans ce chapitre
+            </Button>
+          ))}
+        <ChapterComments comments={section.comments} onChange={onChange} />
+        <Regenerate section={section} open={failed} onChange={onChange} />
+        {section.revision > 0 && (
+          <History
+            key={section.revision}
+            section={section}
+            onChange={onChange}
+          />
+        )}
+      </div>
+    </details>
   );
 }
 
@@ -327,17 +434,19 @@ function ChapterEditor({
 
 function Regenerate({
   section,
+  open,
   onChange,
 }: {
   section: Chapter;
+  open: boolean;
   onChange: (m: Memoir) => void;
 }) {
   const [instruction, setInstruction] = useState("");
   const regenerate = useAction();
   return (
-    <details className="text-sm">
+    <details open={open} className="text-sm">
       <summary className="cursor-pointer font-medium text-brand-navy">
-        Régénérer ce chapitre
+        Rédiger de nouveau ce chapitre
       </summary>
       <div className="mt-2 space-y-2">
         <Field
@@ -355,7 +464,7 @@ function Regenerate({
         </Field>
         <PaidButton
           action="chapter_regeneration"
-          label="Régénérer"
+          label="Rédiger de nouveau"
           free={section.relaunch_free}
           variant="secondary"
           busy={regenerate.busy}

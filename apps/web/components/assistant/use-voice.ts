@@ -55,6 +55,7 @@ type Ask = (text: string, live: () => boolean) => Promise<string | null>;
 type View = {
   open: boolean;
   page: string;
+  about: string | null; // the passage touched (ADR-106)
   conversation: () => string | null;
   join: (conversation: string) => void;
   heard: (text: string) => void;
@@ -113,7 +114,7 @@ export function useVoice(ask: Ask, view: View) {
     around.current = view;
   });
 
-  const { open: shown, page } = view;
+  const { open: shown, page, about } = view;
   useEffect(() => {
     // read again when the window opens, or is come back to: what the administration has just
     // switched on speaks without loading the page again
@@ -153,9 +154,9 @@ export function useVoice(ask: Ask, view: View) {
     if (!line.current) return;
     api(`/assistant/live/${line.current.ticket.id}/page`, {
       method: "PUT",
-      json: { page },
+      json: { page, about },
     }).catch(() => undefined); // « ce chantier » is asked back
-  }, [page]);
+  }, [page, about]);
 
   const { close: closeMicrophone } = mic;
   const { stop: stopReading } = reader;
@@ -435,10 +436,13 @@ const LAST: Partial<Record<LiveEnd, { problem?: string; note?: string }>> = {
 };
 
 /** The way into a conversation in real time, null when it does not open. */
-async function openLive({ conversation, page }: View, transport: Way | null) {
+async function openLive(
+  { conversation, page, about }: View,
+  transport: Way | null,
+) {
   try {
     return await api<LiveTicket>("/assistant/live", {
-      json: { conversation_id: conversation(), page, transport },
+      json: { conversation_id: conversation(), page, about, transport },
     });
   } catch {
     return null; // the administration has the reason; here, the other voice answers

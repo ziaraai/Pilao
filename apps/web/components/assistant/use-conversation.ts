@@ -168,6 +168,7 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
     page: string,
     spoken: boolean,
     files: AssistantCard[],
+    about: string | null,
   ): Promise<AssistantAnswer> {
     for (let renewed = false; ; renewed = true) {
       if (id.current === null) {
@@ -183,6 +184,7 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
             text,
             conversation_id: id.current,
             page,
+            ...(about && { about }),
             ...(files.length > 0 && { files: files.map((f) => f.id) }),
           },
         });
@@ -200,20 +202,28 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
     page: string,
     spoken = false,
     files: AssistantCard[] = [], // joined to the question
+    about: string | null = null, // the passage it speaks of
   ): Promise<AssistantAnswer | null> {
     const question = text.trim();
     if (!question || busy) return null;
     setTurns((before) => [
       ...before,
-      { kind: "user", text: question, cards: files },
+      { kind: "user", text: question, cards: files, about },
     ]);
-    return run(question, page, answersIn(turns), false, files, spoken);
+    return run(question, page, answersIn(turns), false, files, about, spoken);
   }
 
   async function retry(page: string): Promise<AssistantAnswer | null> {
     const last = lastSaid(turns);
     if (busy || last?.kind !== "user") return null;
-    return run(last.text, page, answersIn(turns), true, last.cards);
+    return run(
+      last.text,
+      page,
+      answersIn(turns),
+      true,
+      last.cards,
+      last.about ?? null,
+    );
   }
 
   async function run(
@@ -222,6 +232,7 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
     known: number,
     again: boolean,
     files: AssistantCard[],
+    about: string | null,
     spoken = false,
   ): Promise<AssistantAnswer | null> {
     day.current = today();
@@ -241,7 +252,7 @@ export function useConversation(user: string, onTold: (turns: Turn[]) => void) {
           return null;
         }
       }
-      const answer = await post(question, page, spoken, files);
+      const answer = await post(question, page, spoken, files, about);
       const { id: said, text, cards, pending } = answer;
       arrived({ id: said, kind: "assistant", text, cards }, pending);
       return answer;

@@ -9,11 +9,8 @@ import {
   parseMarkdown,
 } from "@/lib/markdown";
 
-const CHECK_CLASS: Record<Highlight["kind"], string> = {
-  number: "rounded bg-sky-100 px-0.5 text-sky-950 ring-1 ring-sky-300",
-  name: "rounded bg-violet-100 px-0.5 text-violet-950 ring-1 ring-violet-300",
-  commitment: "bg-orange-50 underline decoration-orange-400 decoration-2",
-};
+/** One colour for all there is to see: the question under the passage says which kind it is. */
+const CHECK_CLASS = "rounded bg-amber-200/70 px-0.5 text-inherit";
 const CHECK_TITLE: Record<Highlight["kind"], string> = {
   number: "Chiffre absent de vos données : à vérifier",
   name: "Nom absent de vos données : à vérifier",
@@ -36,11 +33,7 @@ export function MarkdownText({
         ) : p.t === "em" ? (
           <em key={i}>{p.v}</em>
         ) : p.t === "check" ? (
-          <mark
-            key={i}
-            title={CHECK_TITLE[p.kind]}
-            className={CHECK_CLASS[p.kind]}
-          >
+          <mark key={i} title={CHECK_TITLE[p.kind]} className={CHECK_CLASS}>
             {p.v}
           </mark>
         ) : p.t === "todo" ? (

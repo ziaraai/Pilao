@@ -21,6 +21,7 @@ import {
   type Idea,
   type Turn,
 } from "@/lib/assistant";
+import { plain } from "@/lib/chapters";
 import { unbroken } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { BARS, clock, LONGEST } from "@/lib/voice";
@@ -124,6 +125,11 @@ export function Said({
             <span className="truncate">{card.title}</span>
           </Link>
         ))}
+        {turn.about && (
+          <p className="line-clamp-2 border-r-2 border-slate-300 pr-2.5 text-right text-sm text-slate-600">
+            « {plain(turn.about)} »
+          </p>
+        )}
         <p className="rounded-3xl bg-slate-100 px-4 py-2.5 text-[15px] whitespace-pre-line text-slate-900 [overflow-wrap:anywhere]">
           {turn.text}
         </p>
@@ -551,6 +557,7 @@ export function Composer({
   onListen,
   busy,
   field,
+  placeholder = "Demandez à Pilao",
   join = null,
   joined = null,
   count = 0,
@@ -561,6 +568,7 @@ export function Composer({
   onListen: (() => void) | null; // null: no voice here
   busy: boolean;
   field: React.RefObject<HTMLTextAreaElement | null>;
+  placeholder?: string;
   join?: React.ReactNode; // « + »
   joined?: React.ReactNode; // what is joined, above the question
   count?: number; // files joined: they may go without a word
@@ -591,7 +599,7 @@ export function Composer({
             value={value}
             maxLength={2000}
             aria-label="Votre demande"
-            placeholder="Demandez à Pilao"
+            placeholder={placeholder}
             enterKeyHint="send"
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={(e) => {

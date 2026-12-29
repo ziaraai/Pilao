@@ -45,3 +45,10 @@ body {
   --highlight-bg-color: rgb(253 224 71 / 0.42);
   --highlight-selected-bg-color: rgb(249 115 22 / 0.42);
 }
+
+/* The assistant writes in the memoir: each new word comes in its turn (ADR-106). */
+@keyframes written {
+  from {
+    opacity: 0;
+  }
+}

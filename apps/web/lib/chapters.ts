@@ -165,7 +165,22 @@ export function summaryOf(section: MemoirSection): string {
   if (!first) return "";
   const blank = "\uE000"; // not a full stop
   const text = plain(first.text).replace(MARKER, blank);
-  return (SENTENCE.exec(text)?.[0] ?? text).replaceAll(blank, "…");
+  return (SENTENCE.exec(text)?.[0] ?? text)
+    .replace(/\s*:?\s*\uE000[.\s]*$/u, blank) // what is missing ended the sentence
+    .replaceAll(blank, "…");
+}
+
+/** « 3. Matériel »: its number goes in the mark; without one, its place in the memoir. */
+export function numbered(
+  title: string,
+  index: number,
+): { mark: string; name: string } {
+  const own = /^\s*(\d{1,2}(?:\.\d{1,2})+\.?|\d{1,2}[.)])\s+(\S.*)$/u.exec(
+    title,
+  );
+  return own
+    ? { mark: own[1].replace(/[.)]$/, ""), name: own[2] }
+    : { mark: String(index + 1), name: title };
 }
 
 /** « 8 chapitres, 14 pages sur 20 ». */

@@ -4,10 +4,12 @@ import {
   answersIn,
   answerTo,
   awaitedFile,
+  deskIdeas,
   forget,
   ideas,
   inApp,
   kindIcon,
+  lastAnswer,
   lastSaid,
   news,
   outside,
@@ -22,6 +24,7 @@ import {
   doingWords,
   type Doing,
 } from "./assistant";
+import type { Desk } from "./desk";
 
 const card = (kind: string, draft = false): AssistantCard => ({
   kind,
@@ -103,8 +106,59 @@ describe("ideas", () => {
     );
   });
 
+  it("follows what is on the desk: the memoir, the chapter, the passage touched", () => {
+    const desk = (changes: Partial<Desk>): Desk => ({
+      bid: "b1",
+      step: "memoire",
+      chapter: null,
+      about: null,
+      ...changes,
+    });
+    const labels = (changes: Partial<Desk>) =>
+      deskIdeas(desk(changes)).map((i) => i.label);
+    const chapter = { id: "c1", title: "3. Matériel" };
+    expect(labels({})).toEqual([
+      "Qu'est-ce qu'il reste à faire ?",
+      "Ajoute la fiche de notre machine",
+    ]);
+    expect(labels({ chapter })).toEqual(["Ajoute…", "Raccourcis ce chapitre"]);
+    expect(labels({ chapter, about: "Le matériel reste sur place." })).toEqual([
+      "Dis-le plus simplement",
+      "Raccourcis",
+      "Enlève ce passage",
+    ]);
+    expect(labels({ step: "analyse" })).toEqual([
+      "Quels sont les risques ?",
+      "On y va ou pas ?",
+    ]);
+    expect(labels({ step: "analyse", about: "Visite le 12 janvier" })).toEqual([
+      "Explique-moi",
+      "Ce n'est pas juste",
+    ]);
+    // what is unfinished waits for the person's words
+    for (const about of [null, "Le matériel"])
+      for (const step of ["memoire", "analyse"] as const)
+        for (const idea of deskIdeas(desk({ step, about, chapter })))
+          expect(idea.text.endsWith(" ")).toBe(!idea.sent);
+  });
+
   it("still proposes something with one module only", () => {
     expect(ideas(["veille", "assistant"], true).length).toBeGreaterThan(0);
+  });
+});
+
+describe("lastAnswer", () => {
+  it("is what the assistant said last, never a question", () => {
+    const said = (kind: Turn["kind"], text: string): Turn => ({
+      kind,
+      text,
+      cards: [],
+    });
+    expect(lastAnswer([])).toBeNull();
+    expect(lastAnswer([said("user", "Raccourcis")])).toBeNull();
+    expect(
+      lastAnswer([said("assistant", "C'est fait."), said("user", "Merci")]),
+    ).toBe("C'est fait.");
   });
 });
 

@@ -212,6 +212,12 @@ export function hasModule(modules: string[], key: ModuleKey): boolean {
   return modules.includes(key);
 }
 
+/** The assistant answers this account: the module, and the conditions accepted. */
+export const assisted = (me: {
+  modules: string[];
+  terms_current?: boolean;
+}): boolean => hasModule(me.modules, "assistant") && me.terms_current !== false;
+
 /** The workspaces of a company: « Appels d'offres » with the watch or the answers (or with
  * no module at all, as before the CRM), « CRM » with the CRM. */
 export function workspacesOf(modules: string[]): WorkspaceKey[] {

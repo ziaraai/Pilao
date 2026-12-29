@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type KeyboardEvent, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 
 import { LevelBadge, StatTile } from "@/components/blocks";
+import { Icon } from "@/components/icon";
 import { Alert, Button } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
@@ -30,11 +31,11 @@ export function KeyFacts({ tiles }: { tiles: Tile[] }) {
   );
 }
 
-function Check() {
+function Check({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="h-4 w-4"
+      className={className}
       fill="none"
       stroke="currentColor"
       strokeWidth="3"
@@ -53,20 +54,10 @@ const STATE_TEXT: Record<GuideStep["state"], string> = {
   todo: "à venir",
 };
 
-/** The steps, as tabs: none is open until the user clicks one. */
-export function StepBar({
-  steps,
-  open,
-  onSelect,
-}: {
-  steps: GuideStep[];
-  open: TabId | null;
-  onSelect: (id: TabId) => void;
-}) {
+/** One step takes the keyboard focus (the open one, else the current one, else the first); the
+ * arrows go from one to the next. */
+function useStepKeys(steps: GuideStep[], open: TabId | null) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const done = steps.filter((s) => s.state === "done").length;
-  const total = steps.length;
-  // one step takes the keyboard focus: the open one, else the current one, else the first
   const focusable =
     open ?? steps.find((s) => s.state === "current")?.id ?? steps[0]?.id;
 
@@ -87,6 +78,25 @@ export function StepBar({
           : (Math.max(i, 0) + (e.key === "ArrowRight" ? 1 : -1) + n) % n;
     refs.current[steps[next].id]?.focus();
   }
+  return { refs, focusable, onKey };
+}
+
+const stepName = (s: GuideStep, i: number) =>
+  `${i + 1}. ${s.label} — ${s.note} (${STATE_TEXT[s.state]})`;
+
+/** The steps, as tabs: none is open until the user clicks one. */
+export function StepBar({
+  steps,
+  open,
+  onSelect,
+}: {
+  steps: GuideStep[];
+  open: TabId | null;
+  onSelect: (id: TabId) => void;
+}) {
+  const { refs, focusable, onKey } = useStepKeys(steps, open);
+  const done = steps.filter((s) => s.state === "done").length;
+  const total = steps.length;
 
   return (
     <section
@@ -134,7 +144,7 @@ export function StepBar({
               aria-selected={selected}
               aria-controls={`panel-${s.id}`}
               aria-current={s.state === "current" ? "step" : undefined}
-              aria-label={`${i + 1}. ${s.label} — ${s.note} (${STATE_TEXT[s.state]})`}
+              aria-label={stepName(s, i)}
               tabIndex={s.id === focusable ? 0 : -1}
               onClick={() => onSelect(s.id)}
               className={`flex min-h-14 min-w-0 flex-col items-center gap-1 rounded-md border px-1.5 py-2 text-center focus-visible:outline-2 focus-visible:outline-brand-navy @5xl/page:flex-row @5xl/page:gap-2.5 @5xl/page:px-2.5 @5xl/page:text-left ${
@@ -171,6 +181,142 @@ export function StepBar({
           );
         })}
       </div>
+    </section>
+  );
+}
+
+/** A step open (ADR-106): the dossier in one line, which leads back to its overview. */
+export function TopLine({
+  title,
+  detail,
+  onBack,
+  menu,
+}: {
+  title: string;
+  /** The buyer, the days left. */
+  detail: string;
+  onBack: () => void;
+  menu: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={onBack}
+        aria-label="Revenir à la vue d'ensemble du dossier"
+        title="Vue d'ensemble"
+        className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-brand-navy hover:bg-sidebar focus-visible:outline-2 focus-visible:outline-brand-navy"
+      >
+        <Icon name="back" className="h-5 w-5" />
+      </button>
+      <div className="min-w-0 flex-1 leading-tight">
+        <h1 className="truncate text-base font-semibold text-brand-navy">
+          {title}
+        </h1>
+        <p className="truncate text-sm text-slate-600">{detail}</p>
+      </div>
+      {menu}
+    </div>
+  );
+}
+
+/** The same steps, small: they stay in reach and leave the page to the open one. */
+export function StepPills({
+  steps,
+  open,
+  onSelect,
+}: {
+  steps: GuideStep[];
+  open: TabId | null;
+  onSelect: (id: TabId) => void;
+}) {
+  const { refs, focusable, onKey } = useStepKeys(steps, open);
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // on a phone the bar is longer than the screen: the open step is in sight
+    const pill = open && refs.current[open];
+    if (pill && bar.current)
+      bar.current.scrollLeft =
+        pill.offsetLeft - (bar.current.clientWidth - pill.offsetWidth) / 2;
+  }, [open, refs]);
+  return (
+    <div
+      ref={bar}
+      role="tablist"
+      aria-label="Étapes du dossier"
+      onKeyDown={onKey}
+      className="relative -mx-4 flex gap-1 overflow-x-auto px-4 [contain:inline-size] [scrollbar-width:none] lg:mx-0 lg:px-0"
+    >
+      {steps.map((s, i) => {
+        const selected = s.id === open;
+        return (
+          <button
+            key={s.id}
+            ref={(el) => {
+              refs.current[s.id] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`tab-${s.id}`}
+            data-step={s.id}
+            aria-selected={selected}
+            aria-controls={`panel-${s.id}`}
+            aria-current={s.state === "current" ? "step" : undefined}
+            aria-label={stepName(s, i)}
+            title={s.note}
+            tabIndex={s.id === focusable ? 0 : -1}
+            onClick={() => onSelect(s.id)}
+            className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-navy ${
+              selected
+                ? "bg-brand-navy text-white focus-visible:outline-white"
+                : "text-slate-600 hover:bg-sidebar hover:text-brand-navy"
+            }`}
+          >
+            {s.state === "done" && (
+              <Check
+                className={`h-4 w-4 ${selected ? "text-brand-green" : "text-emerald-700"}`}
+              />
+            )}
+            {s.label}
+            {s.alert && (
+              <span aria-hidden className="h-2 w-2 rounded-full bg-red-600" />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** At the foot of an open step: what comes next, in one line. */
+export function NextStepLine({
+  next,
+  openStep,
+  onOpen,
+}: {
+  next: NextStep;
+  openStep: TabId;
+  onOpen: (id: TabId, anchor?: string) => void;
+}) {
+  const id = next.id;
+  if (!id || !next.action || next.result || id === openStep) return null;
+  return (
+    <section
+      aria-label="Prochaine étape"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-slate-300 pt-5"
+    >
+      <p className="text-sm text-slate-600">
+        Prochaine étape
+        <span className="block text-base font-semibold text-brand-navy">
+          {next.title}
+        </span>
+      </p>
+      <Button
+        variant="secondary"
+        onClick={() => onOpen(id, next.deposit ? undefined : next.anchor)}
+      >
+        {next.deposit ? "Voir le dossier final" : next.action}
+      </Button>
     </section>
   );
 }

@@ -12,7 +12,14 @@ import { DceSection } from "@/components/dossier/dce";
 import { DeadlineNoteCard } from "@/components/dossier/deadline-note";
 import { DocumentsSection } from "@/components/dossier/documents";
 import { ExportTab } from "@/components/dossier/export";
-import { KeyFacts, NextStepCard, StepBar } from "@/components/dossier/guide";
+import {
+  KeyFacts,
+  NextStepCard,
+  NextStepLine,
+  StepBar,
+  StepPills,
+  TopLine,
+} from "@/components/dossier/guide";
 import { PricesTab } from "@/components/dossier/prices";
 import { MemoirSection } from "@/components/dossier/memoir";
 import { QuoteTab } from "@/components/dossier/quote";
@@ -110,6 +117,8 @@ function Dossier() {
     if (target.focus) {
       el.scrollIntoView({ block: "start" });
       el.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    } else if (target.id === "haut-du-dossier") {
+      window.scrollTo({ top: 0 }); // the open step takes the page
     } else if (el.getBoundingClientRect().top > window.innerHeight * 0.6) {
       el.scrollIntoView({ block: "start", behavior: "smooth" });
     }
@@ -131,12 +140,13 @@ function Dossier() {
   const more = todo ? todo.items.length - reminders.length + todo.more : 0;
   const lastStep = steps[steps.length - 1]?.id ?? "export";
 
-  function select(next: TabId | null) {
+  function select(next: TabId | null, chapter?: string) {
     // The native history API keeps useSearchParams in sync without a navigation round trip
+    const at = chapter ? `&chapitre=${chapter}` : "";
     window.history.replaceState(
       null,
       "",
-      next ? `/dossiers/${id}?onglet=${next}` : `/dossiers/${id}`,
+      next ? `/dossiers/${id}?onglet=${next}${at}` : `/dossiers/${id}`,
     );
     bid.reload(); // the steps follow the work done in the open one
     if (consultation) quote.reload();
@@ -147,15 +157,21 @@ function Dossier() {
     setTarget((prev) => ({ id: targetId, n: (prev?.n ?? 0) + 1, focus }));
   }
 
+  // a tender's open step takes the page (ADR-106); a consultation keeps its sheet above
+  const detail = consultation ? "detail-etape" : "haut-du-dossier";
+
   /** A click on a step: opens its detail and brings it into view. */
-  function show(next: TabId) {
-    reveal("detail-etape", false);
+  function show(next: TabId | null) {
+    reveal(detail, false);
     select(next); // and the steps follow the work done in the open one
   }
 
   /** A button of the page: opens the step, and the block it names. */
   function open(next: TabId, anchor?: string) {
-    reveal(anchor ?? "detail-etape", !!anchor);
+    // a chapter opens by its address, and brings itself into view
+    const chapter = anchor?.match(/^chapter-(.+)$/)?.[1];
+    if (chapter) return select(next, chapter);
+    reveal(anchor ?? detail, !!anchor);
     select(next);
   }
 
@@ -181,129 +197,174 @@ function Dossier() {
     </>
   );
 
-  return (
-    <div className="space-y-4 @2xl/page:space-y-6">
-      <p>
-        <Link href="/dossiers" className="text-sm text-brand-navy underline">
-          ← Tous les dossiers
-        </Link>
-      </p>
-      <PageTitle
-        title={b.title}
-        subtitle={`${consultation ? `${KIND_LABELS.consultation} · ` : ""}${b.buyer_name ?? (consultation ? "Client à préciser" : "Acheteur à préciser")} · date limite : ${formatDateTime(b.deadline_at)}${b.deadline_at ? ` (${daysLeftText(b.deadline_at, new Date())})` : ""}`}
-        icon="bids"
-        color="blue"
-        actions={
-          <div className="flex items-end gap-2">
-            <Field label="Statut" htmlFor="bid-status">
-              <Select
-                id="bid-status"
-                value={b.status}
-                disabled={action.busy}
-                onChange={async (e) => {
-                  const updated = await action.run(() =>
-                    api<Bid>(`/bids/${id}`, {
-                      method: "PATCH",
-                      json: { status: e.target.value },
-                    }),
-                  );
-                  if (updated) bid.setData(updated);
-                }}
-              >
-                {Object.entries(BID_STATUS).map(([k, l]) => (
-                  <option key={k} value={k}>
-                    {l}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <BidMenu
-              bid={b}
-              withStatus={false}
-              onChanged={(changed) => {
-                bid.setData({ ...b, ...changed });
-                bid.reload();
-                facts.reload(); // the opinion counts the days left
-              }}
-              onDeleted={() => router.push("/dossiers")}
-              onNotice={setNotice}
-            />
-          </div>
-        }
-      />
-      {action.error && <Alert tone="danger">{action.error}</Alert>}
-      {b.archived_at && (
-        <Alert tone="warning">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              Ce dossier est archivé : il n&apos;est plus dans vos listes ni
-              dans vos rappels.
-            </span>
-            <Button
-              variant="secondary"
-              busy={action.busy}
-              onClick={async () => {
-                const back = await action.run(() => setArchived(b.id, false));
-                if (back) bid.setData({ ...b, ...back });
-              }}
-            >
-              Remettre
-            </Button>
-          </div>
-        </Alert>
-      )}
-      {consultation ? (
-        <ConsultationOverview
-          key={readKey}
-          bid={b}
-          onSaved={bid.setData}
-          onRead={() => {
-            bid.reload(); // the card's facts and the price files read
-            quote.reload();
+  const menu = (withStatus: boolean) => (
+    <BidMenu
+      bid={b}
+      withStatus={withStatus}
+      onChanged={(changed) => {
+        bid.setData({ ...b, ...changed });
+        bid.reload();
+        facts.reload(); // the opinion counts the days left
+      }}
+      onDeleted={() => router.push("/dossiers")}
+      onNotice={setNotice}
+    />
+  );
+  const archived = b.archived_at && (
+    <Alert tone="warning">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span>
+          Ce dossier est archivé : il n&apos;est plus dans vos listes ni dans
+          vos rappels.
+        </span>
+        <Button
+          variant="secondary"
+          busy={action.busy}
+          onClick={async () => {
+            const back = await action.run(() => setArchived(b.id, false));
+            if (back) bid.setData({ ...b, ...back });
           }}
-        />
+        >
+          Remettre
+        </Button>
+      </div>
+    </Alert>
+  );
+  const deadlineNote = (
+    <SourceViewer>
+      <DeadlineNoteCard
+        bid={b}
+        onSaved={(updated) => {
+          bid.setData(updated);
+          facts.reload(); // the opinion counts the days left
+        }}
+      />
+    </SourceViewer>
+  );
+  const nextCard = (
+    <NextStepCard
+      bidId={b.id}
+      next={next}
+      openStep={step}
+      consultation={consultation}
+      reminders={reminders}
+      more={more}
+      lastStep={lastStep}
+      status={b.status}
+      busy={status.busy}
+      error={status.error}
+      onOpen={open}
+      onStatus={setStatus}
+    />
+  );
+  // a step of a tender is open: the dossier holds in a line, the rest of the page is the step
+  const working = step !== null && !consultation;
+  const filling = next.id === "remplir" && !!b.progress?.memoir_ready;
+  const left = b.deadline_at ? daysLeftText(b.deadline_at, now) : null;
+
+  return (
+    <div id="haut-du-dossier" className="space-y-4 @2xl/page:space-y-6">
+      {working ? (
+        <>
+          <div className="space-y-2">
+            <TopLine
+              title={b.title}
+              detail={[
+                b.buyer_name ?? "Acheteur à préciser",
+                left && (left === "date dépassée" ? left : `à déposer ${left}`),
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              onBack={() => show(null)}
+              menu={menu(true)}
+            />
+            <StepPills steps={steps} open={step} onSelect={show} />
+          </div>
+          {action.error && <Alert tone="danger">{action.error}</Alert>}
+          {archived}
+          {step === "analyse" && deadlineNote}
+          {step === lastStep && nextCard}
+        </>
       ) : (
         <>
-          {b.progress?.dce_ready &&
-            // shown once there is an analysis to read them from
-            facts.data && <KeyFacts tiles={overviewTiles(analysis, b, now)} />}
-          <SourceViewer>
-            <DeadlineNoteCard
+          <p>
+            <Link
+              href="/dossiers"
+              className="text-sm text-brand-navy underline"
+            >
+              ← Tous les dossiers
+            </Link>
+          </p>
+          <PageTitle
+            title={b.title}
+            subtitle={`${consultation ? `${KIND_LABELS.consultation} · ` : ""}${b.buyer_name ?? (consultation ? "Client à préciser" : "Acheteur à préciser")} · date limite : ${formatDateTime(b.deadline_at)}${left ? ` (${left})` : ""}`}
+            icon="bids"
+            color="blue"
+            actions={
+              <div className="flex items-end gap-2">
+                <Field label="Statut" htmlFor="bid-status">
+                  <Select
+                    id="bid-status"
+                    value={b.status}
+                    disabled={action.busy}
+                    onChange={async (e) => {
+                      const updated = await action.run(() =>
+                        api<Bid>(`/bids/${id}`, {
+                          method: "PATCH",
+                          json: { status: e.target.value },
+                        }),
+                      );
+                      if (updated) bid.setData(updated);
+                    }}
+                  >
+                    {Object.entries(BID_STATUS).map(([k, l]) => (
+                      <option key={k} value={k}>
+                        {l}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                {menu(false)}
+              </div>
+            }
+          />
+          {action.error && <Alert tone="danger">{action.error}</Alert>}
+          {archived}
+          {consultation ? (
+            <ConsultationOverview
+              key={readKey}
               bid={b}
-              onSaved={(updated) => {
-                bid.setData(updated);
-                facts.reload(); // the opinion counts the days left
+              onSaved={bid.setData}
+              onRead={() => {
+                bid.reload(); // the card's facts and the price files read
+                quote.reload();
               }}
             />
-          </SourceViewer>
+          ) : (
+            <>
+              {b.progress?.dce_ready &&
+                // shown once there is an analysis to read them from
+                facts.data && (
+                  <KeyFacts tiles={overviewTiles(analysis, b, now)} />
+                )}
+              {deadlineNote}
+            </>
+          )}
+          <StepBar steps={steps} open={step} onSelect={show} />
+          {nextCard}
+          {!consultation && (
+            <Disclosure
+              id="marche-avant"
+              title="Qui a gagné avant ?"
+              summary="Le titulaire actuel, son montant et la fin de son contrat, d'après les données publiques."
+              open={before}
+              onToggle={() => setBefore(!before)}
+            >
+              {/* searched again when the analysis finds the buyer */}
+              <PastAwardsPanel key={b.buyer_name} of={`/bids/${b.id}`} />
+            </Disclosure>
+          )}
         </>
-      )}
-      <StepBar steps={steps} open={step} onSelect={show} />
-      <NextStepCard
-        bidId={b.id}
-        next={next}
-        openStep={step}
-        consultation={consultation}
-        reminders={reminders}
-        more={more}
-        lastStep={lastStep}
-        status={b.status}
-        busy={status.busy}
-        error={status.error}
-        onOpen={open}
-        onStatus={setStatus}
-      />
-      {!consultation && (
-        <Disclosure
-          id="marche-avant"
-          title="Qui a gagné avant ?"
-          summary="Le titulaire actuel, son montant et la fin de son contrat, d'après les données publiques."
-          open={before}
-          onToggle={() => setBefore(!before)}
-        >
-          {/* searched again when the analysis finds the buyer */}
-          <PastAwardsPanel key={b.buyer_name} of={`/bids/${b.id}`} />
-        </Disclosure>
       )}
       {/* Every step stays mounted (the background tracking keeps running) but hidden until
           it is clicked; prices, the quote and the export are mounted when shown. */}
@@ -359,10 +420,13 @@ function Dossier() {
               <MemoirSection
                 key={`memoir-${analysisKey}-${memoirKey}`}
                 bidId={id}
+                active={step === "memoire"}
                 toFill={
                   (b.progress?.to_fill ?? 0) + (b.progress?.to_confirm ?? 0)
                 }
                 onFill={() => open("remplir", TO_FILL)}
+                onExport={() => show("export")}
+                notify={setNotice}
                 onChanged={() => {
                   bid.reload();
                   pieces.reload();
@@ -395,6 +459,10 @@ function Dossier() {
           </>
         )}
       </div>
+      {/* what the memoir still asks is asked in the memoir */}
+      {working && step !== lastStep && !(step === "memoire" && filling) && (
+        <NextStepLine next={next} openStep={step} onOpen={open} />
+      )}
       <Notice notice={notice} onClose={hush} />
     </div>
   );

@@ -1,49 +1,38 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { Disclosure } from "@/components/blocks";
-import { PaidButton } from "@/components/paid-button";
-import { ChapterView } from "@/components/dossier/chapter";
-import { SourceLink, SourceViewer } from "@/components/dossier/source";
+import { CalmRow } from "@/components/dossier/calm-row";
+import { ChapterRow } from "@/components/dossier/chapter";
+import { ConformityRowCard } from "@/components/dossier/conformity";
 import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Empty,
-  Field,
-  Input,
-  Loading,
-  Select,
-} from "@/components/ui";
+  OUTLINE_SOURCE,
+  OutlineEditor,
+  ReferencesList,
+  referencesLine,
+} from "@/components/dossier/memoir-plan";
+import { SourceViewer } from "@/components/dossier/source";
+import { useQuestion } from "@/components/dialog";
+import type { Notify } from "@/components/notice";
+import { PaidButton } from "@/components/paid-button";
+import { type MenuItem, RowMenu } from "@/components/row-menu";
+import { Alert, Button, Loading } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatCents, formatDate } from "@/lib/format";
+import { useMe } from "@/lib/auth";
+import {
+  memoirLine,
+  nextToRead,
+  numbered,
+  pointedChapter,
+  pointsLeft,
+  stateOf,
+} from "@/lib/chapters";
+import { putDesk } from "@/lib/desk";
+import { formatDate } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { CONFORMITY_STATUS } from "@/lib/labels";
-import type {
-  Analysis,
-  Conformity,
-  ConformityItem,
-  Memoir,
-  MemoirVersion,
-} from "@/lib/types";
-
-const SOURCE_LABEL: Record<Memoir["outline_source"], string> = {
-  rc_imposed:
-    "Plan imposé par le règlement de la consultation (repris à l'identique)",
-  org_template:
-    "Plan de votre mémoire modèle, ordonné selon les critères de notation",
-  sector_default:
-    "Plan type du nettoyage (aucun plan imposé ni mémoire modèle)",
-};
-
-type Draft = {
-  id?: string;
-  title: string;
-  requirement_refs: string[];
-  word_budget: number;
-};
+import { assisted } from "@/lib/modules";
+import type { Analysis, Memoir, MemoirVersion, ToFillTable } from "@/lib/types";
 
 /** Chapters are drafted by background jobs, then the matrix: poll until both are done. */
 const working = (m: Memoir) =>
@@ -51,18 +40,32 @@ const working = (m: Memoir) =>
   m.conformity_status === "pending" ||
   m.sections.some((s) => s.comments.some((c) => c.status === "working"));
 
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n > 1 ? many : one}`;
+
+/**
+ * The step « Mémoire » (ADR-106): one line on what is left to see, then the chapters, closed.
+ * One opens at a time, and what the memoir asks is under the passage that asks it.
+ */
 export function MemoirSection({
   bidId,
+  active,
   toFill,
   onFill,
+  onExport,
   onChanged,
+  notify,
 }: {
   bidId: string;
+  /** The step is on the screen: the assistant beside follows it. */
+  active: boolean;
   /** What the step « À remplir » still asks (ADR-100). */
   toFill: number;
   onFill: () => void;
+  onExport: () => void;
   /** The drafting ended: the dossier's progress is read again. */
   onChanged: () => void;
+  notify: Notify;
 }) {
   const [selected, setSelected] = useState<string | null>(null); // null: the latest version
   const memoir = useApi<Memoir>(
@@ -72,15 +75,20 @@ export function MemoirSection({
   const versions = useApi<MemoirVersion[]>(`/bids/${bidId}/memoirs`);
   const analysis = useApi<Analysis>(`/bids/${bidId}/analysis`);
   const create = useAction();
+  const [ask, question] = useQuestion();
+  const [listed, setListed] = useState(false);
   // the drafting ends in the background: what it still asks is read again, once
   const drafting = memoir.data?.status === "generating";
   const wasDrafting = useRef(false);
-  const changed = useRef(onChanged);
+  const ended = useRef(() => {});
   useEffect(() => {
-    changed.current = onChanged;
+    ended.current = () => {
+      onChanged();
+      versions.reload();
+    };
   });
   useEffect(() => {
-    if (wasDrafting.current && !drafting) changed.current();
+    if (wasDrafting.current && !drafting) ended.current();
     wasDrafting.current = drafting;
   }, [drafting]);
 
@@ -90,791 +98,635 @@ export function MemoirSection({
   }
 
   async function prepare() {
-    const m = await create.run(() =>
-      api<Memoir>(`/bids/${bidId}/memoir`, { method: "POST" }),
-    );
-    if (m) {
-      setSelected(null);
-      memoir.setData(m);
-      versions.reload();
-    }
+    const m = await api<Memoir>(`/bids/${bidId}/memoir`, { method: "POST" });
+    setSelected(null);
+    memoir.setData(m);
+    versions.reload();
   }
 
-  const ready = analysis.data?.status === "ready";
-  const missing = toFill > 0 && (
-    <Alert tone="warning">
-      <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        {toFill === 1
-          ? "Une réponse est attendue"
-          : `${toFill} réponses sont attendues`}{" "}
-        dans l&apos;étape « À remplir ».
-        <Button variant="secondary" onClick={onFill}>
-          {memoir.data && memoir.data.status !== "draft"
-            ? "Répondre"
-            : "Répondre avant de rédiger"}
-        </Button>
-      </span>
-    </Alert>
-  );
   if (!memoir.data) {
+    if (memoir.loading) return <Loading />;
+    const ready = analysis.data?.status === "ready";
     return (
-      <div className="space-y-4">
-        {missing}
-        <Card title="Mémoire technique" color="brand">
-          {memoir.loading ? (
-            <Loading />
-          ) : (
-            <div className="space-y-3">
-              <p className="text-sm text-slate-600">
-                Le plan du mémoire est préparé à partir de l&apos;analyse : plan
-                imposé par le RC s&apos;il existe, sinon votre mémoire modèle,
-                sinon le plan type du secteur. Vous pourrez le modifier avant la
-                rédaction.
-              </p>
-              <Button onClick={prepare} busy={create.busy} disabled={!ready}>
-                Préparer le plan du mémoire
-              </Button>
-              {!ready && (
-                <p className="text-xs text-slate-500">
-                  Disponible quand l&apos;analyse du DCE est prête.
-                </p>
-              )}
-              {create.error && <Alert tone="danger">{create.error}</Alert>}
-            </div>
-          )}
-        </Card>
+      <div className="space-y-5">
+        <Head title="Mémoire technique" />
+        <Band
+          title="Tout commence par le plan"
+          text={
+            ready
+              ? "Pilao reprend celui que demande l'acheteur, sinon celui de votre mémoire modèle. Vous pourrez le changer."
+              : "Il se prépare quand l'analyse du DCE est prête."
+          }
+        >
+          <Button
+            variant="bright"
+            busy={create.busy}
+            disabled={!ready}
+            onClick={() => void create.run(prepare)}
+          >
+            Préparer le plan du mémoire
+          </Button>
+        </Band>
+        {create.error && <Alert tone="danger">{create.error}</Alert>}
       </div>
     );
   }
-  const latest = versions.data?.[0]?.id;
-  return (
-    <div className="space-y-4">
-      {memoir.data.id === latest || selected === null ? missing : null}
-      {(versions.data?.length ?? 0) > 1 && (
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Version du mémoire" htmlFor="memoir-version">
-            <Select
-              id="memoir-version"
-              value={memoir.data.id}
-              className="w-auto"
-              onChange={(e) =>
-                setSelected(e.target.value === latest ? null : e.target.value)
-              }
-            >
-              {versions.data?.map((v) => (
-                <option key={v.id} value={v.id}>
-                  Version {v.version} — {formatDate(v.created_at)}
-                  {v.drafted
-                    ? ` — ${v.drafted}/${v.chapters} chapitres rédigés`
-                    : " — plan"}
-                  {v.id === latest ? " (la plus récente)" : ""}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          {memoir.data.id !== latest && (
-            <p className="pb-2 text-sm text-amber-800">
-              Vous consultez une version antérieure du mémoire.
-            </p>
-          )}
-        </div>
+
+  const m = memoir.data;
+  const all = versions.data ?? [];
+  const latest = all[0]?.id;
+  // the memoir in use: the last one drafted, even when a new plan waits
+  const current = all.find((v) => v.drafted > 0)?.id ?? latest;
+  const old = selected !== null && selected !== current;
+  const show = (id: string) => {
+    setSelected(id === latest ? null : id);
+    setListed(false);
+  };
+  const others: MenuItem[] =
+    all.length > 1
+      ? [
+          {
+            label: "Anciennes versions",
+            icon: "history",
+            onSelect: () => setListed(true),
+          },
+        ]
+      : [];
+  const refs =
+    analysis.data?.requirements.map((r) => ({ ref: r.ref, text: r.text })) ??
+    [];
+  const above = (
+    <>
+      {listed && (
+        <Versions
+          versions={all}
+          shown={m.id}
+          current={current}
+          onShow={show}
+          onClose={() => setListed(false)}
+        />
       )}
-      <OutlineEditor
-        key={`${memoir.data.id}:${memoir.data.sections.map((s) => s.id).join(",")}`}
-        memoir={memoir.data}
-        allRefs={
-          analysis.data?.requirements.map((r) => ({
-            ref: r.ref,
-            text: r.text,
-          })) ?? []
-        }
-        onChange={update}
-        onRefresh={memoir.reload}
-        onNewVersion={prepare}
-        busyNewVersion={create.busy}
-      />
+      {old ? (
+        <Aside
+          text={`Version ${m.version}, du ${formatDate(m.created_at)}. Elle se lit, elle ne se change plus.`}
+          button="Revenir à la version en cours"
+          onClick={() => setSelected(null)}
+        />
+      ) : (
+        selected !== null && (
+          <Aside
+            text="Un nouveau plan est prêt."
+            button="Voir le nouveau plan"
+            onClick={() => setSelected(null)}
+          />
+        )
+      )}
+      {m.status === "draft" && current && current !== m.id && (
+        <Aside
+          text="Votre mémoire déjà rédigé est toujours là."
+          button="Le revoir"
+          onClick={() => show(current)}
+        />
+      )}
+    </>
+  );
+  return (
+    <>
+      {m.status === "draft" ? (
+        <Plan
+          key={`${m.id}:${m.sections.map((s) => s.id).join(",")}`}
+          memoir={m}
+          allRefs={refs}
+          toFill={toFill}
+          menu={others}
+          above={above}
+          onFill={onFill}
+          onChange={update}
+        />
+      ) : (
+        <Written
+          key={m.id}
+          bidId={bidId}
+          memoir={m}
+          allRefs={refs}
+          active={active}
+          readOnly={old}
+          menu={(more) => [
+            ...more,
+            ...others,
+            ...(old
+              ? []
+              : [
+                  {
+                    label: "Tout rédiger de nouveau",
+                    icon: "compose",
+                    onSelect: () =>
+                      ask({
+                        title: "Tout rédiger de nouveau ?",
+                        text: "Vous repartez du plan, que vous pouvez changer. Le mémoire d'aujourd'hui, avec vos corrections, reste dans les anciennes versions.",
+                        confirmLabel: "Repartir du plan",
+                        onConfirm: prepare,
+                      }),
+                  } satisfies MenuItem,
+                ]),
+          ]}
+          above={above}
+          onChange={update}
+          onRefresh={memoir.reload}
+          onExport={onExport}
+          notify={notify}
+        />
+      )}
+      {question}
+    </>
+  );
+}
+
+// ---------- pieces of the page -----------------------------------------------------------
+
+function Head({
+  title,
+  text,
+  menu = [],
+}: {
+  title: string;
+  text?: string;
+  menu?: MenuItem[];
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <h2 className="text-2xl leading-tight font-bold tracking-tight text-balance text-brand-navy @2xl/page:text-3xl">
+          {title}
+        </h2>
+        {text && <p className="mt-1 text-slate-600">{text}</p>}
+      </div>
+      {menu.length > 0 && (
+        <RowMenu label="Actions sur le mémoire" items={menu} />
+      )}
     </div>
   );
 }
 
-function OutlineEditor({
+/** The one thing to do now, said once. */
+function Band({
+  title,
+  text,
+  done = false,
+  children,
+}: {
+  title: string;
+  text?: string;
+  done?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      className={`flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl px-5 py-4 ${done ? "bg-brand-green text-brand-navy" : "bg-brand-navy text-white"}`}
+    >
+      <div className="min-w-0 flex-1 basis-56" aria-live="polite">
+        <p className="text-lg leading-snug font-semibold">{title}</p>
+        {text && (
+          <p
+            className={`mt-0.5 text-sm ${done ? "text-emerald-950" : "text-slate-200"}`}
+          >
+            {text}
+          </p>
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Aside({
+  text,
+  button,
+  onClick,
+}: {
+  text: string;
+  button: string;
+  onClick: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 rounded-2xl border border-slate-300 bg-white px-5 py-3 text-sm text-slate-800">
+      <p>{text}</p>
+      <Button variant="secondary" onClick={onClick}>
+        {button}
+      </Button>
+    </div>
+  );
+}
+
+function Versions({
+  versions,
+  shown,
+  current,
+  onShow,
+  onClose,
+}: {
+  versions: MemoirVersion[];
+  shown: string;
+  /** The version in use. */
+  current: string | undefined;
+  onShow: (id: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <section
+      aria-label="Anciennes versions du mémoire"
+      className="rounded-2xl border border-slate-300 bg-white px-5 py-4"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-semibold text-brand-navy">Anciennes versions</h3>
+        <Button variant="ghost" onClick={onClose}>
+          Fermer
+        </Button>
+      </div>
+      <ul className="mt-1 divide-y divide-slate-100 text-sm">
+        {versions.map((v) => (
+          <li
+            key={v.id}
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
+          >
+            <span>
+              Version {v.version}, du {formatDate(v.created_at)}
+              {v.drafted === 0
+                ? " : un plan"
+                : v.id === current
+                  ? " : en cours"
+                  : ""}
+            </span>
+            {v.id === shown ? (
+              <span className="text-slate-500">affichée</span>
+            ) : (
+              <Button variant="secondary" onClick={() => onShow(v.id)}>
+                Voir la version {v.version}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// ---------- before the drafting ----------------------------------------------------------
+
+function Plan({
   memoir,
   allRefs,
+  toFill,
+  menu,
+  above,
+  onFill,
   onChange,
-  onRefresh,
-  onNewVersion,
-  busyNewVersion,
 }: {
   memoir: Memoir;
   allRefs: { ref: string; text: string }[];
+  toFill: number;
+  menu: MenuItem[];
+  above: ReactNode;
+  onFill: () => void;
   onChange: (m: Memoir) => void;
-  onRefresh: () => void;
-  onNewVersion: () => void;
-  busyNewVersion: boolean;
 }) {
-  const [sections, setSections] = useState<Draft[]>(() =>
-    memoir.sections.map((s) => ({
-      id: s.id,
-      title: s.title,
-      requirement_refs: s.requirement_refs,
-      word_budget: s.word_budget,
-    })),
-  );
-  const [dirty, setDirty] = useState(false);
-  const save = useAction();
-  const refs = useAction();
+  const [editing, setEditing] = useState(false);
   const [refsOpen, setRefsOpen] = useState(false);
-  // kept here: the conformity block is re-mounted when the matrix is re-run
-  const [matrixOpen, setMatrixOpen] = useState(false);
-  const [matrixAutoOpened, setMatrixAutoOpened] = useState(false);
   const generate = useAction();
-  const editable = memoir.status === "draft";
-  const assigned = new Set(sections.flatMap((s) => s.requirement_refs));
-  const unassigned = allRefs.filter((r) => !assigned.has(r.ref));
-  const textOf = Object.fromEntries(allRefs.map((r) => [r.ref, r.text]));
-
-  function change(i: number, patch: Partial<Draft>) {
-    setDirty(true);
-    setSections((all) => all.map((s, j) => (j === i ? { ...s, ...patch } : s)));
-  }
-  function move(i: number, delta: number) {
-    setDirty(true);
-    setSections((all) => {
-      const next = [...all];
-      const [item] = next.splice(i, 1);
-      next.splice(i + delta, 0, item);
-      return next;
-    });
-  }
-
+  const words = memoir.sections.reduce((n, s) => n + s.word_budget, 0);
+  const pages = Math.max(1, Math.ceil(words / 500));
+  const size = `${plural(memoir.sections.length, "chapitre", "chapitres")}, environ ${plural(pages, "page", "pages")}${memoir.max_pages ? ` sur ${memoir.max_pages}` : ""}`;
   return (
-    <div className="space-y-6">
-      <Card
-        title={`Plan du mémoire — version ${memoir.version}`}
-        color="brand"
-        actions={
-          <div className="flex gap-2">
-            {editable && (
-              <Button
-                busy={save.busy}
-                disabled={!dirty}
-                onClick={async () => {
-                  const m = await save.run(() =>
-                    api<Memoir>(`/memoirs/${memoir.id}/outline`, {
-                      method: "PUT",
-                      json: { sections },
-                    }),
-                  );
-                  if (m) {
-                    setDirty(false);
-                    onChange(m);
-                  }
-                }}
-              >
-                Enregistrer le plan
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              busy={busyNewVersion}
-              onClick={onNewVersion}
-            >
-              Nouvelle version
-            </Button>
-          </div>
-        }
+    <div className="space-y-5">
+      <Head title="Le plan de votre mémoire" text={size} menu={menu} />
+      {above}
+      <Band
+        title="Pilao peut l'écrire maintenant"
+        text="Avec l'analyse, votre profil et vos chantiers. Ce qui manque vous sera demandé, jamais inventé."
       >
-        <p className="mb-1 text-sm text-slate-700">
-          {SOURCE_LABEL[memoir.outline_source]}.
-        </p>
-        <p className="mb-4 text-xs text-slate-500">
-          Environ {sections.reduce((n, s) => n + s.word_budget, 0)} mots (
-          {Math.ceil(sections.reduce((n, s) => n + s.word_budget, 0) / 500)}{" "}
-          pages)
-          {memoir.max_pages ? ` pour ${memoir.max_pages} pages maximum` : ""}.
-        </p>
-        {memoir.outline_source === "rc_imposed" && editable && (
-          <div className="mb-4">
-            <Alert tone="warning">
-              Plan imposé : en changer les titres ou l&apos;ordre peut vous
-              pénaliser.
-            </Alert>
-          </div>
-        )}
-        {unassigned.length > 0 && (
-          <div className="mb-4">
-            <Alert tone="warning">
-              Exigences rattachées à aucun chapitre :{" "}
-              {unassigned.map((r) => r.ref).join(", ")}.
-            </Alert>
-          </div>
-        )}
-        <ol className="space-y-3">
-          {sections.map((s, i) => (
-            <li
-              key={s.id ?? `new-${i}`}
-              className="rounded-md p-3 ring-1 ring-slate-200"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="w-6 text-sm font-semibold text-slate-500">
-                  {i + 1}.
-                </span>
-                <label htmlFor={`title-${i}`} className="sr-only">
-                  Titre du chapitre {i + 1}
-                </label>
-                <Input
-                  id={`title-${i}`}
-                  value={s.title}
-                  disabled={!editable}
-                  onChange={(e) => change(i, { title: e.target.value })}
-                  className="min-w-64 flex-1"
-                />
-                <label htmlFor={`words-${i}`} className="sr-only">
-                  Nombre de mots du chapitre {i + 1}
-                </label>
-                <Input
-                  id={`words-${i}`}
-                  type="number"
-                  min={50}
-                  step={50}
-                  value={s.word_budget}
-                  disabled={!editable}
-                  onChange={(e) =>
-                    change(i, { word_budget: Number(e.target.value) || 50 })
-                  }
-                  className="w-24"
-                />
-                <span className="text-xs text-slate-500">mots</span>
-                {editable && (
-                  <span className="flex gap-1">
-                    <Button
-                      variant="ghost"
-                      aria-label={`Monter le chapitre ${i + 1}`}
-                      disabled={i === 0}
-                      onClick={() => move(i, -1)}
-                    >
-                      ↑
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      aria-label={`Descendre le chapitre ${i + 1}`}
-                      disabled={i === sections.length - 1}
-                      onClick={() => move(i, 1)}
-                    >
-                      ↓
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      aria-label={`Supprimer le chapitre ${i + 1}`}
-                      disabled={sections.length === 1}
-                      onClick={() => {
-                        setDirty(true);
-                        setSections((all) => all.filter((_, j) => j !== i));
-                      }}
-                    >
-                      ✕
-                    </Button>
-                  </span>
-                )}
-              </div>
-              {memoir.sections.find((m) => m.id === s.id)?.criterion_ref && (
-                <p className="ml-8 mt-1 text-xs text-slate-500">
-                  Critère :{" "}
-                  {memoir.sections.find((m) => m.id === s.id)?.criterion_ref}
-                </p>
-              )}
-              <div className="ml-8 mt-2 flex flex-wrap items-center gap-1.5">
-                {s.requirement_refs.map((ref) => (
-                  <span
-                    key={ref}
-                    title={textOf[ref]}
-                    className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-700"
-                  >
-                    {ref}
-                    {editable && (
-                      <button
-                        type="button"
-                        aria-label={`Retirer ${ref}`}
-                        onClick={() =>
-                          change(i, {
-                            requirement_refs: s.requirement_refs.filter(
-                              (r) => r !== ref,
-                            ),
-                          })
-                        }
-                      >
-                        ×
-                      </button>
-                    )}
-                  </span>
-                ))}
-                {editable && allRefs.length > 0 && (
-                  <>
-                    <label htmlFor={`add-${i}`} className="sr-only">
-                      Ajouter une exigence au chapitre {i + 1}
-                    </label>
-                    <Select
-                      id={`add-${i}`}
-                      value=""
-                      className="w-auto py-1 text-xs"
-                      onChange={(e) =>
-                        e.target.value &&
-                        change(i, {
-                          requirement_refs: [
-                            ...s.requirement_refs,
-                            e.target.value,
-                          ],
-                        })
-                      }
-                    >
-                      <option value="">+ exigence</option>
-                      {allRefs
-                        .filter((r) => !s.requirement_refs.includes(r.ref))
-                        .map((r) => (
-                          <option key={r.ref} value={r.ref}>
-                            {r.ref} — {r.text.slice(0, 60)}
-                          </option>
-                        ))}
-                    </Select>
-                  </>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
-        {editable && (
-          <div className="mt-3">
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setDirty(true);
-                setSections((all) => [
-                  ...all,
-                  {
-                    title: "Nouveau chapitre",
-                    requirement_refs: [],
-                    word_budget: 300,
-                  },
-                ]);
-              }}
-            >
-              Ajouter un chapitre
-            </Button>
-          </div>
-        )}
-        {save.error && (
-          <div className="mt-3">
-            <Alert tone="danger">{save.error}</Alert>
-          </div>
-        )}
-      </Card>
-      <Disclosure
-        id="bloc-references"
-        title="Références citées dans le mémoire"
-        summary={
-          memoir.references.length === 0
-            ? "Aucune référence dans votre profil"
-            : `${memoir.references.filter((r) => r.selected).length} citée(s) sur ${memoir.references.length} proposée(s)`
-        }
-        open={refsOpen}
-        onToggle={() => setRefsOpen((o) => !o)}
-      >
-        {memoir.references.length === 0 ? (
-          <Empty>
-            Aucune référence dans votre profil : ajoutez vos chantiers dans
-            Profil pour les citer.
-          </Empty>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {memoir.references.map((r) => (
-              <li
-                key={r.id}
-                className="flex flex-wrap items-start gap-3 py-2 text-sm"
-              >
-                <input
-                  id={`ref-${r.id}`}
-                  type="checkbox"
-                  className="mt-1"
-                  checked={r.selected}
-                  disabled={!editable || refs.busy}
-                  onChange={async (e) => {
-                    const ids = memoir.references
-                      .filter((x) =>
-                        x.id === r.id ? e.target.checked : x.selected,
-                      )
-                      .map((x) => x.id);
-                    const m = await refs.run(() =>
-                      api<Memoir>(`/memoirs/${memoir.id}/references`, {
-                        method: "PUT",
-                        json: { reference_ids: ids },
-                      }),
-                    );
-                    if (m) onChange(m);
-                  }}
-                />
-                <label htmlFor={`ref-${r.id}`} className="flex-1">
-                  <span className="font-medium">{r.title}</span> —{" "}
-                  {r.client_name}
-                  {r.year && `, ${r.year}`}
-                  {r.amount_cents != null && `, ${formatCents(r.amount_cents)}`}
-                  <span className="mt-1 flex flex-wrap gap-1">
-                    {r.reasons.map((why) => (
-                      <Badge key={why} tone="info">
-                        {why}
-                      </Badge>
-                    ))}
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-        {refs.error && (
-          <div className="mt-3">
-            <Alert tone="danger">{refs.error}</Alert>
-          </div>
-        )}
-        <p className="mt-3 text-xs text-slate-500">
-          Seules vos propres références sont proposées : aucune n&apos;est
-          inventée.
-        </p>
-      </Disclosure>
-      {editable ? (
-        <Card title="Rédaction" color="brand">
-          <div className="space-y-3">
-            <p className="text-sm text-slate-600">
-              Chaque chapitre est rédigé à partir de ce plan, des exigences du
-              CCTP qui lui sont rattachées, de votre profil, des références
-              cochées et de votre base documentaire. Rien n&apos;est inventé :
-              ce qui manque est signalé « [À COMPLÉTER : …] ».
-            </p>
-            <PaidButton
-              action="memoir_generation"
-              label="Rédiger le mémoire"
-              busy={generate.busy}
-              disabled={dirty}
-              onClick={async () => {
-                const m = await generate.run(() =>
-                  api<Memoir>(`/memoirs/${memoir.id}/generate`, {
-                    method: "POST",
-                  }),
-                );
-                if (m) onChange(m);
-              }}
-            />
-            {dirty && (
-              <p className="text-xs text-amber-800">
-                Enregistrez d&apos;abord le plan.
-              </p>
-            )}
-            {generate.error && <Alert tone="danger">{generate.error}</Alert>}
-          </div>
-        </Card>
-      ) : (
-        <SourceViewer>
-          <Drafting memoir={memoir} textOf={textOf} onChange={onChange} />
-          <ConformityCard
-            key={`${memoir.id}:${memoir.status}:${memoir.conformity_status}`}
-            memoir={memoir}
-            onChange={onChange}
-            onRefresh={onRefresh}
-            open={matrixOpen}
-            setOpen={setMatrixOpen}
-            autoOpened={matrixAutoOpened}
-            setAutoOpened={setMatrixAutoOpened}
-          />
-        </SourceViewer>
+        <PaidButton
+          variant="bright"
+          action="memoir_generation"
+          label="Rédiger le mémoire"
+          busy={generate.busy}
+          disabled={editing}
+          onClick={async () => {
+            const m = await generate.run(() =>
+              api<Memoir>(`/memoirs/${memoir.id}/generate`, {
+                method: "POST",
+              }),
+            );
+            if (m) onChange(m);
+          }}
+        />
+      </Band>
+      {generate.error && <Alert tone="danger">{generate.error}</Alert>}
+      {toFill > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3 text-sm text-slate-900">
+          <p>
+            {toFill === 1
+              ? "Une réponse est attendue"
+              : `${toFill} réponses sont attendues`}
+            . Vous pouvez les donner avant, ou dans le texte après.
+          </p>
+          <Button variant="secondary" onClick={onFill}>
+            Répondre avant de rédiger
+          </Button>
+        </div>
       )}
+      <section className="rounded-2xl border border-slate-300 bg-white px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 basis-56 text-sm text-slate-600">
+            {OUTLINE_SOURCE[memoir.outline_source]}.
+          </p>
+          {!editing && (
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              Changer le plan
+            </Button>
+          )}
+        </div>
+        {editing ? (
+          <div className="mt-4">
+            <OutlineEditor
+              memoir={memoir}
+              allRefs={allRefs}
+              onSaved={onChange}
+              onCancel={() => setEditing(false)}
+            />
+          </div>
+        ) : (
+          <PlanList memoir={memoir} />
+        )}
+      </section>
+      <CalmRow
+        id="bloc-references"
+        title="Vos chantiers cités en exemple"
+        summary={referencesLine(memoir)}
+        open={refsOpen}
+        onToggle={() => setRefsOpen(!refsOpen)}
+      >
+        <ReferencesList memoir={memoir} editable onChange={onChange} />
+      </CalmRow>
     </div>
   );
 }
 
-function Drafting({
-  memoir,
-  textOf,
-  onChange,
-}: {
-  memoir: Memoir;
-  textOf: Record<string, string>;
-  onChange: (m: Memoir) => void;
-}) {
-  const total = memoir.sections.length;
-  const done = memoir.sections.filter(
-    (s) => s.status === "ready" || s.status === "error",
-  ).length;
+function PlanList({ memoir }: { memoir: Memoir }) {
   return (
-    <Card title="Mémoire rédigé" color="brand">
-      <div className="space-y-4">
-        <p className="text-sm text-slate-700" aria-live="polite">
-          {memoir.status === "generating"
-            ? `Rédaction en cours : ${done} chapitre${done > 1 ? "s" : ""} sur ${total}. La page se met à jour toute seule.`
-            : `${total} chapitre${total > 1 ? "s" : ""} rédigé${total > 1 ? "s" : ""}.`}
-          {memoir.estimated_pages != null &&
-            ` Environ ${memoir.drafted_words} mots, soit ${memoir.estimated_pages} page${memoir.estimated_pages > 1 ? "s" : ""}${memoir.max_pages ? ` pour ${memoir.max_pages} autorisée${memoir.max_pages > 1 ? "s" : ""}` : ""} (estimation).`}
-        </p>
-        {memoir.page_warning && (
-          <Alert tone="warning">{memoir.page_warning}</Alert>
-        )}
-        <Alert tone="info">
-          Brouillon à relire. Touchez un passage pour dire ce qu&apos;il faut
-          changer ou compléter : seul ce passage change. Vérifiez les chiffres
-          signalés et les engagements avant de déposer.
-        </Alert>
-        {memoir.sections.map((s) => (
-          <ChapterView
-            key={s.id}
-            section={s}
-            textOf={textOf}
-            onChange={onChange}
-          />
-        ))}
-      </div>
-    </Card>
+    <ol className="mt-2 divide-y divide-slate-100">
+      {memoir.sections.map((s, i) => {
+        const { mark, name } = numbered(s.title, i);
+        return (
+          <li key={s.id} className="flex items-baseline gap-3 py-2.5">
+            <span className="w-6 shrink-0 text-right text-sm font-semibold text-slate-500 tabular-nums">
+              {mark}
+            </span>
+            <span className="min-w-0 flex-1 font-medium text-brand-navy">
+              {name}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
-function ConformityCard({
+// ---------- the memoir written -----------------------------------------------------------
+
+function Written({
+  bidId,
   memoir,
+  allRefs,
+  active,
+  readOnly,
+  menu,
+  above,
   onChange,
   onRefresh,
-  open,
-  setOpen,
-  autoOpened,
-  setAutoOpened,
+  onExport,
+  notify,
 }: {
+  bidId: string;
   memoir: Memoir;
+  allRefs: { ref: string; text: string }[];
+  active: boolean;
+  readOnly: boolean;
+  menu: (more: MenuItem[]) => MenuItem[];
+  above: ReactNode;
   onChange: (m: Memoir) => void;
   onRefresh: () => void;
-  open: boolean;
-  setOpen: (update: (open: boolean) => boolean) => void;
-  autoOpened: boolean;
-  setAutoOpened: (value: boolean) => void;
+  onExport: () => void;
+  notify: Notify;
 }) {
-  const matrix = useApi<Conformity>(`/memoirs/${memoir.id}/conformity`);
-  const rerun = useAction();
-  const c = matrix.data;
-  const canRun =
-    memoir.status === "ready" || memoir.status === "exported"
-      ? memoir.conformity_status !== "pending"
-      : false;
-  const absent = c?.counts.missing ?? 0;
-  if (absent > 0 && !autoOpened) {
-    // an absent requirement must not stay hidden: open once, then the user decides
-    setAutoOpened(true);
-    setOpen(() => true);
-  }
-  const counts = c
-    ? (["missing", "partial", "covered"] as const).map((k) => ({
-        label: `${c.counts[k]} ${CONFORMITY_STATUS[k].label.toLowerCase()}${c.counts[k] > 1 ? "s" : ""}`,
-        tone: CONFORMITY_STATUS[k].tone,
-      }))
-    : [];
-  return (
-    <Disclosure
-      id="bloc-conformite"
-      title="Matrice de conformité"
-      summary={
-        memoir.conformity_status === "pending"
-          ? "Vérification en cours…"
-          : c && c.items.length > 0
-            ? "Chaque exigence du CCTP cherchée dans le mémoire"
-            : "Pas encore vérifiée"
-      }
-      badges={counts}
-      open={open}
-      onToggle={() => setOpen((o) => !o)}
-    >
-      <div className="mb-3 flex justify-end">
-        {canRun && (
-          <Button
-            variant="secondary"
-            busy={rerun.busy}
-            onClick={async () => {
-              const ok = await rerun.run(() =>
-                api<Conformity>(`/memoirs/${memoir.id}/conformity`, {
-                  method: "POST",
-                }),
-              );
-              if (ok) onRefresh();
-            }}
-          >
-            {memoir.conformity_status === "none"
-              ? "Lancer la vérification"
-              : "Relancer la vérification"}
-          </Button>
-        )}
-      </div>
-      <div className="space-y-3">
-        <p className="text-sm text-slate-600">
-          Chaque exigence du CCTP est cherchée dans le mémoire. « Couverte »
-          exige une citation exacte du mémoire : sinon l&apos;exigence reste
-          partielle.
-        </p>
-        {memoir.status === "generating" && (
-          <p className="text-sm text-slate-600">
-            La vérification démarre quand tous les chapitres sont rédigés.
-          </p>
-        )}
-        {memoir.conformity_status === "pending" && (
-          <p className="text-sm text-slate-600" aria-live="polite">
-            Vérification en cours…
-          </p>
-        )}
-        {memoir.conformity_status === "none" && memoir.status === "ready" && (
-          <p className="text-sm text-slate-600">
-            Un chapitre est en erreur : régénérez-le, ou lancez la vérification
-            sur le mémoire tel qu&apos;il est.
-          </p>
-        )}
-        {(rerun.error || matrix.error) && (
-          <Alert tone="danger">{rerun.error || matrix.error}</Alert>
-        )}
-        {c?.error && <Alert tone="warning">{c.error}</Alert>}
-        {memoir.conformity_status === "stale" && (
-          <Alert tone="warning">
-            Le mémoire a été modifié depuis la vérification : relancez-la pour
-            mettre la matrice à jour.
-          </Alert>
-        )}
-        {c && !["ready", "stale"].includes(c.status) && c.items.length > 0 && (
-          <p className="text-xs text-slate-500">
-            Résultats de la dernière vérification, avant les dernières
-            modifications du mémoire.
-          </p>
-        )}
-        {!c ? (
-          matrix.loading && <Loading />
-        ) : c.items.length === 0 ? (
-          memoir.conformity_status === "ready" && (
-            <Empty>Aucune exigence relevée dans le CCTP.</Empty>
-          )
-        ) : (
-          <>
-            <p className="flex flex-wrap gap-2">
-              {(["missing", "partial", "covered"] as const).map((k) => (
-                <Badge key={k} tone={CONFORMITY_STATUS[k].tone}>
-                  {c.counts[k]} {CONFORMITY_STATUS[k].label.toLowerCase()}
-                  {c.counts[k] > 1 ? "s" : ""}
-                </Badge>
-              ))}
-            </p>
-            <ul className="divide-y divide-slate-100">
-              {c.items.map((item) => (
-                <ConformityRow
-                  key={item.requirement_ref}
-                  item={item}
-                  memoir={memoir}
-                  onChange={onChange}
-                />
-              ))}
-            </ul>
-          </>
-        )}
-      </div>
-    </Disclosure>
+  const { me } = useMe();
+  const beside = assisted(me);
+  const { sections } = memoir;
+  const generating = memoir.status === "generating";
+  // the open chapter is in the address: the assistant, a link and « Retour » all speak it
+  const asked = useSearchParams().get("chapitre");
+  const open = sections.find((s) => s.id === asked) ?? null;
+  const [matrix, setMatrix] = useState(false);
+  const [plan, setPlan] = useState(false);
+  const table = useApi<ToFillTable>(
+    generating || readOnly ? null : `/bids/${bidId}/to-fill`,
   );
-}
+  const box = useRef<HTMLDivElement>(null);
 
-function ConformityRow({
-  item,
-  memoir,
-  onChange,
-}: {
-  item: ConformityItem;
-  memoir: Memoir;
-  onChange: (m: Memoir) => void;
-}) {
-  const [target, setTarget] = useState(
-    item.target_section_id ?? memoir.sections[0]?.id ?? "",
+  // --- one chapter at a time, brought into view
+  const [target, setTarget] = useState({ n: 0, point: false });
+  const openId = active ? (open?.id ?? null) : null;
+  useEffect(() => {
+    const row = openId && document.getElementById(`chapter-${openId}`);
+    if (!row) return;
+    const point = target.point ? row.querySelector("[data-point]") : null;
+    if (point) point.scrollIntoView({ block: "center" });
+    else row.scrollIntoView({ block: "start" });
+  }, [openId, target]);
+  function goTo(id: string | null, point = false) {
+    if (id) setMatrix(false);
+    setTarget((t) => ({ n: t.n + 1, point })); // again, when it is open already
+    window.history.replaceState(
+      null,
+      "",
+      `/dossiers/${bidId}?onglet=memoire${id ? `&chapitre=${id}` : ""}`,
+    );
+  }
+
+  // --- what the assistant beside sees
+  const title = open?.title;
+  useEffect(() => {
+    if (!active || generating || readOnly) return;
+    putDesk({
+      bid: bidId,
+      step: "memoire",
+      chapter: openId && title ? { id: openId, title } : null,
+    });
+  }, [active, generating, readOnly, bidId, openId, title]);
+
+  const states = sections.map(stateOf);
+  const left = pointsLeft(sections);
+  const failed = states.filter((s) => s === "failed").length;
+  const unread = states.filter((s) => s !== "read").length;
+  const written = states.filter((s) => s !== "writing").length;
+  const pointed = pointedChapter(sections);
+
+  function read(m: Memoir) {
+    onChange(m);
+    const next = open && nextToRead(m.sections, open.id);
+    if (next) return goTo(next.id);
+    goTo(null);
+    box.current?.scrollIntoView({ block: "start" });
+    if (!pointsLeft(m.sections)) notify({ text: "Tout est relu." });
+  }
+
+  const band = readOnly ? null : generating ? (
+    <Band
+      title={`Pilao rédige votre mémoire : ${plural(written, "chapitre", "chapitres")} sur ${sections.length}`}
+      text="Vous pouvez quitter la page : le travail continue."
+    >
+      <div
+        aria-hidden
+        className="h-1.5 w-full overflow-hidden rounded-full bg-white/20"
+      >
+        <div
+          className="h-full rounded-full bg-brand-green motion-safe:transition-[width]"
+          style={{
+            width: `${(100 * written) / Math.max(sections.length, 1)}%`,
+          }}
+        />
+      </div>
+    </Band>
+  ) : pointed ? (
+    <Band
+      title={
+        left
+          ? `${plural(left, "point", "points")} à voir avec vous`
+          : `${plural(failed, "chapitre", "chapitres")} à refaire`
+      }
+      text={
+        left
+          ? "Le reste est écrit. Vous pouvez tout relire, ou seulement ces points."
+          : "La rédaction n'a pas abouti. Le reste est écrit."
+      }
+    >
+      <Button variant="bright" onClick={() => goTo(pointed.id, true)}>
+        {left > 1 ? "Voir le premier" : left ? "Voir ce point" : "Le voir"}
+      </Button>
+    </Band>
+  ) : (
+    <Band
+      done
+      title="Votre mémoire est prêt"
+      text={
+        unread
+          ? `Il vous reste ${plural(unread, "chapitre", "chapitres")} à relire.`
+          : "Vous avez tout relu."
+      }
+    >
+      <Button onClick={onExport}>Télécharger</Button>
+    </Band>
   );
-  const complete = useAction();
-  const status = CONFORMITY_STATUS[item.status];
-  const chapter = memoir.sections.find((s) => s.id === target);
-  const chapterBusy =
-    chapter?.status === "pending" || chapter?.status === "generating";
   return (
-    <li className="space-y-1.5 py-3 text-sm">
-      <p>
-        <Badge tone={status.tone}>{status.label}</Badge>{" "}
-        <span className="font-mono text-xs text-slate-600">
-          {item.requirement_ref}
-        </span>{" "}
-        {item.requirement_text}
-        <SourceLink source={item.source} />
-      </p>
-      {item.excerpt && (
-        <blockquote className="border-l-2 border-slate-300 pl-3 text-slate-700">
-          « {item.excerpt} »
-          {item.section_id && (
-            <>
-              {" — "}
-              <a
-                href={`#chapter-${item.section_id}`}
-                className="text-brand-navy underline"
-              >
-                {item.section_title}
-              </a>
-            </>
-          )}
-        </blockquote>
-      )}
-      {item.comment && <p className="text-slate-600">{item.comment}</p>}
-      {item.method === "declared" && (
-        <p className="text-xs text-slate-500">
-          Statut déclaré par le chapitre, non vérifié par une citation.
-        </p>
-      )}
-      {item.status !== "covered" && (
-        <div className="flex flex-wrap items-center gap-2">
-          {!item.target_section_id && (
-            <>
-              <label
-                htmlFor={`target-${item.requirement_ref}`}
-                className="sr-only"
-              >
-                Chapitre où traiter {item.requirement_ref}
-              </label>
-              <Select
-                id={`target-${item.requirement_ref}`}
-                value={target}
-                className="w-auto py-1 text-xs"
-                onChange={(e) => setTarget(e.target.value)}
-              >
-                {memoir.sections.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title}
-                  </option>
-                ))}
-              </Select>
-            </>
-          )}
-          <PaidButton
-            action="chapter_regeneration"
-            label={`Compléter ce point${item.target_section_id && chapter ? ` (${chapter.title})` : ""}`}
-            free={memoir.sections.find((s) => s.id === target)?.relaunch_free}
-            variant="secondary"
-            busy={complete.busy}
-            disabled={!target || chapterBusy}
-            onClick={async () => {
-              const m = await complete.run(() =>
-                api<Memoir>(`/memoir-sections/${target}/regenerate`, {
-                  method: "POST",
-                  json: {
-                    instruction:
-                      `Traitez explicitement et concrètement l'exigence ${item.requirement_ref} du CCTP : « ${item.requirement_text} ».` +
-                      (item.comment
-                        ? ` Constat de la vérification : ${item.comment}`
-                        : ""),
-                    add_requirement_refs: [item.requirement_ref],
+    <SourceViewer>
+      <div ref={box} className="scroll-mt-20 space-y-5">
+        <Head
+          title="Mémoire technique"
+          text={generating ? undefined : memoirLine(memoir)}
+          menu={
+            generating
+              ? []
+              : menu([
+                  {
+                    label: "Exigences du CCTP",
+                    icon: "check",
+                    onSelect: () => {
+                      goTo(null);
+                      setMatrix(true);
+                      requestAnimationFrame(() =>
+                        document
+                          .getElementById("bloc-conformite")
+                          ?.scrollIntoView({ block: "start" }),
+                      );
+                    },
                   },
-                }),
-              );
-              if (m) onChange(m);
-            }}
-          />
-          {complete.error && <Alert tone="danger">{complete.error}</Alert>}
+                  {
+                    label: "Voir le plan et vos chantiers",
+                    icon: "documents",
+                    onSelect: () => setPlan(true),
+                  },
+                ])
+          }
+        />
+        {above}
+        {plan && (
+          <section
+            aria-label="Le plan du mémoire"
+            className="rounded-2xl border border-slate-300 bg-white px-5 py-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <p className="pt-2 text-sm text-slate-600">
+                {OUTLINE_SOURCE[memoir.outline_source]}.
+              </p>
+              <Button variant="ghost" onClick={() => setPlan(false)}>
+                Fermer
+              </Button>
+            </div>
+            <PlanList memoir={memoir} />
+            <h3 className="mt-4 font-semibold text-brand-navy">
+              Vos chantiers cités en exemple
+            </h3>
+            <ReferencesList
+              memoir={memoir}
+              editable={false}
+              onChange={onChange}
+            />
+          </section>
+        )}
+        {band}
+        {!generating && memoir.page_warning && (
+          <Alert tone="warning">{memoir.page_warning}</Alert>
+        )}
+        <div className="space-y-2">
+          {sections.map((s, i) => (
+            <ChapterRow
+              key={s.id}
+              bidId={bidId}
+              section={s}
+              index={i}
+              sections={sections}
+              table={table.data}
+              textOf={Object.fromEntries(allRefs.map((r) => [r.ref, r.text]))}
+              assisted={beside}
+              readOnly={readOnly}
+              open={open?.id === s.id}
+              last={nextToRead(sections, s.id) === null}
+              onToggle={() => goTo(open?.id === s.id ? null : s.id)}
+              onRead={read}
+              onChange={onChange}
+              notify={notify}
+            />
+          ))}
         </div>
-      )}
-    </li>
+        {!generating && (
+          <ConformityRowCard
+            memoir={memoir}
+            readOnly={readOnly}
+            open={matrix}
+            onToggle={() => {
+              if (!matrix && open) goTo(null);
+              setMatrix(!matrix);
+            }}
+            onChange={onChange}
+            onRefresh={onRefresh}
+            onChapter={(id) => goTo(id)}
+          />
+        )}
+        {!generating && (
+          <p className="text-sm text-slate-500">
+            C&apos;est un brouillon : relisez-le avant de l&apos;envoyer.
+          </p>
+        )}
+      </div>
+    </SourceViewer>
   );
 }

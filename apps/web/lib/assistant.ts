@@ -5,6 +5,7 @@
  */
 import type { IconName } from "@/components/icon";
 import { agentMessage } from "@/lib/crm-execution";
+import type { Desk } from "@/lib/desk";
 import { clientMessage } from "@/lib/quote-page";
 
 export type AssistantCard = {
@@ -23,6 +24,7 @@ export type Turn = {
   cards: AssistantCard[];
   follow?: boolean; // the end of a work, told by itself: the answer to no question
   open?: string | null; // of a follow-up: the screen to look at
+  about?: string | null; // of a question: the passage it speaks of (ADR-106)
 };
 
 export type AssistantAnswer = {
@@ -117,6 +119,37 @@ const DOSSIER_IDEAS: Idea[] = [
   ),
 ];
 
+/** Beside the memoir or the analysis (ADR-106): what can be said of what is open, or of the
+ * passage just touched. Without a detail: they are said in one touch, like words. */
+export function deskIdeas({ step, chapter, about }: Desk): Idea[] {
+  const say = (label: string, text = label) => idea(label, "", text);
+  if (step === "analyse")
+    return about
+      ? [
+          say("Explique-moi"),
+          say("Ce n'est pas juste", "Ce n'est pas juste : "),
+        ]
+      : [say("Quels sont les risques ?"), say("On y va ou pas ?")];
+  if (about)
+    return [
+      say("Dis-le plus simplement"),
+      say("Raccourcis", "Raccourcis ce passage"),
+      say("Enlève ce passage"),
+    ];
+  return chapter
+    ? [
+        say("Ajoute…", "Ajoute dans ce chapitre : "),
+        say("Raccourcis ce chapitre"),
+      ]
+    : [
+        say("Qu'est-ce qu'il reste à faire ?"),
+        say(
+          "Ajoute la fiche de notre machine",
+          "Ajoute la fiche de notre machine : ",
+        ),
+      ];
+}
+
 /** Four things this account can really ask, by its modules, its right to see the prices and
  * the page it is on. */
 export function ideas(
@@ -199,6 +232,11 @@ export function ideas(
 /** The last thing said by one or the other: what Pilao tells by itself comes beside. */
 export function lastSaid(turns: Turn[]): Turn | undefined {
   return turns.findLast((t) => !t.follow);
+}
+
+/** Its last words, for the bar at the foot of a small screen. */
+export function lastAnswer(turns: Turn[]): string | null {
+  return turns.findLast((t) => t.kind === "assistant")?.text ?? null;
 }
 
 export function answersIn(turns: Turn[]): number {

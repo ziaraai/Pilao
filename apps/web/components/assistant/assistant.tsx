@@ -5,6 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { DayBrief, Ringing, useReminders } from "@/components/assistant/brief";
+import {
+  About,
+  beside,
+  DeskBar,
+  Hints,
+  isShutOnDesk,
+  shutOnDesk,
+  useBeside,
+} from "@/components/assistant/desk";
 import { JoinButton, JoinedFiles } from "@/components/assistant/joined";
 import { Kept } from "@/components/assistant/kept";
 import {
@@ -22,21 +31,21 @@ import { useVoice } from "@/components/assistant/use-voice";
 import { Icon } from "@/components/icon";
 import {
   awaitedFile,
+  deskIdeas,
   ideas,
   inApp,
   lastSaid,
   type AssistantAnswer,
   type AssistantCard,
+  type Idea,
   type Turn,
 } from "@/lib/assistant";
 import { questionWith } from "@/lib/assistant-files";
 import { useMe } from "@/lib/auth";
 import { credits as creditsText } from "@/lib/credits";
+import { deskNow, dropAbout, onAskChange, pageSaid, useDesk } from "@/lib/desk";
 import type { LiveState } from "@/lib/live";
 import { announceWritten, onAsked } from "@/lib/written";
-
-/** Room for the page and the conversation side by side (Tailwind's `xl`). */
-const beside = () => window.matchMedia("(min-width: 1280px)").matches;
 
 /** What opens the assistant never lies over the page (ADR-104): in the top bar on a phone, in
  * the page's right margin (2rem) on a computer, a bubble once the margin has room for it. */
@@ -82,15 +91,22 @@ export function Assistant({
   // what is kept (reminders, memory, earlier conversations) shows in place of the conversation
   const [kept, setKept] = useState<{ current: string | null } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const barField = useRef<HTMLTextAreaElement>(null); // of the bar at the foot of the page
   const bubble = useRef<HTMLButtonElement>(null);
   const top = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLElement>(null);
   const now = useRef({ open, pathname });
   const askedFrom = useRef(pathname); // the screen of the last question said in real time
   const left = useRef(pathname); // the screen the last answer left the person on
+  // the memoir or the analysis is open (ADR-106): it is spoken of without being named
+  const desk = useDesk();
+  const roomy = useBeside();
+  const bar = desk !== null && !open && !roomy;
+  const spoke = useRef(false); // something was said since it opened by itself
   const voice = useVoice(say, {
-    open,
-    page: pathname,
+    open: open || bar,
+    page: pageSaid(pathname, desk),
+    about: desk?.about ?? null,
     conversation: talk.conversation,
     join: talk.join,
     heard(text) {
@@ -117,7 +133,44 @@ export function Assistant({
     return () => void stay();
   }, [talking]);
 
+  // beside the memoir or the analysis it is there from the start, and leaves with them when
+  // nothing was said to it; closed once by the person, it waits to be opened
+  const onDesk = desk !== null;
+  const deskMoves = useRef({ come: () => {}, leave: () => {} });
+  useEffect(() => {
+    deskMoves.current = {
+      come() {
+        spoke.current = false;
+        if (!open && beside() && !isShutOnDesk()) setOpen(true);
+      },
+      leave() {
+        if (open && !spoke.current && !draft && files.joined.length === 0) {
+          setOpen(false);
+          onWide(false);
+        }
+      },
+    };
+  });
+  useEffect(() => {
+    if (!onDesk) return;
+    deskMoves.current.come();
+    return () => deskMoves.current.leave();
+  }, [onDesk]);
+
+  /** « Changer », under a passage: the hand goes to the field, the passage above it. */
+  const change = useRef(() => {});
+  useEffect(() => {
+    change.current = () => {
+      spoke.current = true;
+      if (!open && beside()) return show();
+      (open ? field : barField).current?.focus();
+    };
+  });
+  useEffect(() => onAskChange(() => change.current()), []);
+
   function show() {
+    spoke.current = true;
+    shutOnDesk(false);
     setNote(null);
     setKept(null);
     setOpen(true);
@@ -129,6 +182,7 @@ export function Assistant({
     voice.cancel();
     voice.stopReading();
     left.current = ""; // closed on purpose: no page opens by itself any more
+    if (desk) shutOnDesk(true);
     setOpen(false);
     onWide(false);
     requestAnimationFrame(() => {
@@ -155,7 +209,10 @@ export function Assistant({
   ) {
     left.current = from;
     if (!answer) return;
-    if (answer.changed) announceWritten(); // the page beside shows it at once
+    if (answer.changed) {
+      announceWritten(); // the page beside shows it at once
+      dropAbout(); // the passage is no longer the one that was touched
+    }
     // closed while it was looking: nothing moves under the person
     if (!now.current.open) setNote(answer.text);
     if (!now.current.open && !live) return;
@@ -184,8 +241,20 @@ export function Assistant({
     const joined = await files.deposit();
     if (joined === null) return; // the bar says why, nothing written is lost
     setDraft("");
+    spoke.current = true;
     const question = questionWith(text, joined.length);
-    act(await talk.ask(question, pathname, false, joined), pathname);
+    const on = deskNow();
+    act(
+      await talk.ask(
+        question,
+        pageSaid(pathname, on),
+        false,
+        joined,
+        on?.about ?? null,
+      ),
+      pathname,
+      bar, // the page follows the answers read at its foot
+    );
     if (joined.length > 0) refresh(); // a quote read is paid
   }
 
@@ -199,7 +268,15 @@ export function Assistant({
   });
   useEffect(() => onAsked((question) => asked.current(question)), []);
 
+  function pick(idea: Idea) {
+    voice.cancel();
+    if (idea.sent) return void send(idea.text);
+    setDraft(idea.text);
+    (open ? field : barField).current?.focus();
+  }
+
   function listen() {
+    if (bar) return voice.start(files.joined.length > 0); // the page stays in sight
     show();
     voice.start(files.joined.length > 0);
     requestAnimationFrame(() => box.current?.focus()); // « Échap » ends the conversation
@@ -214,7 +291,15 @@ export function Assistant({
       return null;
     }
     setDraft("");
-    const answer = await talk.ask(`${draft} ${text}`, from, true, joined);
+    spoke.current = true;
+    const on = deskNow();
+    const answer = await talk.ask(
+      `${draft} ${text}`,
+      pageSaid(from, on),
+      true,
+      joined,
+      on?.about ?? null,
+    );
     act(answer, from, live());
     if (joined.length > 0) refresh();
     if (!answer && live() && !now.current.open) show(); // the window says why
@@ -223,6 +308,7 @@ export function Assistant({
 
   /** The same, in real time: Pilao has written its answer down, and is about to say it. */
   function answered({ entries, answer, problem, pending }: LiveState) {
+    spoke.current = true;
     talk.written(entries, problem, pending);
     const said = entries.findLast((entry) => entry.id === answer?.id);
     if (answer && said)
@@ -237,7 +323,7 @@ export function Assistant({
 
   function take(added: File[]) {
     files.add(added);
-    field.current?.focus();
+    (open ? field : barField).current?.focus();
   }
 
   const waiting = reminders.due.length > 0; // a reminder whose time has come
@@ -267,8 +353,79 @@ export function Assistant({
       onRemove={files.remove}
     />
   );
+  const about = desk?.about && <About text={desk.about} onDrop={dropAbout} />;
+  const hints = desk && !busy && !loading && !draft && (
+    <Hints ideas={deskIdeas(desk)} onPick={pick} />
+  );
+  const composer = (into: typeof field, onListen: (() => void) | null) => (
+    <Composer
+      value={draft}
+      onChange={setDraft}
+      onSend={() => void send(draft)}
+      onListen={canTell ? onListen : null}
+      busy={busy || loading || files.sending}
+      field={into}
+      placeholder={
+        desk?.step === "memoire" ? "Dites ce qu'il faut changer" : undefined
+      }
+      join={
+        canJoin && (
+          <JoinButton
+            onFiles={take}
+            disabled={busy || loading || files.sending}
+          />
+        )
+      }
+      joined={joined}
+      count={count}
+    />
+  );
+  const problem = voice.problem ?? failed;
   return (
     <>
+      {bar && (
+        <DeskBar>
+          {busy || (voice.live && voice.phase === "thinking") ? (
+            <div className="px-2 pb-2">
+              <Thinking doing={doing} />
+            </div>
+          ) : (
+            (note || problem || started) && (
+              <div className="flex items-start gap-2 pb-2 pl-2">
+                <p
+                  role="status"
+                  className={`line-clamp-3 min-w-0 flex-1 text-[15px] ${problem ? "text-red-800" : "text-slate-900"}`}
+                >
+                  {problem ?? note}
+                </p>
+                <button
+                  type="button"
+                  onClick={show}
+                  className="min-h-9 shrink-0 text-sm font-semibold text-brand-navy underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-navy"
+                >
+                  Voir la conversation
+                </button>
+              </div>
+            )
+          )}
+          {about}
+          {desk.about && hints}
+          {voice.phase !== "off" ? (
+            <Talking
+              phase={voice.phase}
+              doing={doing}
+              seconds={voice.seconds}
+              wave={voice.wave}
+              onEnd={voice.cancel}
+              onSend={voice.live ? null : voice.send}
+              onInterrupt={voice.interrupt}
+              joined={joined}
+            />
+          ) : (
+            composer(barField, listen)
+          )}
+        </DeskBar>
+      )}
       {!open &&
         topBar &&
         createPortal(
@@ -286,8 +443,8 @@ export function Assistant({
           topBar,
         )}
       {!open && (
-        <div className="fixed right-0 bottom-4 z-30 flex flex-col items-end gap-2 sm:bottom-5 print:hidden">
-          {note && (
+        <div className="fixed right-0 bottom-[calc(var(--desk-bar,0px)+1rem)] z-30 flex flex-col items-end gap-2 sm:bottom-[calc(var(--desk-bar,0px)+1.25rem)] print:hidden">
+          {note && !bar && (
             <div className="mr-4 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
               <div className="flex items-start gap-1 pl-2.5">
                 <button
@@ -368,7 +525,7 @@ export function Assistant({
             type="button"
             aria-label={label}
             onClick={show}
-            className={IN_MARGIN}
+            className={`${IN_MARGIN} ${bar ? "lg:hidden" : ""}`}
           >
             <Icon
               name="assistant"
@@ -503,7 +660,14 @@ export function Assistant({
                 aria-label="Conversation"
                 className="@container mx-auto flex min-h-full w-full max-w-3xl shrink-0 flex-col gap-5 px-5 pt-3 pb-6"
               >
-                {!started && !loading && !failed && (
+                {!started && !loading && !failed && desk && (
+                  <p className="text-[15px] leading-relaxed text-slate-900">
+                    {desk.step === "memoire"
+                      ? "Votre mémoire est écrit. Dites-moi ce qu'il faut changer : je le fais dans le texte, devant vous."
+                      : "J'ai lu tout le DCE. Posez-moi vos questions, ou dites-moi ce qui n'est pas juste."}
+                  </p>
+                )}
+                {!started && !loading && !failed && !desk && (
                   <Welcome
                     brief={
                       open && (
@@ -514,15 +678,7 @@ export function Assistant({
                       )
                     }
                     ideas={ideas(modules, seesPrices, pathname)}
-                    onPick={(idea) => {
-                      voice.cancel();
-                      if (idea.sent) {
-                        void send(idea.text);
-                        return;
-                      }
-                      setDraft(idea.text);
-                      field.current?.focus();
-                    }}
+                    onPick={pick}
                   />
                 )}
                 {turns.map((turn, i) => (
@@ -550,7 +706,11 @@ export function Assistant({
                     message={failed}
                     onRetry={
                       lastSaid(turns)?.kind === "user" && !voice.live
-                        ? async () => act(await talk.retry(pathname), pathname)
+                        ? async () =>
+                            act(
+                              await talk.retry(pageSaid(pathname, desk)),
+                              pathname,
+                            )
                         : null
                     }
                   />
@@ -563,25 +723,10 @@ export function Assistant({
                   <Failed message={voice.problem} onRetry={voice.retry} />
                 </div>
               )}
+              {about}
+              {voice.phase === "off" && hints}
               {voice.phase === "off" ? (
-                <Composer
-                  value={draft}
-                  onChange={setDraft}
-                  onSend={() => void send(draft)}
-                  onListen={canTell ? listen : null}
-                  busy={busy || loading || files.sending}
-                  field={field}
-                  join={
-                    canJoin && (
-                      <JoinButton
-                        onFiles={take}
-                        disabled={busy || loading || files.sending}
-                      />
-                    )
-                  }
-                  joined={joined}
-                  count={count}
-                />
+                composer(field, listen)
               ) : (
                 <Talking
                   phase={voice.phase}
