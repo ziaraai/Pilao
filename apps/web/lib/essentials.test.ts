@@ -117,6 +117,15 @@ describe("the opinion, in a sentence", () => {
     });
   });
 
+  it("keeps to what fits when the answer is yes", () => {
+    expect(
+      opinion("go", [
+        { label: "Pièces", status: "warning", detail: "Kbis à renouveler." },
+        { label: "Métier", status: "ok", detail: "Correspond." },
+      ])?.reason,
+    ).toBe("Correspond.");
+  });
+
   it("says first what blocks, then what worries", () => {
     const factors = [
       { label: "Métier", status: "ok", detail: "Correspond." },

@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
+import { CalmRow } from "@/components/dossier/calm-row";
 import { SourceLink } from "@/components/dossier/source";
 import { Icon } from "@/components/icon";
 import { PaidButton } from "@/components/paid-button";
@@ -10,6 +11,7 @@ import { Alert, Badge, Button, Spinner, Textarea } from "@/components/ui";
 import {
   commentsAt,
   commentsElsewhere,
+  commentsLine,
   followUp,
   lotSentence,
   outcome,
@@ -233,6 +235,7 @@ export function AnalysisComments({
   onRun,
   busy,
   error,
+  row,
 }: {
   analysis: Analysis;
   /** The points on the screen: their comments are already under them. */
@@ -241,6 +244,8 @@ export function AnalysisComments({
   onRun: (comment?: string) => Promise<boolean>;
   busy: boolean;
   error: string | null;
+  /** In the calm page (ADR-106): a closed line, as the others. */
+  row?: { open: boolean; onToggle: () => void };
 }) {
   const ctx = useContext(CommentsContext);
   const [open, setOpen] = useState(false);
@@ -255,18 +260,22 @@ export function AnalysisComments({
   const after = followUp(ctx.comments);
   const again = relaunch(ctx.comments);
   const lots = analysis.data?.key_info.lots ?? [];
-  return (
-    <section
-      aria-label="Vos commentaires"
-      className="space-y-3 rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200"
-    >
-      <p className="text-slate-700">
-        <span className="font-semibold text-brand-navy">
-          L&apos;analyse se trompe ?
-        </span>{" "}
-        Écrivez un commentaire à côté du point : l&apos;IA le relit et le
-        corrige.
-      </p>
+  const inside = (
+    <>
+      {row ? (
+        <p className="text-slate-700">
+          Touchez la ligne qui n&apos;est pas juste et dites pourquoi. Ici, ce
+          qui vaut pour toute l&apos;analyse.
+        </p>
+      ) : (
+        <p className="text-slate-700">
+          <span className="font-semibold text-brand-navy">
+            L&apos;analyse se trompe ?
+          </span>{" "}
+          Écrivez un commentaire à côté du point : l&apos;IA le relit et le
+          corrige.
+        </p>
+      )}
       {after && <Alert tone={after.tone}>{after.text}</Alert>}
       {again && (
         <Alert tone="info">
@@ -294,7 +303,7 @@ export function AnalysisComments({
           que votre correction touche.
         </Alert>
       )}
-      <div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3 [&>div]:basis-full">
         <Button
           variant="secondary"
           aria-expanded={open}
@@ -384,13 +393,35 @@ export function AnalysisComments({
       {apart.length > 0 && (
         <div className="space-y-2">
           <p className="font-semibold text-slate-700">
-            Vos autres commentaires
+            {row ? "Vos commentaires" : "Vos autres commentaires"}
           </p>
           {apart.map((c) => (
             <CommentCard key={c.id} comment={c} named />
           ))}
         </div>
       )}
+    </>
+  );
+  if (row) {
+    const line = commentsLine(ctx.comments);
+    return (
+      <CalmRow
+        id="essentiel-commentaires"
+        title="L'analyse se trompe ?"
+        summary={line.summary}
+        tag={line.tag && { label: line.tag.text, tone: line.tag.tone }}
+        {...row}
+      >
+        <div className="space-y-3 text-sm">{inside}</div>
+      </CalmRow>
+    );
+  }
+  return (
+    <section
+      aria-label="Vos commentaires"
+      className="space-y-3 rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200"
+    >
+      {inside}
     </section>
   );
 }

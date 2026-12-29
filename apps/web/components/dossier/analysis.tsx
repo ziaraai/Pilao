@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { DataTable, Disclosure, LevelBadge } from "@/components/blocks";
 import {
@@ -8,6 +9,7 @@ import {
   CommentsProvider,
   PointComment,
 } from "@/components/dossier/analysis-comments";
+import { Essentials, ROW_ID } from "@/components/dossier/essentials";
 import { SourceLink, SourceViewer } from "@/components/dossier/source";
 import { PaidButton } from "@/components/paid-button";
 import {
@@ -19,12 +21,14 @@ import {
   Loading,
   tableRow,
 } from "@/components/ui";
-import { pointKey } from "@/lib/analysis-comments";
+import { commentsAt, pointKey } from "@/lib/analysis-comments";
 import { api } from "@/lib/api";
+import { leaveDesk, putDesk } from "@/lib/desk";
 import { type BlockId, blockSummaries, shortTitle } from "@/lib/dossier";
+import { essentials, type EssentialId } from "@/lib/essentials";
 import { formatCents, formatDateTime } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { analysisNotes, type Note } from "@/lib/notes";
+import { analysisNotes } from "@/lib/notes";
 import {
   DOC_CHECK,
   FACTOR_TONE,
@@ -96,46 +100,6 @@ const BAR_COLORS = [
   "bg-rose-500",
 ];
 
-const NOTE_DOT: Record<Note["tone"], string> = {
-  neutral: "bg-slate-300",
-  ok: "bg-emerald-500",
-  info: "bg-sky-500",
-  warning: "bg-amber-500",
-  danger: "bg-red-600",
-};
-
-/** One short line per thing to know, each with its source in the DCE (ADR-053). */
-function NoteList({ notes }: { notes: Note[] }) {
-  if (!notes.length) return <Empty>L&apos;analyse n&apos;a rien relevé.</Empty>;
-  return (
-    <ul className="divide-y divide-slate-100" aria-label="L'essentiel du DCE">
-      {notes.map((n) => (
-        <li
-          key={n.key}
-          className="grid grid-cols-[0.625rem_minmax(0,1fr)] gap-x-3 py-2 text-sm sm:grid-cols-[0.625rem_8rem_minmax(0,1fr)]"
-        >
-          <span
-            className={`mt-1.5 h-2.5 w-2.5 rounded-full ${NOTE_DOT[n.tone]}`}
-            aria-hidden="true"
-          />
-          <span
-            className={`font-semibold ${n.tone === "danger" ? "text-red-800" : n.tone === "warning" ? "text-amber-900" : "text-slate-700"}`}
-          >
-            {n.label}
-          </span>
-          <div className="col-start-2 text-slate-800 sm:col-start-3">
-            <span>{n.text}</span>
-            <SourceLink source={n.source} />
-            {n.point && (
-              <PointComment point={n.point} item={n.item} label={n.label} />
-            )}
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** Where a piece stands; the vault alone while the pieces are being read. */
 function PieceBadge({
   doc,
@@ -197,12 +161,15 @@ function Changes({ changes }: { changes: AnalysisChange[] }) {
 
 export function AnalysisSection({
   bidId,
+  active,
   onReady,
   openAnchor,
   dceReady = false,
   pieces,
 }: {
   bidId: string;
+  /** The step is on the screen: the assistant beside follows it. */
+  active: boolean;
   /** Where each piece the RC asks for stands (ADR-098): shared with the « Documents » step. */
   pieces?: RequiredPiece[];
   onReady?: () => void;
@@ -217,12 +184,20 @@ export function AnalysisSection({
   const [showAll, setShowAll] = useState(false);
   // ADR-053: the analysis reads as short notes; the full analysis is one click away
   const [full, setFull] = useState(false);
+  const [row, setRow] = useState<EssentialId | "comments" | null>(null); // the line open (ADR-106)
+  // a link to a comment (ADR-077) opens the line of its point, else the comments
+  const wanted = useSearchParams().get("commentaire");
+  const [wantedSeen, setWantedSeen] = useState<string | null>(null);
   const [anchorSeen, setAnchorSeen] = useState(openAnchor?.n);
   if (openAnchor && openAnchor.n !== anchorSeen) {
     // a new request to open a block: adjust the state while rendering (no effect needed)
     setAnchorSeen(openAnchor.n);
     const id = openAnchor.id.replace(/^bloc-/, "") as BlockId;
-    if (BLOCKS.includes(id)) {
+    const line = (Object.keys(ROW_ID) as EssentialId[]).find(
+      (key) => ROW_ID[key] === openAnchor.id,
+    );
+    if (line && !full) setRow(line);
+    else if (BLOCKS.includes(id)) {
       setFull(true);
       setOpen((prev) => new Set(prev).add(id));
     }
@@ -237,6 +212,20 @@ export function AnalysisSection({
   });
   const rerun = useAction();
   const a = analysis.data;
+  const readable = a?.status === "ready" && !!a.data;
+  if (readable && wanted !== wantedSeen) {
+    setWantedSeen(wanted);
+    const c = a.comments.find((said) => said.id === wanted);
+    const line = essentials(analysisNotes(a, new Date(), pieces)).find((r) =>
+      r.notes.some((n) => c && n.point && commentsAt([c], n.point, n.item)[0]),
+    );
+    if (c) setRow(line?.id ?? "comments");
+  }
+  useEffect(() => {
+    if (!active) return;
+    if (readable) putDesk({ bid: bidId, step: "analyse", chapter: null });
+    else leaveDesk();
+  }, [active, readable, bidId]);
 
   if (analysis.error && !a) {
     const none = analysis.error === "Aucune analyse pour ce dossier.";
@@ -376,45 +365,37 @@ export function AnalysisSection({
       if (!busy) onReady?.(); // undone, or kept: the key facts follow
     },
   };
-  const underAnalysis = (onScreen: string[]) => (
-    <AnalysisComments
-      analysis={a}
-      shown={onScreen}
-      onRun={run}
-      busy={rerun.busy}
-      error={rerun.error}
-    />
-  );
-
   if (!full)
     return (
       <SourceViewer>
         <CommentsProvider {...comments}>
-          <div className="space-y-3">
+          <div className="space-y-5">
             {rerun.error && <Alert tone="danger">{rerun.error}</Alert>}
-            <Changes changes={a.changes} />
-            <Card
-              title="L'essentiel du DCE"
-              color="blue"
-              actions={actions}
-              id="analyse-notes"
+            <Essentials
+              analysis={a}
+              notes={notes}
+              open={row}
+              onOpen={setRow}
+              onFull={() => setFull(true)}
+              onRun={() => run()}
+              busy={reviewing(a) || rerun.busy}
+              comments={
+                <AnalysisComments
+                  analysis={a}
+                  shown={[]}
+                  onRun={run}
+                  busy={rerun.busy}
+                  error={rerun.error}
+                  row={{
+                    open: row === "comments",
+                    onToggle: () =>
+                      setRow(row === "comments" ? null : "comments"),
+                  }}
+                />
+              }
             >
-              <NoteList notes={notes} />
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
-                <p className="text-xs text-slate-500">
-                  Lu dans la version {a.dce_version} du DCE. Vérifiez avant de
-                  vous engager : la décision vous appartient.
-                </p>
-                <Button variant="secondary" onClick={() => setFull(true)}>
-                  Voir l&apos;analyse complète
-                </Button>
-              </div>
-            </Card>
-            {underAnalysis(
-              notes.flatMap((n) =>
-                n.point ? [pointKey(n.point, n.item)] : [],
-              ),
-            )}
+              <Changes changes={a.changes} />
+            </Essentials>
           </div>
         </CommentsProvider>
       </SourceViewer>
@@ -855,7 +836,13 @@ export function AnalysisSection({
               </ul>
             </Disclosure>
           )}
-          {underAnalysis(onScreen)}
+          <AnalysisComments
+            analysis={a}
+            shown={onScreen}
+            onRun={run}
+            busy={rerun.busy}
+            error={rerun.error}
+          />
           <p className="text-xs text-slate-500">
             Modèle : {a.model ?? "—"} · prompt {a.prompt_version ?? "—"} ·{" "}
             {formatDateTime(a.created_at)}

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   commentsAt,
   commentsElsewhere,
+  commentsLine,
   followUp,
   lotSentence,
   outcome,
@@ -41,6 +42,19 @@ describe("the comments on the analysis", () => {
       "b",
     ]);
     expect(commentsAt(all, "watch_points", "x")).toEqual([]);
+  });
+
+  it("says on the closed line how many there are, and how many to check", () => {
+    expect(commentsLine([]).summary).toBe(
+      "Dites-le : Pilao relit le DCE et corrige.",
+    );
+    expect(commentsLine([comment({})])).toEqual({ summary: "1 commentaire" });
+    expect(
+      commentsLine([comment({}), comment({ follow_up: "not_found" })]),
+    ).toEqual({
+      summary: "2 commentaires",
+      tag: { text: "1 à vérifier", tone: "warning" },
+    });
   });
 
   it("never loses one: what is not under a point on screen is listed apart", () => {

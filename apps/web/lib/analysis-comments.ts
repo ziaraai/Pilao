@@ -81,6 +81,20 @@ export function followUp(comments: AnalysisComment[]): Said | null {
   };
 }
 
+/** The closed line of the comments (ADR-106): how many, and how many to check. */
+export function commentsLine(comments: AnalysisComment[]): {
+  summary: string;
+  tag?: Said;
+} {
+  const n = comments.length;
+  if (n === 0) return { summary: "Dites-le : Pilao relit le DCE et corrige." };
+  const check = comments.filter(toCheck).length;
+  return {
+    summary: n === 1 ? "1 commentaire" : `${n} commentaires`,
+    ...(check > 0 && { tag: { text: `${check} à vérifier`, tone: "warning" } }),
+  };
+}
+
 /** Why the analysis is worth running again; null when nothing waits for it. */
 export function relaunch(comments: AnalysisComment[]): string | null {
   const waiting = comments.filter((c) => c.waiting).length;

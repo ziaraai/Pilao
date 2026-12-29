@@ -71,7 +71,7 @@ export function essentials(notes: Note[]): Essential[] {
 
 export type Opinion = {
   title: string;
-  /** The first reason: what blocks, else what worries, else what fits. */
+  /** The first reason: what fits for a yes; else what blocks, then what worries. */
   reason: string;
   score: number;
   tone: NoteTone;
@@ -87,7 +87,11 @@ export function opinionOf(a: Pick<Analysis, "go_no_go">): Opinion | null {
   const g = a.go_no_go;
   if (!g) return null;
   const said = VERDICTS[g.verdict] ?? VERDICTS.to_study;
-  const reason = ["blocking", "warning", "ok"]
+  const order =
+    g.verdict === "go"
+      ? ["ok", "warning", "blocking"]
+      : ["blocking", "warning", "ok"];
+  const reason = order
     .map((status) => g.factors.find((f) => f.status === status))
     .find(Boolean);
   return { ...said, reason: reason?.detail ?? "", score: g.score };

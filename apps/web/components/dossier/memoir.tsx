@@ -28,7 +28,7 @@ import {
   pointsLeft,
   stateOf,
 } from "@/lib/chapters";
-import { putDesk } from "@/lib/desk";
+import { leaveDesk, putDesk } from "@/lib/desk";
 import { formatDate } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { assisted } from "@/lib/modules";
@@ -91,6 +91,12 @@ export function MemoirSection({
     if (wasDrafting.current && !drafting) ended.current();
     wasDrafting.current = drafting;
   }, [drafting]);
+
+  // nothing written yet: there is nothing to speak of beside it
+  const drafted = !!memoir.data && memoir.data.status !== "draft";
+  useEffect(() => {
+    if (active && !drafted) leaveDesk();
+  }, [active, drafted]);
 
   function update(m: Memoir) {
     memoir.setData(m);
@@ -555,7 +561,8 @@ function Written({
   // --- what the assistant beside sees
   const title = open?.title;
   useEffect(() => {
-    if (!active || generating || readOnly) return;
+    if (!active) return;
+    if (generating || readOnly) return leaveDesk();
     putDesk({
       bid: bidId,
       step: "memoire",

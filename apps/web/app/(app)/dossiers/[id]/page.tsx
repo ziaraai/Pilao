@@ -39,6 +39,7 @@ import {
   Select,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { leaveDesk } from "@/lib/desk";
 import { KIND_LABELS } from "@/lib/consultation";
 import {
   TO_FILL,
@@ -123,6 +124,12 @@ function Dossier() {
       el.scrollIntoView({ block: "start", behavior: "smooth" });
     }
   }, [target, step]);
+
+  // away from the memoir and the analysis, the assistant has no document beside it (ADR-106)
+  useEffect(() => {
+    if (step !== "memoire" && step !== "analyse") leaveDesk();
+  }, [step]);
+  useEffect(() => leaveDesk, []);
 
   if (bid.error && !bid.data) return <Alert tone="danger">{bid.error}</Alert>;
   if (!bid.data) return <Loading />;
@@ -402,6 +409,7 @@ function Dossier() {
               <AnalysisSection
                 key={analysisKey}
                 bidId={id}
+                active={step === "analyse"}
                 openAnchor={target?.focus ? target : undefined}
                 dceReady={!!b.progress?.dce_ready}
                 pieces={pieces.data}
