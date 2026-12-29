@@ -609,6 +609,8 @@ export type ChapterFlag = {
   type: "to_complete" | "commitment" | "number" | "name" | "length";
   text: string;
   term?: string | null; // the passage to highlight
+  /** The line of « À remplir » that answers it (ADR-106); null: it asks nothing there. */
+  key?: string | null;
 };
 export type ChapterSource = {
   chunk_id: string;
@@ -632,6 +634,8 @@ export type MemoirSection = {
   covered_refs: string[];
   edited_by_user: boolean;
   revision: number;
+  /** « C'est bon »: this very text was read by the company (ADR-106). */
+  read: boolean;
   /** Lot 4: relaunching this failed chapter costs nothing (its failure kept the credits). */
   relaunch_free: boolean;
   /** What the company asked to change in it (ADR-078), the oldest first. */
@@ -650,8 +654,12 @@ export type MemoirComment = {
   answer: string | null;
   /** The passages as they were rewritten: the answer is shown under them. */
   new_text: string[];
+  /** The same passages before, in the same order (ADR-106). */
+  old_text: string[];
   can_undo: boolean;
   undone: boolean;
+  /** « Garder »: the change is the text now. */
+  kept: boolean;
   created_at: string;
 };
 export type Revision = {

@@ -37,8 +37,10 @@ const comment = (changes: Partial<MemoirComment> = {}): MemoirComment => ({
   outcome: "changed",
   answer: "J'ai écrit vos 12 agents.",
   new_text: ["- 12 agents"],
+  old_text: ["- [À COMPLÉTER : nombre d'agents] agents"],
   can_undo: true,
   undone: false,
+  kept: false,
   created_at: "2026-12-24T09:00:00Z",
   ...changes,
 });
