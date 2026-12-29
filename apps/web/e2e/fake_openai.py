@@ -103,9 +103,12 @@ def assistant(talk):
     if place := re.search(r"^le lieu et la date : (.+)", said):
         answers = [{"missing": "Lieu et date", "answer": place[1]}]
         return {"tools": [{"tool": "fill_missing", "args": {"what": "ce dossier", "answers": answers}}], "last": True}
-    if swap := re.search(r"^dans le mémoire mets (« .+ » au lieu de « (.+) »)", said):
+    if swap := re.search(r"^(dans le mémoire )?mets (« .+ » au lieu de « (.+) »)", said):
+        # ADR-106: the passage touched on the screen, when the words do not say where
+        shown = re.search(r"Ce que la personne montre : « (.+) »", talk[1]["content"])
+        passage = swap[3] if swap[1] or not shown else shown[1]
         return {"tool": "change_memoir", "last": True, "args": {
-            "what": "ce dossier", "change": swap[1], "passage": swap[2], "everywhere": True}}
+            "what": "ce dossier", "change": swap[2], "passage": passage, "everywhere": bool(swap[1])}}
     if draft := re.search(r"devis pour (.+?) : (.+?) à (\d+) euros le forfait", said):
         line = {"service": draft[2], "unit": "forfait", "price_euros": int(draft[3])}
         return {"tool": "draft_quote", "args": {"client": draft[1], "lines": [line]}}

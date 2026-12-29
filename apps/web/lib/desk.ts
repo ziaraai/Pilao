@@ -72,4 +72,17 @@ export function pageSaid(pathname: string, on: Desk | null): string {
   return `${pathname}?onglet=${on.step}${chapter}`;
 }
 
+/** A link of the conversation that leads somewhere else than what is open beside it. */
+export function elsewhere(href: string, on: Desk | null): boolean {
+  if (!on) return true;
+  const [path, query = ""] = href.split("?");
+  if (path !== `/dossiers/${on.bid}`) return true;
+  const to = new URLSearchParams(query);
+  const [step, chapter] = [to.get("onglet"), to.get("chapitre")];
+  return (
+    (step !== null && step !== on.step) ||
+    (chapter !== null && chapter !== on.chapter?.id)
+  );
+}
+
 export const useDesk = () => useSyncExternalStore(onDesk, deskNow, () => null);

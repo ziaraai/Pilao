@@ -22,6 +22,7 @@ import {
   type Turn,
 } from "@/lib/assistant";
 import { plain } from "@/lib/chapters";
+import { type Desk, elsewhere } from "@/lib/desk";
 import { unbroken } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { BARS, clock, LONGEST } from "@/lib/voice";
@@ -102,11 +103,14 @@ export function Said({
   onOpen,
   onRemoved,
   aloud,
+  desk = null,
 }: {
   turn: Turn;
   onOpen: () => void;
   onRemoved: (card: AssistantCard, list: string) => void;
   aloud: Aloud | null;
+  /** What is open beside: the answers do not show the way to it. */
+  desk?: Desk | null;
 }) {
   if (turn.kind === "user")
     return (
@@ -137,8 +141,11 @@ export function Said({
     );
   const drafts = turn.cards.filter((c) => removal(c));
   const shares = turn.cards.filter((c) => shared(c));
-  const records = turn.cards.filter((c) => !removal(c) && !shared(c));
-  const follow = inApp(turn.open ?? null); // what it told by itself: seen in one touch
+  const records = turn.cards.filter(
+    (c) => !removal(c) && !shared(c) && elsewhere(c.href, desk),
+  );
+  const screen = inApp(turn.open ?? null);
+  const follow = screen && elsewhere(screen, desk) ? screen : null; // what it told by itself: seen in one touch
   return (
     <div className="space-y-2">
       <p className="text-[15px] leading-relaxed whitespace-pre-line text-slate-900 [overflow-wrap:anywhere]">

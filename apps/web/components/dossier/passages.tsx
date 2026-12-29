@@ -88,9 +88,10 @@ export function Passages({
       ),
   );
   const fresh = section.comments.filter((c) => !read.has(c.id));
-  // a change shows in the text itself: only what did not change it is told apart
+  // a change shows in the text itself, and so does its undoing: only what changed nothing is
+  // told apart
   const told = fresh.filter(
-    (c) => c.outcome !== "changed" || c.status !== "done" || c.undone,
+    (c) => (c.outcome !== "changed" || c.status !== "done") && !c.undone,
   );
   const at = new Map(told.map((c) => [c.id, placeOf(c, found)]));
   const answers = (place: number | null) =>
@@ -395,7 +396,7 @@ function KeepOrUndo({
       ? "Changé"
       : "Ajouté";
   return (
-    <div className="-mx-2.5 mb-2 rounded-md bg-emerald-50 px-2.5 py-2">
+    <div className="-mx-2.5 -mt-1.5 mb-2 rounded-b-md bg-emerald-50 px-2.5 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="min-w-0 flex-1 basis-40 text-sm font-semibold text-emerald-900">
           {word} par {by}

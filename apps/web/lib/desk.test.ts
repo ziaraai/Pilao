@@ -10,6 +10,8 @@ import {
   pageSaid,
   putDesk,
   showPassage,
+  type Desk,
+  elsewhere,
 } from "@/lib/desk";
 
 const memoir = {
@@ -74,5 +76,25 @@ describe("what the page beside says to the assistant", () => {
     );
     // left for another page before the step was closed
     expect(pageSaid("/crm/devis", deskNow())).toBe("/crm/devis");
+  });
+});
+
+describe("a link of the conversation", () => {
+  const on: Desk = {
+    bid: "b1",
+    step: "memoire",
+    chapter: { id: "c1", title: "Moyens" },
+    about: null,
+  };
+  it("is worth showing only when it leads away from what is open", () => {
+    expect(elsewhere("/dossiers/b1", on)).toBe(false);
+    expect(elsewhere("/dossiers/b1?onglet=memoire&chapitre=c1", on)).toBe(
+      false,
+    );
+    expect(elsewhere("/dossiers/b1?onglet=memoire&chapitre=c2", on)).toBe(true);
+    expect(elsewhere("/dossiers/b1?onglet=prix", on)).toBe(true);
+    expect(elsewhere("/dossiers/b2", on)).toBe(true);
+    expect(elsewhere("/crm/devis/d1", on)).toBe(true);
+    expect(elsewhere("/dossiers/b1", null)).toBe(true);
   });
 });

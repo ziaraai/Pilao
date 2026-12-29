@@ -241,6 +241,7 @@ export function Assistant({
     const joined = await files.deposit();
     if (joined === null) return; // the bar says why, nothing written is lost
     setDraft("");
+    setNote(null);
     spoke.current = true;
     const question = questionWith(text, joined.length);
     const on = deskNow();
@@ -390,11 +391,11 @@ export function Assistant({
               <Thinking doing={doing} />
             </div>
           ) : (
-            (note || problem || started) && (
-              <div className="flex items-start gap-2 pb-2 pl-2">
+            (note || problem) && (
+              <div className="flex items-start gap-1 pb-2 pl-2">
                 <p
                   role="status"
-                  className={`line-clamp-3 min-w-0 flex-1 text-[15px] ${problem ? "text-red-800" : "text-slate-900"}`}
+                  className={`line-clamp-3 min-w-0 flex-1 pt-1 text-[15px] ${problem ? "text-red-800" : "text-slate-900"}`}
                 >
                   {problem ?? note}
                 </p>
@@ -405,6 +406,16 @@ export function Assistant({
                 >
                   Voir la conversation
                 </button>
+                {note && (
+                  <button
+                    type="button"
+                    onClick={() => setNote(null)}
+                    aria-label="Fermer cette réponse"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand-navy"
+                  >
+                    <Icon name="close" className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             )
           )}
@@ -685,6 +696,7 @@ export function Assistant({
                   <Said
                     key={i}
                     turn={turn}
+                    desk={desk}
                     onOpen={() => makeRoom(turn.text)}
                     onRemoved={removed}
                     aloud={

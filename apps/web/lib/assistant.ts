@@ -234,11 +234,6 @@ export function lastSaid(turns: Turn[]): Turn | undefined {
   return turns.findLast((t) => !t.follow);
 }
 
-/** Its last words, for the bar at the foot of a small screen. */
-export function lastAnswer(turns: Turn[]): string | null {
-  return turns.findLast((t) => t.kind === "assistant")?.text ?? null;
-}
-
 export function answersIn(turns: Turn[]): number {
   return turns.filter((t) => t.kind === "assistant" && !t.follow).length;
 }

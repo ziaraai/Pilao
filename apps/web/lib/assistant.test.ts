@@ -9,7 +9,6 @@ import {
   ideas,
   inApp,
   kindIcon,
-  lastAnswer,
   lastSaid,
   news,
   outside,
@@ -144,21 +143,6 @@ describe("ideas", () => {
 
   it("still proposes something with one module only", () => {
     expect(ideas(["veille", "assistant"], true).length).toBeGreaterThan(0);
-  });
-});
-
-describe("lastAnswer", () => {
-  it("is what the assistant said last, never a question", () => {
-    const said = (kind: Turn["kind"], text: string): Turn => ({
-      kind,
-      text,
-      cards: [],
-    });
-    expect(lastAnswer([])).toBeNull();
-    expect(lastAnswer([said("user", "Raccourcis")])).toBeNull();
-    expect(
-      lastAnswer([said("assistant", "C'est fait."), said("user", "Merci")]),
-    ).toBe("C'est fait.");
   });
 });
 
