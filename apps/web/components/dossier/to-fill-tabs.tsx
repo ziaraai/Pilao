@@ -110,6 +110,7 @@ export function ThemeTabs({
       role="tablist"
       aria-label="Ce qu'il y a à remplir"
       onKeyDown={onKey}
+      style={{ maxWidth: `${themes.length * 14}rem` }} // one tab alone does not stretch
       // the padding leaves room for the ring of the open tab
       className="relative flex gap-2 overflow-x-auto px-5 pt-1 pb-4 [contain:inline-size] [scrollbar-width:none] @2xl/page:grid @2xl/page:grid-cols-[repeat(auto-fit,minmax(7.75rem,1fr))]"
     >
