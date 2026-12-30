@@ -2,8 +2,9 @@
 # Called by .github/workflows/deploy.yml on the server, in /opt/pilao:
 #   deploy.sh <api image> <web image>     (secrets from GitHub on stdin, KEY=value lines)
 # 1. secrets.env: created once with generated passwords, then the GitHub secrets merged in;
-# 2. the new images pulled, the database migrated, the new version started;
-# 3. it must answer (API ready, web page) or the previous version is put back.
+# 2. the new images pulled, the queue (Redis) answering, mended when its file is damaged;
+# 3. the database migrated, the new version started;
+# 4. it must answer (API ready, web page) or the last version that did is put back.
 set -euo pipefail
 cd "$(dirname "$0")"
 API_IMAGE=$1
@@ -42,7 +43,9 @@ done < "$incoming"
 chmod 600 secrets.env
 
 # ---- the new version ----------------------------------------------------------------
-[ -f release.env ] && cp release.env release.previous.env
+# What a failure goes back to: the last version that ANSWERED, never one that only tried.
+if [ -f release.deployed.env ]; then cp release.deployed.env release.previous.env
+elif [ -f release.env ]; then cp release.env release.previous.env; fi
 printf 'PILAO_API_IMAGE=%s\nPILAO_WEB_IMAGE=%s\n' "$API_IMAGE" "$WEB_IMAGE" > release.env
 
 answers() {  # up to 3 minutes: the first start of the API loads LibreOffice and the AI layer
@@ -56,12 +59,62 @@ answers() {  # up to 3 minutes: the first start of the API loads LibreOffice and
   return 1
 }
 
-[ -n "${PILAO_SKIP_PULL:-}" ] || ./pilao.sh pull --quiet api web
+pull() {  # the registry can say « not found » for a few seconds after an image was stored
+  for wait in 5 10 20 30 0; do
+    if ./pilao.sh pull --quiet api web; then return 0; fi
+    sleep "$wait"
+  done
+  return 1
+}
+
+unchanged() {  # the running version was not touched: its images stay the ones in service
+  echo "::error::$1"
+  if [ -f release.previous.env ]; then cp release.previous.env release.env; fi
+  exit 1
+}
+
+queue_answers() {
+  for _ in $(seq 1 "${PILAO_QUEUE_TRIES:-20}"); do
+    if ./pilao.sh exec -T redis redis-cli ping 2>/dev/null | grep -qx PONG; then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+
+# A queue file with a damaged part keeps Redis from starting, and everything done in the
+# background waits: analyses, chapters, imports. Only that is mended, after a copy.
+mend_queue() {
+  local said
+  said=$(./pilao.sh logs --no-log-prefix --tail 40 redis 2>&1 || true)
+  echo "::warning::the queue (Redis) does not answer. What it says:"
+  echo "$said"
+  df -h . || true
+  grep -Eq "(Bad file format|Unexpected end of file) reading the append only file" <<<"$said" \
+    || return 1
+  ./pilao.sh stop redis
+  # shellcheck disable=SC2016  # read by the container's shell, not by this one
+  ./pilao.sh run --rm -T --no-deps --entrypoint sh redis -c '
+    set -e
+    copy=/data/damaged-$(date -u +%Y%m%dT%H%M%SZ)
+    cp -a /data/appendonlydir "$copy"
+    echo "copy kept in the redisdata volume: $copy"
+    cd /data/appendonlydir
+    yes | redis-check-aof --fix appendonly.aof.manifest'
+  ./pilao.sh up -d redis
+  queue_answers
+}
+
+if [ -z "${PILAO_SKIP_PULL:-}" ]; then
+  pull || unchanged "the new images cannot be had from the registry"
+fi
 ./pilao.sh up -d postgres redis clamav
+queue_answers || mend_queue \
+  || unchanged "the queue (Redis) does not start, for another reason than a damaged file"
 ./pilao.sh run --rm migrate  # additive migrations: the running version keeps working
 ./pilao.sh up -d --remove-orphans api worker worker-dce voice scheduler web
 if answers; then
   cp docker-compose.yml docker-compose.deployed.yml  # what a later failure goes back to
+  cp release.env release.deployed.env
   echo "deployed: $API_IMAGE"
   free -m | sed -n 1,2p || true  # how many workers the server can hold: app/workers/run.py
   ./pilao.sh logs --tail 200 worker 2>/dev/null | grep "pilao.workers" | tail -1 || true
