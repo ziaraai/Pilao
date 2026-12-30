@@ -12,7 +12,10 @@ from app.domain.dce import normalize
 
 LINES = 12
 SHOWN = 6  # written in the place of a question
-_LENGTH = re.compile(r"\b\d+ (?:jours?|semaines?|mois|ans?|annees?)\b|\b\d{1,2} \d{1,2} 20\d\d\b")
+_LENGTH = re.compile(
+    r"\b\d+ (?:jours?|jrs?|j|semaines?|mois|ans?|annees?)\b|\bsemaines? \d+\b"
+    r"|\b\d{1,2} \d{1,2} 20\d\d\b"
+)
 _WORKS = re.compile(
     r"\b(?:phases?|phasage|tranches?|zones?|planning|calendrier|chantier|travaux|livraisons?|"
     r"reception|opr|interventions?|nettoyage|preparation|achevement|demarrage)\b"
@@ -22,6 +25,7 @@ _ELSEWHERE = re.compile(  # lengths of something else: the bid, its payment, a p
     r"garantie|assurances?|references?|resiliation)\b"
 )
 _PHASE = re.compile(r"\b(?:phases?|tranches?|zones?|livraisons?|opr)\b")
+_PLANNING = re.compile(r"\b(?:planning|calendrier|phasage)\b")
 _MARKER = re.compile(r"\[\s*À\s+COMPLÉTER\s*:\s*([^\]]+)\]", re.IGNORECASE)
 _BY_THE_PLANNING = re.compile(
     r"\b(?:d ?apres|selon|suivant|voir|cf|conformement au|conforme au|indique\w* (?:dans|au|par))"
@@ -49,6 +53,15 @@ def _dated(text: str, item: Mapping[str, Any]) -> Dated:
     return Dated(text, source.get("file"), source.get("page"), item.get("ref"))
 
 
+def _is_when(said: str, file: str | None) -> bool:
+    """A length or a date of the works: of a phase, read in the planning, or of nothing else."""
+    if not _LENGTH.search(said):
+        return False
+    if _PHASE.search(said) or _PLANNING.search(normalize(file or "")):
+        return True
+    return _WORKS.search(said) is not None and not _ELSEWHERE.search(said)
+
+
 def calendar(data: Mapping[str, Any]) -> list[Dated]:
     """What the analysis cites of the length and the dates of the works, each once."""
     duration = (data.get("key_info") or {}).get("duration") or {}
@@ -58,8 +71,7 @@ def calendar(data: Mapping[str, Any]) -> list[Dated]:
     for rubric in ("requirements", "watch_points"):
         for item in data.get(rubric) or []:
             text = " : ".join(str(item[k]).strip() for k in ("title", "text") if item.get(k))
-            said = normalize(text)
-            if _LENGTH.search(said) and _WORKS.search(said) and not _ELSEWHERE.search(said):
+            if _is_when(normalize(text), (item.get("source") or {}).get("file")):
                 found.append(_dated(text, item))
     return list({normalize(d.text): d for d in reversed(found)}.values())[::-1][:LINES]
 

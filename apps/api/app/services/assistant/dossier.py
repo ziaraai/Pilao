@@ -668,9 +668,11 @@ def _told(ask: Asker, bid: Bid, words: str) -> list[str]:
     ):
         own = normalize(row).split()
         held = sum(any(w.startswith(s) for w in own) for s in wanted)
-        if held * 2 >= max(len(wanted), 1):
-            found.append((-held, row))
-    return [row for _, row in sorted(found, key=lambda f: f[0])][:TOLD]
+        if held and held * 3 >= len(wanted):  # a question often comes with its synonyms
+            found.append((held, row))
+    best = max((held for held, _ in found), default=0)
+    kept = [f for f in found if f[0] * 2 > best]
+    return [row for _, row in sorted(kept, key=lambda f: -f[0])][:TOLD]
 
 
 def search_tender(ask: Asker, args: arg.TenderSearch) -> ToolOut:

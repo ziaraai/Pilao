@@ -33,6 +33,18 @@ def test_the_lengths_of_the_works_are_found_wherever_the_analysis_cites_them() -
     assert calendar({}) == [] and calendar({"requirements": None, "watch_points": [{}]}) == []
 
 
+def test_a_phase_is_kept_even_told_with_its_penalty() -> None:
+    def kept(text: str, file: str = "DCE/CCAP.pdf") -> bool:
+        row = {"title": None, "text": text, "source": {"file": file, "page": 3}}
+        return bool(calendar({"watch_points": [row]}))
+
+    assert kept("15 jours pour la phase A, 5 jours pour la phase B, pénalités de 2/1 000")
+    assert kept("OPR 15 j avant la réception") and kept("Livraison de la zone 2 en semaine 12")
+    assert kept("Questions posées sous 6 jours", "DCE/Planning prévisionnel.pdf")
+    assert not kept("Pénalité de 300 € par jour, 5 jours après la mise en demeure")
+    assert not kept("Les travaux sont payés à 30 jours, facturation mensuelle")
+
+
 def test_what_the_planning_says_is_written_not_asked() -> None:
     asked = (
         "Les OPR se tiennent [À COMPLÉTER : numéro, zones et dates prévisionnelles des OPR et de "

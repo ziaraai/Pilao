@@ -207,3 +207,11 @@ def test_what_is_right_in_a_chapter_is_right_in_the_others() -> None:
     assert same_doubt(delta, flag("name", "Delta", "Autre phrase."))
     assert same_doubt(months, flag("number", "36", "Les 36 mois du marché."))
     assert not same_doubt(months, agents)
+
+
+def test_a_figure_written_in_words_too_is_known() -> None:
+    """« trente-six (36) mois », « 36 (trente-six) mois »: how a CCAP writes a length."""
+    for dce in ("Durée de trente-six (36) mois.", "Durée : 36 (trente-six) mois ferme."):
+        assert doubts("La même équipe pendant les 36 mois.", dce) == []
+        assert doubts("Nous avons 36 autolaveuses.", dce) == ["36"]
+    assert doubts("Les 36 chambres.", "Il y a 36 nouvelles chambres.") == []

@@ -12,7 +12,10 @@ from functools import cached_property
 NUMBER = re.compile(r"(?<![\w.,-])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+(?:[.,]\d+)?)(?!\d)")
 WORD = re.compile(r"[^\W\d_][\w'’-]*")
 ELISION = re.compile(r"^[a-zA-Z][’']")  # d'Ecolab, l'Oréal
-_NEXT = re.compile(r"\s*(%|€|[^\W\d_][\w'’-]*)")
+# « 36 mois », « trente-six (36) mois », « 36 (trente-six) mois », « 36 nouvelles chambres »
+_NEXT = re.compile(
+    r"\)?\s*(?:\([^()\n]{1,40}\)\s*)?(%|€|[^\W\d_][\w'’-]*)(?:\s+([^\W\d_][\w'’-]*))?"
+)
 _BEFORE = re.compile(r"([^\W\d_][\w'’-]*|n°)\s*$")
 _HEAD = re.compile(r"([^\n:;.]*):\s*$")  # « Nombre de chambres : 36 »
 _MONTHS = [
@@ -127,11 +130,12 @@ def _all_words(text: str) -> set[str]:
 
 
 def _measures(text: str, number: re.Match[str]) -> set[str]:
-    """What the figure counts (the word after) or numbers (« lot », « article » before)."""
+    """What the figure counts (the words after) or numbers (« lot », « article » before)."""
     found = set()
     after = _NEXT.match(text, number.end())
     if after and _plain(after[1]) not in _NOTHING:
-        found.add(f">{_stem(after[1])}")
+        words = [after[1], *([after[2]] if after[2] and _plain(after[2]) not in _NOTHING else [])]
+        found |= {f">{_stem(w)}" for w in words}
     before = _BEFORE.search(text, max(0, number.start() - 30), number.start())
     if before and _plain(before[1]) in _LABELS:
         found.add(f"<{_plain(before[1])}")

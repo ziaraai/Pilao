@@ -268,6 +268,11 @@ def test_what_the_analysis_says_comes_with_the_extracts(c: TestClient, bid: str)
     said, *_ = out["facts"]["dit_par_l_analyse"]
     assert "500 € par jour de retard" in said and "page 2" in said
     assert list(out["facts"]).index("dit_par_l_analyse") < list(out["facts"]).index("extraits")
+    many = "pénalités retard montant minimum calendaire plafond"  # synonyms: it holds a third
+    assert (
+        "500 €"
+        in use(c, "search_tender", what="hospitalier", words=many)["facts"]["dit_par_l_analyse"][0]
+    )
     none = use(c, "search_tender", what="hospitalier", words="piscine olympique")
     assert "dit_par_l_analyse" not in none["facts"]
 
