@@ -10,6 +10,7 @@ organizations (
   name text not null, legal_form text, naf_code text,
   address_line text, postal_code text, city text, department char(3),
   headcount_range text, logo_file_id uuid null,
+  headcount int null,                          -- l'effectif total dit par l'entreprise (ADR-107), le seul écrit
   brand_color text null,                       -- couleur des titres des documents Word
   phone text, contact_email text,              -- pré-remplissage DC1/DC2 (saisis une fois)
   signatory_name text, signatory_role text,    -- personne habilitée à engager l'entreprise
@@ -79,7 +80,8 @@ company_profiles (                      -- 1 ligne par org
 )
 
 human_resources ( id, org_id, qualification text, count int, description text,
-  status text null, crm_qualification text null )   -- le métier de l'Équipe dont la ligne vient (ADR-099)
+  status text null, crm_qualification text null,    -- le métier de l'Équipe dont la ligne vient (ADR-099)
+  counted_apart bool default false )                -- « ce sont d'autres personnes » : plus signalée (ADR-107)
 equipment       ( id, org_id, name text, category text, quantity int, spec_file_id uuid null,
   brand, model, noise_db, last_check_on, ownership null check (in ('owned','rented')),
   crm_product_id null -> crm_products )             -- l'article du stock dont la ligne vient
@@ -244,6 +246,7 @@ bids (
   document_answers jsonb default '{}',  -- {ligne: réponse} : ce que l'entreprise a répondu pour DC1, DC2, listes et planning (ADR-078, migration 0054)
   facts_sources jsonb,     -- qui a changé la date, l'acheteur ou l'objet en dernier, la page, et la valeur d'avant (ADR-075)
   status text check (status in ('to_review','in_progress','submitted','won','lost','dropped')),
+  -- lot_label : le ou les lots auxquels l'entreprise répond, « Tous les lots » (ADR-107)
   lot_label text null, submitted_amount_cents bigint null,
   result_rank int null, result_notes text null, owner_user_id uuid,
   archived_at timestamptz null  -- rangé par l'entreprise, à part du statut (ADR-102, migration 0069)

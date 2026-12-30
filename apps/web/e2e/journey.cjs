@@ -320,6 +320,34 @@ function fakeMicrophone() {
     .waitFor();
   await page.getByText(/^× 4\b/).waitFor();
   await page.screenshot({ path: `${S}/04-moyens-excel.png`, fullPage: true });
+  // ADR-107: two lines for the same people are said, one is kept, the total is given once
+  await page.getByRole("button", { name: "Ajouter une équipe" }).click();
+  await page
+    .locator("#\\/profile\\/human-resources-qualification")
+    .fill("Agent d'entretien");
+  await page.locator("#\\/profile\\/human-resources-count").fill("12");
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await page.getByText("Ces lignes se ressemblent :").waitFor();
+  await page.screenshot({ path: `${S}/04-effectif.png`, fullPage: true });
+  await page
+    .getByRole("button", { name: "Ce sont les mêmes personnes" })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Garder une seule ligne" })
+    .click();
+  await page
+    .getByText("Ces lignes se ressemblent :")
+    .waitFor({ state: "detached" });
+  await page.getByLabel("Nombre de personnes dans l'entreprise").fill("17");
+  await page
+    .locator("form", { has: page.locator("#headcount-total") })
+    .getByRole("button", { name: "Enregistrer" })
+    .click();
+  await page.getByText("Effectif enregistré.").waitFor();
+  step(
+    "headcount: two lines for the same people brought back to one, the total given once",
+  );
   await tab("Références");
   await page.setInputFiles("#ref-import", `${S}/references.xlsx`);
   await page.getByRole("button", { name: "Importer", exact: true }).click();
@@ -501,9 +529,30 @@ function fakeMicrophone() {
       await head.click();
     return line(title);
   };
+  // ADR-107: two lots, so no opinion before the company says which one it answers
+  await analysisPanel
+    .getByRole("heading", { name: "À quel lot répondez-vous ?" })
+    .waitFor({ timeout: 90000 });
+  if (await analysisPanel.getByText("/100").count())
+    throw new Error("an opinion is given before the lot is known");
+  const lotChoices = analysisPanel.getByRole("list", {
+    name: "Le lot auquel vous répondez",
+  });
+  const firstLot = await lotChoices.getByRole("button").first().innerText();
+  if (!/^Lot 2 : Nettoyage des bureaux\s+Votre métier$/.test(firstLot))
+    throw new Error("the lot of the company's trade is not first: " + firstLot);
+  await page.screenshot({ path: `${S}/02a-quel-lot.png`, fullPage: true });
+  await lotChoices
+    .getByRole("button", { name: /^Lot 2 : Nettoyage des bureaux/ })
+    .click();
   await analysisPanel
     .getByRole("heading", { name: /^Ce marché / })
-    .waitFor({ timeout: 90000 });
+    .waitFor({ timeout: 30000 });
+  await analysisPanel.getByText("Votre lot", { exact: true }).waitFor();
+  await analysisPanel
+    .getByRole("button", { name: "Relire le DCE pour ce lot · 2 crédits" })
+    .waitFor();
+  step("the lot asked before the opinion, the one of its trade first");
   if (await analysisPanel.locator('article [aria-expanded="true"]').count())
     throw new Error("a line of the analysis is open before anyone asked");
   await page.screenshot({ path: `${S}/02b-analyse-notes.png`, fullPage: true });
@@ -637,6 +686,14 @@ function fakeMicrophone() {
   await analysisPanel
     .getByRole("heading", { name: /^Ce marché / })
     .waitFor({ timeout: 90000 });
+  if (
+    await analysisPanel
+      .getByRole("button", { name: /^Relire le DCE pour ce lot/ })
+      .count()
+  )
+    throw new Error(
+      "the DCE was just read for this lot, and it is asked again",
+    );
   await openLine("L'analyse se trompe ?");
   await remarks.getByText("Pris en compte", { exact: true }).waitFor();
   await analysisPanel
@@ -1002,6 +1059,13 @@ function fakeMicrophone() {
   await page.getByText("Total HT de l'offre de base").waitFor();
   await page.getByText("Options, chiffrées à part (hors total)").waitFor();
   await page.getByRole("cell", { name: "13 062,50 €" }).waitFor(); // unchanged by the option
+  // ADR-107: the buyer left the quantity of a lump sum empty: it counts for 1, and it is said
+  const lumpBox = page.getByLabel(
+    "Prix unitaire HT : OPTION : Remise en état après travaux",
+  );
+  await lumpBox.fill("450");
+  await lumpBox.press("Tab");
+  await page.getByRole("cell", { name: "450,00 €" }).first().waitFor();
   const [dqeDownload] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Télécharger le fichier rempli" }).click(),
@@ -1009,12 +1073,12 @@ function fakeMicrophone() {
   await dqeDownload.saveAs(`${S}/dqe_rempli.xlsx`);
   const filledDqe = execFileSync(PY, [
     "-c",
-    "import sys, openpyxl; ws = openpyxl.load_workbook(sys.argv[1])['DQE']; print(ws['B5'].value, ws['C5'].value, ws['D5'].value, ws['B6'].value, ws['H5'].value, ws['B7'].value)",
+    "import sys, openpyxl; ws = openpyxl.load_workbook(sys.argv[1])['DQE']; print(ws['B5'].value, ws['C5'].value, ws['D5'].value, ws['B6'].value, ws['H5'].value, ws['B7'].value, ws['B9'].value, ws['I9'].value)",
     `${S}/dqe_rempli.xlsx`,
   ])
     .toString()
     .trim();
-  if (filledDqe !== "62.5 2.5 25 31.25 =B5 1.5")
+  if (filledDqe !== "62.5 2.5 25 31.25 =B5 1.5 450 1")
     throw new Error("the DQE was not filled: " + filledDqe);
   await page.screenshot({ path: `${S}/prix.png`, fullPage: true });
   step(
@@ -1098,6 +1162,9 @@ function fakeMicrophone() {
     )
       throw new Error(`the answer is not in ${doc}`);
   }
+  const dc2 = docxText(`${S}/DC2-rempli.docx`);
+  if (!/Effectif total de l'entreprise\s*:?\s*17\b/.test(dc2))
+    throw new Error("the headcount given once is not in DC2: " + dc2);
   step("what DC1 and DC2 lack answered in the dossier, written in both files");
 
   // 6e bis 2. The pieces the RC asks for, and the buyer's own « acte d'engagement » (ADR-098)

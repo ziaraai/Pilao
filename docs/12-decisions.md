@@ -1417,3 +1417,16 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : un résumé de chaque chapitre par l'IA (coût, erreur possible ; la première phrase du chapitre suffit) ; un éditeur comme Word dans la page ; des changements appliqués sans être montrés ; un second bouton pour ouvrir l'assistant sur ces pages.
 - **Limites** : deux personnes sur le même chapitre : le dernier texte enregistré est affiché, et une modification partie d'un texte dépassé est refusée, comme avant. Sans le module « Assistant », toucher un passage ouvre la case de l'ADR-078. Les autres étapes du dossier gardent leur forme.
 - **Statut** : fait. Change la page décrite par l'ADR-053 et l'écran de l'ADR-078 ; leurs règles restent.
+
+## ADR-107 — Rien de faux sur un marché à plusieurs lots : le lot, l'effectif, les quantités et toutes les pièces
+
+- **Date** : 2026-12-30
+- **Contexte** : un vrai dossier de travaux (beaucoup de lots, l'entreprise répond au nettoyage) relu pièce par pièce. Quatre choses étaient fausses sans que rien ne le dise : un prix au forfait sans quantité donnait une ligne « Prête » et un total à zéro ; le DC2 additionnait des lignes d'équipe qui comptaient deux fois les mêmes personnes ; l'avis jugeait le marché entier et concluait « pas pour vous » ; le plan de sécurité, très long, prenait la place du planning et des réponses aux questions, jamais lus.
+- **Décision** :
+  - **Une quantité vide se voit.** La lecture relève la case de la quantité même vide. Un forfait compte pour 1, et ce 1 est écrit dans la case de l'acheteur ; pour toute autre unité, Pilao demande. Une ligne sans total n'est jamais « Prête ». Les fichiers déjà lus sont complétés par une tâche, sans IA ni crédit.
+  - **L'effectif est un nombre dit par l'entreprise** (`organizations.headcount`, migration 0073), pas une addition. Les lignes d'un même métier sont signalées, jamais fusionnées sans une question. Sans effectif donné et avec des lignes douteuses, la case reste à compléter.
+  - **Le lot avant l'avis.** Plusieurs lots et aucun choisi : pas d'avis du tout, une question à sa place. Le choix est gratuit, gardé dans le dossier (`bids.lot_label`), et l'avis se recalcule aussitôt par des règles : titres des lots pour le métier, montant du lot, et ce qui ne nomme que d'autres lots n'est pas compté. Sur un doute, rien n'est écarté. Relire le DCE pour ce lot reste un second clic, avec son prix.
+  - **Toutes les pièces sont lues**, en autant d'appels qu'il faut, huit au plus, et les réponses sont réunies avec leurs pages. Les réponses aux questions passent en premier, comme un additif. Ce qui n'a pas pu être lu est nommé, pièce par pièce.
+- **Alternatives écartées** : deviner le lot d'après le métier (une entreprise peut répondre à deux lots, ou à un lot voisin) ; relancer l'analyse toute seule après le choix (elle coûte un crédit) ; reprendre la tranche d'effectif du registre comme un nombre ; résumer les longues pièces avant de les lire (un appel de plus, et des pages perdues).
+- **Limites** : un gros DCE coûte plus d'IA qu'avant, au même prix pour l'entreprise. Un point qui ne cite aucun lot compte pour tous. Une pièce qui dépasse les huit appels n'est pas lue en entier.
+- **Statut** : fait.

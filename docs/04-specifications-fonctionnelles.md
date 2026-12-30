@@ -88,6 +88,13 @@ En tant que chef d'entreprise, je photographie, je dépose un fichier ou je dema
 - CA8 : « Faire remplir par quelqu'un », en haut du profil : le Word de l'US-4.14, avec les vides du profil.
 - CA9 : l'assistant lit une photo, une fiche ou un CV joint à la conversation et l'enregistre après un « oui ».
 
+**US-1.10 Dire une fois combien on est** (ADR-107)
+En tant que chef d'entreprise, je donne l'effectif de mon entreprise une seule fois, et c'est ce nombre qui va dans le DC2 et le mémoire.
+- CA1 : onglet Moyens, « Effectif total de l'entreprise », au-dessus des moyens humains. Pilao dit à côté ce que font les lignes ajoutées et la tranche officielle du registre ; il ne choisit jamais le nombre lui-même.
+- CA2 : deux lignes du même métier qui comptent sans doute les mêmes personnes sont signalées : « Ce sont les mêmes » (une question avant, une ligne reste) ou « Ce sont d'autres personnes » (plus jamais demandé). Deux lignes venues du CRM ne sont jamais signalées entre elles.
+- CA3 : le DC2 écrit l'effectif donné. Sans lui, et si les lignes sont douteuses, il ne les ajoute pas : il laisse la case à compléter.
+- CA4 : l'étape « À remplir » demande ce total et le garde dans le profil ; l'assistant l'enregistre quand on le lui dit.
+
 **US-1.6 Mot de passe oublié**
 Un utilisateur qui a oublié son mot de passe le change seul.
 - CA1 : « Mot de passe oublié ? » sous le champ de la page de connexion ; l'adresse saisie reçoit toujours la même réponse (« Si un compte existe pour cette adresse, un e-mail vient de partir. Le lien est valable 1 heure. »), que le compte existe ou non.
@@ -176,6 +183,7 @@ Le système produit une fiche d'analyse structurée (`schemas/dce_analysis.schem
 - CA6 : points de vigilance.
 - CA7 : **chaque élément porte sa source** (fichier + page), cliquable.
 - CA8 : temps de traitement cible : moins de 5 minutes pour un DCE de 300 pages.
+- CA9 (ADR-107) : toutes les pièces sont lues jusqu'à la dernière page, même dans un gros DCE ; les additifs et les réponses aux questions passent en premier. Au-delà de la limite (8 lectures), la fiche nomme les pièces et les pages qui n'ont pas été lues.
 
 **US-3.2 ter La date limite suit le DCE** (ADR-075)
 En tant qu'utilisateur, je vois dans mon dossier la date qui compte, même quand elle a été reportée.
@@ -218,6 +226,10 @@ L'**Analyse se lit en cinq lignes** (US-4.16) : l'avis d'abord, puis « Ce qu'il
 **US-3.3 Avis Go / No-Go**
 Score + explication (adéquation métier, distance, taille, délai restant, pièces manquantes). Indicatif uniquement.
 - Sans montant estimé, un accord-cadre est jugé sur son minimum et son maximum (annuels ou pour toute la durée), comparés à la fourchette du profil ; la fiche les montre (« Accord-cadre : de 80 000 € à 170 000 € HT par an ») avec leur source. Une analyse faite avant les lit dans le texte de la durée (ADR-046).
+- CA1 (ADR-107) : un marché de plusieurs lots n'a **aucun avis** tant que l'entreprise n'a pas dit à quel lot elle répond. L'analyse s'ouvre sur « À quel lot répondez-vous ? » : les lots de son métier en premier, un clic suffit ; « Plusieurs lots » et « Tous les lots » sont dessous. Choisir est gratuit.
+- CA2 : l'avis porte ensuite sur ce lot : son métier, son montant, et rien de ce qui ne parle que des autres lots (visite, pièces, points de vigilance). « Votre lot » reste affiché, avec « Changer ».
+- CA3 : si le DCE a été lu avant ce choix, « Relire le DCE pour ce lot » le propose avec son prix ; rien n'est relancé tout seul.
+- CA4 : le lot choisi est donné à l'analyse, à la rédaction du mémoire et aux documents (« Lot visé »). « Nous répondons au lot 2 » écrit dans un commentaire ou dit à l'assistant vaut un choix. La case du lot dans le DC1 reste cochée par l'entreprise.
 
 ---
 
@@ -296,6 +308,7 @@ En tant qu'entreprise, je veux que Pilao remplisse le BPU, le DPGF ou le DQE de 
 - CA7 : les heures saisies (par ligne, quantité, total annuel) servent à la rédaction du mémoire et à « Ce qu'il manque » ; aucun prix n'entre jamais dans le mémoire.
 - CA8 : le BPM (bordereau des prix mixtes) est un fichier de prix ; une heure ou un prix saisi dans un fichier est repris sur la même ligne (même rubrique, même libellé) des autres fichiers de prix du dossier.
 - CA9 : une ligne en option, une PSE (prestation supplémentaire éventuelle) ou une variante (« OPTION : Shampouinage moquette », rubrique « PSE n°1 ») est marquée « Option » : son prix est saisi et écrit dans le fichier comme les autres, mais le total HT affiché est celui de l'offre de base, et les options ont leur propre total, à part. Une option non chiffrée compte dans les prix manquants ; ses heures ne vont pas au mémoire.
+- CA10 (ADR-107) : une quantité laissée vide par l'acheteur se voit : un forfait compte pour 1 et le 1 est écrit dans sa case ; pour une autre unité (m², heure…), la quantité est demandée. Une ligne sans total n'est jamais « Prête », et le total du fichier n'est affiché complet que si toutes les lignes en ont un.
 
 **US-4.9 Le mémoire dans le cadre de l'acheteur** (ADR-051)
 En tant qu'entreprise, quand le DCE fournit un cadre de mémoire à compléter (« le cadre doit être complété, sinon l'offre est irrecevable »), je veux récupérer ce fichier rempli avec mon mémoire.

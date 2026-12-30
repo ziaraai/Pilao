@@ -139,6 +139,7 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
         "send_reminders_job",  # « rappelle-moi… » (ADR-087)
         "share_dces_job",  # the dossiers without the DCE Pilao has (ADR-064)
         "open_dces_job",  # the DCE kept in one closed ZIP before ADR-067
+        "complete_price_readings_job",  # the price files read before ADR-107
     }
     assert jobs["sweep_stale_works_job"]["cron"] == "*/15 * * * *"  # lot 4: dead works refunded
     assert jobs["plan_visits_job"]["cron"] == "35 0 * * *"
@@ -153,6 +154,7 @@ def test_the_alerts_and_the_notice_import_are_scheduled() -> None:
     assert jobs["tell_quote_answers_job"]["cron"] == "*/10 * * * *"
     assert jobs["sweep_requests_job"]["cron"] == "7-59/15 * * * *"
     assert jobs["share_dces_job"]["cron"] == "12,42 * * * *"
+    assert jobs["complete_price_readings_job"]["cron"] == "*/5 * * * *"
     # the ZIPs are opened by the worker of the big files, a few at a time
     assert jobs["open_dces_job"]["cron"] == "*/5 * * * *"
     assert jobs.pop("open_dces_job")["queue_name"] == "dce-library"

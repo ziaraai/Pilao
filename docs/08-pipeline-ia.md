@@ -28,6 +28,9 @@
 | (Analyse du DCE, 0.6.0) | `prompts/extraction_dce.md` | — | Les commentaires de l'entreprise sont donnés à chaque analyse du dossier (ADR-068) |
 | (Analyse du DCE, 0.7.0) | `prompts/extraction_dce.md` | — | Chaque commentaire est numéroté, avec ce qui est déjà réglé, et reçoit sa réponse dans `comment_answers` (`applied`, `contradicted`, `not_found`, `replaced`) ; une contradiction sans page vérifiable devient « pas trouvé » ; les corrections sont remises par le serveur après la lecture (ADR-074) |
 | (Analyse du DCE, 0.8.0) | `prompts/extraction_dce.md` | — | Reports, additifs et avis rectificatifs donnés d'abord ; la pièce la plus récente l'emporte, point de vigilance « Date limite reportée » (ADR-075) |
+| (Analyse du DCE, 0.9.0) | `prompts/extraction_dce.md` | — | Le lot choisi dans le dossier est donné avant les commentaires et l'emporte sur eux ; la suite d'un gros DCE a son propre périmètre (ADR-107) |
+| (Lire un fichier de prix, 0.5.0) | `prompts/lecture_bordereau_prix.md` | — | La case de la quantité est relevée même vide, pour que le serveur sache qu'elle manque (ADR-107) |
+| (Chapitre du mémoire, 0.11.0) | `prompts/generation_memoire_chapitre.md` | — | `identity.headcount` est le seul effectif total ; les lignes de l'équipe ne s'additionnent jamais (ADR-107) |
 | (Chapitre du mémoire, 0.7.0 ; relecture d'un point, 0.2.0) | `prompts/generation_memoire_chapitre.md`, `prompts/relecture_point.md` | — | Les commentaires de l'entreprise sont donnés à la rédaction ; la pièce la plus récente l'emporte (ADR-075) |
 | Corriger un passage du mémoire | `prompts/correction_memoire.md` | Modèle de rédaction (tâche `passage_change`) | `{changes, answer}` : le chapitre donné passage par passage, numérotés ; pour chaque changement le passage, `replace`, `remove` ou `add_after`, et son texte entier. Le serveur n'écrit que les passages permis, signale « à vérifier » un nombre ou un nom qui ne vient ni de l'entreprise ni du marché, et garde l'avant pour « Annuler » (ADR-078, version 0.1.0) |
 | (Chapitre du mémoire, 0.8.0) | `prompts/generation_memoire_chapitre.md` | — | Un chapitre rédigé de nouveau garde ce que l'entreprise y avait fait corriger (ADR-078) |
@@ -72,13 +75,13 @@
 
 ## 2. Analyse du DCE
 
-- Entrée : texte complet du RC, du CCTP et du CCAP (le RC et le CCTP en priorité). Si le total dépasse le contexte du modèle : analyser le RC seul, puis le CCTP par sections, puis fusionner.
+- Entrée : texte complet du RC, du CCTP et du CCAP (le RC et le CCTP en priorité). Si le total dépasse 300 000 caractères (`dce_analysis_max_chars`), le DCE est lu en plusieurs appels, posés ensemble (`app/services/dce_parts.py`, ADR-107) : les additifs, les réponses aux questions et le RC d'abord, puis la suite des autres pièces, et les CCTP à part, plusieurs petits dans le même appel. Les réponses sont réunies : la première partie garde ce qu'elle prouve avec une page, les suivantes complètent, les listes s'ajoutent sans doublon. Au plus 8 appels (`dce_analysis_max_calls`) : au-delà, les pages citées par les commentaires et les pièces du lot choisi passent en premier, et ce qui n'a pas été lu est nommé.
 - Étapes :
   1. **RC** → infos clés, critères, plan imposé, pièces à fournir, visite, dates.
   2. **CCTP** → exigences numérotées (`requirements`), avec catégorie et page.
   3. **CCAP** → points de vigilance (pénalités, durée, révision des prix, reprise du personnel…).
   4. **Croisement** avec le coffre-fort → statut des pièces.
-  5. **Go / No-Go** : règle déterministe (métier, distance, montant, délai, pièces) + phrase d'explication du modèle. Sans montant estimé, les minimum et maximum d'un accord-cadre (`key_info.framework_amounts`, ou relus dans la durée pour une analyse antérieure) en tiennent lieu (ADR-046).
+  5. **Go / No-Go** (sur le lot choisi seulement ; aucun avis avant ce choix, ADR-107) : règle déterministe (métier, distance, montant, délai, pièces) + phrase d'explication du modèle. Sans montant estimé, les minimum et maximum d'un accord-cadre (`key_info.framework_amounts`, ou relus dans la durée pour une analyse antérieure) en tiennent lieu (ADR-046).
 - Validation : schéma JSON ; toute valeur sans source est rejetée.
 
 ## 3. Génération du mémoire

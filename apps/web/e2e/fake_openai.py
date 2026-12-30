@@ -12,7 +12,9 @@ ANSWER = {
         "title": {"value": "Nettoyage des bureaux de la mairie", "source": {"file": RC, "page": 1}},
         "submission_deadline": {"value": DEADLINE, "source": {"file": RC, "page": 1}},
         "estimated_amount_eur_ht": {"value": 120000, "source": {"file": RC, "page": 1}},
-        "lots": [],
+        # ADR-107: the company answers one of them, asked before any opinion
+        "lots": [{"number": "1", "title": "Peinture", "source": {"file": RC, "page": 1}},
+                 {"number": "2", "title": "Nettoyage des bureaux", "source": {"file": RC, "page": 1}}],
     },
     "site_visit": {"mandatory": False, "dates": [], "source": {"file": RC, "page": 1}},
     "award_criteria": [
@@ -327,6 +329,9 @@ PRICES = {
          "hourly": True, "surcharge": "night"},
         {"sheet": "DQE", "section": "options", "label_cell": "A7", "unit": "m²",
          "quantity_cell": "I7", "price_cell": "B7", "option": True},
+        # ADR-107: a lump sum whose quantity the buyer left empty
+        {"sheet": "DQE", "section": "options", "label_cell": "A9", "unit": "forfait",
+         "quantity_cell": "I9", "price_cell": "B9", "option": True},
     ],
     "notes": ["Prix en euros HT"],
 }

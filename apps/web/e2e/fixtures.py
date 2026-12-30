@@ -23,6 +23,7 @@ ws["A6"], ws["B6"], ws["H6"], ws["I6"] = "Nuit (21h-6h)", 0, "=B6", 2
 # an option priced « pour mémoire », out of the buyer's total
 ws["A7"], ws["B7"], ws["H7"], ws["I7"], ws["J7"] = "OPTION : Vitrerie haute", 0, "=B7", 120, "=I7*H7"
 ws["J8"] = "=SUM(J5:J6)"
+ws["A9"], ws["B9"], ws["H9"], ws["J9"] = "OPTION : Remise en état après travaux", 0, "=B9", "=I9*H9"
 dqe_buf = io.BytesIO(); dqe.save(dqe_buf)
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, "w") as zf:
