@@ -14,7 +14,15 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from app.domain.tender_words import ELISION, NUMBER, WORD, TenderWords, norm_number, words_of
+from app.domain.tender_words import (
+    ELISION,
+    NUMBER,
+    WORD,
+    TenderWords,
+    measures_of,
+    norm_number,
+    words_of,
+)
 
 TO_COMPLETE = re.compile(r"\[\s*À\s+COMPLÉTER\s*:\s*([^\]]+)\]", re.IGNORECASE)
 _COMMITMENT_PATTERNS = (
@@ -29,6 +37,7 @@ _COMMITMENT_PATTERNS = (
     r"z[ée]ro (d[ée]faut|r[ée]clamation)",
     r"100\s*%",
 )
+_ABSENT = " — absent de vos données : "  # then the sentence
 _IGNORED_NUMBERS = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}  # list markers, ordinals...
 _HEADING = re.compile(r"^\s*#{1,6}\s")
 _TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}")
@@ -188,6 +197,11 @@ def count_words(markdown: str) -> int:
     return len(re.findall(r"\w+", TO_COMPLETE.sub("", markdown)))
 
 
+def _known(word: str, known: set[str]) -> bool:
+    """« sud-ouest » is known when the DCE writes « Sud Ouest »."""
+    return word in known or ("-" in word and all(p in known for p in word.split("-")))
+
+
 def _names(segment: str, known: set[str]) -> list[str]:
     """Capitalized words that do not start the segment, grouped ("Jean Dupont"), unknown."""
     groups: list[list[str]] = []
@@ -210,7 +224,7 @@ def _names(segment: str, known: set[str]) -> list[str]:
         unknown = [
             w
             for w in group
-            if w.lower() not in known
+            if not _known(w.lower(), known)
             and w.lower() not in _GENERIC_WORDS
             and w.upper() not in _GENERIC_ACRONYMS
         ]
@@ -266,14 +280,35 @@ def check_chapter(
             if dce.says(undated, m):
                 continue
             seen.add(("n", raw))
-            flags.append(Flag("number", f"{raw} — absent de vos données : {segment[:200]}", raw))
+            flags.append(Flag("number", f"{raw}{_ABSENT}{segment[:200]}", raw))
         for name in _names(segment, known_words):
             if ("w", name) not in seen:
                 seen.add(("w", name))
-                flags.append(
-                    Flag("name", f"{name} — absent de vos données : {segment[:200]}", name)
-                )
+                flags.append(Flag("name", f"{name}{_ABSENT}{segment[:200]}", name))
     return flags + _length(markdown, word_budget)
+
+
+def same_doubt(one: dict[str, object], other: dict[str, object]) -> bool:
+    """The same name; the same figure when it counts the same thing, « 36 mois » twice."""
+    if one["type"] != other["type"] or one["type"] not in ("number", "name"):
+        return False
+    a, b = str(one.get("term") or ""), str(other.get("term") or "")
+    if one["type"] == "name":
+        return a.casefold() == b.casefold()
+    if norm_number(a) != norm_number(b):
+        return False
+    first, second = (str(f["text"]).partition(_ABSENT)[2] for f in (one, other))
+    return first == second or bool(measures_of(first, a) & measures_of(second, b))
+
+
+def asked_once(chapters: list[list[dict[str, object]]]) -> list[list[dict[str, object]]]:
+    """The flags of each chapter, a same figure or name asked in the first one that holds it."""
+    asked: list[dict[str, object]] = []
+    out = []
+    for flags in chapters:
+        out.append([f for f in flags if not any(same_doubt(f, a) for a in asked)])
+        asked += [f for f in out[-1] if f["type"] in ("number", "name")]
+    return out
 
 
 def flags_after_edit(

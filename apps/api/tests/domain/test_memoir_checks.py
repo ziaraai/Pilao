@@ -1,10 +1,12 @@
 from app.domain.memoir_checks import (
     Flag,
+    asked_once,
     check_chapter,
     flag_dicts,
     flags_after_edit,
     force_title,
     numbers_in,
+    same_doubt,
 )
 
 CONTEXT = """Effectif : 12 agents. Autolaveuses : 3. Surface : 2 500 m². Chiffre d'affaires 1 250 000 €.
@@ -170,3 +172,38 @@ def test_a_date_of_the_dce_is_known_however_it_is_written() -> None:
 def test_units_written_shorter_are_the_same_measure() -> None:
     assert doubts("Délai : 15 j. Durée : 36 mois.") == []
     assert doubts("Délai : 15 h.") == ["15"]
+
+
+def test_a_word_is_known_however_the_dce_writes_it() -> None:
+    """« P.U.I. », « Sud-Ouest », « Nb de chambres : 36 »: the DCE says it, in its own way."""
+    dce = "Local P.U.I. au RDC, sols P.V.C-U, façade SUD-OUEST. Nombre de chambres : 36. 2WC/PMR."
+    text = "Nous traitons la PUI, côté Ouest puis Sud Ouest, les sols en PVC et les 36 chambres."
+    assert doubts(text, dce) == []
+    assert doubts("Nous traitons la façade Sud-Ouest.", dce.replace("-", " ")) == []
+    assert doubts("Côté Nord-Ouest, puis côté Sud-Est.", dce) == ["Nord-Ouest", "Sud-Est"]
+    assert doubts("Nous avons 36 autolaveuses.", dce) == ["36"]
+
+
+def flag(kind: str, term: str, sentence: str) -> dict[str, object]:
+    text = f"{term} — absent de vos données : {sentence}"
+    return {"type": kind, "term": term, "text": text, "kind": None}
+
+
+def test_the_same_doubt_is_asked_once_in_the_memoir() -> None:
+    delta = flag("name", "Delta", "Nous passons par le bâtiment Delta.")
+    again = flag("name", "Delta", "Le bâtiment Delta est traité en dernier.")
+    months = flag("number", "36", "Sur 36 mois, la même équipe.")
+    later = flag("number", "36", "Les 36 mois du marché.")
+    agents = flag("number", "36", "Nous affectons 36 agents.")
+    todo: dict[str, object] = {"type": "to_complete", "term": None, "text": "le nom", "kind": None}
+    asked = asked_once([[delta, months, todo], [again, later, agents, todo], [again]])
+    assert asked == [[delta, months, todo], [agents, todo], []]
+
+
+def test_what_is_right_in_a_chapter_is_right_in_the_others() -> None:
+    delta = flag("name", "Delta", "Nous passons par le bâtiment Delta.")
+    months = flag("number", "36", "Sur 36 mois, la même équipe.")
+    agents = flag("number", "36", "Nous affectons 36 agents.")
+    assert same_doubt(delta, flag("name", "Delta", "Autre phrase."))
+    assert same_doubt(months, flag("number", "36", "Les 36 mois du marché."))
+    assert not same_doubt(months, agents)

@@ -134,14 +134,15 @@ def chapter_market(db: Session, memoir: Memoir, section: MemoirSection) -> str:
 
 
 def tender_text(db: Session, memoir: Memoir) -> str:
-    """Every page of the DCE the memoir answers: what is written there is no invention."""
-    pages = db.scalars(
-        select(DcePage.text)
-        .join(DceFile, DceFile.id == DcePage.dce_file_id)
+    """Every page of the DCE the memoir answers, and the names of its files: what is written
+    there is no invention."""
+    rows = db.execute(
+        select(DceFile.path, DcePage.text)
         .join(DceAnalysis, DceAnalysis.dce_version_id == DceFile.dce_version_id)
+        .outerjoin(DcePage, DcePage.dce_file_id == DceFile.id)
         .where(DceAnalysis.id == memoir.dce_analysis_id)
-    )
-    return "\n".join(pages)
+    ).all()
+    return "\n".join([*dict.fromkeys(path for path, _ in rows), *(t for _, t in rows if t)])
 
 
 def _amount(value: Any, data: dict[str, Any] | None = None) -> str:

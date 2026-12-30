@@ -22,7 +22,7 @@ from app.db.models import (
     MemoirSectionRevision,
     User,
 )
-from app.domain.memoir_checks import flag_dicts, flags_after_edit, force_title
+from app.domain.memoir_checks import flag_dicts, flags_after_edit, force_title, same_doubt
 
 MAX_CHAPTER_CHARS = 60_000
 CHECKED = ("number", "name")  # found nowhere in what the company gave
@@ -126,15 +126,27 @@ def mark_read(db: Session, user: User, section: MemoirSection, revision: int) ->
 def confirm_terms(
     db: Session, user: User, section: MemoirSection, terms: Sequence[str]
 ) -> MemoirSection:
-    """« C'est juste » (ADR-106): the company says so, it is no longer to check in this chapter,
-    whichever of its versions comes back. A new draft is checked again."""
-    _, locked = _locked(db, section)
+    """« C'est juste » (ADR-106): the company says so, it is no longer to check, whichever of
+    the versions comes back, nor in the other chapters that say the same. A new draft is
+    checked again."""
+    memoir, locked = _locked(db, section)
+    right = [f for f in locked.flags if f.get("type") in CHECKED and f.get("term") in terms]
 
     def left(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        return [f for f in flags if f.get("type") not in CHECKED or f.get("term") not in terms]
+        return [f for f in flags if not any(same_doubt(f, r) for r in right)]
 
-    locked.flags = left(locked.flags)
-    versions = select(MemoirSectionRevision).where(MemoirSectionRevision.section_id == locked.id)
+    others = db.scalars(
+        select(MemoirSection)
+        .where(MemoirSection.memoir_id == memoir.id, MemoirSection.id != locked.id)
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    ).all()
+    settled = [locked, *(s for s in others if s.status not in ("pending", "generating"))]
+    for chapter in settled:
+        chapter.flags = left(chapter.flags)
+    versions = select(MemoirSectionRevision).where(
+        MemoirSectionRevision.section_id.in_([s.id for s in settled])
+    )
     for version in db.scalars(versions):
         version.flags = left(version.flags)
     db.add(

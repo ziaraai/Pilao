@@ -185,11 +185,12 @@ def test_every_chapter_is_drafted_in_its_own_job_then_the_matrix_runs(
     assert ("to_complete", "nombre d'agents affectés au site") in flags  # CA3
     assert ("commitment", "Nous nous engageons à intervenir sous 2 heures.") in flags
     assert ("commitment", "Intervention sous 2 heures") in flags
-    assert (
-        "number",
-        "4321 — absent de vos données : Nous entretenons 4321 m² de vitrerie.",
-    ) in flags
-    assert {f["type"] for f in method["flags"]} == {"to_complete", "commitment", "number"}
+    assert {f["type"] for f in method["flags"]} == {"to_complete", "commitment"}
+    # both chapters say 4321 m²: asked once, in the first one
+    means = section(done, "1. Moyens")
+    assert [f["text"] for f in means["flags"] if f["type"] == "number"] == [
+        "4321 — absent de vos données : Nous entretenons 4321 m² de vitrerie."
+    ]
 
     prompt = next(p for p in model.chapter_prompts if "**2. Méthodologie**" in p)
     assert "- [CCTP-1] Nettoyage quotidien des bureaux avant 8h (source : DCE/CCTP.pdf p. 1)" in (
@@ -226,10 +227,10 @@ def test_what_is_written_anywhere_in_the_dce_is_not_a_doubt(
         " compte pour 60 %. Nous avons 60 machines."
     )
     c = signed_in_client(make_client, outbox)
-    method = section(drafted(c, queue), "2. Méthodologie")
-    doubts = [(f["type"], f["term"]) for f in method["flags"] if f["type"] in ("number", "name")]
+    means = section(drafted(c, queue), "1. Moyens")
+    doubts = [(f["type"], f["term"]) for f in means["flags"] if f["type"] in ("number", "name")]
     assert doubts == [("number", "4321"), ("number", "60")]
-    [sixty] = [f for f in method["flags"] if f["term"] == "60"]
+    [sixty] = [f for f in means["flags"] if f["term"] == "60"]
     assert "60 machines" in sixty["text"]
 
 
