@@ -78,6 +78,7 @@ from app.services import memoir as memoir_svc
 from app.services import memoir_drafting as drafting
 from app.services.dce_analysis import run_analyze_dce
 from app.services.exports import memoir_data
+from app.services.memoir_preparation import run_prepare_memoir
 from app.services.profile import get_or_create_profile, refresh_completeness, update_profile
 
 logger = logging.getLogger("pilao.evaluation")
@@ -158,6 +159,9 @@ class InlineQueue:
 
     def enqueue_analyze_dce(self, analysis_id: uuid.UUID) -> None:
         self._add("analyze", analysis_id)
+
+    def enqueue_prepare_memoir(self, memoir_id: uuid.UUID) -> None:
+        self._add("prepare", memoir_id)
 
     def enqueue_draft_section(self, section_id: uuid.UUID) -> None:
         self._add("draft", section_id)
@@ -266,6 +270,8 @@ class InlineQueue:
                         )
                     elif kind == "analyze":
                         run_analyze_dce(db, ref)
+                    elif kind == "prepare":
+                        run_prepare_memoir(db, ref, self)
                     elif kind == "draft":
                         drafting.run_draft_section(db, ref, embedder, self)
                     elif kind == "conformity":

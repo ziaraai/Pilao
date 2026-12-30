@@ -165,6 +165,7 @@ def test_every_chapter_is_drafted_in_its_own_job_then_the_matrix_runs(
     started = c.post(f"/memoirs/{m['id']}/generate").json()
     assert started["status"] == "generating"
     assert [s["status"] for s in started["sections"]] == ["pending", "pending"]
+    queue.drain_preparations()
     assert len(queue.pending_sections) == 2  # one job per chapter: drafted in parallel (CA1)
     assert c.post(f"/memoirs/{m['id']}/generate").json()["error"]["code"] == "memoir_not_draft"
 
@@ -293,6 +294,7 @@ def test_a_provider_outage_leaves_the_chapter_to_the_job_retry(
     c = signed_in_client(make_client, outbox)
     m = prepared(c, queue)
     c.post(f"/memoirs/{m['id']}/generate")
+    queue.drain_preparations()
     model.outage = True
     retried = list(queue.pending_sections)
     with pytest.raises(llm.LlmProviderError):
@@ -374,7 +376,7 @@ def test_a_chapter_stuck_by_a_killed_worker_can_be_relaunched(
     c = signed_in_client(make_client, outbox)
     m = prepared(c, queue)
     c.post(f"/memoirs/{m['id']}/generate")
-    queue.pending_sections.clear()  # the worker died: nothing will finish these jobs
+    queue.pending_preparations.clear()  # the worker died: nothing will finish these jobs
     first = section(m, "1. Moyens")["id"]
     db.execute(
         update(MemoirSection)

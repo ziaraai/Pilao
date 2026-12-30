@@ -25,6 +25,7 @@ JOB_LABELS = {
     "analyze_dce": "Analyse du DCE",
     "index_knowledge_document": "Lecture d'un document",
     "read_compliance_document": "Lecture d'une attestation",
+    "prepare_memoir": "Préparation du mémoire",
     "draft_memoir_section": "Rédaction du mémoire",
     "memoir_conformity": "Matrice de conformité",
     "export_memoir": "Export",
@@ -42,6 +43,7 @@ JOB_LABELS = {
 # ``ai_calls.task`` -> the same, for the AI costs.
 TASK_LABELS = {
     "dce_extraction": "Analyse du DCE",
+    "memoir_preparation": "Préparation du mémoire",
     "memoir_generation": "Rédaction du mémoire",
     "memoir_regeneration": "Régénération d'un chapitre",
     "settings_check": "Essai d'un modèle",  # lot 5: a model tried from the administration

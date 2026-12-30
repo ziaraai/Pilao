@@ -215,6 +215,7 @@ class FakeQueue:
         self.pending_reads: list[uuid.UUID] = []
         self.pending_dce: list[uuid.UUID] = []
         self.pending_analyses: list[uuid.UUID] = []
+        self.pending_preparations: list[uuid.UUID] = []
         self.pending_sections: list[uuid.UUID] = []
         self.pending_conformity: list[uuid.UUID] = []
         self.pending_exports: list[uuid.UUID] = []
@@ -373,6 +374,20 @@ class FakeQueue:
             with _new_session(self._conn) as session:
                 run_analyze_dce(session, analysis_id)
 
+    def enqueue_prepare_memoir(self, memoir_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_preparations.append(memoir_id)
+
+    def drain_preparations(self) -> None:
+        """What is settled before the chapters (ADR-108); it queues them."""
+        from app.services.memoir_preparation import run_prepare_memoir
+
+        while self.pending_preparations:
+            memoir_id = self.pending_preparations.pop(0)
+            with _new_session(self._conn) as session:
+                run_prepare_memoir(session, memoir_id, self)
+
     def enqueue_draft_section(self, section_id: uuid.UUID) -> None:
         if self.down:
             raise ConnectionError("redis down")
@@ -384,9 +399,11 @@ class FakeQueue:
         self.pending_conformity.append(memoir_id)
 
     def drain_memoir(self) -> None:
-        """Every chapter job, then the conformity matrix they trigger (as RQ would)."""
+        """The preparation, every chapter job, then the conformity matrix they trigger (as RQ
+        would)."""
         from app.services.memoir_drafting import run_conformity, run_draft_section
 
+        self.drain_preparations()
         while self.pending_sections or self.pending_conformity:
             if self.pending_sections:
                 section_id = self.pending_sections.pop(0)

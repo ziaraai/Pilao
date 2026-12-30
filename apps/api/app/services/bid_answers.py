@@ -1,17 +1,16 @@
 """What the company answered for one dossier (« À remplir », ADR-100): read by the table, by the
 drafting and by the guards of the memoir."""
 
-import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Bid, BidAnswer
+from app.db.models import Bid, BidAnswer, MemoirSection
 from app.domain.essentials import USUAL_COMMITMENTS
 from app.domain.memoir_checks import marker_key
-from app.domain.promises import Promise, measures
+from app.domain.promises import Promise, measures, same_promise
 from app.domain.to_fill import promise_in
 from app.exports.dc_forms import is_turnover
 from app.services.company_data import PERSON_ROLES
@@ -34,14 +33,41 @@ def promise_key(sentence: str) -> str:
     return f"{PROMISE}{found[0]}:{figures}"
 
 
-def point_key(flag: dict[str, Any]) -> str | None:
+def promised_in(sections: Iterable[MemoirSection]) -> Iterator[tuple[MemoirSection, str]]:
+    """The sentences of the memoir that promise a figure."""
+    for section in sections:
+        for flag in section.flags:
+            sentence = str(flag.get("term") or "")
+            if flag.get("type") == "commitment" and measures(sentence):
+                yield section, sentence
+
+
+class PromiseKeys:
+    """One promise has one key in the whole memoir, whatever its words in each chapter: it is
+    asked once, and its answer goes everywhere. What was answered keeps its key."""
+
+    def __init__(self, answers: Iterable[BidAnswer], sections: Iterable[MemoirSection]) -> None:
+        self._known = [(row.value, row.key) for row in answers if row.key.startswith(PROMISE)]
+        for _, sentence in promised_in(sections):
+            key = self.of(sentence)
+            if key == promise_key(sentence):
+                self._known.append((sentence, key))
+
+    def of(self, sentence: str) -> str:
+        if promise_in(sentence):
+            return promise_key(sentence)
+        same = (key for text, key in self._known if same_promise(text, sentence))
+        return next(same, promise_key(sentence))
+
+
+def point_key(flag: dict[str, Any], keys: PromiseKeys) -> str | None:
     """The line of « À remplir » a flag of the memoir is answered with (ADR-106); None: it is
     answered in its chapter, or it asks nothing (a promise without a figure)."""
     if flag.get("type") == "to_complete":
         return marker_key(str(flag.get("text") or ""))
     sentence = str(flag.get("term") or "")
     if flag.get("type") == "commitment" and measures(sentence):
-        return promise_key(sentence)
+        return keys.of(sentence)
     return None
 
 
@@ -53,11 +79,11 @@ def promises_in(answers: Iterable[BidAnswer]) -> list[Promise]:
             usual = USUAL_COMMITMENTS[row.key.removeprefix(COMMITMENT)]
             held.append(Promise(row.value, usual.about))
         elif row.key.startswith(PROMISE):
-            found, said = promise_in(row.value), row.value[:FLAGGED]
+            found = promise_in(row.value)
             held.append(
                 Promise(found[1], USUAL_COMMITMENTS[found[0]].about)
                 if found
-                else Promise(said, re.escape(marker_key(said)))
+                else Promise.said(row.value[:FLAGGED])
             )
     return held
 
@@ -85,3 +111,7 @@ def told_first(data: dict[str, Any], answers: Iterable[BidAnswer]) -> dict[str, 
 
 def promises_of(db: Session, bid: Bid) -> list[Promise]:
     return promises_in(answers_of(db, bid).values())
+
+
+def promise_keys(db: Session, bid: Bid, sections: Iterable[MemoirSection]) -> PromiseKeys:
+    return PromiseKeys(answers_of(db, bid).values(), sections)

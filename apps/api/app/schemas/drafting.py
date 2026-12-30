@@ -15,6 +15,16 @@ def _strings(v: object) -> list[str]:
     )
 
 
+def _valid(v: object, model: type[BaseModel]) -> list[Any]:
+    kept = []
+    for item in v if isinstance(v, list) else []:
+        try:
+            kept.append(model.model_validate(item))
+        except ValidationError:
+            continue
+    return kept
+
+
 class SourceUse(BaseModel):
     excerpt_id: str
     used_for: str = ""
@@ -82,15 +92,79 @@ class ChapterOut(BaseModel):
     @field_validator("sources", mode="before")
     @classmethod
     def _sources(cls, v: object) -> list[Any]:
-        if not isinstance(v, list):
-            return []
-        kept = []
-        for item in v:
-            try:
-                kept.append(SourceUse.model_validate(item))
-            except ValidationError:
-                continue
-        return kept
+        return _valid(v, SourceUse)
+
+
+class Crossing(BaseModel):
+    """Two passages of the DCE that disagree, a thing asked and nowhere planned, a blurry limit
+    (ADR-108). ``facts``: the numbers of the facts it rests on."""
+
+    subject: str = Field(min_length=1)
+    kind: Literal["contradiction", "absent", "unclear"]
+    facts: list[str]
+    consequence: str = ""
+    action: Literal["say", "ask", "price"]
+    text: str = Field(min_length=1)  # what the memoir says, or the question to the buyer
+    chapter: int | None = None
+
+    @field_validator("facts", mode="before")
+    @classmethod
+    def _refs(cls, v: object) -> list[str]:
+        return [ref.strip("[] ") for ref in _strings(v)]
+
+
+class PlannedCommitment(BaseModel):
+    text: str = Field(min_length=1)
+    check: str = ""  # how the buyer can verify it
+    chapter: int | None = None
+
+
+class ChapterAngle(BaseModel):
+    chapter: int
+    angle: str = Field(min_length=1)
+
+
+class PreparationOut(BaseModel):
+    """What is settled before the chapters are written (prompts/preparation_memoire.md)."""
+
+    guiding_line: str = ""
+    key_messages: list[str] = Field(default_factory=list)
+    avoid: list[str] = Field(default_factory=list)
+    crossings: list[Crossing] = Field(default_factory=list)
+    commitments: list[PlannedCommitment] = Field(default_factory=list)
+    chapters: list[ChapterAngle] = Field(default_factory=list)
+    tables: dict[str, int] = Field(default_factory=dict)
+
+    @field_validator("guiding_line", mode="before")
+    @classmethod
+    def _line(cls, v: object) -> str:
+        return v.strip() if isinstance(v, str) else ""
+
+    @field_validator("key_messages", "avoid", mode="before")
+    @classmethod
+    def _lists(cls, v: object) -> list[str]:
+        return _strings(v)
+
+    @field_validator("crossings", mode="before")
+    @classmethod
+    def _crossings(cls, v: object) -> list[Any]:
+        return _valid(v, Crossing)
+
+    @field_validator("commitments", mode="before")
+    @classmethod
+    def _commitments(cls, v: object) -> list[Any]:
+        return _valid(v, PlannedCommitment)
+
+    @field_validator("chapters", mode="before")
+    @classmethod
+    def _chapters(cls, v: object) -> list[Any]:
+        return _valid(v, ChapterAngle)
+
+    @field_validator("tables", mode="before")
+    @classmethod
+    def _tables(cls, v: object) -> dict[str, int]:
+        found = v.items() if isinstance(v, dict) else ()
+        return {str(k): n for k, n in found if isinstance(n, int)}
 
 
 class MatrixItem(BaseModel):
@@ -112,12 +186,4 @@ class MatrixOut(BaseModel):
     @field_validator("items", mode="before")
     @classmethod
     def _items(cls, v: object) -> list[Any]:
-        if not isinstance(v, list):
-            return []
-        kept = []
-        for item in v:
-            try:
-                kept.append(MatrixItem.model_validate(item))
-            except ValidationError:
-                continue
-        return kept
+        return _valid(v, MatrixItem)

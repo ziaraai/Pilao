@@ -35,6 +35,7 @@ from app.services.knowledge import run_index_document
 from app.services.marker_fill import run_fill_marker
 from app.services.memoir_comments import run_change_passage
 from app.services.memoir_drafting import run_conformity, run_draft_section
+from app.services.memoir_preparation import run_prepare_memoir
 from app.services.org_data import run_org_export
 from app.services.past_award_searches import run as run_past_awards
 from app.services.pricing import run_read_prices
@@ -198,6 +199,11 @@ def purge_dce_library_job() -> None:
 def analyze_dce_job(analysis_id: str) -> None:
     with get_sessionmaker()() as db:
         run_analyze_dce(db, uuid.UUID(analysis_id))
+
+
+def prepare_memoir_job(memoir_id: str) -> None:
+    with get_sessionmaker()() as db:
+        run_prepare_memoir(db, uuid.UUID(memoir_id), get_job_queue())
 
 
 def draft_section_job(section_id: str) -> None:

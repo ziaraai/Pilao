@@ -135,6 +135,7 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
         )
     bid = db.get_one(Bid, memoir.bid_id)
     held = [*company_data.promises(db), *bid_answers.promises_of(db, bid)]
+    keys = bid_answers.promise_keys(db, bid, sections)
     return MemoirOut(
         id=memoir.id,
         version=memoir.version,
@@ -148,7 +149,7 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
                     "relaunch_free": s.id in free,
                     "comments": comments.get(s.id, []),
                     "flags": [
-                        f | {"key": bid_answers.point_key(f)}
+                        f | {"key": bid_answers.point_key(f, keys)}
                         for f in company_data.without_promises(s.flags, held)
                     ],
                 }

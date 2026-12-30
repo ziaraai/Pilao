@@ -345,6 +345,37 @@ def test_a_promise_changed_before_it_is_accepted(
     assert flagged(c, memoir) == set() and progress(c, bid)["to_confirm"] == 0
 
 
+def test_one_promise_said_in_other_words_is_asked_once(
+    c: TestClient, queue: FakeQueue, writer: WriterModel  # noqa: F811
+) -> None:
+    writer.sentence = "\n\nIntervention sous 2 h, sur simple appel."
+    bid = analyzed_bid(c, queue)
+    memoir = draft(c, queue, bid)
+    [asked] = [r for r in rows(c, bid).values() if r["state"] == "ask"]
+    sections = latest(c, memoir["id"])["sections"]
+    keys = {
+        f["key"] for s in sections for f in s["flags"] if f["type"] == "commitment" and f["key"]
+    }
+    assert keys == {asked["key"]} and len(asked["sections"]) == len(sections)
+
+    say(c, bid, asked["key"], "Nous intervenons sous 3 heures.")
+    after = texts(c, memoir)
+    assert not any("2 heures" in t or "2 h," in t for t in after)
+    assert all(t.count("Nous intervenons sous 3 heures.") == 2 for t in after)
+    assert flagged(c, memoir) == set() and progress(c, bid)["to_confirm"] == 0
+
+
+def test_accepting_a_promise_covers_its_other_wordings(
+    c: TestClient, queue: FakeQueue, writer: WriterModel  # noqa: F811
+) -> None:
+    writer.sentence = "\n\nIntervention sous 2 h, sur simple appel."
+    bid = analyzed_bid(c, queue)
+    memoir = draft(c, queue, bid)
+    [asked] = [r["key"] for r in rows(c, bid).values() if r["state"] == "ask"]
+    post(c, bid, "accept", keys=[asked])
+    assert flagged(c, memoir) == set() and progress(c, bid)["to_confirm"] == 0
+
+
 def test_a_usual_answer_changes_the_promise_of_the_memoir(
     c: TestClient, queue: FakeQueue, writer: WriterModel  # noqa: F811
 ) -> None:

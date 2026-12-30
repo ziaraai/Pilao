@@ -50,6 +50,8 @@ class Memoir(IdMixin, TimestampMixin, OrgScoped, Base):
     reference_scores: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, default=list
     )
+    # What was settled before writing (``domain.memoir_preparation``, ADR-108); None: nothing
+    preparation: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # none | pending | ready | error | stale (text edited since) — runs once all are drafted
     conformity_status: Mapped[str] = mapped_column(
         Text, nullable=False, default="none", server_default="none"

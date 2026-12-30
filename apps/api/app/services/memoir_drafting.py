@@ -33,6 +33,8 @@ from app.db.models import (
 )
 from app.domain import framework_amounts
 from app.domain.memoir_checks import check_chapter, flag_dicts, force_title, marker_key
+from app.domain.memoir_preparation import Chapter, support_line, told, zone_line
+from app.domain.zone_planning import with_planning, zone_figures
 from app.schemas.drafting import ChapterOut, MatrixOut
 from app.services import bid_answers, company_word, credits
 from app.services.assistant import follow
@@ -45,6 +47,7 @@ from app.workers.queue import DRAFT_JOB_TIMEOUT_SECONDS, JobQueue
 logger = logging.getLogger("pilao.memoir")
 JOB_SECTION = "draft_memoir_section"
 JOB_CONFORMITY = "memoir_conformity"
+JOB_PREPARE = "prepare_memoir"
 CHAPTER_PROMPT = "generation_memoire_chapitre"
 MATRIX_PROMPT = "matrice_conformite"
 EXCERPTS_PER_CHAPTER = 6
@@ -56,7 +59,7 @@ SECTION_INTERRUPTED = "La rédaction de ce chapitre s'est interrompue. Relancez-
 def tag_safe(text: str) -> str:
     """Data inside our XML-like tags must not be able to close them (prompt injection)."""
     return re.sub(
-        r"</?\s*(excerpt|requirements|company_data|company_excerpts|references|tender|section|memoir|previous|marker|sentence|chapter|passage|comment|market|company_comments)",
+        r"</?\s*(excerpt|requirements|company_data|company_excerpts|references|tender|section|memoir|previous|marker|sentence|chapter|passage|comment|market|company_comments|facts|figures|outline|preparation)",
         "‹",
         text,
     )
@@ -120,6 +123,43 @@ def _site_facts(db: Session, memoir: Memoir, own_refs: list[str]) -> str:
     return "\n".join(f"- {_cited(r, path)}" for r, path in rows) or "(aucune donnée de site)"
 
 
+def _written(line: str, item: dict[str, Any]) -> str:
+    source = item.get("source") or {}
+    page = f" p. {source['page']}" if source.get("page") else ""
+    return f"- {tag_safe(line)} (source : {tag_safe(source.get('file') or 'DCE')}{page})"
+
+
+def _site(data: dict[str, Any]) -> str:
+    """The zones and the materials of the DCE, for every chapter: the place, the dates and the
+    gestures that make a sentence true here only (ADR-108)."""
+    zones = data.get("zones") or []
+    lines = [_written(zone_line(z), z) for z in zones]
+    lines += [_written(support_line(s), s) for s in data.get("supports") or []]
+    figures = tag_safe(zone_figures(zones))
+    return "\n".join([*lines, *(["Calculs de Pilao :", figures] if figures else [])])
+
+
+def chapters_of(db: Session, memoir_id: uuid.UUID) -> list[MemoirSection]:
+    return list(
+        db.scalars(
+            select(MemoirSection)
+            .where(MemoirSection.memoir_id == memoir_id)
+            .order_by(MemoirSection.position)
+        )
+    )
+
+
+def _told(db: Session, memoir: Memoir, section: MemoirSection) -> str:
+    """What this chapter is given of the preparation (ADR-108)."""
+    chapters = [Chapter(str(s.id), s.title) for s in chapters_of(db, memoir.id)]
+    return tag_safe(told(memoir.preparation, chapters, str(section.id)))
+
+
+def _shows_planning(memoir: Memoir, section: MemoirSection) -> bool:
+    tables = (memoir.preparation or {}).get("tables") or {}
+    return bool(tables.get("planning") == str(section.id))
+
+
 def _listed(requirements: Sequence[tuple[Requirement, str | None]]) -> str:
     return (
         "\n".join(f"- [{r.ref}] {_cited(r, path)}" for r, path in requirements)
@@ -173,6 +213,8 @@ def start_generation(db: Session, user: User, memoir: Memoir, queue: JobQueue) -
     for s in sections:
         s.status, s.error = "pending", None
         db.add(Job(kind=JOB_SECTION, ref_id=s.id, org_id=memoir.org_id, status="pending"))
+    memoir.preparation = None
+    db.add(Job(kind=JOB_PREPARE, ref_id=memoir.id, org_id=memoir.org_id, status="pending"))
     db.add(AuditLog(user_id=user.id, action="generate", entity="memoir", entity_id=memoir.id))
     db.flush()
     credits.charge(  # lot 4: refused (402) without enough credits, nothing is started
@@ -184,7 +226,13 @@ def start_generation(db: Session, user: User, memoir: Memoir, queue: JobQueue) -
         ref_id=memoir.id,
     )
     db.commit()
-    _enqueue_sections(db, memoir, [s.id for s in sections], queue)
+    try:
+        queue.enqueue_prepare_memoir(memoir.id)  # then the chapters (ADR-108)
+    except Exception:
+        logger.exception("could not enqueue the preparation of memoir %s", memoir.id)
+        set_job_status(db, JOB_PREPARE, memoir.id, "error", "File d'attente indisponible.")
+        db.commit()
+        enqueue_sections(db, memoir.id, [s.id for s in sections], queue)
 
 
 def regenerate_section(
@@ -247,7 +295,7 @@ def regenerate_section(
             ref_id=section.id,
         )
     db.commit()
-    _enqueue_sections(db, memoir, [section.id], queue)
+    enqueue_sections(db, memoir.id, [section.id], queue)
 
 
 def close_stale_section(db: Session, section: MemoirSection) -> None:
@@ -257,7 +305,9 @@ def close_stale_section(db: Session, section: MemoirSection) -> None:
     set_job_status(db, JOB_SECTION, section.id, "error", SECTION_INTERRUPTED)
 
 
-def _enqueue_sections(db: Session, memoir: Memoir, ids: list[uuid.UUID], queue: JobQueue) -> None:
+def enqueue_sections(
+    db: Session, memoir_id: uuid.UUID, ids: Sequence[uuid.UUID], queue: JobQueue
+) -> None:
     for section_id in ids:
         try:
             queue.enqueue_draft_section(section_id)
@@ -270,7 +320,7 @@ def _enqueue_sections(db: Session, memoir: Memoir, ids: list[uuid.UUID], queue: 
             )
             set_job_status(db, JOB_SECTION, section_id, "error", section.error)
             db.commit()
-    maybe_finish(db, memoir.id, queue)
+    maybe_finish(db, memoir_id, queue)
 
 
 # ---------- drafting one chapter (worker) ----------------------------------------------------
@@ -296,6 +346,8 @@ def run_draft_section(
     requirements = _requirements(db, memoir, section.requirement_refs)
     req_block = _listed(requirements)
     site = _site_facts(db, memoir, section.requirement_refs)
+    if places := _site(data):
+        site = f"{places}\n{site}"
     query = " ".join([section.title, *(r.text for r, _ in requirements)])
     try:
         hits = search_chunks(db, org, embedder, query, EXCERPTS_PER_CHAPTER)
@@ -331,6 +383,7 @@ def run_draft_section(
         amount=_amount((key_info.get("estimated_amount_eur_ht") or {}).get("value"), data),
         site_facts=site,
         company_comments=comments,
+        preparation=_told(db, memoir, section),
         criterion=section.criterion_ref or "non précisé",
         weight=str(section.criterion_weight) if section.criterion_weight is not None else "?",
         section_title=section.title,
@@ -368,6 +421,8 @@ def run_draft_section(
 
     out = result.data
     markdown = force_title(out.markdown, section.title)
+    if _shows_planning(memoir, section):
+        markdown = with_planning(markdown, data.get("zones") or [])
     # What the model was given, as facts: an id in the tags is not a fact (a uuid can start
     # with "37"), the user's instruction is (« précisez nos 12 agents »).
     context = "\n".join(

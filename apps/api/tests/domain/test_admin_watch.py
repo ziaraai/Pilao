@@ -100,6 +100,7 @@ def test_labels() -> None:
     assert TASK_LABELS["memoir_generation"] == "Rédaction du mémoire"
     assert set(TASK_LABELS) == {
         "dce_extraction",
+        "memoir_preparation",
         "memoir_generation",
         "memoir_regeneration",
         "settings_check",

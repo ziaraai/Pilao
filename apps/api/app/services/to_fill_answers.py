@@ -200,7 +200,9 @@ class Desk:
                 sentence = str(flag.get("term") or "")
                 if flag.get("type") != "commitment" or not sentence:
                     continue
-                if sentence == row.value or (not former and promise_key(sentence) == row.key):
+                if sentence == row.value or (
+                    not former and self.board.promise_keys.of(sentence) == row.key
+                ):
                     body = body.replace(sentence, text)
             if former and now and former[0] == now[0]:
                 body = change_promise(body, former[0], former[1], now[1])

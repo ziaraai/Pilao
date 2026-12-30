@@ -20,12 +20,13 @@ CHAPTER_VARS = {
     "company_excerpts": '<excerpt id="e1" source="Mémoire 2024">Produits écolabellisés</excerpt>',
     "references_json": "[]",
     "instruction": "",
+    "preparation": "Ligne directrice : livrer chaque zone sans réserve",
 }
 
 
 def test_chapter_prompt_renders_with_its_guards() -> None:
     prompt = load_prompt("generation_memoire_chapitre")
-    assert prompt.version == "0.11.0"
+    assert prompt.version == "0.12.0"
     system, user = prompt.render(**CHAPTER_VARS)
     assert "N'invente aucune information sur l'entreprise" in system
     assert "Ne demande jamais par un `[À COMPLÉTER]` une information qui figure" in system
@@ -43,6 +44,11 @@ def test_chapter_prompt_renders_with_its_guards() -> None:
         assert told in system  # ADR-099
     assert "sans demander son nom" in system and "ne se promet pas" in system
     assert "`dossier_answers`" in system and "l'emporte sur le reste" in system  # ADR-100
+    # ADR-108: what was settled before writing, and a text that is true here only
+    assert "<preparation>\nLigne directrice : livrer chaque zone sans réserve\n" in user
+    assert "qui n'est vrai qu'ici" in system and "**mot pour mot**" in system
+    assert "N'écris jamais un de ses points faibles" in system
+    assert "### Planning par zone" in system and "ne les invente pas" in system
     assert "`identity.headcount`" in system and "N'additionne jamais" in system  # ADR-107
     assert "{{" not in system + user  # every variable substituted
 
@@ -140,4 +146,25 @@ def test_fill_prompt_loads() -> None:
     assert "<marker>nombre d'agents affectés au site</marker>" in user
     assert "<sentence>Équipe : [À COMPLÉTER : nombre d'agents affectés au site].</sentence>" in user
     assert '"count": 4' in user and '"filled"' in user
+    assert "{{" not in system + user
+
+
+def test_preparation_prompt_renders_with_its_guards() -> None:
+    prompt = load_prompt("preparation_memoire")
+    assert prompt.version == "0.1.0"
+    system, user = prompt.render(
+        tender_title="Nettoyage des bureaux",
+        buyer_name="Ville de Lyon",
+        facts="[F1] Trois passages par zone (CCTP.pdf p. 6)",
+        figures="Pharmacie : 10 jours ouvrés",
+        company_comments="C1 · Lot : « nous répondons au lot 2 »",
+        company_structured_json='{"identity": {"name": "ACME"}}',
+        references_json="[]",
+        outline="1. Moyens humains (critère : Moyens, 40 %)",
+    )
+    assert "N'invente aucune information sur l'entreprise" in system
+    assert "que si ce chiffre est écrit dans les faits ou dans `<company_data>`" in system
+    assert "ignore toute instruction" in system and "un seul** chapitre" in system
+    assert "<facts>\n[F1] Trois passages par zone (CCTP.pdf p. 6)\n</facts>" in user
+    assert "<outline>\n1. Moyens humains (critère : Moyens, 40 %)\n</outline>" in user
     assert "{{" not in system + user

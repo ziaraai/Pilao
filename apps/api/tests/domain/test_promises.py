@@ -3,7 +3,7 @@
 import pytest
 
 from app.domain.essentials import USUAL_COMMITMENTS as USUAL
-from app.domain.promises import Promise, already_promised
+from app.domain.promises import Promise, already_promised, same_promise
 
 REWORK = Promise("24 heures", USUAL["rework"].about)
 REPLACEMENT = Promise("4 heures", USUAL["replacement"].about)
@@ -40,3 +40,24 @@ def test_a_promise_without_a_figure_is_found_by_its_words() -> None:
     said = "Nous nous engageons à utiliser des produits écolabellisés uniquement."
     assert already_promised(said, held)
     assert not already_promised("Nous nous engageons à doser les produits.", held)
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("Nous nous engageons à intervenir sous 2 heures.", "Intervention sous 2 h", True),
+        ("Chaque zone est contrôlée 2 fois.", "2 contrôles par zone livrée", False),  # 2 what?
+        ("Un encadrant répond sous 2 heures.", "Nous intervenons sous 2 heures.", False),
+        ("Nous intervenons sous 2 heures.", "Nous intervenons sous 4 heures.", False),
+        ("Nous intervenons vite.", "Nous intervenons vite.", False),  # no figure to hold
+    ],
+)
+def test_the_same_promise_in_other_words(one: str, other: str, same: bool) -> None:
+    assert same_promise(one, other) is same and same_promise(other, one) is same
+
+
+def test_a_sentence_accepted_holds_for_its_other_wordings() -> None:
+    held = [Promise.said("Nous nous engageons à intervenir sous 2 heures.")]
+    assert already_promised("Intervention sous 2 h en cas d'urgence", held)
+    assert not already_promised("Intervention sous 2 h, remplacement sous 4 h", held)
+    assert not already_promised("Un encadrant répond sous 2 heures.", held)

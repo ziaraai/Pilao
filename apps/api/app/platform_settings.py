@@ -14,6 +14,7 @@ from app.core.config import Settings
 # AI task -> the Settings attribute holding its server model (ADR-005)
 TASK_MODELS = {
     "dce_extraction": "llm_model_extraction",
+    "memoir_preparation": "llm_model_generation",  # settled before the chapters (ADR-108)
     "memoir_generation": "llm_model_generation",
     "memoir_regeneration": "llm_model_generation",  # a new version of one chapter (lot 4)
     "profile_extraction": "llm_model_extraction",
@@ -35,6 +36,7 @@ TASK_MODELS = {
 # The screen's labels of the tasks (not the AI costs' labels, admin_watch.TASK_LABELS)
 MODEL_LABELS = {
     "dce_extraction": "Lecture du DCE",
+    "memoir_preparation": "Préparation du mémoire",
     "memoir_generation": "Rédaction du mémoire",
     "memoir_regeneration": "Régénération d'un chapitre",
     "profile_extraction": "Pré-remplissage du profil",

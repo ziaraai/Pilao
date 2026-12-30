@@ -42,7 +42,7 @@ from app.domain.form_lines import (
 from app.domain.headcount import doubtful, notice, people
 from app.domain.memoir_checks import marker_key
 from app.domain.missing import MissingKind, classify
-from app.domain.promises import already_promised, measures
+from app.domain.promises import already_promised
 from app.domain.to_fill import (
     NOISE,
     QUESTIONS,
@@ -65,7 +65,14 @@ from app.schemas.missing import MissingFillOut, MissingSectionOut
 from app.schemas.to_fill import AskedOut, Origin, ToFillOut, ToFillRowOut
 from app.services import company_data as facts
 from app.services import headcount, missing
-from app.services.bid_answers import COMMITMENT, FLAGGED, answers_of, promise_key, promises_in
+from app.services.bid_answers import (
+    COMMITMENT,
+    FLAGGED,
+    PromiseKeys,
+    answers_of,
+    promised_in,
+    promises_in,
+)
 from app.services.documents import latest_analysis
 from app.services.missing import MissingItem
 from app.services.vault import certificates
@@ -194,6 +201,7 @@ class Board:
     def _read(self) -> None:
         db = self.db
         self.answers = answers_of(db, self.bid)
+        self.promise_keys = PromiseKeys(self.answers.values(), self.sections)
         self.asked = asked_by(self._sentences())
         self.people = facts.people(db)
         self.team = headcount.team_of(db, self.org)
@@ -561,7 +569,7 @@ class Board:
         found: dict[str, tuple[str, dict[str, str]]] = {}
         for section, text in promised_in(self.sections):
             if not already_promised(text[:FLAGGED], held):
-                _, chapters = found.setdefault(promise_key(text), (text, {}))
+                _, chapters = found.setdefault(self.promise_keys.of(text), (text, {}))
                 chapters[str(section.id)] = section.title
         for key, (text, chapters) in found.items():
             usual = promise_in(text)
@@ -581,15 +589,6 @@ class Board:
                     for i, title in chapters.items()
                 ],
             )
-
-
-def promised_in(sections: Sequence[MemoirSection]) -> Iterator[tuple[MemoirSection, str]]:
-    """The sentences of the memoir that promise a figure."""
-    for section in sections:
-        for flag in section.flags:
-            sentence = str(flag.get("term") or "")
-            if flag.get("type") == "commitment" and measures(sentence):
-                yield section, sentence
 
 
 def marker_kept_in(marker: str) -> str | None:
