@@ -56,6 +56,8 @@ ROWS = 25  # of a list: the screen has them all
 LISTS = ("staff", "equipment", "product", "reference")
 ORIGINS = {"memoir": "le mémoire", "profile": "le profil", "dossier": "ce dossier"}
 EXTRACTS = 6
+TOLD = 4  # what the analysis says, with the extracts
+DEPARTS = "cette clause écarte la règle générale : c'est elle qui s'applique à ce marché"
 PAGE_SHOWN = 4_000  # characters of a page read whole
 CHAPTER_SHOWN = 2_500
 KINDS = {
@@ -653,6 +655,24 @@ def pieces_named(files: list[DceFile], said_name: str) -> list[DceFile]:
     return named or [f for f in files if kind and f.detected_kind == kind]
 
 
+def _told(ask: Asker, bid: Bid, words: str) -> list[str]:
+    """What the analysis already says on these words, with its page. It has read the pieces
+    together: the penalty of this market, not the general rule an article recalls first."""
+    analysis = analysis_of(ask, bid)
+    if analysis is None or analysis.status != "ready" or analysis.data is None:
+        return []
+    wanted = stems(words)
+    found = []
+    for row in _watch_points(ask, bid, analysis.data)["points"] + (
+        _requirements(ask, bid, analysis.data)["exigences"]
+    ):
+        own = normalize(row).split()
+        held = sum(any(w.startswith(s) for w in own) for s in wanted)
+        if held * 2 >= max(len(wanted), 1):
+            found.append((-held, row))
+    return [row for _, row in sorted(found, key=lambda f: f[0])][:TOLD]
+
+
 def search_tender(ask: Asker, args: arg.TenderSearch) -> ToolOut:
     bid = dossier_of(ask, args.what)
     if isinstance(bid, ToolOut):
@@ -687,13 +707,17 @@ def search_tender(ask: Asker, args: arg.TenderSearch) -> ToolOut:
     else:
         found = [
             {"ou": f"{p.file}, page {p.page}", "texte": p.text}
+            | ({"deroge": DEPARTS} if p.departs else {})
             for p in search(
                 ((names[p.dce_file_id], p.page, p.text) for p in pages),
                 args.words or "",
                 EXTRACTS,
             )
         ]
-    facts: Facts = {"dossier": bid.title, "extraits": found}
+    told = _told(ask, bid, args.words) if args.words else []
+    facts: Facts = {"dossier": bid.title}
+    facts |= {"dit_par_l_analyse": told} if told else {}
+    facts["extraits"] = found
     if not found:
         facts["rien_trouve"] = "Ces mots ne sont dans aucune pièce lue : essayez d'autres mots."
     unread = [names[f.id] for f in chosen if f.text_status in ("error", "unsupported")]

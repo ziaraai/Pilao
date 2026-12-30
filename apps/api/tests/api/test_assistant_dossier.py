@@ -20,6 +20,7 @@ from tests.api.test_dossier_follows import noticed
 from tests.api.test_price_right import colleague_of
 from tests.api.test_tenders import company, load, notice, scorer
 from tests.conftest import FakeQueue, Outbox
+from tests.documents_helpers import make_pdf
 
 __all__ = ["model", "scorer"]
 Factory = Callable[[], TestClient]
@@ -260,6 +261,57 @@ def test_words_are_found_in_the_pieces(c: TestClient, bid: str) -> None:
     assert none["ok"] and none["facts"]["extraits"] == [] and none["facts"]["rien_trouve"]
     asked = use(c, "search_tender", what="hospitalier")
     assert not asked["ok"] and asked["facts"]["a_demander"]
+
+
+def test_what_the_analysis_says_comes_with_the_extracts(c: TestClient, bid: str) -> None:
+    out = use(c, "search_tender", what="hospitalier", words="pénalités retard")
+    said, *_ = out["facts"]["dit_par_l_analyse"]
+    assert "500 € par jour de retard" in said and "page 2" in said
+    assert list(out["facts"]).index("dit_par_l_analyse") < list(out["facts"]).index("extraits")
+    none = use(c, "search_tender", what="hospitalier", words="piscine olympique")
+    assert "dit_par_l_analyse" not in none["facts"]
+
+
+def test_the_penalty_of_this_market_not_the_general_rule(
+    c: TestClient, queue: FakeQueue, model: Reviewer
+) -> None:
+    """The CCAP recalls the rule of the CCAG, then sets it aside further down the same page:
+    only the first one was given, and told (seen on a real tender)."""
+    ccap = make_pdf(
+        [
+            [
+                "Article 11 - Penalites",
+                "Le CCAG prevoit en cas de retard une penalite de 1/3 000 par jour.",
+                *["Le titulaire remet un compte rendu de chantier chaque semaine."] * 14,
+                "11.3 - Penalites de retard",
+                "Par derogation a l'article 19.2 du CCAG, tout retard entraine",
+                "une penalite de 2/1 000 du montant du lot par jour,",
+                "avec un minimum de 300 euros HT par jour.",
+            ]
+        ]
+    )
+    model.extra = EXTRA | {
+        "watch_points": [
+            {
+                "title": "Pénalités de retard élevées",
+                "text": "2/1 000 du montant du lot par jour, minimum 300 € HT par jour",
+                "severity": "warning",
+                "source": {"file": "DCE/CCAP.pdf", "page": 1},
+            }
+        ]
+    }
+    made = new_bid(c, title="Nettoyage de fin de chantier")
+    deposit(c, made, ("dce.zip", zipped({SRC_RC: RC, SRC_CCTP: CCTP, "DCE/CCAP.pdf": ccap})))
+    queue.drain_dce()
+    queue.drain_analyses()
+    facts = use(c, "search_tender", what="fin de chantier", words="pénalités retard")["facts"]
+    assert "2/1 000" in facts["dit_par_l_analyse"][0]
+    first = facts["extraits"][0]
+    assert first["ou"] == "CCAP.pdf, page 1"
+    assert first["texte"].index("2/1 000") < first["texte"].index("1/3 000")
+    assert (
+        "300 euros HT par jour." in first["texte"] and "s'applique à ce marché" in first["deroge"]
+    )
 
 
 def test_a_dossier_without_its_analysis_says_so(c: TestClient) -> None:
