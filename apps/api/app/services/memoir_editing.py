@@ -64,10 +64,16 @@ def add_revision(
     return revision
 
 
+def mark_review_stale(memoir: Memoir) -> None:
+    if memoir.review_status in ("ready", "error"):
+        memoir.review_status = "stale"
+
+
 def mark_matrix_stale(memoir: Memoir) -> None:
-    """The text changed after the check: the matrix is kept, flagged as outdated."""
+    """The text changed after the checks: they are kept, flagged as outdated."""
     if memoir.conformity_status in ("ready", "error"):
         memoir.conformity_status = "stale"
+    mark_review_stale(memoir)
 
 
 def _locked(db: Session, section: MemoirSection) -> tuple[Memoir, MemoirSection]:

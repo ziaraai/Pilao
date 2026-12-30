@@ -163,6 +163,12 @@ def test_an_earlier_version_and_the_check_of_the_memoir(
     queue.drain_memoir()
     checked = use(c, "memoir_plan", what=what, step="show")
     assert "couvertes" in str(checked["facts"]["exigences"]), checked
+    # read by someone who did not write it (ADR-108): what they say is told, and asked again
+    assert any("est déjà au chapitre" in x for x in checked["facts"]["a_corriger"]), checked
+    assert use(c, "memoir_plan", what=what, step="reread")["ok"]
+    assert not use(c, "memoir_plan", what=what, step="reread")["ok"]  # already being read
+    queue.drain_memoir()
+    assert c.get(f"/bids/{bid}/memoir").json()["review_status"] == "ready"
 
 
 # ---------- the DCE mailbox -----------------------------------------------------------------

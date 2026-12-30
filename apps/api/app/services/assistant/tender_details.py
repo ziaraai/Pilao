@@ -36,6 +36,7 @@ from app.services import (
     memoir_comments,
     memoir_drafting,
     memoir_editing,
+    memoir_review,
     missing,
     pricing,
     surfaces,
@@ -269,6 +270,7 @@ class MemoirPlan(Arguments):
         "remove",
         "references",
         "check",
+        "reread",
         "versions",
         "restore",
         "read",
@@ -277,7 +279,7 @@ class MemoirPlan(Arguments):
     ] = Field(
         description="show ; avant la rédaction : add, rename, size, move, remove un chapitre, "
         "references : celles à citer ; après : check : vérifier que chaque exigence est "
-        "couverte, versions d'un chapitre, restore : en reprendre une ; read : la personne l'a "
+        "couverte, reread : le faire relire et noter par le correcteur, versions d'un chapitre, restore : en reprendre une ; read : la personne l'a "
         "relu, right : un chiffre ou un nom signalé est juste, keep : garder la dernière "
         "correction."
     )
@@ -332,6 +334,29 @@ def _coverage(ask: Asker, memoir: Memoir) -> dict[str, Any]:
     return said(exigences=told, a_completer=weak or None)
 
 
+def _reading(ask: Asker, memoir: Memoir) -> dict[str, Any]:
+    """What the preparation left to ask the buyer, and what the reader who did not write the
+    memoir says of it (ADR-108)."""
+    crossings = (memoir.preparation or {}).get("crossings", [])
+    questions = [f"{x['subject']} : {x['text']}" for x in crossings if x["action"] == "ask"]
+    if not any(s.content_md for s in _chapters(ask, memoir)):
+        return said(a_demander_a_l_acheteur=questions or None)
+    scores = [
+        f"{x['criterion']} : {x['score']:g} sur 10. {x['improve']}"
+        for x in (memoir.review or {}).get("scores", [])
+        if x["score"] is not None
+    ]
+    found = memoir_review.findings_of(memoir, _chapters(ask, memoir))
+    return said(
+        a_demander_a_l_acheteur=questions or None,
+        relecture={"pending": "en cours", "stale": "faite avant les dernières corrections"}.get(
+            memoir.review_status
+        ),
+        notes_du_correcteur=scores or None,
+        a_corriger=[f"« {x['quotes'][0]['text'][:120]} » : {x['text']}" for x in found[:8]] or None,
+    )
+
+
 def _references(ask: Asker, memoir: Memoir) -> list[CompanyReference]:
     ids = memoir.reference_ids
     rows = ask.db.scalars(select(CompanyReference).where(CompanyReference.id.in_(ids))).all()
@@ -349,6 +374,7 @@ def _show(ask: Asker, bid: Bid, memoir: Memoir) -> ToolOut:
         plan=plan,
         references=[f"{r.client_name} : {r.title}" for r in _references(ask, memoir)],
         **_coverage(ask, memoir),
+        **_reading(ask, memoir),
     )
     return ToolOut(ok=True, facts=facts, open=f"/dossiers/{bid.id}?onglet=memoire")
 
@@ -514,6 +540,10 @@ def memoir_plan(ask: Asker, args: MemoirPlan) -> ToolOut:
     if args.step == "check":
         memoir_drafting.request_conformity(ask.db, memoir, ask.queue)
         text = "Pilao vérifie que chaque exigence du DCE est couverte : une minute."
+        return done_on(ask, bid, text, "memoire")
+    if args.step == "reread":
+        memoir_drafting.request_review(ask.db, memoir, ask.queue)
+        text = "Le correcteur relit le mémoire et le note : une minute ou deux."
         return done_on(ask, bid, text, "memoire")
     return _outline(ask, bid, memoir, args)
 

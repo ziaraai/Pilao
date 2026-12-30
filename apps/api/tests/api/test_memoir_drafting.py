@@ -54,6 +54,8 @@ class WriterModel(FakeModel):
                 raise ConnectionError("provider down")
             self.chapter_prompts.append(user)
             return self._chapter(user), 800, 400, 0.01
+        if "<criteria>" in user:  # the reader who did not write it (test_memoir_review.py)
+            return json.dumps({"scores": [], "findings": []}), 900, 50, 0.02
         if "<memoir>" in user:
             self.matrix_prompts.append(user)
             if self.matrix is None:

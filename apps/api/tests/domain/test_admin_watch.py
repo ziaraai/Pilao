@@ -102,6 +102,7 @@ def test_labels() -> None:
         "dce_extraction",
         "memoir_preparation",
         "memoir_generation",
+        "memoir_review",
         "memoir_regeneration",
         "settings_check",
         "tender_scoring",

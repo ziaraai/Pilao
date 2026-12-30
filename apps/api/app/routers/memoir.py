@@ -27,6 +27,8 @@ from app.schemas.memoir import (
     MemoirCommentIn,
     MemoirCommentOut,
     MemoirOut,
+    MemoirPreparationOut,
+    MemoirReviewOut,
     MemoirVersionOut,
     OutlineIn,
     ReadIn,
@@ -34,6 +36,9 @@ from app.schemas.memoir import (
     ReferencesIn,
     RegenerateIn,
     RestoreIn,
+    ReviewFindingOut,
+    ReviewQuoteOut,
+    ReviewScoreOut,
     RevisionOut,
     SectionEditIn,
     SectionOut,
@@ -45,6 +50,7 @@ from app.services import memoir as svc
 from app.services import memoir_comments as comments_svc
 from app.services import memoir_drafting as drafting
 from app.services import memoir_editing as editing
+from app.services import memoir_review as review_svc
 from app.workers.queue import JobQueue, get_job_queue
 
 router = APIRouter(tags=["memoir"], dependencies=[Depends(require_module("reponse"))])
@@ -160,6 +166,7 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
         unassigned_requirements=[r for r in all_refs if r not in assigned],
         conformity_status=memoir.conformity_status,
         conformity_error=memoir.conformity_error,
+        review_status=memoir.review_status,
         drafted_words=words,
         estimated_pages=pages,
         page_warning=warning,
@@ -425,3 +432,45 @@ def rerun_conformity(memoir_id: uuid.UUID, db: ScopedDb, queue: Queue) -> Confor
     memoir = _memoir(db, memoir_id)
     drafting.request_conformity(db, memoir, queue)
     return conformity(memoir_id, db)
+
+
+@router.get("/memoirs/{memoir_id}/preparation")
+def preparation(memoir_id: uuid.UUID, db: ScopedDb) -> MemoirPreparationOut:
+    """What Pilao found by comparing the pieces of the DCE, before writing (ADR-108)."""
+    held = _memoir(db, memoir_id).preparation or {}
+    return MemoirPreparationOut(
+        guiding_line=held.get("guiding_line") or None,
+        crossings=held.get("crossings", []),
+        commitments=held.get("commitments", []),
+    )
+
+
+@router.get("/memoirs/{memoir_id}/review")
+def review(memoir_id: uuid.UUID, db: ScopedDb) -> MemoirReviewOut:
+    """The memoir read by someone who did not write it (ADR-108), on the text as it is now."""
+    memoir = _memoir(db, memoir_id)
+    sections = drafting.chapters_of(db, memoir.id)
+    titles = {str(s.id): s.title for s in sections}
+    scores = (memoir.review or {}).get("scores", [])
+    return MemoirReviewOut(
+        status=memoir.review_status,
+        error=memoir.review_error,
+        scores=[ReviewScoreOut(**s) for s in scores],
+        findings=[
+            ReviewFindingOut(
+                kind=f["kind"],
+                quotes=[
+                    ReviewQuoteOut(**q, section_title=titles[q["section_id"]]) for q in f["quotes"]
+                ],
+                text=f["text"],
+                fix=f["fix"],
+            )
+            for f in review_svc.findings_of(memoir, sections)
+        ],
+    )
+
+
+@router.post("/memoirs/{memoir_id}/review", status_code=202)
+def read_again(memoir_id: uuid.UUID, db: ScopedDb, queue: Queue) -> MemoirReviewOut:
+    drafting.request_review(db, _memoir(db, memoir_id), queue)
+    return review(memoir_id, db)

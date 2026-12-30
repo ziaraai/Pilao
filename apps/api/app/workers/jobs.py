@@ -36,6 +36,7 @@ from app.services.marker_fill import run_fill_marker
 from app.services.memoir_comments import run_change_passage
 from app.services.memoir_drafting import run_conformity, run_draft_section
 from app.services.memoir_preparation import run_prepare_memoir
+from app.services.memoir_review import run_review_memoir
 from app.services.org_data import run_org_export
 from app.services.past_award_searches import run as run_past_awards
 from app.services.pricing import run_read_prices
@@ -214,6 +215,11 @@ def draft_section_job(section_id: str) -> None:
 def conformity_job(memoir_id: str) -> None:
     with get_sessionmaker()() as db:
         run_conformity(db, uuid.UUID(memoir_id))
+
+
+def review_memoir_job(memoir_id: str) -> None:
+    with get_sessionmaker()() as db:
+        run_review_memoir(db, uuid.UUID(memoir_id))
 
 
 def export_job(document_id: str) -> None:

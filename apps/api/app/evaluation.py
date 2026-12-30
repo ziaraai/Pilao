@@ -79,6 +79,7 @@ from app.services import memoir_drafting as drafting
 from app.services.dce_analysis import run_analyze_dce
 from app.services.exports import memoir_data
 from app.services.memoir_preparation import run_prepare_memoir
+from app.services.memoir_review import run_review_memoir
 from app.services.profile import get_or_create_profile, refresh_completeness, update_profile
 
 logger = logging.getLogger("pilao.evaluation")
@@ -168,6 +169,9 @@ class InlineQueue:
 
     def enqueue_conformity(self, memoir_id: uuid.UUID) -> None:
         self._add("conformity", memoir_id)
+
+    def enqueue_review_memoir(self, memoir_id: uuid.UUID) -> None:
+        self._add("review", memoir_id)
 
     def enqueue_export(self, document_id: uuid.UUID) -> None:
         pass
@@ -274,6 +278,8 @@ class InlineQueue:
                         run_prepare_memoir(db, ref, self)
                     elif kind == "draft":
                         drafting.run_draft_section(db, ref, embedder, self)
+                    elif kind == "review":
+                        run_review_memoir(db, ref)
                     elif kind == "conformity":
                         drafting.run_conformity(db, ref)
                 except Exception:  # a provider outage: recorded as such, the run goes on

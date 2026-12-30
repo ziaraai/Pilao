@@ -167,6 +167,43 @@ class PreparationOut(BaseModel):
         return {str(k): n for k, n in found if isinstance(n, int)}
 
 
+class ReviewScore(BaseModel):
+    criterion: int
+    score: float
+    quote: str = ""
+    why: str = ""
+    improve: str = ""
+
+
+class ReviewFinding(BaseModel):
+    kind: Literal["contradiction", "unsupported", "repeated", "generic"]
+    quotes: list[str]
+    text: str = ""
+    fix: str = ""
+
+    @field_validator("quotes", mode="before")
+    @classmethod
+    def _quotes(cls, v: object) -> list[str]:
+        return _strings(v)
+
+
+class ReviewOut(BaseModel):
+    """What a reader who did not write the memoir says of it (prompts/correcteur_memoire.md)."""
+
+    scores: list[ReviewScore] = Field(default_factory=list)
+    findings: list[ReviewFinding] = Field(default_factory=list)
+
+    @field_validator("scores", mode="before")
+    @classmethod
+    def _scores(cls, v: object) -> list[Any]:
+        return _valid(v, ReviewScore)
+
+    @field_validator("findings", mode="before")
+    @classmethod
+    def _findings(cls, v: object) -> list[Any]:
+        return _valid(v, ReviewFinding)
+
+
 class MatrixItem(BaseModel):
     requirement_ref: str
     status: Literal["covered", "partial", "missing"] = "missing"

@@ -57,6 +57,12 @@ class Memoir(IdMixin, TimestampMixin, OrgScoped, Base):
         Text, nullable=False, default="none", server_default="none"
     )
     conformity_error: Mapped[str | None] = mapped_column(Text)
+    # The reader who did not write it (``domain.memoir_review``, ADR-108), same states
+    review_status: Mapped[str] = mapped_column(
+        Text, nullable=False, default="none", server_default="none"
+    )
+    review_error: Mapped[str | None] = mapped_column(Text)
+    review: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

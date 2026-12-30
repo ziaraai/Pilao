@@ -41,13 +41,15 @@ from app.services.assistant import follow
 from app.services.company_data import cited_references, company_data
 from app.services.jobs import set_job_status
 from app.services.knowledge import search_chunks
-from app.services.memoir_editing import add_revision, settle_changes
+from app.services.memoir_editing import add_revision, mark_review_stale, settle_changes
 from app.workers.queue import DRAFT_JOB_TIMEOUT_SECONDS, JobQueue
 
 logger = logging.getLogger("pilao.memoir")
 JOB_SECTION = "draft_memoir_section"
 JOB_CONFORMITY = "memoir_conformity"
 JOB_PREPARE = "prepare_memoir"
+JOB_REVIEW = "review_memoir"
+QUEUE_DOWN = "File d'attente indisponible."
 CHAPTER_PROMPT = "generation_memoire_chapitre"
 MATRIX_PROMPT = "matrice_conformite"
 EXCERPTS_PER_CHAPTER = 6
@@ -213,7 +215,7 @@ def start_generation(db: Session, user: User, memoir: Memoir, queue: JobQueue) -
     for s in sections:
         s.status, s.error = "pending", None
         db.add(Job(kind=JOB_SECTION, ref_id=s.id, org_id=memoir.org_id, status="pending"))
-    memoir.preparation = None
+    memoir.preparation = memoir.review = None
     db.add(Job(kind=JOB_PREPARE, ref_id=memoir.id, org_id=memoir.org_id, status="pending"))
     db.add(AuditLog(user_id=user.id, action="generate", entity="memoir", entity_id=memoir.id))
     db.flush()
@@ -230,7 +232,7 @@ def start_generation(db: Session, user: User, memoir: Memoir, queue: JobQueue) -
         queue.enqueue_prepare_memoir(memoir.id)  # then the chapters (ADR-108)
     except Exception:
         logger.exception("could not enqueue the preparation of memoir %s", memoir.id)
-        set_job_status(db, JOB_PREPARE, memoir.id, "error", "File d'attente indisponible.")
+        set_job_status(db, JOB_PREPARE, memoir.id, "error", QUEUE_DOWN)
         db.commit()
         enqueue_sections(db, memoir.id, [s.id for s in sections], queue)
 
@@ -273,6 +275,7 @@ def regenerate_section(
         (instruction or "").strip() or None,
     )
     memoir.status, memoir.conformity_status = "generating", "none"
+    mark_review_stale(memoir)
     settle_changes(db, section)
     db.add(Job(kind=JOB_SECTION, ref_id=section.id, org_id=memoir.org_id, status="pending"))
     db.add(
@@ -528,17 +531,50 @@ def maybe_finish(db: Session, memoir_id: uuid.UUID, queue: JobQueue) -> None:
     if start:
         memoir.conformity_status, memoir.conformity_error = "pending", None
         db.add(Job(kind=JOB_CONFORMITY, ref_id=memoir.id, org_id=memoir.org_id, status="pending"))
+    # read once by someone else; after a new version of a chapter, on a click only
+    first = start and memoir.review_status == "none"
+    if first:
+        _review_waits(db, memoir)
     db.commit()
+    if first:
+        enqueue_review(db, memoir_id, queue)
     if start:
         try:
             queue.enqueue_conformity(memoir_id)
         except Exception:
             logger.exception("could not enqueue conformity of %s", memoir_id)
-            memoir.conformity_status, memoir.conformity_error = (
-                "error",
-                "File d'attente indisponible.",
-            )
+            memoir.conformity_status, memoir.conformity_error = "error", QUEUE_DOWN
             db.commit()
+
+
+def _review_waits(db: Session, memoir: Memoir) -> None:
+    memoir.review_status, memoir.review_error = "pending", None
+    db.add(Job(kind=JOB_REVIEW, ref_id=memoir.id, org_id=memoir.org_id, status="pending"))
+
+
+def enqueue_review(db: Session, memoir_id: uuid.UUID, queue: JobQueue) -> None:
+    try:
+        queue.enqueue_review_memoir(memoir_id)
+    except Exception:
+        logger.exception("could not enqueue the reading of memoir %s", memoir_id)
+        memoir = db.get_one(Memoir, memoir_id)
+        memoir.review_status, memoir.review_error = "error", QUEUE_DOWN
+        set_job_status(db, JOB_REVIEW, memoir_id, "error", QUEUE_DOWN)
+        db.commit()
+
+
+def request_review(db: Session, memoir: Memoir, queue: JobQueue) -> None:
+    """« Relire de nouveau »: only a memoir that changed since is worth another reading."""
+    db.refresh(memoir, with_for_update=True)  # a second click waits here
+    if memoir.status not in ("ready", "exported"):
+        raise ApiError(409, "memoir_busy", "Le mémoire n'est pas encore rédigé.")
+    if memoir.review_status == "pending":
+        raise ApiError(409, "review_running", "La relecture est déjà en cours.")
+    if memoir.review_status == "ready":
+        raise ApiError(409, "review_up_to_date", "Le mémoire n'a pas changé depuis sa relecture.")
+    _review_waits(db, memoir)
+    db.commit()
+    enqueue_review(db, memoir.id, queue)
 
 
 # ---------- conformity matrix (worker) ------------------------------------------------------

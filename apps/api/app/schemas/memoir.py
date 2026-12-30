@@ -140,6 +140,7 @@ class MemoirOut(BaseModel):
     unassigned_requirements: list[str]
     conformity_status: Literal["none", "pending", "ready", "error", "stale"]
     conformity_error: str | None
+    review_status: Literal["none", "pending", "ready", "error", "stale"]
     drafted_words: int
     estimated_pages: int | None  # None until a chapter is drafted (US-4.2 CA5)
     page_warning: str | None
@@ -172,3 +173,66 @@ class ConformityOut(BaseModel):
     error: str | None
     counts: dict[str, int]
     items: list[ConformityItemOut]  # missing first, then partial, then covered (US-4.3 CA2)
+
+
+class ReviewQuoteOut(BaseModel):
+    section_id: uuid.UUID
+    section_title: str
+    text: str
+    # the passage that holds these words, and its place: what a correction is asked on
+    passage: str
+    place: int
+
+
+class ReviewFindingOut(BaseModel):
+    kind: Literal["contradiction", "unsupported", "repeated", "generic"]
+    quotes: list[ReviewQuoteOut]
+    text: str
+    fix: str
+
+
+class ReviewScoreOut(BaseModel):
+    criterion: str
+    score: float | None  # out of 10; none when the reader could quote nothing
+    quote: str | None
+    section_id: uuid.UUID | None
+    why: str
+    improve: str
+
+
+class MemoirReviewOut(BaseModel):
+    """The memoir read by someone who did not write it (ADR-108)."""
+
+    status: Literal["none", "pending", "ready", "error", "stale"]
+    error: str | None
+    scores: list[ReviewScoreOut]
+    findings: list[ReviewFindingOut]
+
+
+class DceFactOut(BaseModel):
+    text: str
+    file: str | None
+    page: int | None
+
+
+class CrossingOut(BaseModel):
+    subject: str
+    kind: str
+    facts: list[DceFactOut]
+    consequence: str
+    action: Literal["say", "ask", "price"]
+    text: str
+
+
+class PlannedCommitmentOut(BaseModel):
+    text: str
+    check: str
+    state: Literal["held", "to_confirm", "to_complete"]
+
+
+class MemoirPreparationOut(BaseModel):
+    """What Pilao settled before writing (ADR-108): read, not changed."""
+
+    guiding_line: str | None
+    crossings: list[CrossingOut]
+    commitments: list[PlannedCommitmentOut]

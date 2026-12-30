@@ -16,6 +16,7 @@ TASK_MODELS = {
     "dce_extraction": "llm_model_extraction",
     "memoir_preparation": "llm_model_generation",  # settled before the chapters (ADR-108)
     "memoir_generation": "llm_model_generation",
+    "memoir_review": "llm_model_generation",  # better with another model than the writer's
     "memoir_regeneration": "llm_model_generation",  # a new version of one chapter (lot 4)
     "profile_extraction": "llm_model_extraction",
     "tender_scoring": "llm_model_scoring",
@@ -38,6 +39,7 @@ MODEL_LABELS = {
     "dce_extraction": "Lecture du DCE",
     "memoir_preparation": "Préparation du mémoire",
     "memoir_generation": "Rédaction du mémoire",
+    "memoir_review": "Relecture du mémoire (un autre modèle que la rédaction)",
     "memoir_regeneration": "Régénération d'un chapitre",
     "profile_extraction": "Pré-remplissage du profil",
     "tender_scoring": "Note des annonces",

@@ -218,6 +218,7 @@ class FakeQueue:
         self.pending_preparations: list[uuid.UUID] = []
         self.pending_sections: list[uuid.UUID] = []
         self.pending_conformity: list[uuid.UUID] = []
+        self.pending_reviews: list[uuid.UUID] = []
         self.pending_exports: list[uuid.UUID] = []
         self.pending_match: list[list[uuid.UUID]] = []
         self.pending_rematch: list[uuid.UUID] = []
@@ -398,10 +399,15 @@ class FakeQueue:
             raise ConnectionError("redis down")
         self.pending_conformity.append(memoir_id)
 
+    def enqueue_review_memoir(self, memoir_id: uuid.UUID) -> None:
+        if self.down:
+            raise ConnectionError("redis down")
+        self.pending_reviews.append(memoir_id)
+
     def drain_memoir(self) -> None:
-        """The preparation, every chapter job, then the conformity matrix they trigger (as RQ
-        would)."""
+        """The preparation, every chapter job, then the checks they trigger (as RQ would)."""
         from app.services.memoir_drafting import run_conformity, run_draft_section
+        from app.services.memoir_review import run_review_memoir
 
         self.drain_preparations()
         while self.pending_sections or self.pending_conformity:
@@ -413,6 +419,10 @@ class FakeQueue:
                 memoir_id = self.pending_conformity.pop(0)
                 with _new_session(self._conn) as session:
                     run_conformity(session, memoir_id)
+        while self.pending_reviews:
+            memoir_id = self.pending_reviews.pop(0)
+            with _new_session(self._conn) as session:
+                run_review_memoir(session, memoir_id)
 
     def enqueue_export(self, document_id: uuid.UUID) -> None:
         if self.down:

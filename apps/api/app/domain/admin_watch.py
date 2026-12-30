@@ -28,6 +28,7 @@ JOB_LABELS = {
     "prepare_memoir": "Préparation du mémoire",
     "draft_memoir_section": "Rédaction du mémoire",
     "memoir_conformity": "Matrice de conformité",
+    "review_memoir": "Relecture du mémoire",
     "export_memoir": "Export",
     "profile_prefill": "Lecture des documents du profil",
     "fill_marker": "Complétion d'une information",
@@ -45,6 +46,7 @@ TASK_LABELS = {
     "dce_extraction": "Analyse du DCE",
     "memoir_preparation": "Préparation du mémoire",
     "memoir_generation": "Rédaction du mémoire",
+    "memoir_review": "Relecture du mémoire",
     "memoir_regeneration": "Régénération d'un chapitre",
     "settings_check": "Essai d'un modèle",  # lot 5: a model tried from the administration
     "tender_scoring": "Score des annonces",

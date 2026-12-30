@@ -1,4 +1,4 @@
-"""What is settled before a memoir is written (ADR-108).
+"""What is settled before a memoir is written, and who reads it after (ADR-108).
 
 Revision ID: 0074
 Revises: 0073
@@ -22,12 +22,18 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     """Upgrade schema."""
+    json_type = postgresql.JSONB(astext_type=sa.Text())
+    op.add_column("memoirs", sa.Column("preparation", json_type, nullable=True))
     op.add_column(
-        "memoirs",
-        sa.Column("preparation", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+        "memoirs", sa.Column("review_status", sa.Text(), nullable=False, server_default="none")
     )
+    op.add_column("memoirs", sa.Column("review_error", sa.Text(), nullable=True))
+    op.add_column("memoirs", sa.Column("review", json_type, nullable=True))
 
 
 def downgrade() -> None:
     """Downgrade schema."""
+    op.drop_column("memoirs", "review")
+    op.drop_column("memoirs", "review_error")
+    op.drop_column("memoirs", "review_status")
     op.drop_column("memoirs", "preparation")
