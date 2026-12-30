@@ -38,7 +38,10 @@ _IS_ANNEX = re.compile(r"\b(annexe?s?|anx ?\d*)\b")
 _OF_PRICES = re.compile(r"\b(au|aux|du|des) (bpu|bpm|dpgf|dqe|bordereau)\b")
 
 
-_AMENDS_NAME = re.compile(r"\b(additif|rectificati\w*|modificati\w*|report\w*|prorog\w*|erratum)\b")
+_AMENDS_NAME = re.compile(
+    r"\b(additif|rectificati\w*|modificati\w*|report\w*|prorog\w*|erratum"
+    r"|q ?r|questions? (et )?reponses?|reponses? aux questions)\b"  # the answers to the bidders
+)
 _AMENDS_TEXT = re.compile(
     r"\b(date limite|remise des (offres|plis)|reception des (offres|plis)|depot des (offres|plis))"
     r"\b.{0,120}\b(report\w*|repouss\w*|prolong\w*|prorog\w*|modifi\w*)\b"
@@ -48,8 +51,8 @@ AMENDS_MAX = 20_000  # characters: a letter or a notice, never a whole CCTP
 
 
 def amends(path: str, text: str) -> bool:
-    """A piece that changes the others (postponement letter, corrective notice, « additif »):
-    it is read first, whatever the size of the DCE."""
+    """A piece that changes the others (postponement letter, corrective notice, « additif »,
+    answers to the questions): it is read first, whatever the size of the DCE."""
     if len(text) > AMENDS_MAX:
         return False
     name = normalize(path.rsplit("/", 1)[-1])

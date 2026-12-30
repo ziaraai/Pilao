@@ -11,7 +11,8 @@ from app.domain.dce import normalize
 ALL = "Tous les lots"
 _NUMBER = r"\d+[a-z]?\b"
 _LIST = rf"{_NUMBER}(?:\s+(?:(?:et|ou)\s+)?(?:no?\s*|lots?\s+)?{_NUMBER})*"
-_NAMED = re.compile(rf"\blots?\s+(?:no?\s*|numeros?\s+)?({_LIST})")
+_NAMED = re.compile(rf"\blots?\s*(?:no?\s*|numeros?\s+)?({_LIST})")
+_SPAN = re.compile(r"\blots\s+(?:no?\s*)?(\d{1,3})\s+(?:a|au)\s+(?:no?\s*)?(\d{1,3})\b")
 _ANSWERS = re.compile(r"\brepon\w+\b[a-z ]{0,30}?\b(?:au|aux|le|les)\s+(lots?\b.*)")
 _REFUSES = re.compile(r"\b(?:ne|n)\b[a-z ]{0,20}\brepon\w+|\brepon\w+\s+(?:pas|jamais|ni)\b")
 
@@ -53,8 +54,14 @@ def written(lots: Sequence[Lot], every: Sequence[Lot] | None = None) -> str:
     return " ; ".join(lot.label for lot in lots)
 
 
+def _every(span: re.Match[str]) -> str:
+    """« lots 1 à 4 » names four of them."""
+    return "lots " + " ".join(str(n) for n in range(int(span[1]), int(span[2]) + 1))
+
+
 def _numbers(text: str) -> set[str]:
     """The numbers after « lot » in a normalised text."""
+    text = _SPAN.sub(_every, text)
     found: set[str] = set()
     for match in _NAMED.finditer(text):
         found |= {str(_bare(n)) for n in re.findall(_NUMBER, match[1])}
@@ -103,3 +110,9 @@ def only_for_others(lots: Sequence[Lot], own: Sequence[Lot], text: str) -> bool:
     mine = {lot.number.lower() for lot in own if lot.number}
     named = _numbers(normalize(text))
     return bool(named) and named <= known and not named & mine
+
+
+def names_only_others(label: str | None, name: str) -> bool:
+    """« CCTP LOT 3.pdf » for a company that answers the lot 15; False on any doubt."""
+    mine, named = _numbers(normalize(label or "")), _numbers(normalize(name))
+    return bool(mine and named) and not mine & named

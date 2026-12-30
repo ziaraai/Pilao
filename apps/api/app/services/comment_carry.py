@@ -23,7 +23,7 @@ from app.domain import analysis_carry as rules
 from app.domain import analysis_points as points
 
 if TYPE_CHECKING:
-    from app.services.dce_analysis import Doc
+    from app.services.dce_parts import Doc
 
 logger = logging.getLogger("pilao.comment_carry")
 

@@ -41,7 +41,7 @@ from app.services import bid_facts, bid_lots, credits
 from app.services import dce_analysis as analysis_svc
 from app.services.assistant import follow
 from app.services.company_word import bare, comments_of, said, tagless
-from app.services.dce_analysis import Doc
+from app.services.dce_parts import Doc, render
 from app.services.jobs import set_job_status
 from app.workers.queue import JobQueue
 
@@ -451,7 +451,7 @@ def _review(db: Session, comment: AnalysisComment) -> None:
             if cut
             else "Toutes les pages lisibles du DCE te sont données."
         ),
-        documents="\n\n".join(analysis_svc.render(doc, pages) for doc, pages in picked),
+        documents="\n\n".join(render(doc, pages) for doc, pages in picked),
     )
     result = llm.complete(
         db,

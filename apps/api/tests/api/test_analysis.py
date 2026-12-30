@@ -194,17 +194,20 @@ def test_large_dce_is_analyzed_in_several_calls(
     monkeypatch.setattr(get_settings(), "dce_analysis_max_chars", 150)  # pages are ~90 chars
     c = signed_in_client(make_client, outbox)
     _, a = analyzed(c, queue, DCE)
-    assert a["status"] == "ready" and len(model.prompts) == 3  # RC call + one call per CCTP page
-    (general,) = [p for p in model.prompts if "SAUF `requirements`" in p]  # asked together
+    assert a["status"] == "ready" and len(model.prompts) == 4  # one call per page
+    general, rest = sorted(  # asked together
+        (p for p in model.prompts if "SAUF `requirements`" in p), key=lambda p: "suite" in p
+    )
     assert sum("ne remplis QUE" in p for p in model.prompts) == 2
     assert [r["text"] for r in a["requirements"]] == [
         "Nettoyage quotidien des bureaux avant 8h",
         "Vitrerie intérieure trimestrielle",
     ]
     assert [r["ref"] for r in a["requirements"]] == ["CCTP-1", "CCTP-2"]
-    # RC page 2 did not fit: what the model "cites" from it cannot have been read, so it is dropped.
-    assert "[[PAGE 2]]" not in general
-    assert a["data"]["award_criteria"] == [] and any("premières pages" in w for w in a["warnings"])
+    # RC page 2 did not fit in the first call: read in the next one (ADR-107)
+    assert "[[PAGE 2]]" not in general and "[[PAGE 2]]" in rest
+    assert [x["name"] for x in a["data"]["award_criteria"]] == ["Valeur technique", "Prix"]
+    assert not any("volumineux" in w for w in a["warnings"])
     assert a["data"]["key_info"]["buyer_name"]["value"] == "Ville de Lyon"  # page 1 was sent
 
 

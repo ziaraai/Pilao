@@ -2,7 +2,16 @@
 
 import pytest
 
-from app.domain.lots import ALL, Lot, chosen, lots_of, only_for_others, said_in, written
+from app.domain.lots import (
+    ALL,
+    Lot,
+    chosen,
+    lots_of,
+    names_only_others,
+    only_for_others,
+    said_in,
+    written,
+)
 
 LOTS = [
     Lot("1", "Gros œuvre", 90_000_000),
@@ -83,6 +92,8 @@ def test_the_lot_said_in_a_comment(text: str, expected: list[Lot] | None) -> Non
         ("Lot 1 : visite obligatoire du site", True),
         ("Qualification Qualibat exigée pour les lots 1 et 2", True),
         ("Lots 1 et 15 : visite obligatoire", False),
+        ("Lots 1 à 2 : visite obligatoire", True),
+        ("Lots 2 à 15 : visite obligatoire", False),
         ("Pénalités de 500 € par jour de retard", False),
         ("Lot n° 15 : nettoyage en deux phases", False),
         ("Voir le lot 3 du RC", False),  # not a lot of this market: nothing is dropped on a doubt
@@ -95,3 +106,19 @@ def test_what_speaks_only_of_the_other_lots(text: str, expected: bool) -> None:
 def test_nothing_is_dropped_when_every_lot_is_answered() -> None:
     assert not only_for_others(LOTS, LOTS, "Lot 1 : visite obligatoire")
     assert not only_for_others(LOTS, [], "Lot 1 : visite obligatoire")
+
+
+@pytest.mark.parametrize(
+    ("name", "others"),
+    [
+        ("CCTP LOT 3.pdf", True),
+        ("CCTP_Lot03_Peinture.pdf", True),
+        ("CCTP LOT 15.pdf", False),
+        ("CCTP Lots 1 à 15.pdf", False),
+        ("CCTP commun.pdf", False),
+        ("Plan du lotissement 3.pdf", False),
+    ],
+)
+def test_a_piece_named_after_another_lot(name: str, others: bool) -> None:
+    assert names_only_others("Lot 15 : Nettoyage de fin de chantier", name) is others
+    assert not names_only_others(None, name) and not names_only_others(ALL, name)

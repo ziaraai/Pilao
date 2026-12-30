@@ -2,8 +2,6 @@
 
 import logging
 import uuid
-from collections.abc import Collection
-from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -33,7 +31,7 @@ from app.domain import framework_amounts
 from app.domain import go_no_go as gng
 from app.domain import vault as vault_rules
 from app.domain.analysis_diff import Change, compare, told
-from app.domain.dce import PRICE_KINDS, amends, normalize
+from app.domain.dce import PRICE_KINDS, normalize
 from app.domain.deadlines import parse_datetime
 from app.domain.lots import Lot
 from app.domain.trades import TRADES
@@ -42,6 +40,7 @@ from app.schemas.dce_analysis import CommentAnswer, DceAnalysisData, DceExtracti
 from app.services import bid_facts, bid_lots, comment_carry, company_word, credits
 from app.services import vault as vault_svc
 from app.services.assistant import follow
+from app.services.dce_parts import Call, Doc, merge, plan_calls
 from app.services.jobs import set_job_status
 from app.workers.queue import ANALYSIS_JOB_TIMEOUT_SECONDS, JobQueue
 
@@ -54,57 +53,11 @@ INTERRUPTED = "L'analyse s'est interrompue. Relancez-la."
 TASK = "dce_extraction"
 PROMPT = "extraction_dce"
 MAX_OUTPUT_TOKENS = 16_000
-# Order in which pieces are given to the model when everything does not fit.
+# Order in which the pieces are given to the model.
 PRIORITY = {"rc": 0, "ccap": 1, "ae": 2, "annex": 3, "other": 4, "cctp": 5}
 SCHEMA_PATH = Path(get_settings().prompts_dir).parent / "schemas" / "dce_analysis.schema.json"
 
-SCOPE_FULL = "produis la fiche complète, toutes rubriques comprises."
-SCOPE_NO_REQUIREMENTS = (
-    "remplis toutes les rubriques SAUF `requirements`, que tu laisses vide (le CCTP est "
-    "analysé séparément)."
-)
-SCOPE_REQUIREMENTS = (
-    "ne remplis QUE `requirements` à partir de cet extrait du CCTP ({pages}), et "
-    "`comment_answers` pour les commentaires que cet extrait éclaire ; laisse les autres "
-    "rubriques vides ou nulles."
-)
-_GENERAL_SCOPES = (SCOPE_FULL, SCOPE_NO_REQUIREMENTS)
-
-
 # ---------- documents sent to the model ---------------------------------------------------
-
-
-@dataclass
-class Doc:
-    dce_file_id: uuid.UUID
-    name: str
-    kind: str
-    paginated: bool
-    pages: list[tuple[int, str]] = field(default_factory=list)
-
-    @property
-    def size(self) -> int:
-        return sum(len(t) for _, t in self.pages)
-
-    @property
-    def amends(self) -> bool:
-        """It changes the other pieces: a postponement letter, a corrective notice."""
-        return amends(self.name, "\n".join(t for _, t in self.pages))
-
-
-def _neutralize(text: str) -> str:
-    """A document must not be able to close its own <document> tag (prompt injection)."""
-    return text.replace("<document", "‹document").replace("</document", "‹/document")
-
-
-def render(doc: Doc, pages: list[tuple[int, str]] | None = None) -> str:
-    body = []
-    for number, text in pages if pages is not None else doc.pages:
-        body.append(
-            f"[[PAGE {number}]]\n{_neutralize(text)}" if doc.paginated else _neutralize(text)
-        )
-    name = doc.name.replace('"', "'")
-    return f'<document name="{name}" kind="{doc.kind}">\n' + "\n".join(body) + "\n</document>"
 
 
 def load_docs(db: Session, version: DceVersion) -> tuple[list[Doc], list[str]]:
@@ -133,125 +86,13 @@ def load_docs(db: Session, version: DceVersion) -> tuple[list[Doc], list[str]]:
         )
         if doc.pages:
             docs.append(doc)
+    return in_order(docs), warnings
+
+
+def in_order(docs: list[Doc]) -> list[Doc]:
+    """What changes the others first (ADR-075), then the main pieces."""
     order = {d.name: 0 if d.amends else 1 + PRIORITY.get(d.kind, 4) for d in docs}
-    docs.sort(key=lambda d: (order[d.name], d.name))
-    return docs, warnings
-
-
-@dataclass(frozen=True)
-class Call:
-    scope: str
-    documents: str
-    sent: frozenset[tuple[str, int]] = frozenset()  # (file name, page) given to the model
-
-
-def _sent(doc: Doc, pages: list[tuple[int, str]] | None = None) -> set[tuple[str, int]]:
-    return {(doc.name, p) for p, _ in (pages if pages is not None else doc.pages)}
-
-
-def _pages(doc: Doc, wanted: Collection[tuple[str, int]]) -> list[tuple[int, str]]:
-    return [(p, t) for p, t in doc.pages if (doc.name, p) in wanted]
-
-
-def plan_calls(
-    docs: list[Doc],
-    budget: int,
-    max_calls: int,
-    near: Collection[tuple[str, int]] = (),
-) -> tuple[list[Call], list[str]]:
-    """One call if everything fits; otherwise the RC/CCAP/annexes, then the CCTP in slices.
-
-    ``near``: the (file, page) pairs the company's comments speak of. When the DCE is too long
-    they are read whatever is left out (ADR-074)."""
-    warnings: list[str] = []
-    if sum(d.size for d in docs) <= budget:
-        everything = frozenset(pair for d in docs for pair in _sent(d))
-        return [Call(SCOPE_FULL, "\n\n".join(render(d) for d in docs), everything)], warnings
-
-    others = [d for d in docs if d.kind != "cctp"]
-    cctps = [d for d in docs if d.kind == "cctp"]
-    parts, used, full = [], 0, False
-    sent: set[tuple[str, int]] = set()
-    for n, doc in enumerate(others):
-        # what the comments speak of in the next documents keeps its room
-        owed = sum(len(t) for later in others[n + 1 :] for _, t in _pages(later, near))
-        room = budget - used - owed
-        if doc.size <= room and not full:
-            parts.append(render(doc))
-            sent |= _sent(doc)
-            used += doc.size
-            continue
-        kept, first = {}, 0
-        for number, text in _pages(doc, near):
-            if len(text) <= room:
-                kept[number] = text
-                room -= len(text)
-        for number, text in doc.pages if not full else []:
-            if number in kept:
-                continue
-            if len(text) > room:
-                break
-            kept[number] = text
-            room -= len(text)
-            first += 1
-        full = True  # the documents after it only give the pages of the comments
-        if kept:
-            pages = sorted(kept.items())
-            parts.append(render(doc, pages))
-            sent |= _sent(doc, pages)
-            used += sum(len(t) for _, t in pages)
-            warnings.append(
-                f"« {doc.name} » est trop long : seules ses premières pages ont été analysées."
-                if first
-                else f"« {doc.name} » : seules les pages de vos commentaires ont été analysées,"
-                " le DCE est trop volumineux."
-            )
-        else:
-            warnings.append(f"« {doc.name} » n'a pas pu être analysé : DCE trop volumineux.")
-    calls = (
-        [
-            Call(
-                SCOPE_NO_REQUIREMENTS if cctps else SCOPE_FULL,
-                "\n\n".join(parts),
-                frozenset(sent),
-            )
-        ]
-        if parts
-        else []  # only an oversized CCTP: no empty call for the other rubrics
-    )
-    general = len(calls)
-
-    for doc in cctps:
-        window: list[tuple[int, str]] = []
-        size = 0
-        for number, text in doc.pages:
-            if window and size + len(text) > budget:
-                calls.append(_cctp_call(doc, window))
-                window, size = [], 0
-            window.append((number, text[:budget]))
-            size += min(len(text), budget)
-        if window:
-            calls.append(_cctp_call(doc, window))
-    if len(calls) > max_calls:
-        room, slices = max_calls - general, calls[general:]
-        wanted = set(near)
-        order = sorted(range(len(slices)), key=lambda i: (not (slices[i].sent & wanted), i))
-        chosen = sorted(order[:room])
-        warnings.append(
-            f"DCE très volumineux : seules les {room} premières tranches du CCTP ont été analysées."
-            if chosen == list(range(room))
-            else f"DCE très volumineux : {room} tranches du CCTP sur {len(slices)} ont été"
-            " analysées, dont celles de vos commentaires."
-        )
-        calls = calls[:general] + [slices[i] for i in chosen]
-    return calls, warnings
-
-
-def _cctp_call(doc: Doc, window: list[tuple[int, str]]) -> Call:
-    pages = f"pages {window[0][0]} à {window[-1][0]}" if doc.paginated else "document entier"
-    return Call(
-        SCOPE_REQUIREMENTS.format(pages=pages), render(doc, window), frozenset(_sent(doc, window))
-    )
+    return sorted(docs, key=lambda d: (order[d.name], d.name))
 
 
 # ---------- source verification -----------------------------------------------------------
@@ -591,7 +432,7 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
             raise llm.LlmError("Aucun texte exploitable dans ce DCE.")
         said = company_word.said(db, analysis.bid_id)  # ADR-068, ADR-074
         calls, plan_warnings = plan_calls(
-            docs, s.dce_analysis_max_chars, s.dce_analysis_max_calls, said.pages
+            docs, s.dce_analysis_max_chars, s.dce_analysis_max_calls, said.pages, said.lots
         )
         warnings += plan_warnings
         if not calls:
@@ -634,12 +475,8 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
         _fail(db, analysis_id, str(exc))
         return
 
-    general = [r for c, r in zip(calls, results, strict=True) if c.scope in _GENERAL_SCOPES]
-    slices = [r for c, r in zip(calls, results, strict=True) if c.scope not in _GENERAL_SCOPES]
-    merged = general[0] if general else DceExtraction()
-    if slices:
-        merged.requirements = [r for res in slices for r in res.requirements]
     sent = set().union(*(c.sent for c in calls))
+    merged = merge(list(zip(calls, results, strict=True)), Sources(docs, sent).resolve)
     data, source_warnings = verify(merged, docs, sent)
     warnings += source_warnings
 

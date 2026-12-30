@@ -645,7 +645,7 @@ def test_a_correction_whose_page_left_the_dce_says_so(
 
 
 def test_a_very_big_dce_still_gives_the_pages_the_comments_cite() -> None:
-    from app.services.dce_analysis import plan_calls
+    from app.services.dce_parts import plan_calls
     from tests.ai.test_dce_analysis import doc
 
     rc = doc("RC.pdf", "rc", ["a" * 400] * 5)

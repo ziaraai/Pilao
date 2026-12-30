@@ -8,7 +8,7 @@ from app.ai.prompts import load_prompt
 from app.domain.analysis_points import POINTS, wrap
 from app.schemas.dce_analysis import DceAnalysisData, PointReview
 from app.services.analysis_comments import SHAPES, pick_pages
-from app.services.dce_analysis import Doc
+from app.services.dce_parts import Doc
 
 
 def rendered(**changed: str) -> tuple[str, str]:

@@ -13,7 +13,8 @@ from app.ai import llm
 from app.db.models import DceAnalysis, DceVersion
 from app.domain.go_no_go import VaultEntry, check_documents
 from app.schemas.dce_analysis import DceAnalysisData
-from app.services.dce_analysis import SCOPE_REQUIREMENTS, Doc, plan_calls, verify
+from app.services.dce_analysis import verify
+from app.services.dce_parts import SCOPE_REQUIREMENTS, Doc, plan_calls
 from tests.api.helpers import signed_in_client
 from tests.api.test_analysis import DCE, DEADLINE, SRC_RC, FakeModel, install_fake_model
 from tests.api.test_bids import CCTP_V1, RC, deposit, new_bid, zipped
@@ -147,11 +148,13 @@ def test_an_oversized_cctp_alone_sends_no_empty_call() -> None:
     assert all("CCTP.pdf" in c.documents for c in calls)
 
 
-def test_a_piece_that_cannot_fit_at_all_is_named() -> None:
+def test_a_page_longer_than_a_call_is_read_in_several() -> None:
     huge = Doc(uuid.uuid4(), "Annexe.pdf", "annex", True, [(1, "y" * 5000)])
     rc = Doc(uuid.uuid4(), "RC.pdf", "rc", True, [(1, "x" * 900)])
-    _, warnings = plan_calls([rc, huge], budget=1000, max_calls=8)
-    assert any("Annexe.pdf" in w and "n'a pas pu être analysé" in w for w in warnings)
+    calls, warnings = plan_calls([rc, huge], budget=1000, max_calls=8)
+    assert warnings == [] and sum(c.documents.count("y") for c in calls) == 5000
+    _, warnings = plan_calls([rc, huge], budget=1000, max_calls=3)
+    assert warnings == ["DCE très volumineux, lu en partie : « Annexe.pdf »."]
 
 
 def test_duplicate_paths_identical_skipped_different_kept(
