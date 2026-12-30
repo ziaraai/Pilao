@@ -216,6 +216,23 @@ def test_every_chapter_is_drafted_in_its_own_job_then_the_matrix_runs(
     assert first["source"]["file"] == SRC_CCTP and first["source"]["page"] == 1
 
 
+def test_what_is_written_anywhere_in_the_dce_is_not_a_doubt(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: WriterModel
+) -> None:
+    # ADR-108: the date and the capitals are in the RC, given to no chapter; « 60 % » is not
+    # « 60 machines »
+    model.sentence = (
+        "\n\nSelon le REGLEMENT, le dossier part avant le 15 décembre 2026 et la valeur technique"
+        " compte pour 60 %. Nous avons 60 machines."
+    )
+    c = signed_in_client(make_client, outbox)
+    method = section(drafted(c, queue), "2. Méthodologie")
+    doubts = [(f["type"], f["term"]) for f in method["flags"] if f["type"] in ("number", "name")]
+    assert doubts == [("number", "4321"), ("number", "60")]
+    [sixty] = [f for f in method["flags"] if f["term"] == "60"]
+    assert "60 machines" in sixty["text"]
+
+
 def test_the_chapters_know_what_the_company_said_of_the_market(
     make_client: Factory, outbox: Outbox, queue: FakeQueue, model: WriterModel
 ) -> None:

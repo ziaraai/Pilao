@@ -42,7 +42,12 @@ from app.schemas.drafting import MemoirChangeOut
 from app.services import company_word, credits
 from app.services.assistant import follow
 from app.services.jobs import set_job_status
-from app.services.memoir_drafting import chapter_market, company_data_for_bid, tag_safe
+from app.services.memoir_drafting import (
+    chapter_market,
+    company_data_for_bid,
+    tag_safe,
+    tender_text,
+)
 from app.services.memoir_editing import add_revision, mark_matrix_stale
 from app.workers.queue import JobQueue
 
@@ -180,11 +185,11 @@ def _edits(out: MemoirChangeOut, found: list[Passage], target: int | None) -> li
     ]
 
 
-def _flags(section: MemoirSection, pieces: list[Piece], context: str) -> list[Flag]:
+def _flags(section: MemoirSection, pieces: list[Piece], context: str, tender: str) -> list[Flag]:
     """The flags of the chapter as it is now, and what the new words bring from nowhere."""
     kept = flags_after_edit(section.content_md or "", section.flags, section.word_budget)
     known = {f.term for f in kept}
-    new = check_chapter("\n\n".join(p.after for p in pieces), context, [], 0)
+    new = check_chapter("\n\n".join(p.after for p in pieces), context, [], 0, tender)
     return kept + [f for f in new if f.type in ("number", "name") and f.term not in known]
 
 
@@ -267,7 +272,7 @@ def _change(db: Session, comment: MemoirComment) -> None:
         locked.content_md = force_title(text, locked.title)
         given = comment.document["text"] if comment.document else ""
         context = f"{company}\n{market}\n{before}\n{bid.title}\n{content}\n{comment.text}\n{given}"
-        locked.flags = flag_dicts(_flags(locked, pieces, context))
+        locked.flags = flag_dicts(_flags(locked, pieces, context, tender_text(db, memoir)))
         locked.status, locked.error = "ready", None
         add_revision(
             db,

@@ -14,6 +14,8 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from app.domain.tender_words import ELISION, NUMBER, WORD, TenderWords, norm_number, words_of
+
 TO_COMPLETE = re.compile(r"\[\s*À\s+COMPLÉTER\s*:\s*([^\]]+)\]", re.IGNORECASE)
 _COMMITMENT_PATTERNS = (
     r"nous (nous )?engageons",
@@ -27,15 +29,10 @@ _COMMITMENT_PATTERNS = (
     r"z[ée]ro (d[ée]faut|r[ée]clamation)",
     r"100\s*%",
 )
-# A number may be glued to its unit ("8h", "15min", "3m²"); references like CCTP-12 are not
-# numbers (preceded by a dash), nor are digits inside words.
-_NUMBER = re.compile(r"(?<![\w.,-])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+(?:[.,]\d+)?)(?!\d)")
 _IGNORED_NUMBERS = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}  # list markers, ordinals...
 _HEADING = re.compile(r"^\s*#{1,6}\s")
 _TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}")
 _LIST_MARKER = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
-_WORD = re.compile(r"[^\W\d_][\w'’-]*")
-_ELISION = re.compile(r"^[a-zA-Z][’']")  # d'Ecolab, l'Oréal
 # Capitalized by French administrative style, or generic sector acronyms: not names to check.
 _GENERIC_WORDS = frozenset(
     [
@@ -159,16 +156,8 @@ def flag_dicts(flags: list[Flag]) -> list[dict[str, object]]:
     return [{"type": f.type, "text": f.text, "term": f.term, "kind": f.kind} for f in flags]
 
 
-def _norm_number(raw: str) -> str:
-    return (
-        re.sub(r"[ \u00a0\u202f]", "", raw).replace(",", ".").rstrip("0").rstrip(".")
-        if "." in raw or "," in raw
-        else re.sub(r"[ \u00a0\u202f]", "", raw)
-    )
-
-
 def numbers_in(text: str) -> set[str]:
-    return {_norm_number(m.group(1)) for m in _NUMBER.finditer(text)}
+    return {norm_number(m.group(1)) for m in NUMBER.finditer(text)}
 
 
 def force_title(markdown: str, title: str) -> str:
@@ -199,16 +188,12 @@ def count_words(markdown: str) -> int:
     return len(re.findall(r"\w+", TO_COMPLETE.sub("", markdown)))
 
 
-def _known_words(context: str) -> set[str]:
-    return {_ELISION.sub("", w).lower() for w in _WORD.findall(context)}
-
-
 def _names(segment: str, known: set[str]) -> list[str]:
     """Capitalized words that do not start the segment, grouped ("Jean Dupont"), unknown."""
     groups: list[list[str]] = []
     previous_end = None
-    for i, m in enumerate(_WORD.finditer(segment)):
-        word = _ELISION.sub("", m.group())
+    for i, m in enumerate(WORD.finditer(segment)):
+        word = ELISION.sub("", m.group())
         before = segment[: m.start()].rstrip()
         starts = i == 0 or before[-1:] in ":«(“\"'"
         capital = word[:1].isupper() and len(word) > 1 and not starts
@@ -259,16 +244,26 @@ def _length(markdown: str, word_budget: int) -> list[Flag]:
 
 
 def check_chapter(
-    markdown: str, context: str, model_commitments: list[str], word_budget: int
+    markdown: str,
+    context: str,
+    model_commitments: list[str],
+    word_budget: int,
+    tender: str = "",
 ) -> list[Flag]:
+    """``context``: what the company and the analysis say. ``tender``: the whole DCE, whose
+    names are known, and its figures for what they count (« 36 mois », never « 36 agents »)."""
     flags = _to_complete(markdown) + _commitments(markdown, model_commitments)
-    known_numbers, known_words = numbers_in(context), _known_words(context)
+    dce = TenderWords(tender)
+    known_numbers, known_words = numbers_in(context), words_of(context) | dce.words
     seen: set[tuple[str, str]] = set()
     for segment in _segments(TO_COMPLETE.sub("", markdown)):
-        for m in _NUMBER.finditer(segment):
+        undated = dce.without_dates(segment)
+        for m in NUMBER.finditer(undated):
             raw = m.group(1)
-            number = _norm_number(raw)
+            number = norm_number(raw)
             if number in known_numbers or number in _IGNORED_NUMBERS or ("n", raw) in seen:
+                continue
+            if dce.says(undated, m):
                 continue
             seen.add(("n", raw))
             flags.append(Flag("number", f"{raw} — absent de vos données : {segment[:200]}", raw))

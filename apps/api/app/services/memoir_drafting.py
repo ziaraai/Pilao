@@ -23,6 +23,7 @@ from app.db.models import (
     ConformityItem,
     DceAnalysis,
     DceFile,
+    DcePage,
     Job,
     Memoir,
     MemoirSection,
@@ -130,6 +131,17 @@ def chapter_market(db: Session, memoir: Memoir, section: MemoirSection) -> str:
     """What the DCE asks of a chapter and says of the site, as the drafting is given it."""
     refs = section.requirement_refs
     return f"{_listed(_requirements(db, memoir, refs))}\n{_site_facts(db, memoir, refs)}"
+
+
+def tender_text(db: Session, memoir: Memoir) -> str:
+    """Every page of the DCE the memoir answers: what is written there is no invention."""
+    pages = db.scalars(
+        select(DcePage.text)
+        .join(DceFile, DceFile.id == DcePage.dce_file_id)
+        .join(DceAnalysis, DceAnalysis.dce_version_id == DceFile.dce_version_id)
+        .where(DceAnalysis.id == memoir.dce_analysis_id)
+    )
+    return "\n".join(pages)
 
 
 def _amount(value: Any, data: dict[str, Any] | None = None) -> str:
@@ -283,6 +295,7 @@ def run_draft_section(
     key_info = data.get("key_info") or {}
     requirements = _requirements(db, memoir, section.requirement_refs)
     req_block = _listed(requirements)
+    site = _site_facts(db, memoir, section.requirement_refs)
     query = " ".join([section.title, *(r.text for r, _ in requirements)])
     try:
         hits = search_chunks(db, org, embedder, query, EXCERPTS_PER_CHAPTER)
@@ -316,7 +329,7 @@ def run_draft_section(
         buyer_name=tag_safe(bid.buyer_name or "non précisé"),
         duration=tag_safe(str((key_info.get("duration") or {}).get("value") or "non précisée")),
         amount=_amount((key_info.get("estimated_amount_eur_ht") or {}).get("value"), data),
-        site_facts=_site_facts(db, memoir, section.requirement_refs),
+        site_facts=site,
         company_comments=comments,
         criterion=section.criterion_ref or "non précisé",
         weight=str(section.criterion_weight) if section.criterion_weight is not None else "?",
@@ -360,6 +373,7 @@ def run_draft_section(
     context = "\n".join(
         [
             req_block,
+            site,
             *(f"{title} {c.content}" for c, title, _ in hits),
             json.dumps(company, ensure_ascii=False),
             json.dumps(references, ensure_ascii=False),
@@ -370,7 +384,9 @@ def run_draft_section(
             comments,
         ]
     )
-    flags = check_chapter(markdown, context, out.commitments, section.word_budget)
+    flags = check_chapter(
+        markdown, context, out.commitments, section.word_budget, tender_text(db, memoir)
+    )
     # The drawer the model gave each missing item (« Ce qu'il manque », ADR-048)
     drawers = {marker_key(t.text): t.kind for t in out.to_complete if t.kind}
     flags = [

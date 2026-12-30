@@ -134,3 +134,39 @@ def test_flag_dicts_carry_the_kind() -> None:
     assert flag_dicts([Flag("to_complete", "x", None, "staff")]) == [
         {"type": "to_complete", "text": "x", "term": None, "kind": "staff"}
     ]
+
+
+DCE = """Lot 15 : nettoyage de mise en service. Marché de 36 mois. La PUI du bâtiment Ouest est livrée
+le 19/02/2027. Les sols en PVC (1 240 m²) sont nettoyés en 15 jours. Reprise de 22 agents. Article 7.3.
+Visite le 4 janvier 2027."""
+
+
+def doubts(text: str, tender: str = DCE) -> list[str | None]:
+    flags = check_chapter(f"## X\n\n{text}", CONTEXT, [], 0, tender=tender)
+    return [f.term for f in flags if f.type in ("number", "name")]
+
+
+def test_what_the_dce_says_is_not_a_doubt() -> None:
+    text = (
+        "Pendant les 36 mois du marché, nous nettoyons la PUI, côté Ouest, en 15 jours : le sol"
+        " en PVC couvre 1240 m². Nous répondons au lot 15, article 7.3."
+    )
+    assert doubts(text) == []
+    assert set(doubts(text, "")) >= {"36", "PUI", "Ouest", "PVC", "1240", "15"}
+
+
+def test_the_same_figure_about_something_else_is_still_a_doubt() -> None:
+    assert doubts("Nous avons 36 autolaveuses et 15 véhicules.") == ["36", "15"]
+    # the staff is the company's own: the DCE never proves it, even with the same words
+    assert doubts("Nous affectons 22 agents.") == ["22"]
+
+
+def test_a_date_of_the_dce_is_known_however_it_is_written() -> None:
+    assert doubts("La pharmacie est livrée le 19 février 2027, visite le 04/01/2027.") == []
+    assert doubts("Nous commençons le 19/02/2027.") == []
+    assert doubts("Nous commençons le 22 février 2027.") == ["22"]
+
+
+def test_units_written_shorter_are_the_same_measure() -> None:
+    assert doubts("Délai : 15 j. Durée : 36 mois.") == []
+    assert doubts("Délai : 15 h.") == ["15"]
