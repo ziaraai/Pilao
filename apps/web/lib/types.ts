@@ -593,6 +593,8 @@ export type Analysis = {
     factors: { label: string; status: string; detail: string }[];
     disclaimer: string;
   } | null;
+  /** The lots of the market, when it has several (ADR-107). */
+  lots?: MarketLots | null;
   /** An accord-cadre's minimum and maximum, « De 80 000 € à 170 000 € HT par an ». */
   framework_amounts?: {
     minimum_eur_ht: number | null;
@@ -603,6 +605,21 @@ export type Analysis = {
   } | null;
   /** The font the RC imposes on the memoir, read from its format constraints. */
   imposed_font?: { name: string | null; size: number | null } | null;
+};
+
+export type LotChoice = {
+  label: string;
+  amount_eur_ht: number | null;
+  /** It names a trade of the company. */
+  fits: boolean;
+  chosen: boolean;
+};
+export type MarketLots = {
+  /** None chosen yet: Pilao gives no opinion before. */
+  asked: boolean;
+  /** The DCE was read for other lots than the ones chosen. */
+  read_again: boolean;
+  choices: LotChoice[];
 };
 
 export type ChapterFlag = {

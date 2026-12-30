@@ -33,11 +33,13 @@ from app.domain import framework_amounts
 from app.domain import go_no_go as gng
 from app.domain import vault as vault_rules
 from app.domain.analysis_diff import Change, compare, told
-from app.domain.dce import PRICE_KINDS, amends
+from app.domain.dce import PRICE_KINDS, amends, normalize
 from app.domain.deadlines import parse_datetime
+from app.domain.lots import Lot
 from app.domain.trades import TRADES
+from app.schemas.bids import LotOut, LotsOut
 from app.schemas.dce_analysis import CommentAnswer, DceAnalysisData, DceExtraction, Source
-from app.services import bid_facts, comment_carry, company_word, credits
+from app.services import bid_facts, bid_lots, comment_carry, company_word, credits
 from app.services import vault as vault_svc
 from app.services.assistant import follow
 from app.services.jobs import set_job_status
@@ -664,8 +666,9 @@ def run_analyze_dce(db: Session, analysis_id: uuid.UUID) -> None:
         )
     bid = db.get_one(Bid, fresh.bid_id)
     bid_facts.follow_dce(bid, data)
+    data[bid_lots.READ_FOR] = said.lots
     _, opinion = review(db, org, bid, data)
-    fresh.go_no_go_score = opinion.score
+    fresh.go_no_go_score = opinion.score if opinion else None
     fresh.data, fresh.warnings, fresh.calls = data, warnings, len(calls)
     fresh.model, fresh.prompt_version, fresh.status = model, prompt.version, "ready"
     set_job_status(db, JOB_KIND, analysis_id, "done")
@@ -697,10 +700,59 @@ def _value(data: dict[str, Any], *path: str) -> Any:
     return node
 
 
+def trade_words(profile: CompanyProfile | None) -> list[str]:
+    """What the company looks for, then the words of its trades."""
+    if profile is None:
+        return []
+    trades = [k for t in profile.trades if t in TRADES for k in TRADES[t].keywords]
+    return [*profile.keywords_include, *trades]
+
+
+def _amounts(
+    choice: bid_lots.Choice, data: dict[str, Any]
+) -> tuple[int | None, framework_amounts.FrameworkAmounts | None]:
+    """What the market is worth for the lots answered. The amount of the whole market is not
+    the one of a lot, unless the DCE was read for this lot."""
+    own = [lot.amount_cents for lot in choice.part]
+    if own and None not in own:
+        return sum(cents for cents in own if cents is not None), None
+    if own and (choice.label is None or choice.read_for != choice.label):
+        return None, None
+    amount = _value(data, "key_info", "estimated_amount_eur_ht", "value")
+    cents = round(amount * 100) if isinstance(amount, int | float) else None
+    return cents, framework_amounts.from_analysis(data)
+
+
+def lots_out(db: Session, bid: Bid, data: dict[str, Any]) -> LotsOut | None:
+    """The lots to choose from, those of the company's trades first; None when there is one."""
+    choice = bid_lots.choice_of(db, bid, data)
+    if len(choice.lots) < 2:
+        return None
+    profile = db.scalar(select(CompanyProfile))
+    looked_for = [w for w in map(normalize, trade_words(profile)) if w]
+    refused = [w for w in map(normalize, profile.keywords_exclude if profile else []) if w]
+
+    def shown(lot: Lot) -> LotOut:
+        title = normalize(lot.title)
+        return LotOut(
+            label=lot.label,
+            amount_eur_ht=lot.amount_cents / 100 if lot.amount_cents is not None else None,
+            fits=any(w in title for w in looked_for) and not any(w in title for w in refused),
+            chosen=lot in (choice.own or []),
+        )
+
+    return LotsOut(
+        asked=choice.asked,
+        read_again=choice.read_again,
+        choices=sorted((shown(lot) for lot in choice.lots), key=lambda lot: not lot.fits),
+    )
+
+
 def review(
     db: Session, org: Organization, bid: Bid, data: dict[str, Any]
-) -> tuple[list[gng.DocumentCheck], gng.Opinion]:
-    """Computed at read time: the vault, the profile and the clock all move."""
+) -> tuple[list[gng.DocumentCheck], gng.Opinion | None]:
+    """Computed at read time: the vault, the profile and the clock all move. No opinion while
+    the company has not said which lots it answers (ADR-107)."""
     today = vault_rules.paris_today()
     vault = [
         gng.VaultEntry(d.kind, vault_svc.to_out(d, org, today).status, d.valid_until)
@@ -719,11 +771,12 @@ def review(
         vault,
         deadline,
     )
+    choice = bid_lots.choice_of(db, bid, data)
+    if choice.asked:
+        return documents, None
     profile = db.scalar(select(CompanyProfile))
-    trade_keywords = [
-        k for t in (profile.trades if profile else []) if t in TRADES for k in TRADES[t].keywords
-    ]
-    amount = _value(data, "key_info", "estimated_amount_eur_ht", "value")
+    amount, framework = _amounts(choice, data)
+    visit = _value(data, "site_visit", "details") or ""
     visit_dates = [
         d for d in (parse_datetime(x) for x in _value(data, "site_visit", "dates") or []) if d
     ]
@@ -731,23 +784,29 @@ def review(
         [str(_value(data, "key_info", "title", "value") or ""), bid.title]
         + [r["text"] for r in data.get("requirements", [])]
     )
+    watch = [w for w in data.get("watch_points", []) if w["severity"] == "blocking"]
     opinion = gng.opinion(
         gng.Inputs(
             now=datetime.now(UTC),
             deadline=deadline,
-            estimated_amount_cents=round(amount * 100) if isinstance(amount, int | float) else None,
+            estimated_amount_cents=amount,
             min_amount_cents=profile.min_amount_cents if profile else None,
             max_amount_cents=profile.max_amount_cents if profile else None,
-            profile_keywords=[*(profile.keywords_include if profile else []), *trade_keywords],
+            profile_keywords=trade_words(profile),
             excluded_keywords=profile.keywords_exclude if profile else [],
             tender_text=text,
-            documents=documents,
+            documents=[d for d in documents if not choice.speaks_of_others(d.name)],
             blocking_watch_points=[
-                w["text"] for w in data.get("watch_points", []) if w["severity"] == "blocking"
+                w["text"]
+                for w in watch
+                if not choice.speaks_of_others(f"{w.get('title') or ''} {w['text']}")
             ],
-            visit_mandatory=_value(data, "site_visit", "mandatory"),
+            visit_mandatory=(
+                _value(data, "site_visit", "mandatory") and not choice.speaks_of_others(str(visit))
+            ),
             visit_dates=visit_dates,
-            framework=framework_amounts.from_analysis(data),
+            framework=framework,
+            lot_titles=[lot.title for lot in choice.part],
         )
     )
     return documents, opinion

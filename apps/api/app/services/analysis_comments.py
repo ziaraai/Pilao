@@ -37,7 +37,7 @@ from app.domain.analysis_diff import where
 from app.domain.dce import normalize
 from app.schemas.bids import AnalysisCommentIn
 from app.schemas.dce_analysis import DceAnalysisData, PointReview, Source
-from app.services import bid_facts, credits
+from app.services import bid_facts, bid_lots, credits
 from app.services import dce_analysis as analysis_svc
 from app.services.assistant import follow
 from app.services.company_word import bare, comments_of, said, tagless
@@ -217,9 +217,18 @@ def note(db: Session, user: User, bid: Bid, text: str) -> AnalysisComment:
         verdict="noted",
     )
     db.add(comment)
+    bid_lots.follow_comment(bid, comment, _last_read(db, bid))
     db.flush()
     _audit(db, user, "comment_analysis", comment)
     return comment
+
+
+def _last_read(db: Session, bid: Bid) -> dict[str, Any] | None:
+    return db.scalars(
+        select(DceAnalysis.data)
+        .where(DceAnalysis.bid_id == bid.id, DceAnalysis.status == "ready")
+        .order_by(DceAnalysis.created_at.desc())
+    ).first()
 
 
 def relaunch(
@@ -286,6 +295,7 @@ def ask(
     db.flush()
     _audit(db, user, "comment_analysis", comment)
     if data.later:
+        bid_lots.follow_comment(bid, comment, analysis.data)
         db.commit()
         return comment
     credits.charge(
@@ -596,7 +606,8 @@ def _save(
     if comment.point == "requirements":
         _sync_requirements(db, analysis)
     org = db.get_one(Organization, analysis.org_id)
-    analysis.go_no_go_score = analysis_svc.review(db, org, bid, new)[1].score
+    opinion = analysis_svc.review(db, org, bid, new)[1]
+    analysis.go_no_go_score = opinion.score if opinion else None
 
 
 def _sync_requirements(db: Session, analysis: DceAnalysis) -> None:

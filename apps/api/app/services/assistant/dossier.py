@@ -25,6 +25,7 @@ from app.domain.analysis_diff import line
 from app.domain.assistant import chapter_in, euros
 from app.domain.dce import normalize
 from app.domain.deadlines import parse_datetime
+from app.domain.go_no_go import Opinion
 from app.domain.page_search import search, stems
 from app.domain.required_pieces import State
 from app.exports.dc_forms import FORMS
@@ -206,6 +207,12 @@ def _weight(criterion: dict[str, Any]) -> str:
     return f" : {weight:g} %".replace(".", ",") if isinstance(weight, int | float) else ""
 
 
+def _opinion(opinion: Opinion | None) -> str:
+    if opinion is None:  # the market has several lots and none is chosen (ADR-107)
+        return "pas encore : demander à quel lot l'entreprise répond, puis l'enregistrer"
+    return f"{_VERDICTS.get(opinion.verdict, opinion.verdict)}, {opinion.score}/100"
+
+
 def _lots(data: dict[str, Any]) -> list[str]:
     out = []
     for lot in (data.get("key_info") or {}).get("lots") or []:
@@ -255,8 +262,7 @@ def summary(ask: Asker, bid: Bid) -> Facts:
         info = data.get("key_info") or {}
         _, opinion = dce_analysis.review(ask.db, ask.org, bid, data)
         out |= {
-            "avis_go_no_go": f"{_VERDICTS.get(opinion.verdict, opinion.verdict)}, "
-            f"{opinion.score}/100",
+            "avis_go_no_go": _opinion(opinion),
             "montant_estime": _amount(data) or "non indiqué dans le DCE",
             "duree": _sourced(info.get("duration")),
             "procedure": _sourced(info.get("procedure")),
@@ -396,12 +402,12 @@ def _prepared(ask: Asker, bid: Bid) -> Facts:
 
 
 def _watch_points(ask: Asker, bid: Bid, data: Data) -> Facts:
-    analysis = dce_analysis.review(ask.db, ask.org, bid, data)[1]
+    opinion = dce_analysis.review(ask.db, ask.org, bid, data)[1]
     return said(
-        avis_go_no_go=f"{_VERDICTS.get(analysis.verdict, analysis.verdict)}, {analysis.score}/100",
+        avis_go_no_go=_opinion(opinion),
         raisons=[
             f"{f.label} : {f.detail}"
-            for f in analysis.factors
+            for f in (opinion.factors if opinion else [])
             if f.status in ("warning", "blocking")
         ],
     ) | {

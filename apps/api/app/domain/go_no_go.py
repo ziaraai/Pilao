@@ -165,6 +165,7 @@ class Inputs:
     visit_mandatory: bool | None
     visit_dates: list[datetime]
     framework: FrameworkAmounts | None = None  # accord-cadre minimum / maximum
+    lot_titles: list[str] = field(default_factory=list)  # the lots answered, when not all
 
 
 def _framework_factor(i: Inputs, fa: FrameworkAmounts, factors: list[Factor]) -> int:
@@ -185,12 +186,13 @@ def _framework_factor(i: Inputs, fa: FrameworkAmounts, factors: list[Factor]) ->
 def opinion(i: Inputs) -> Opinion:
     score, factors = 100, []
     text = _norm(i.tender_text)
+    own = _norm(" ; ".join(i.lot_titles)) or text  # the trades of the other lots say nothing
 
-    excluded = [k for k in i.excluded_keywords if _norm(k) and _norm(k) in text]
+    excluded = [k for k in i.excluded_keywords if _norm(k) and _norm(k) in own]
     # The same word can come from the profile and from a trade: list it once.
-    matched = list(
-        dict.fromkeys(_norm(k) for k in i.profile_keywords if _norm(k) and _norm(k) in text)
-    )
+    words = [w for w in dict.fromkeys(map(_norm, i.profile_keywords)) if w]
+    # a lot can be named after a place only: the market says the trade then
+    matched = [w for w in words if w in own] or [w for w in words if w in text]
     if excluded:
         score -= 40
         factors.append(
@@ -218,7 +220,8 @@ def opinion(i: Inputs) -> Opinion:
     if amount is None and i.framework is not None:
         score += _framework_factor(i, i.framework, factors)
     elif amount is None:
-        factors.append(Factor("Montant", "unknown", "Montant estimé non indiqué dans le DCE."))
+        what = "Montant du lot" if i.lot_titles else "Montant estimé"
+        factors.append(Factor("Montant", "unknown", f"{what} non indiqué dans le DCE."))
     elif i.min_amount_cents is not None and amount < i.min_amount_cents:
         score -= 15
         factors.append(

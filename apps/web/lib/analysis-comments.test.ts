@@ -5,7 +5,6 @@ import {
   commentsElsewhere,
   commentsLine,
   followUp,
-  lotSentence,
   outcome,
   placeholder,
   relaunch,
@@ -198,15 +197,9 @@ describe("the comments on the analysis", () => {
     expect(commentsElsewhere(all, []).map((c) => c.id)).toEqual(["look", "ok"]);
   });
 
-  it("gives an example that fits the point, and a sentence for a lot", () => {
+  it("gives an example that fits the point", () => {
     expect(placeholder("site_visit")).toContain("visite");
     expect(placeholder("duration")).toContain("Exemple");
-    expect(lotSentence({ number: "2", title: "Nettoyage" })).toBe(
-      "Nous répondons seulement au lot 2 (Nettoyage).",
-    );
-    expect(lotSentence({ number: null, title: "Nettoyage" })).toBe(
-      "Nous répondons seulement au lot « Nettoyage ».",
-    );
   });
 });
 

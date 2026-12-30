@@ -40,6 +40,7 @@ from app.schemas.bids import (
     FrameworkAmountsOut,
     GoNoGoOut,
     ImposedFontOut,
+    LotsOut,
     RequirementOut,
     SourceOut,
 )
@@ -335,6 +336,7 @@ def _analysis_out(db: ScopedDb, analysis: DceAnalysis) -> AnalysisOut:
     ]
     documents: list[DocumentCheckOut] = []
     go_no_go: GoNoGoOut | None = None
+    lots: LotsOut | None = None
     framework: FrameworkAmountsOut | None = None
     font: ImposedFontOut | None = None
     if analysis.status == "ready" and analysis.data is not None:
@@ -353,15 +355,18 @@ def _analysis_out(db: ScopedDb, analysis: DceAnalysis) -> AnalysisOut:
         org = db.get_one(Organization, analysis.org_id)
         checks, opinion = analysis_svc.review(db, org, bid, analysis.data)
         documents = [DocumentCheckOut(**vars(c)) for c in checks]
-        go_no_go = GoNoGoOut(
-            score=opinion.score,
-            verdict=opinion.verdict,
-            factors=[FactorOut(**vars(f)) for f in opinion.factors],
-            disclaimer=opinion.disclaimer,
-        )
+        lots = analysis_svc.lots_out(db, bid, analysis.data)
+        if opinion is not None:
+            go_no_go = GoNoGoOut(
+                score=opinion.score,
+                verdict=opinion.verdict,
+                factors=[FactorOut(**vars(f)) for f in opinion.factors],
+                disclaimer=opinion.disclaimer,
+            )
     return AnalysisOut(
         documents=documents,
         go_no_go=go_no_go,
+        lots=lots,
         framework_amounts=framework,
         imposed_font=font,
         id=analysis.id,

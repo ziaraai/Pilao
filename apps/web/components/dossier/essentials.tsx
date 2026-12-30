@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { useQuestion } from "@/components/dialog";
 import { PointComment } from "@/components/dossier/analysis-comments";
 import { CalmRow } from "@/components/dossier/calm-row";
+import { Lots } from "@/components/dossier/lots";
 import { SourceLink } from "@/components/dossier/source";
 import { RowMenu } from "@/components/row-menu";
 import { Button } from "@/components/ui";
@@ -36,16 +37,19 @@ const GROUND: Record<NoteTone, string> = {
 
 /** The analysis, calm (ADR-106): the opinion, then five closed lines. One opens at a time. */
 export function Essentials({
+  bidId,
   analysis: a,
   notes,
   open,
   onOpen,
   onFull,
   onRun,
+  onLots,
   busy,
   children,
   comments,
 }: {
+  bidId: string;
   analysis: Analysis;
   notes: Note[];
   /** The line open; « comments » and « changes » are drawn by the page. */
@@ -53,6 +57,8 @@ export function Essentials({
   onOpen: (row: EssentialId | null) => void;
   onFull: () => void;
   onRun: () => Promise<boolean>;
+  /** The company said which lots it answers. */
+  onLots: () => void;
   /** Read again right now. */
   busy: boolean;
   /** The first line: what changed since the last analysis. */
@@ -72,10 +78,14 @@ export function Essentials({
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-2xl leading-tight font-bold tracking-tight text-balance text-brand-navy @2xl/page:text-3xl">
-            {opinion?.title ?? "L'essentiel du DCE"}
+            {a.lots?.asked
+              ? "À quel lot répondez-vous ?"
+              : (opinion?.title ?? "L'essentiel du DCE")}
           </h2>
           <p className="mt-1 text-slate-600">
-            L&apos;essentiel de la version {a.dce_version} du DCE
+            {a.lots?.asked
+              ? `Ce marché a ${a.lots.choices.length} lots. Pilao donne son avis sur le vôtre.`
+              : `L'essentiel de la version ${a.dce_version} du DCE`}
           </p>
         </div>
         <RowMenu
@@ -133,6 +143,15 @@ export function Essentials({
             {opinion.reason}
           </p>
         </div>
+      )}
+      {a.lots && (
+        <Lots
+          bidId={bidId}
+          lots={a.lots}
+          busy={busy}
+          onChosen={onLots}
+          onRun={onRun}
+        />
       )}
       <div className="space-y-2">
         {children}

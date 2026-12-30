@@ -391,12 +391,17 @@ export function AnalysisSection({
           <div className="space-y-5">
             {rerun.error && <Alert tone="danger">{rerun.error}</Alert>}
             <Essentials
+              bidId={bidId}
               analysis={a}
               notes={notes}
               open={row}
               onOpen={setRow}
               onFull={() => setFull(true)}
               onRun={() => run()}
+              onLots={() => {
+                analysis.reload();
+                onReady?.(); // the dossier says its lot everywhere
+              }}
               busy={reviewing(a) || rerun.busy}
               comments={
                 <AnalysisComments
@@ -500,7 +505,18 @@ export function AnalysisSection({
                 <p className="mt-3 text-xs text-slate-500">{g.disclaimer}</p>
               </>
             ) : (
-              <Empty>Avis non calculé.</Empty>
+              <div className="flex flex-wrap items-center gap-3">
+                <Empty>
+                  {a.lots?.asked
+                    ? "Pilao donne son avis sur le lot auquel vous répondez."
+                    : "Avis non calculé."}
+                </Empty>
+                {a.lots?.asked && (
+                  <Button variant="secondary" onClick={() => setFull(false)}>
+                    Choisir le lot
+                  </Button>
+                )}
+              </div>
             )}
           </Disclosure>
 

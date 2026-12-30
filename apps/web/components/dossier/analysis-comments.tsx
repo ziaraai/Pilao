@@ -13,7 +13,6 @@ import {
   commentsElsewhere,
   commentsLine,
   followUp,
-  lotSentence,
   outcome,
   placeholder,
   relaunch,
@@ -259,7 +258,6 @@ export function AnalysisComments({
   const corrected = ctx.comments.filter((c) => c.undoable);
   const after = followUp(ctx.comments);
   const again = relaunch(ctx.comments);
-  const lots = analysis.data?.key_info.lots ?? [];
   const inside = (
     <>
       {row ? (
@@ -320,25 +318,6 @@ export function AnalysisComments({
       </div>
       {open && (
         <div className="max-w-2xl space-y-2">
-          {lots.length > 1 && (
-            <div
-              className="flex flex-wrap items-center gap-2"
-              role="group"
-              aria-label="Le lot auquel vous répondez"
-            >
-              <span className="text-slate-700">Vous répondez à un lot ?</span>
-              {lots.map((l, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => setText(lotSentence(l))}
-                  className="min-h-9 rounded-full bg-white px-3 text-left font-medium text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
-                >
-                  {l.number ? `Lot ${l.number} : ${l.title}` : l.title}
-                </button>
-              ))}
-            </div>
-          )}
           <Textarea
             autoFocus
             rows={3}

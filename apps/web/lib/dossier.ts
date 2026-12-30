@@ -124,7 +124,14 @@ export function overviewTiles(
         sub: "La décision vous appartient",
         tone: TONE[verdict?.tone ?? ""] ?? "neutral",
       }
-    : { label: "Avis Go / No-Go", value: waiting, sub: "", tone: "neutral" };
+    : ready?.lots?.asked
+      ? {
+          label: "Avis Go / No-Go",
+          value: "Quel lot ?",
+          sub: "À dire dans l'analyse",
+          tone: "warning",
+        }
+      : { label: "Avis Go / No-Go", value: waiting, sub: "", tone: "neutral" };
 
   const estimated = ready?.data?.key_info.estimated_amount_eur_ht?.value;
   const amount: Tile = {
@@ -379,7 +386,9 @@ export function blockSummaries(
     gonogo: {
       text: g
         ? `${VERDICT[g.verdict]?.label ?? g.verdict} · ${g.score}/100`
-        : "Avis non calculé",
+        : analysis.lots?.asked
+          ? "Dites d'abord à quel lot vous répondez"
+          : "Avis non calculé",
       badges: [],
     },
     key: {

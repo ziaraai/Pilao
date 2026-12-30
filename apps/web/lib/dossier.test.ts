@@ -173,6 +173,21 @@ describe("to-do list", () => {
 });
 
 describe("overview tiles", () => {
+  it("asks the lot in the place of the opinion", () => {
+    const a = {
+      ...analysis({}),
+      go_no_go: null,
+      lots: { asked: true, read_again: false, choices: [] },
+    };
+    expect(overviewTiles(a, bid(), NOW)[0]).toMatchObject({
+      value: "Quel lot ?",
+      tone: "warning",
+    });
+    expect(blockSummaries(a).gonogo.text).toBe(
+      "Dites d'abord à quel lot vous répondez",
+    );
+  });
+
   it("shows the opinion, the amount, the deadline and the visit", () => {
     const tiles = overviewTiles(
       analysis({

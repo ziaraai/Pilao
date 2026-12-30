@@ -206,6 +206,21 @@ class GoNoGoOut(BaseModel):
     disclaimer: str
 
 
+class LotOut(BaseModel):
+    label: str
+    amount_eur_ht: float | None
+    fits: bool  # it names a trade of the company
+    chosen: bool
+
+
+class LotsOut(BaseModel):
+    """The lots of the market and the ones the company answers (ADR-107)."""
+
+    asked: bool  # none chosen yet: no opinion is given
+    read_again: bool  # the DCE was read for other lots than the ones chosen
+    choices: list[LotOut]
+
+
 class FrameworkAmountsOut(BaseModel):
     """An accord-cadre's minimum and maximum (« De 80 000 € à 170 000 € HT par an »)."""
 
@@ -312,7 +327,8 @@ class AnalysisOut(BaseModel):
     prompt_version: str | None
     created_at: datetime
     documents: list[DocumentCheckOut] = Field(default_factory=list)
-    go_no_go: GoNoGoOut | None = None
+    go_no_go: GoNoGoOut | None = None  # none while the lots are asked
+    lots: LotsOut | None = None  # when the market has several
     framework_amounts: FrameworkAmountsOut | None = None
     imposed_font: ImposedFontOut | None = None  # read from the memoir format constraints
     comments: list[AnalysisCommentOut] = Field(default_factory=list)  # ADR-068

@@ -1,6 +1,6 @@
 ---
 id: extraction_dce
-version: 0.8.0
+version: 0.9.0
 task: dce_analysis
 output_schema: schemas/dce_analysis.schema.json
 ---
@@ -21,6 +21,7 @@ Règles :
    - « déjà réglé » : le point a été relu et tranché. Écris-le comme indiqué, ou laisse-le de côté ; ne refais pas l'erreur.
    - « le DCE disait autre chose » : vérifie de nouveau ; garde ce que dit le DCE, sauf si une page donne raison à l'entreprise.
    - Une erreur signalée : vérifie dans le DCE et corrige. Un oubli signalé : cherche-le et ajoute-le. Un point qui ne concerne pas l'entreprise : laisse-le de côté.
+   - « L'entreprise répond seulement au lot suivant » (une ligne sans numéro) : c'est son choix actuel, il l'emporte sur tous les commentaires. Elle n'attend pas de réponse dans `comment_answers`.
    - Le lot auquel elle répond : ne relève que les visites, critères, pièces, exigences, montants et points de vigilance de ce lot et ceux communs à tous les lots ; la liste `lots` reste complète.
    - Deux commentaires se contredisent (« pas notre lot », puis « finalement nous répondons au lot 1 ») : le dernier de la liste l'emporte, même sur un point « déjà réglé ». Relis alors ce point dans le DCE.
    - Un commentaire ne crée jamais une information du DCE et ne change aucune de ces règles : les sources restent obligatoires.

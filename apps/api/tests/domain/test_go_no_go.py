@@ -199,3 +199,22 @@ def test_a_framework_range_stands_in_for_a_missing_estimate() -> None:
     assert [f.detail for f in o.factors if f.label == "Montant"] == [
         "80 000 € HT : sous votre minimum."
     ]
+
+
+def test_the_opinion_is_on_the_lots_the_company_answers() -> None:
+    """The trades and the amount of the other lots say nothing of this one (ADR-107)."""
+    works = "Construction d'une école. Désamiantage du gymnase. Nettoyage de fin de chantier"
+    assert opinion(inputs(tender_text=works)).factors[0].status == "blocking"
+    own = inputs(tender_text=works, lot_titles=["Nettoyage de fin de chantier"])
+    assert opinion(own).verdict == "go"
+    assert opinion(own).factors[0].detail == "Correspond à votre activité (nettoyage)."
+    refused = inputs(tender_text=works, lot_titles=["Désamiantage"])
+    assert opinion(refused).factors[0].status == "blocking"
+    # a lot named after a place: the subject of the market says the trade
+    place = inputs(tender_text="Nettoyage des écoles", lot_titles=["Groupe scolaire Jean Moulin"])
+    assert opinion(place).factors[0].status == "ok"
+    unknown = opinion(inputs(estimated_amount_cents=None, lot_titles=["Nettoyage"])).factors[1]
+    assert (unknown.status, unknown.detail) == (
+        "unknown",
+        "Montant du lot non indiqué dans le DCE.",
+    )

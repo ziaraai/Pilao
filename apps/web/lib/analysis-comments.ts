@@ -149,13 +149,3 @@ export function placeholder(point: string): string {
     EXAMPLES[point] ?? "Exemple : ce n'est pas exact, regardez l'article 4."
   );
 }
-
-/** « Nous répondons seulement au lot 2 (Nettoyage). »: a market cut into small lots. */
-export function lotSentence(lot: {
-  number: string | null;
-  title: string;
-}): string {
-  return lot.number
-    ? `Nous répondons seulement au lot ${lot.number} (${lot.title}).`
-    : `Nous répondons seulement au lot « ${lot.title} ».`;
-}

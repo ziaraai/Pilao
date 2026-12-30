@@ -10,9 +10,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import AnalysisComment, MemoirComment
+from app.db.models import AnalysisComment, Bid, MemoirComment
 from app.domain import analysis_carry as carry
 from app.domain import analysis_points as points
+from app.domain.lots import ALL
 
 FILE_SAID = 3_000  # of a file given for a chapter of the memoir
 MAX_VALUE = 1_500  # a long list is put back by Pilao: the AI is only told so
@@ -41,6 +42,7 @@ class Said:
     numbers: dict[str, uuid.UUID] = field(default_factory=dict)
     # the pages they speak of: given first when the DCE is too long
     pages: frozenset[tuple[str, int]] = frozenset()
+    lots: str | None = None  # the lots it answers, chosen on the dossier (ADR-107)
 
 
 def bare(value: Any) -> Any:
@@ -77,10 +79,20 @@ def _settled(comment: AnalysisComment) -> str:
     return ""
 
 
+def _answers(lots: str) -> str:
+    """The choice made on the dossier, without a number: it is no comment to answer."""
+    if lots == ALL:
+        return "L'entreprise répond à tous les lots."
+    named = [tagless(" ".join(lot.split())) for lot in lots.split(";")]
+    which = "aux lots suivants" if len(named) > 1 else "au lot suivant"
+    return f"L'entreprise répond seulement {which} : {' ; '.join(named)}"
+
+
 def said(db: Session, bid_id: uuid.UUID, without: uuid.UUID | None = None) -> Said:
     """Every comment, the oldest first: also one whose review failed, one the DCE contradicts
     and one that waits for this analysis."""
-    lines: list[str] = []
+    lots = db.scalar(select(Bid.lot_label).where(Bid.id == bid_id))
+    lines = [_answers(lots)] if lots else []
     numbers: dict[str, uuid.UUID] = {}
     pages: set[tuple[str, int]] = set()
     for comment in comments_of(db, bid_id):
@@ -96,7 +108,7 @@ def said(db: Session, bid_id: uuid.UUID, without: uuid.UUID | None = None) -> Sa
             lines.append(f"   → {known}")
         for source in carry.sources_of([comment.subject, comment.change, comment.source]):
             pages.add((source["file"], source.get("page") or 1))
-    return Said("\n".join(lines) or "(aucun)", numbers, frozenset(pages))
+    return Said("\n".join(lines) or "(aucun)", numbers, frozenset(pages), lots)
 
 
 def said_of_chapter(db: Session, bid_id: uuid.UUID, chapter: str) -> str:

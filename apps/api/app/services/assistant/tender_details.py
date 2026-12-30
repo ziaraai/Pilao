@@ -100,7 +100,10 @@ class TenderDetails(Arguments):
     zones: list[ZoneChange] = Field(default_factory=list, max_length=60)
     rank: int | None = Field(default=None, ge=1, le=1000, description="Le classement obtenu.")
     lesson: Text | None = Field(default=None, description="Ce qu'il faut retenir du résultat.")
-    lot: Words | None = None
+    lot: Words | None = Field(
+        default=None,
+        description="Le lot auquel l'entreprise répond, comme dans le DCE ; « Tous les lots ».",
+    )
     contact: Words | None = None
     email: Words | None = None
     phone: Words | None = None
