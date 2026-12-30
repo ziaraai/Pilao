@@ -52,7 +52,7 @@ STALE_AFTER = timedelta(seconds=2 * ANALYSIS_JOB_TIMEOUT_SECONDS)
 INTERRUPTED = "L'analyse s'est interrompue. Relancez-la."
 TASK = "dce_extraction"
 PROMPT = "extraction_dce"
-MAX_OUTPUT_TOKENS = 16_000
+MAX_OUTPUT_TOKENS = 20_000
 # Order in which the pieces are given to the model.
 PRIORITY = {"rc": 0, "ccap": 1, "ae": 2, "annex": 3, "other": 4, "cctp": 5}
 SCHEMA_PATH = Path(get_settings().prompts_dir).parent / "schemas" / "dce_analysis.schema.json"
@@ -200,6 +200,8 @@ def verify(
     sourced_list("required_documents", data.required_documents, "Pièce demandée")
     sourced_list("requirements", data.requirements, "Exigence")
     sourced_list("watch_points", data.watch_points, "Point de vigilance")
+    sourced_list("zones", data.zones, "Zone")
+    sourced_list("supports", data.supports, "Support")
 
     visit, sv = out["site_visit"], data.site_visit
     if sv.mandatory is not None or sv.dates or sv.details:

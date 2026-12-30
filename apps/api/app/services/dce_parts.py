@@ -23,8 +23,8 @@ SCOPE_NEXT = (
 )
 BUT_REQUIREMENTS = " SAUF `requirements` (le CCTP est analysé séparément)"
 SCOPE_REQUIREMENTS = (
-    "ne remplis QUE `requirements` à partir de cet extrait du CCTP ({pages}), et "
-    "`comment_answers` pour les commentaires que cet extrait éclaire ; laisse les autres "
+    "ne remplis QUE `requirements`, `zones` et `supports` à partir de cet extrait du CCTP "
+    "({pages}), et `comment_answers` pour les commentaires que cet extrait éclaire ; laisse les autres "
     "rubriques vides ou nulles."
 )
 
@@ -220,8 +220,25 @@ def merge(answered: Sequence[tuple[Call, DceExtraction]], resolve: Resolve) -> D
     out = general[0].model_copy(deep=True) if general else DceExtraction()
     for later in general[1:]:
         _complete(out, later, resolve)
-    out.requirements += [q for c, r in answered if c.part == "cctp" for q in r.requirements]
+    apart = [r for c, r in answered if c.part == "cctp"]
+    out.requirements += [q for r in apart for q in r.requirements]
+    for r in apart:
+        _site(out, r)
     return out
+
+
+def _site(out: DceExtraction, later: DceExtraction) -> None:
+    """The zones and the materials of another part; one said twice is kept once, unless its
+    dates differ: a zone is sometimes handed over in two steps."""
+    for zone in later.zones:
+        same = [z for z in out.zones if normalize(z.name) == normalize(zone.name)]
+        if all(z.start and zone.start and z.start != zone.start for z in same):
+            out.zones.append(zone)
+    known = {normalize(s.name) for s in out.supports}
+    for support in later.supports:
+        if normalize(support.name) not in known:
+            known.add(normalize(support.name))
+            out.supports.append(support)
 
 
 def _complete(out: DceExtraction, later: DceExtraction, resolve: Resolve) -> None:
@@ -266,6 +283,7 @@ def _complete(out: DceExtraction, later: DceExtraction, resolve: Resolve) -> Non
     points = {normalize(w.text) for w in out.watch_points}
     out.watch_points += [w for w in later.watch_points if normalize(w.text) not in points]
     out.requirements += later.requirements
+    _site(out, later)
 
 
 def _memoir(out: DceExtraction, found: MemoirRequirements, proven: Callable[..., bool]) -> None:

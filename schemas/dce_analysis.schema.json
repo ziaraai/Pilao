@@ -162,6 +162,40 @@
         "required": ["text", "severity", "source"]
       }
     },
+    "zones": {
+      "type": "array",
+      "description": "Zones, bâtiments ou phases traités ou livrés séparément, 20 au plus",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "when": { "type": ["string", "null"], "description": "Quand, avec les mots du DCE" },
+          "start": { "type": ["string", "null"], "description": "Jour, ISO 8601, seulement s'il est écrit" },
+          "end": { "type": ["string", "null"], "description": "Jour, ISO 8601, seulement s'il est écrit" },
+          "surface_m2": { "type": ["number", "null"] },
+          "access": { "type": ["string", "null"] },
+          "constraint": { "type": ["string", "null"], "description": "Ce qui la rend différente" },
+          "source": { "$ref": "#/$defs/source" }
+        },
+        "required": ["name", "source"]
+      }
+    },
+    "supports": {
+      "type": "array",
+      "description": "Matières et équipements que le titulaire va nettoyer ou toucher, 20 au plus",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "where": { "type": ["string", "null"] },
+          "method": { "type": ["string", "null"], "description": "Seulement si le DCE la donne" },
+          "product": { "type": ["string", "null"], "description": "Seulement si le DCE le donne" },
+          "forbidden": { "type": ["string", "null"], "description": "Geste ou produit interdit par le DCE" },
+          "source": { "$ref": "#/$defs/source" }
+        },
+        "required": ["name", "source"]
+      }
+    },
     "comment_answers": {
       "type": "array",
       "description": "Une réponse par commentaire de l'entreprise (<comments>)",

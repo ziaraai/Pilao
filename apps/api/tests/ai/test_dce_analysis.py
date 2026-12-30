@@ -27,7 +27,7 @@ CCAP = doc("DCE/CCAP.docx", "ccap", ["Pénalités : 100 € par jour"], paginate
 
 def test_prompt_renders_with_guards_and_versions() -> None:
     prompt = load_prompt("extraction_dce")
-    assert prompt.version == "0.9.0"
+    assert prompt.version == "0.10.0"
     assert "les rubriques de ce cadre" in prompt.user  # ADR-051: the frame is the outline
     system, user = prompt.render(
         company_summary="ACME",
@@ -46,6 +46,57 @@ def test_prompt_renders_with_guards_and_versions() -> None:
     assert "{{" not in user  # every variable substituted
     assert "`framework_amounts`" in user  # accord-cadre minimum and maximum
     assert "titre court" in user  # a short title per watch point
+    assert "`zones`" in user and "`supports`" in user  # ADR-108: what the memoir is written with
+    assert "CCTP des **autres lots**" in user
+
+
+def _zone(name: str, page: int = 1, **more: object) -> dict[str, object]:
+    return {"name": name, "source": {"file": "DCE/CCTP.pdf", "page": page}, **more}
+
+
+def test_the_zones_and_the_materials_are_kept_with_their_page() -> None:
+    sheet = DceAnalysisData.model_validate(
+        {
+            "zones": [
+                _zone("Pharmacie", start="2027-02-08", end="19/02/2027", surface_m2="1 240 m²"),
+                _zone("Hall", when="à la fin de la phase 2", start="phase 2"),
+                _zone("Cour", page=9),
+                {"start": "2027-01-01"},
+            ],
+            "supports": [
+                {
+                    "name": "Sol PVC",
+                    "method": "disque blanc",
+                    "forbidden": "disques verts et noirs",
+                    "source": {"file": "DCE/CCTP.pdf", "page": 2},
+                },
+                {"name": "Inox"},
+            ],
+        }
+    )
+    data, warnings = verify(sheet, [RC, CCTP])
+    pharmacy, hall = data["zones"]  # « Cour »: a page that does not exist
+    assert (pharmacy["start"], pharmacy["end"]) == ("2027-02-08", "2027-02-19")
+    assert pharmacy["surface_m2"] == 1240 and pharmacy["source"]["page"] == 1
+    assert (hall["start"], hall["when"]) == (None, "à la fin de la phase 2")
+    assert [s["name"] for s in data["supports"]] == ["Sol PVC"]
+    assert data["supports"][0]["forbidden"] == "disques verts et noirs"
+    assert len(warnings) == 2 and "« Cour »" in warnings[0]
+
+
+def test_the_cctp_slices_also_give_their_zones_and_materials() -> None:
+    found = [
+        DceExtraction.model_validate({"zones": zones, "supports": [_zone(m) for m in materials]})
+        for zones, materials in (
+            ([_zone("Pharmacie", surface_m2=300)], []),
+            ([_zone("pharmacie "), _zone("Hall")], ["Sol PVC"]),
+            ([], ["Sol PVC", "Vitrage"]),
+        )
+    ]
+    calls = [Call("", "", part=p) for p in ("main", "next", "cctp")]  # type: ignore[arg-type]
+    sheet = merge(list(zip(calls, found, strict=True)), Sources([CCTP]).resolve)
+    assert [(z.name, z.surface_m2) for z in sheet.zones] == [("Pharmacie", 300), ("Hall", None)]
+    assert [s.name for s in sheet.supports] == ["Sol PVC", "Vitrage"]
 
 
 def test_a_document_cannot_close_its_own_tag() -> None:

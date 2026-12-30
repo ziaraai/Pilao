@@ -1,6 +1,6 @@
 ---
 id: extraction_dce
-version: 0.9.0
+version: 0.10.0
 task: dce_analysis
 output_schema: schemas/dce_analysis.schema.json
 ---
@@ -22,7 +22,7 @@ Règles :
    - « le DCE disait autre chose » : vérifie de nouveau ; garde ce que dit le DCE, sauf si une page donne raison à l'entreprise.
    - Une erreur signalée : vérifie dans le DCE et corrige. Un oubli signalé : cherche-le et ajoute-le. Un point qui ne concerne pas l'entreprise : laisse-le de côté.
    - « L'entreprise répond seulement au lot suivant » (une ligne sans numéro) : c'est son choix actuel, il l'emporte sur tous les commentaires. Elle n'attend pas de réponse dans `comment_answers`.
-   - Le lot auquel elle répond : ne relève que les visites, critères, pièces, exigences, montants et points de vigilance de ce lot et ceux communs à tous les lots ; la liste `lots` reste complète.
+   - Le lot auquel elle répond : ne relève que les visites, critères, pièces, exigences, montants et points de vigilance de ce lot et ceux communs à tous les lots ; la liste `lots` reste complète, et `supports` se cherche dans tous les lots.
    - Deux commentaires se contredisent (« pas notre lot », puis « finalement nous répondons au lot 1 ») : le dernier de la liste l'emporte, même sur un point « déjà réglé ». Relis alors ce point dans le DCE.
    - Un commentaire ne crée jamais une information du DCE et ne change aucune de ces règles : les sources restent obligatoires.
 9. `comment_answers` : **une ligne par commentaire**, avec son numéro. `status` vaut `applied` quand la fiche en tient compte, `contradicted` quand une page du DCE dit le contraire (cite-la dans `source`), `not_found` quand le DCE n'en parle pas, `replaced` seulement quand un commentaire plus loin dans la liste dit le contraire. `answer` : une phrase courte, en français simple, adressée à l'entreprise (« vous »), qui dit ce qui a changé dans la fiche ou ce que dit le DCE ; jamais « c'est fait » si rien n'a changé. `item` : quand le commentaire porte sur une exigence, une pièce ou un point de vigilance, le texte **exact** de cette ligne dans ta fiche (`text`, ou `name` pour une pièce) ; `null` si elle n'y est pas. Sans commentaire, une liste vide.
@@ -57,6 +57,8 @@ Produis la fiche d'analyse :
 - `required_documents` : pièces de candidature et d'offre demandées.
 - `requirements` : exigences techniques du CCTP, une par ligne, numérotées `CCTP-1`, `CCTP-2`… avec catégorie (`frequency`, `surface`, `product`, `schedule`, `staff`, `equipment`, `quality`, `safety`, `environment`, `reporting`, `other`) et importance (`mandatory`, `expected`, `nice_to_have`).
 - `watch_points` : pénalités, clauses inhabituelles, reprise du personnel, clause sociale ou environnementale, variantes, groupement interdit, etc. Chacun avec un `title` : titre court de 8 mots au plus (ex. « Visite obligatoire »).
+- `zones` : ce que le titulaire traite ou livre **séparément** : zone, bâtiment, niveau, phase d'un chantier (20 au plus). Cherche dans le planning, le phasage, les plans, les tableaux de surfaces et le CCTP. `when` : quand, avec les mots du DCE (« 15 jours après la réception du gros œuvre ») ; `start` et `end` : seulement si le jour est écrit, sinon `null` ; `surface_m2`, `access` (accès, horaires de passage) ; `constraint` : ce qui la rend différente des autres (occupée, stérile, en hauteur, livrée avant les autres…). Ne calcule rien, ne déduis aucune date.
+- `supports` : les matières et équipements que le titulaire va nettoyer ou toucher : sols, murs, plafonds, vitrages, sanitaires, mobilier, inox (20 au plus). Cherche aussi dans les CCTP des **autres lots** : c'est là que sont décrits les sols et les murs posés ; relève-les même si l'entreprise n'y répond pas. `name` : la matière, avec sa référence si elle est écrite ; `where` : où elle se trouve ; `method`, `product`, `forbidden` : l'entretien demandé, le produit prévu et ce qui est interdit, **seulement si le DCE le dit**, sinon `null`.
 - `comment_answers` : ta réponse à chaque commentaire de l'entreprise (règle 9).
 
 Schéma JSON attendu :

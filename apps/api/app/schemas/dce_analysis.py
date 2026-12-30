@@ -7,6 +7,7 @@ dropped (CLAUDE.md §5.2).
 """
 
 import re
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, ValidationInfo, field_validator
@@ -232,6 +233,65 @@ class WatchPoint(BaseModel):
         return _choice(v, Severity.__args__, "info")  # type: ignore[attr-defined]
 
 
+def _day(v: object) -> str | None:
+    """A day said in full, as ISO 8601; « phase 2 » is not one (it goes in ``when``)."""
+    text = str(v).strip() if isinstance(v, str) else ""
+    if m := re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", text):
+        text = f"{m[3]}-{int(m[2]):02}-{int(m[1]):02}"
+    try:
+        return date.fromisoformat(text[:10]).isoformat()
+    except ValueError:
+        return None
+
+
+def _said(v: object) -> str | None:
+    return v.strip() or None if isinstance(v, str) else None
+
+
+class Zone(BaseModel):
+    """A part of the works handed over, or a building treated, on its own (ADR-108)."""
+
+    name: str = Field(min_length=1)
+    when: str | None = None  # as the DCE says it: « 15 jours après la phase 2 »
+    start: str | None = None  # ISO 8601 day
+    end: str | None = None
+    surface_m2: float | None = None
+    access: str | None = None
+    constraint: str | None = None
+    source: Source | None = None
+
+    @field_validator("start", "end", mode="before")
+    @classmethod
+    def _days(cls, v: object) -> str | None:
+        return _day(v)
+
+    @field_validator("surface_m2", mode="before")
+    @classmethod
+    def _surface(cls, v: object) -> float | None:
+        return _number(re.sub(r"m(²|2)$", "", v.strip()) if isinstance(v, str) else v)
+
+    @field_validator("when", "access", "constraint", mode="before")
+    @classmethod
+    def _texts(cls, v: object) -> str | None:
+        return _said(v)
+
+
+class Support(BaseModel):
+    """What the company will clean or touch, often laid by another lot (ADR-108)."""
+
+    name: str = Field(min_length=1)
+    where: str | None = None
+    method: str | None = None
+    product: str | None = None
+    forbidden: str | None = None
+    source: Source | None = None
+
+    @field_validator("where", "method", "product", "forbidden", mode="before")
+    @classmethod
+    def _texts(cls, v: object) -> str | None:
+        return _said(v)
+
+
 class DceAnalysisData(BaseModel):
     key_info: KeyInfo = Field(default_factory=KeyInfo)
     site_visit: SiteVisit = Field(default_factory=SiteVisit)
@@ -241,9 +301,17 @@ class DceAnalysisData(BaseModel):
     required_documents: list[RequiredDocument] = Field(default_factory=list)
     requirements: list[Requirement] = Field(default_factory=list)
     watch_points: list[WatchPoint] = Field(default_factory=list)
+    zones: list[Zone] = Field(default_factory=list)
+    supports: list[Support] = Field(default_factory=list)
 
     @field_validator(
-        "award_criteria", "required_documents", "requirements", "watch_points", mode="before"
+        "award_criteria",
+        "required_documents",
+        "requirements",
+        "watch_points",
+        "zones",
+        "supports",
+        mode="before",
     )
     @classmethod
     def _lists(cls, v: object, info: ValidationInfo) -> Any:
@@ -255,6 +323,8 @@ _ITEM_MODELS: dict[str, type[BaseModel]] = {
     "required_documents": RequiredDocument,
     "requirements": Requirement,
     "watch_points": WatchPoint,
+    "zones": Zone,
+    "supports": Support,
 }
 
 
