@@ -1448,7 +1448,7 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 ## ADR-109 — Ce que le DCE dit se dit, avec sa page : la clause du marché, les durées du planning, plus de doute inutile
 
 - **Date** : 2026-12-30
-- **Contexte** : le même dossier de travaux relu après l'ADR-107. L'assistant donnait la pénalité du CCAG, que le CCAP rappelle avant de l'écarter plus bas dans la page ; le mémoire demandait à l'entreprise des durées « d'après le planning », alors que l'analyse les citait ; des mots écrits dans le DCE étaient signalés comme inconnus, plusieurs dans chaque chapitre. (L'ADR-108, le mémoire préparé puis relu, est écrite et pas encore en ligne.)
+- **Contexte** : le même dossier de travaux relu après l'ADR-107. L'assistant donnait la pénalité du CCAG, que le CCAP rappelle avant de l'écarter plus bas dans la page ; le mémoire demandait à l'entreprise des durées « d'après le planning », alors que l'analyse les citait ; des mots écrits dans le DCE étaient signalés comme inconnus, plusieurs dans chaque chapitre.
 - **Décision** :
   - **La recherche dans les pièces rend la clause du marché** (`app/domain/page_search.py`) : deux passages d'une même page quand il le faut, celui qui déroge en premier et marqué comme tel, la phrase jusqu'à son point. Avec les extraits vient d'abord ce que dit l'analyse sur ces mots : elle a lu toutes les pièces ensemble.
   - **Les durées vont à tous les chapitres** (`app/domain/market_calendar.py`) : durée du marché, phases, délais et dates, dans quelque rubrique que l'analyse les ait mis, avec leur page. Si le modèle pose quand même une question « d'après le planning », Pilao écrit à sa place ce que dit le planning. Une date que le DCE ne fixe pas n'est pas demandée à l'entreprise.
