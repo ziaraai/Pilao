@@ -188,11 +188,12 @@ def test_every_chapter_is_drafted_in_its_own_job_then_the_matrix_runs(
     assert ("to_complete", "nombre d'agents affectés au site") in flags  # CA3
     assert ("commitment", "Nous nous engageons à intervenir sous 2 heures.") in flags
     assert ("commitment", "Intervention sous 2 heures") in flags
-    assert (
-        "number",
-        "4321 — absent de vos données : Nous entretenons 4321 m² de vitrerie.",
-    ) in flags
-    assert {f["type"] for f in method["flags"]} == {"to_complete", "commitment", "number"}
+    assert {f["type"] for f in method["flags"]} == {"to_complete", "commitment"}
+    # both chapters say 4321 m²: asked once, in the first one
+    means = section(done, "1. Moyens")
+    assert [f["text"] for f in means["flags"] if f["type"] == "number"] == [
+        "4321 — absent de vos données : Nous entretenons 4321 m² de vitrerie."
+    ]
 
     prompt = next(p for p in model.chapter_prompts if "**2. Méthodologie**" in p)
     assert "- [CCTP-1] Nettoyage quotidien des bureaux avant 8h (source : DCE/CCTP.pdf p. 1)" in (
@@ -229,11 +230,44 @@ def test_what_is_written_anywhere_in_the_dce_is_not_a_doubt(
         " compte pour 60 %. Nous avons 60 machines."
     )
     c = signed_in_client(make_client, outbox)
-    method = section(drafted(c, queue), "2. Méthodologie")
-    doubts = [(f["type"], f["term"]) for f in method["flags"] if f["type"] in ("number", "name")]
+    means = section(drafted(c, queue), "1. Moyens")
+    doubts = [(f["type"], f["term"]) for f in means["flags"] if f["type"] in ("number", "name")]
     assert doubts == [("number", "4321"), ("number", "60")]
-    [sixty] = [f for f in method["flags"] if f["term"] == "60"]
+    [sixty] = [f for f in means["flags"] if f["term"] == "60"]
     assert "60 machines" in sixty["text"]
+
+
+def test_the_lengths_of_the_planning_are_given_and_written_never_asked(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: WriterModel
+) -> None:
+    # the analysis cites them as a point to watch: no chapter was given it, and the memoir asked
+    # the company « les dates […] d'après le planning » (seen on a real tender)
+    model.extra = {
+        "watch_points": [
+            {
+                "title": "Délais courts",
+                "text": "Phase A : 15 jours ; phase B : 5 jours",
+                "source": {"file": "DCE/RC.pdf", "page": 2},
+            }
+        ]
+    }
+    model.sentence = (
+        "\n\nLes OPR se tiennent [À COMPLÉTER : zones et dates des OPR et de la livraison de "
+        "chaque phase, d'après le planning]."
+    )
+    c = signed_in_client(make_client, outbox)
+    method = section(drafted(c, queue), "2. Méthodologie")
+    for prompt in model.chapter_prompts:
+        site = prompt.split("<site>")[1].split("</site>")[0]
+        assert "- Calendrier : Délais courts : Phase A : 15 jours ; phase B : 5 jours" in site
+        assert "(source : DCE/RC.pdf p. 2)" in site
+    assert (
+        "Les OPR se tiennent selon le planning du marché (RC.pdf, page 2) : Délais courts : "
+        "Phase A : 15 jours ; phase B : 5 jours."
+    ) in method["content_md"]
+    asked = [f["text"] for f in method["flags"] if f["type"] == "to_complete"]
+    assert asked == ["nombre d'agents affectés au site"]
+    assert not [f for f in method["flags"] if f.get("term") in ("15", "5")]
 
 
 def test_the_chapters_know_what_the_company_said_of_the_market(

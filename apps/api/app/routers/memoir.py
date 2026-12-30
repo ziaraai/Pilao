@@ -20,7 +20,7 @@ from app.db.models import (
     Requirement,
     User,
 )
-from app.domain.memoir_checks import count_words
+from app.domain.memoir_checks import asked_once, count_words
 from app.domain.memoir_layout import Layout
 from app.schemas.memoir import (
     ConfirmIn,
@@ -147,6 +147,7 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
     bid = db.get_one(Bid, memoir.bid_id)
     held = [*company_data.promises(db), *bid_answers.promises_of(db, bid)]
     keys = bid_answers.promise_keys(db, bid, sections)
+    flags = asked_once([company_data.without_promises(s.flags, held) for s in sections])
     return MemoirOut(
         id=memoir.id,
         version=memoir.version,
@@ -159,13 +160,10 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
                 update={
                     "relaunch_free": s.id in free,
                     "comments": comments.get(s.id, []),
-                    "flags": [
-                        f | {"key": bid_answers.point_key(f, keys)}
-                        for f in company_data.without_promises(s.flags, held)
-                    ],
+                    "flags": [f | {"key": bid_answers.point_key(f, keys)} for f in own],
                 }
             )
-            for s in sections
+            for s, own in zip(sections, flags, strict=True)
         ],
         references=references,
         unassigned_requirements=[r for r in all_refs if r not in assigned],

@@ -1,12 +1,14 @@
 """The memoir read chapter by chapter (ADR-106): what is still to see, what the company said is
 right, the change it keeps, the chapter it has read."""
 
+import uuid
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import AuditLog
+from app.db.models import AuditLog, MemoirSection
+from app.domain.memoir_checks import Flag, flag_dicts
 from tests.api.helpers import signed_in_client
 from tests.api.test_memoir import Factory
 from tests.api.test_memoir_comments import (  # noqa: F401 - the model fixture
@@ -84,6 +86,36 @@ def test_a_figure_the_company_says_is_right_is_not_asked_again(
     assert changed["revision"] == after["revision"] + 1 and not flags(changed, "number")
     c.post(f"/memoir-comments/{changed['comments'][0]['id']}/undo")
     assert not flags(first(c, memoir), "number")
+
+
+def test_the_same_doubt_is_asked_once_and_answered_everywhere(
+    make_client: Factory,
+    outbox: Outbox,
+    queue: FakeQueue,
+    editor: EditorModel,  # noqa: F811
+    db: Session,
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    _, memoir = drafted_bid(c, queue)
+    ids = [s["id"] for s in memoir["sections"]]
+    assert len(ids) == 2
+    rows = [db.get_one(MemoirSection, uuid.UUID(i)) for i in ids]
+    mine = Flag("name", "Delta — absent de vos données : Par le hall Delta.", "Delta")
+    also = Flag("number", "4321 — absent de vos données : Nos 4321 clients.", "4321")
+    rows[0].flags = [*rows[0].flags, *flag_dicts([mine])]
+    rows[1].flags = flag_dicts([mine, also])
+    db.commit()
+
+    first_one, second = c.get(f"/memoirs/{memoir['id']}").json()["sections"]
+    assert [f["term"] for f in flags(first_one, "name")] == ["Delta"]
+    assert not flags(second, "name")  # asked once
+    assert [f["term"] for f in flags(second, "number")] == ["4321"]  # 4321 clients, not m²
+
+    done = c.post(f"/memoir-sections/{ids[0]}/confirm", json={"terms": ["Delta", "4321"]})
+    assert done.status_code == 200, done.text
+    first_one, second = done.json()["sections"]
+    assert not flags(first_one, "name") and not flags(second, "name")
+    assert [f["term"] for f in flags(second, "number")] == ["4321"]
 
 
 def test_each_point_carries_the_key_it_is_answered_with(

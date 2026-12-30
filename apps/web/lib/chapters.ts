@@ -106,8 +106,8 @@ export function pointsOf(section: MemoirSection): Point[] {
   );
 }
 
-/** How many things the memoir asks: an answer serves every chapter that asks it, a figure is
- * right in its own chapter. */
+/** How many things the memoir asks: an answer serves every chapter that asks it. The server
+ * sends a same figure or name once, in the first chapter that says it. */
 export function pointsLeft(sections: MemoirSection[]): number {
   const asked = sections.flatMap((s) =>
     pointsOf(s).map((p) => (p.key ? p.id : `${s.id}:${p.id}`)),

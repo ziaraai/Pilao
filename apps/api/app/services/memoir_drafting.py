@@ -32,6 +32,7 @@ from app.db.models import (
     User,
 )
 from app.domain import framework_amounts
+from app.domain.market_calendar import Dated, calendar, with_calendar
 from app.domain.memoir_checks import check_chapter, flag_dicts, force_title, marker_key
 from app.domain.memoir_preparation import Chapter, support_line, told, zone_line
 from app.domain.zone_planning import with_planning, zone_figures
@@ -109,20 +110,31 @@ def _site_facts(db: Session, memoir: Memoir, own_refs: list[str]) -> str:
     """The site's surfaces, hours and frequencies, for every chapter (never contradicted).
 
     Without them, a chapter on staff asked for the opening hours that the CCTP gives in a
-    requirement attached to another chapter (real-model test, phase 0).
+    requirement attached to another chapter (real-model test, phase 0). The lengths and the
+    dates of the works come first, wherever the analysis cites them.
     """
+    data = db.get_one(DceAnalysis, memoir.dce_analysis_id).data or {}
+    dated = [d for d in calendar(data) if d.ref is None or d.ref not in own_refs]
+    known = [*own_refs, *(d.ref for d in dated if d.ref)]
     rows = db.execute(
         select(Requirement, DceFile.path)
         .outerjoin(DceFile, DceFile.id == Requirement.source_file_id)
         .where(
             Requirement.dce_analysis_id == memoir.dce_analysis_id,
             Requirement.category.in_(SITE_CATEGORIES),
-            Requirement.ref.not_in(own_refs or [""]),
+            Requirement.ref.not_in(known or [""]),
         )
         .order_by(Requirement.position)
         .limit(MAX_SITE_FACTS)
     ).all()
-    return "\n".join(f"- {_cited(r, path)}" for r, path in rows) or "(aucune donnée de site)"
+    lines = [f"- Calendrier : {_told_when(d)}" for d in dated]
+    lines += [f"- {_cited(r, path)}" for r, path in rows]
+    return "\n".join(lines) or "(aucune donnée de site)"
+
+
+def _told_when(d: Dated) -> str:
+    page = f" p. {d.page}" if d.page else ""
+    return f"{tag_safe(d.text)} (source : {tag_safe(d.file or 'DCE')}{page})"
 
 
 def _written(line: str, item: dict[str, Any]) -> str:
@@ -176,14 +188,15 @@ def chapter_market(db: Session, memoir: Memoir, section: MemoirSection) -> str:
 
 
 def tender_text(db: Session, memoir: Memoir) -> str:
-    """Every page of the DCE the memoir answers: what is written there is no invention."""
-    pages = db.scalars(
-        select(DcePage.text)
-        .join(DceFile, DceFile.id == DcePage.dce_file_id)
+    """Every page of the DCE the memoir answers, and the names of its files: what is written
+    there is no invention."""
+    rows = db.execute(
+        select(DceFile.path, DcePage.text)
         .join(DceAnalysis, DceAnalysis.dce_version_id == DceFile.dce_version_id)
+        .outerjoin(DcePage, DcePage.dce_file_id == DceFile.id)
         .where(DceAnalysis.id == memoir.dce_analysis_id)
-    )
-    return "\n".join(pages)
+    ).all()
+    return "\n".join([*dict.fromkeys(path for path, _ in rows), *(t for _, t in rows if t)])
 
 
 def _amount(value: Any, data: dict[str, Any] | None = None) -> str:
@@ -423,7 +436,7 @@ def run_draft_section(
         return
 
     out = result.data
-    markdown = force_title(out.markdown, section.title)
+    markdown = force_title(with_calendar(out.markdown, calendar(data)), section.title)
     if _shows_planning(memoir, section):
         markdown = with_planning(markdown, data.get("zones") or [])
     # What the model was given, as facts: an id in the tags is not a fact (a uuid can start

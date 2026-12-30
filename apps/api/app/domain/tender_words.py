@@ -12,8 +12,12 @@ from functools import cached_property
 NUMBER = re.compile(r"(?<![\w.,-])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+(?:[.,]\d+)?)(?!\d)")
 WORD = re.compile(r"[^\W\d_][\w'’-]*")
 ELISION = re.compile(r"^[a-zA-Z][’']")  # d'Ecolab, l'Oréal
-_NEXT = re.compile(r"\s*(%|€|[^\W\d_][\w'’-]*)")
+# « 36 mois », « trente-six (36) mois », « 36 (trente-six) mois », « 36 nouvelles chambres »
+_NEXT = re.compile(
+    r"\)?\s*(?:\([^()\n]{1,40}\)\s*)?(%|€|[^\W\d_][\w'’-]*)(?:\s+([^\W\d_][\w'’-]*))?"
+)
 _BEFORE = re.compile(r"([^\W\d_][\w'’-]*|n°)\s*$")
+_HEAD = re.compile(r"([^\n:;.]*):\s*$")  # « Nombre de chambres : 36 »
 _MONTHS = [
     "janvier",
     "fevrier",
@@ -111,19 +115,39 @@ def _stem(word: str) -> str:
     return _SAME.get(plain[:4], plain[:4])
 
 
+_DOTTED = re.compile(r"(?<![\w.])(?:[^\W\d_]\.){2,}[^\W\d_]?(?![^\W\d_])")
+_PIECES = re.compile(r"[^\W\d_]{2,}")
+
+
 def words_of(text: str) -> set[str]:
     return {ELISION.sub("", w).lower() for w in WORD.findall(text)}
 
 
+def _all_words(text: str) -> set[str]:
+    """And the words inside: « P.U.I. » says PUI, « SUD-OUEST » says Ouest, « 2WC » says WC."""
+    dotted = {m.group().replace(".", "").lower() for m in _DOTTED.finditer(text)}
+    return words_of(text) | dotted | {p.lower() for p in _PIECES.findall(text)}
+
+
 def _measures(text: str, number: re.Match[str]) -> set[str]:
-    """What the figure counts (the word after) or numbers (« lot », « article » before)."""
+    """What the figure counts (the words after) or numbers (« lot », « article » before)."""
     found = set()
     after = _NEXT.match(text, number.end())
     if after and _plain(after[1]) not in _NOTHING:
-        found.add(f">{_stem(after[1])}")
+        words = [after[1], *([after[2]] if after[2] and _plain(after[2]) not in _NOTHING else [])]
+        found |= {f">{_stem(w)}" for w in words}
     before = _BEFORE.search(text, max(0, number.start() - 30), number.start())
     if before and _plain(before[1]) in _LABELS:
         found.add(f"<{_plain(before[1])}")
+    return found
+
+
+def measures_of(sentence: str, raw: str) -> set[str]:
+    """What this figure counts in its sentence: « >mois » in « Sur 36 mois, la même équipe »."""
+    found: set[str] = set()
+    for m in NUMBER.finditer(sentence):
+        if norm_number(m[1]) == norm_number(raw):
+            found |= _measures(sentence, m)
     return found
 
 
@@ -147,13 +171,16 @@ class TenderWords:
 
     @cached_property
     def words(self) -> set[str]:
-        return words_of(self._text)
+        return _all_words(self._text)
 
     @cached_property
     def _figures(self) -> dict[str, set[str]]:
         out: dict[str, set[str]] = {}
         for m in NUMBER.finditer(self._text):
-            out.setdefault(norm_number(m[1]), set()).update(_measures(self._text, m))
+            said = out.setdefault(norm_number(m[1]), set())
+            said |= _measures(self._text, m)
+            if head := _HEAD.search(self._text, max(0, m.start() - 60), m.start()):
+                said |= {f">{_stem(w)}" for w in WORD.findall(head[1])}
         return out
 
     @cached_property
