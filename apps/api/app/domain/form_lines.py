@@ -20,6 +20,8 @@ ROLE = "qualité du signataire"
 LAST_NAME = "nom de famille du signataire"
 FIRST_NAME = "prénom du signataire"
 AMOUNT = "montant HT de l'offre"
+STAFF = "effectif affecté (Profil > Moyens humains)"
+HEADCOUNT = "effectif total de l'entreprise"
 VAT_RATE = "taux de TVA"
 
 
@@ -103,9 +105,13 @@ _HINTS: dict[str, Hint] = {
         "La ville et le jour où vous signerez. Vous signez vous-même, sur le document final.",
         "ex. Lyon, le 5 janvier 2027",
     ),
-    "effectif affecté (Profil > Moyens humains)": Hint(
+    STAFF: Hint(
         "Le nombre de personnes de votre entreprise pour ce type de travail.",
         "ex. 12 agents et 2 chefs d'équipe",
+    ),
+    HEADCOUNT: Hint(
+        "Combien de personnes votre entreprise emploie en tout, chacune comptée une seule fois.",
+        "ex. 14 salariés",
     ),
     "effectif": Hint("Le nombre de salariés de votre entreprise.", "ex. 14 salariés"),
     "moyens matériels (Profil > Matériel)": Hint(
@@ -196,6 +202,7 @@ _KEPT = {
         (ROLE, "signatory_role"),
         (CAPITAL, "capital"),
         (REGISTRY, "registry"),
+        (HEADCOUNT, "headcount"),
         *((_revenue(n), f"revenue_y{n}_cents") for n in _WHEN),
         *((_activity(n), f"activity_y{n}_cents") for n in _WHEN),
     )
@@ -234,6 +241,17 @@ def rate_bp(text: str) -> int | None:
     return int(Decimal(found[1].replace(",", ".")) * 100) if found else None
 
 
+_PEOPLE = re.compile(
+    r"(\d{1,3}(?:\s\d{3})+|\d{1,6})\s*(?:salariés?|personnes?|agents?)?\.?", re.IGNORECASE
+)
+
+
+def people_count(text: str) -> int | None:
+    """« 13 salariés », « 1 200 » → 13, 1200; None when it is not a number of people."""
+    found = _PEOPLE.fullmatch(" ".join(text.split()))
+    return int(re.sub(r"\s", "", found[1])) if found else None
+
+
 def profile_change(key: str, answer: str) -> dict[str, str | int] | None:
     """What an answer changes in the company's profile; None when it is not a line of the
     profile, or not written in a way that can be filed there."""
@@ -256,6 +274,9 @@ def profile_change(key: str, answer: str) -> dict[str, str | int] | None:
     if field == "naf_code":
         naf = _NAF.match(text)
         return {field: f"{naf[1]}.{naf[2]}{naf[3].upper()}"} if naf else None
+    if field == "headcount":
+        count = people_count(text)
+        return None if count is None else {field: count}
     if field.startswith(("revenue_", "activity_")):
         cents = euro_cents(text)
         return None if cents is None else {field: cents}

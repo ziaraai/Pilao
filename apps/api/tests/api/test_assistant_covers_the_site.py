@@ -125,7 +125,12 @@ BY_TOOL = {
         POST /knowledge/{doc_id}/reindex
         DELETE /knowledge/{doc_id}
     """,
-    "change_company": "PUT /profile/company",
+    "change_company": """
+        PUT /profile/company
+        PUT /profile/headcount
+        POST /profile/headcount/same
+        POST /profile/headcount/apart
+    """,
     "change_search": "PUT /profile",
     "profile_line": """
         POST /profile/certifications

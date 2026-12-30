@@ -23,7 +23,7 @@ from app.exports.commitment_fill import money, percent
 from app.exports.dc_forms import FORMS, is_turnover
 from app.exports.docx_builder import Line
 from app.schemas.profile import CompanyIn
-from app.services import missing
+from app.services import headcount, missing
 from app.services.crm_billing_settings import save_identity
 from app.services.documents import form_data
 from app.services.profile import get_or_create_profile, refresh_completeness, update_company
@@ -115,6 +115,8 @@ def file_in_profile(
         update_company(db, org, user.id, CompanyIn.model_validate(known | company))
     if naf := change.get("naf_code"):
         org.naf_code = str(naf)
+    if (total := change.get("headcount")) is not None:
+        headcount.keep_total(db, org, user, int(total))
     billing = {k: str(v) for k, v in change.items() if k in ("capital", "registry")}
     if billing:
         save_identity(db, user, billing)

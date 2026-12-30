@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.db.models import CompanyPerson, CompanyReference
 from app.domain.assistant import euros, long_day
+from app.domain.headcount import notice
 from app.exports.dc_forms import proof_label
 from app.schemas.assistant import CardOut, ToolOut
 from app.services import company_data, company_facts, credits, dce_share, tenders
@@ -16,6 +17,7 @@ from app.services import vault as vault_svc
 from app.services.assistant import arguments as arg
 from app.services.assistant.asker import Asker
 from app.services.assistant.facts import moment, said
+from app.services.headcount import team_of
 
 ROWS = 10
 FEW = 3  # as many notices or fewer: each one is told in full
@@ -121,6 +123,8 @@ def _profile(ask: Asker) -> dict[str, Any]:
         departements=data["departments"],
         chiffre_affaires_des_3_dernieres_annees=revenues if ask.prices else None,
         equipe=[f"{h['qualification']} : {h['count']}" for h in data["human_resources"]],
+        effectif_total=ask.org.headcount,
+        a_verifier=notice(team_of(ask.db, ask.org)),
         materiel=[
             f"{e['name']} : {e['quantity']}" if e.get("quantity") else e["name"]
             for e in data["equipment"]

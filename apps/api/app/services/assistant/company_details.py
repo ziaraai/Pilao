@@ -22,6 +22,7 @@ from app.db.models import (
 )
 from app.domain.crm import normalize_name
 from app.domain.essentials import USUAL_COMMITMENTS, usual_commitment
+from app.domain.headcount import people
 from app.domain.trades import TRADES
 from app.schemas.assistant import ToolOut
 from app.schemas.pricing import PriceUnit, RatesIn, ServiceIn, ServicesIn
@@ -40,6 +41,7 @@ from app.schemas.profile_prefill import AcceptItem, SuggestionOut
 from app.schemas.surfaces import CadenceIn, CadencesIn
 from app.services import (
     company_facts,
+    headcount,
     pricing,
     profile,
     profile_prefill,
@@ -58,6 +60,7 @@ PROFILE = "/profil"
 PRICES = "/profil?onglet=chiffre-affaires"
 PAPERS = "/coffre-fort"
 SETTINGS = "/crm/reglages"
+TEAM_TAB = f"{PROFILE}?onglet=moyens"
 
 
 def write_done(text: str, screen: str, **facts: Any) -> ToolOut:
@@ -83,6 +86,17 @@ class CompanyChange(Arguments):
     email: Words | None = None
     signatory: Words | None = Field(default=None, description="Qui signe les offres.")
     role: Words | None = Field(default=None, description="Sa fonction.")
+    headcount: int | None = Field(
+        default=None,
+        ge=0,
+        le=100_000,
+        description="L'effectif total de l'entreprise, dit par elle.",
+    )
+    team_lines: Literal["same", "others"] | None = Field(
+        default=None,
+        description="Des lignes de l'équipe se ressemblent (`a_verifier` du profil). same : ce "
+        "sont les mêmes personnes, une seule ligne reste ; others : ce sont d'autres personnes.",
+    )
 
 
 _IDENTITY = {
@@ -98,7 +112,42 @@ _IDENTITY = {
 }
 
 
+def _team_lines(ask: Asker, same: bool) -> ToolOut:
+    groups = headcount.shown(ask.db, ask.org).alike
+    if not groups:
+        return ask_for("Aucune ligne de l'équipe ne se ressemble : il n'y a rien à réunir.")
+    ids = [[line.id for line in group] for group in groups]
+    if not same:
+        for group_ids in ids:
+            headcount.other_people(ask.db, ask.org, ask.user, group_ids)
+        return write_done("Noté : ce sont d'autres personnes.", TEAM_TAB)
+    stays = ", ".join(f"{x.count} {x.name}" for group in groups for x in group if x.kept)
+    goes = ", ".join(f"{x.count} {x.name}" for group in groups for x in group if not x.kept)
+    waits = consent.first(
+        ask, f"Je garde une seule ligne : {stays}, et j'enlève {goes} ?", "team", stays, goes
+    )
+    if waits is not None:
+        return waits
+    for group_ids in ids:
+        headcount.same_people(ask.db, ask.org, ask.user, group_ids)
+    return write_done(f"Une seule ligne gardée : {stays}.", TEAM_TAB)
+
+
+def _headcount(ask: Asker, total: int) -> ToolOut:
+    waits = consent.first(
+        ask, f"J'écris que l'entreprise emploie {people(total)} en tout ?", "headcount", total
+    )
+    if waits is not None:
+        return waits
+    now = headcount.set_total(ask.db, ask.org, ask.user, total)
+    return write_done(f"Effectif total : {people(total)}.", TEAM_TAB, a_verifier=now.notice)
+
+
 def change_company(ask: Asker, args: CompanyChange) -> ToolOut:
+    if args.team_lines is not None:
+        return _team_lines(ask, args.team_lines == "same")
+    if args.headcount is not None:
+        return _headcount(ask, args.headcount)
     changes = _given(args, _IDENTITY)
     if not changes:
         return ask_for("Que faut-il changer dans l'identité de l'entreprise ?")

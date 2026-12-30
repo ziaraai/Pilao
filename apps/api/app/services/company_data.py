@@ -88,6 +88,8 @@ def company_data(db: Session, org: Organization) -> dict[str, Any]:
             "siret": org.siret,
             "legal_form": org.legal_form,
             "address": address,
+            # the only total the memoir may write: the lines may count someone twice
+            **({} if org.headcount is None else {"headcount": org.headcount}),
         },
         "trades": [TRADES[t].label for t in (profile.trades if profile else []) if t in TRADES],
         "departments": profile.departments if profile else [],

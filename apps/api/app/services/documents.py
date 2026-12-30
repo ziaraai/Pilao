@@ -27,9 +27,10 @@ from app.db.models import (
     User,
 )
 from app.domain.company import vat_number
+from app.domain.headcount import doubtful, range_text
 from app.domain.vault import PERSON
 from app.exports import dc_forms
-from app.services import bid_facts
+from app.services import bid_facts, headcount
 from app.services import company_data as facts
 from app.services.files import discard_object, store_generated
 from app.services.vault import usable_documents
@@ -111,6 +112,7 @@ def form_data(
         ref_query = ref_query.where(CompanyReference.id.in_(memoir.reference_ids))
     today = datetime.now(UTC).astimezone(PARIS).date()
     address = " ".join(x for x in (org.address_line, org.postal_code, org.city) if x) or None
+    team = headcount.team_of(db, org)
     return dc_forms.FormData(
         company=dc_forms.Company(
             name=org.name,
@@ -124,7 +126,9 @@ def form_data(
             email=org.contact_email or user_email,
             signatory_name=org.signatory_name,
             signatory_role=org.signatory_role,
-            headcount_range=org.headcount_range,
+            headcount=org.headcount,
+            team_doubtful=doubtful(team),
+            register_range=range_text(org.headcount_range),
         ),
         buyer=buyer if buyer.value else dc_forms.Sourced(bid.buyer_name),
         title=title if title.value else dc_forms.Sourced(bid.title),

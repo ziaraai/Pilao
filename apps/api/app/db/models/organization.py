@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CHAR, CheckConstraint, DateTime, ForeignKey, String, Text
+from sqlalchemy import CHAR, CheckConstraint, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,7 +28,8 @@ class Organization(IdMixin, TimestampMixin, Base):
     postal_code: Mapped[str | None] = mapped_column(String(10))
     city: Mapped[str | None] = mapped_column(Text)
     department: Mapped[str | None] = mapped_column(CHAR(3))
-    headcount_range: Mapped[str | None] = mapped_column(Text)
+    headcount_range: Mapped[str | None] = mapped_column(Text)  # the register's code (INSEE)
+    headcount: Mapped[int | None] = mapped_column(Integer)  # said by the company (ADR-107)
     logo_file_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     brand_color: Mapped[str | None] = mapped_column(String(9))
     # Used to pre-fill DC1/DC2 (US-4.5): entered once by the company, never guessed

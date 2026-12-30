@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Protocol
 
+from app.domain.form_lines import HEADCOUNT, STAFF
+from app.domain.headcount import people
 from app.domain.vault import PERSON
 from app.exports.docx_builder import DocBuilder, todo
 
@@ -88,7 +90,9 @@ class Company:
     email: str | None = None
     signatory_name: str | None = None
     signatory_role: str | None = None
-    headcount_range: str | None = None
+    headcount: int | None = None  # its total, said by the company
+    team_doubtful: bool = False  # the lines may count someone twice (domain/headcount.py)
+    register_range: str | None = None  # « 10 à 19 salariés »
 
 
 @dataclass(frozen=True)
@@ -302,17 +306,19 @@ def dc2(data: FormData) -> DocBuilder:
         widths_cm=(4.5, 6, 6),
     )
     b.heading("Capacité technique et professionnelle")
-    total = sum(s.count for s in data.staff)
+    _headcount(b, data)
+    total = _added(data)
     b.field(
         "Moyens humains déclarés",
         (
-            f"{total} personne{'s' if total > 1 else ''} (détail dans la liste des moyens humains)"
-            if data.staff
-            else None
+            f"{people(total)} (détail dans la liste des moyens humains)"
+            if total is not None
+            else "détail dans la liste des moyens humains" if data.staff else None
         ),
-        "effectif affecté (Profil > Moyens humains)",
+        STAFF,
     )
-    b.field("Tranche d'effectif (répertoire SIRENE)", data.company.headcount_range, "effectif")
+    if data.company.headcount is None:  # a total given says more
+        b.field("Tranche d'effectif (répertoire SIRENE)", data.company.register_range, "effectif")
     b.field(
         "Moyens matériels",
         (
@@ -393,6 +399,21 @@ def _named(brand: str | None, model: str | None) -> str:
     return " ".join(x for x in (brand, model) if x)
 
 
+def _added(data: FormData) -> int | None:
+    """The people of the lines, added; None when that would not be the company's headcount."""
+    counted = sum(s.count for s in data.staff)
+    if not data.staff or data.company.team_doubtful:
+        return None
+    return counted if data.company.headcount in (None, counted) else None
+
+
+def _headcount(b: DocBuilder, data: FormData) -> None:
+    """The total the company gives once (ADR-107), asked when its lines are doubtful."""
+    total = data.company.headcount
+    if total is not None or data.company.team_doubtful:
+        b.field("Effectif total de l'entreprise", people(total) if total else None, HEADCOUNT)
+
+
 def staff_list(data: FormData) -> DocBuilder:
     b = _builder(data, "Moyens humains", data.title.value or "")
     b.note("Personnel déclaré dans votre profil Pilao.")
@@ -414,7 +435,7 @@ def staff_list(data: FormData) -> DocBuilder:
         )
         b.heading("Équipe")
     if data.staff:
-        total = sum(s.count for s in data.staff)
+        total = _added(data)
         _table(
             b,
             [("Qualification", 5), ("Effectif", 2), ("Contrats", 3.5), ("Description", 6)],
@@ -423,9 +444,11 @@ def staff_list(data: FormData) -> DocBuilder:
                     [s.qualification, str(s.count), s.status or "", s.description or ""]
                     for s in data.staff
                 ),
-                ["**Total**", f"**{total}**", "", ""],
+                *([] if total is None else [["**Total**", f"**{total}**", "", ""]]),
             ],
         )
+        if total is None:
+            _headcount(b, data)
     else:
         b.paragraph(todo("personnel affecté au marché (Profil > Moyens humains)"))
     if data.trainings:

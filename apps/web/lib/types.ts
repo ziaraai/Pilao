@@ -744,6 +744,21 @@ export type Company = {
   logo_file_id: string | null;
   brand_color: string | null;
 };
+export type TeamLine = {
+  id: string;
+  name: string;
+  count: number;
+  /** The line that stays when they are the same people. */
+  kept: boolean;
+};
+/** How many people the company employs, and what does not add up (ADR-107). */
+export type Headcount = {
+  total: number | null;
+  counted: number;
+  official_range: string | null;
+  notice: string | null;
+  alike: TeamLine[][];
+};
 export type GeneratedDocument = {
   id: string;
   kind: string;

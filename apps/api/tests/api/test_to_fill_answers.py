@@ -174,6 +174,25 @@ def test_the_agents_go_in_the_documents_that_ask_them(
 # ---------- a reference, a machine ------------------------------------------------------------
 
 
+def test_the_total_headcount_is_asked_once_when_the_lines_are_doubtful(
+    c: TestClient, queue: FakeQueue
+) -> None:
+    total = "line:effectif total de l entreprise"
+    bid = analyzed_bid(c, queue)
+    assert total not in rows(c, bid)  # no team yet: « Nombre de personnes par métier » asks it
+    for name, count in (("Agent de propreté", 10), ("Agents de service", 15)):
+        line = {"qualification": name, "count": count}
+        assert c.post("/profile/human-resources", json=line).status_code == 201
+    assert "25 personnes" in rows(c, bid)["staff"]["warning"]
+    row = rows(c, bid)[total]
+    assert (row["theme"], row["state"], row["value"]) == ("team", "todo", None)
+    say(c, bid, total, "13 salariés")
+    post(c, bid, "keep", key=total, keep=True)
+    assert c.get("/profile/headcount").json()["total"] == 13
+    row = rows(c, bid)[total]
+    assert (row["state"], row["value"], row["origin"]) == ("ok", "13 personnes", "profile")
+
+
 def test_the_contact_is_kept_on_its_reference(c: TestClient, queue: FakeQueue) -> None:
     c.post("/profile/references", json=SCHOOL)
     c.post("/profile/references", json={**SCHOOL, "client_name": "Lycée", "contact": "M. Roux"})

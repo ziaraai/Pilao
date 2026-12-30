@@ -97,6 +97,10 @@ class HumanResource(IdMixin, TimestampMixin, OrgScoped, Base):
     description: Mapped[str | None] = mapped_column(Text)
     # counted in the CRM's team: the agents of this qualification (ADR-099)
     crm_qualification: Mapped[str | None] = mapped_column(Text)
+    # « ce sont d'autres personnes »: no longer asked beside a line that looks alike (ADR-107)
+    counted_apart: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     @property
     def origin(self) -> str | None:

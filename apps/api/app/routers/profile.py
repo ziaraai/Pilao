@@ -38,6 +38,8 @@ from app.schemas.profile import (
     EssentialsOut,
     FactIn,
     FactOut,
+    HeadcountIn,
+    HeadcountOut,
     HumanResourceIn,
     HumanResourceOut,
     ImportErrorOut,
@@ -48,11 +50,13 @@ from app.schemas.profile import (
     ProfileOut,
     ReferenceIn,
     ReferenceOut,
+    SameLinesIn,
     SourcesIn,
     TradeOut,
 )
 from app.schemas.profile_prefill import AcceptIn, AcceptOut, ReadJobOut, SuggestionsOut
 from app.services import company_facts as facts
+from app.services import headcount
 from app.services import means_import as means
 from app.services import profile as svc
 from app.services import profile_prefill as prefill
@@ -368,6 +372,29 @@ def dismiss_proposals(data: SourcesIn, ctx: CurrentAuth, db: ScopedDb) -> CrmPro
 @router.post("/crm-proposals/again", dependencies=[CRM])
 def propose_again(_: CurrentAuth, db: ScopedDb) -> CrmProposalsOut:
     return sources.propose_again(db)
+
+
+@router.get("/headcount")
+def get_headcount(ctx: CurrentAuth, db: ScopedDb) -> HeadcountOut:
+    """How many people the company employs, the lines that may count someone twice (ADR-107)."""
+    return headcount.shown(db, ctx.org)
+
+
+@router.put("/headcount")
+def put_headcount(data: HeadcountIn, ctx: CurrentAuth, db: ScopedDb) -> HeadcountOut:
+    return headcount.set_total(db, ctx.org, ctx.user, data.total)
+
+
+@router.post("/headcount/same")
+def same_people(data: SameLinesIn, ctx: CurrentAuth, db: ScopedDb) -> HeadcountOut:
+    """« Ce sont les mêmes personnes »: one line stays."""
+    return headcount.same_people(db, ctx.org, ctx.user, data.ids)
+
+
+@router.post("/headcount/apart")
+def other_people(data: SameLinesIn, ctx: CurrentAuth, db: ScopedDb) -> HeadcountOut:
+    """« Ce sont d'autres personnes »: no longer asked."""
+    return headcount.other_people(db, ctx.org, ctx.user, data.ids)
 
 
 @router.get("/essentials")

@@ -53,6 +53,32 @@ def test_the_identity_changes_after_the_yes_and_keeps_the_rest(c: TestClient, db
     assert not use(c, "change_company")["ok"]
 
 
+def test_the_headcount_is_said_once_and_the_lines_put_right(c: TestClient, db: Session) -> None:
+    for name, count in (("Agent de propreté", 10), ("Agents de service", 13)):
+        line = {"qualification": name, "count": count}
+        assert c.post("/profile/human-resources", json=line).status_code == 201
+    told = use(c, "company", part="profile")["facts"]
+    assert "23 personnes" in told["a_verifier"] and "effectif_total" not in told
+
+    question, done = sure(c, db, "change_company", headcount=13)
+    assert "13 personnes" in question and done["open"] == "/profil?onglet=moyens"
+    assert use(c, "company", part="profile")["facts"]["effectif_total"] == 13
+
+    question, done = sure(c, db, "change_company", team_lines="same")
+    assert "une seule ligne : 13 Agents de service" in question
+    left = get(c, "/profile/human-resources")
+    assert [(r["qualification"], r["count"]) for r in left] == [("Agents de service", 13)]
+    assert not use(c, "change_company", team_lines="same")["ok"]  # nothing looks alike any more
+
+
+def test_lines_of_other_people_are_left_as_they_are(c: TestClient) -> None:
+    for name, count in (("Agent de propreté", 4), ("Agents de service", 8)):
+        line = {"qualification": name, "count": count}
+        assert c.post("/profile/human-resources", json=line).status_code == 201
+    assert use(c, "change_company", team_lines="others")["ok"]  # nothing goes away: no « oui »
+    assert get(c, "/profile/headcount")["alike"] == []
+
+
 def test_what_the_company_looks_for_is_changed(c: TestClient) -> None:
     out = use(
         c,

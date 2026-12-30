@@ -28,7 +28,7 @@ from app.db.models import (
     User,
 )
 from app.domain.assistant import storable
-from app.domain.form_lines import goes_to_profile, profile_change
+from app.domain.form_lines import STAFF, goes_to_profile, profile_change
 from app.domain.memoir_checks import marker_key
 from app.domain.missing import answer as put
 from app.domain.missing import markers
@@ -48,7 +48,7 @@ MARKER, CONTACT, NOISE = "marker:", "contact:", "noise:"
 PEOPLE = ("site_manager", "deputy")
 # the lines of DC2 and of the staff list that ask who works on the market
 STAFF_LINES = (
-    "effectif affecté (Profil > Moyens humains)",
+    STAFF,
     "personnel affecté au marché (Profil > Moyens humains)",
 )
 

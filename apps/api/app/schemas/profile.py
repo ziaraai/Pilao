@@ -182,6 +182,31 @@ class HumanResourceOut(HumanResourceIn):
     origin: Origin | None
 
 
+class HeadcountIn(BaseModel):
+    total: int | None = Field(ge=0, le=100000)
+
+
+class TeamLineOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    count: int
+    kept: bool  # the line that stays when they are the same people
+
+
+class HeadcountOut(BaseModel):
+    """How many people the company employs, and what does not add up (ADR-107)."""
+
+    total: int | None  # said by the company
+    counted: int  # the lines, added
+    official_range: str | None  # « 10 à 19 salariés », the official register
+    notice: str | None
+    alike: list[list[TeamLineOut]]  # each group may count the same people twice
+
+
+class SameLinesIn(BaseModel):
+    ids: list[uuid.UUID] = Field(min_length=2, max_length=50)
+
+
 class EquipmentIn(_Lenient):
     name: Text
     category: Text | None = None

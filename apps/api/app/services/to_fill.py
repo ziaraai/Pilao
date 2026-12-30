@@ -30,7 +30,16 @@ from app.db.models import (
     Requirement,
 )
 from app.domain.essentials import USUAL_COMMITMENTS
-from app.domain.form_lines import ADDRESS, LEGAL_FORM, PHONE, SIGNATORY, goes_to_profile, hint
+from app.domain.form_lines import (
+    ADDRESS,
+    HEADCOUNT,
+    LEGAL_FORM,
+    PHONE,
+    SIGNATORY,
+    goes_to_profile,
+    hint,
+)
+from app.domain.headcount import doubtful, notice, people
 from app.domain.memoir_checks import marker_key
 from app.domain.missing import MissingKind, classify
 from app.domain.promises import already_promised, measures
@@ -55,7 +64,7 @@ from app.schemas.bids import SourceOut
 from app.schemas.missing import MissingFillOut, MissingSectionOut
 from app.schemas.to_fill import AskedOut, Origin, ToFillOut, ToFillRowOut
 from app.services import company_data as facts
-from app.services import missing
+from app.services import headcount, missing
 from app.services.bid_answers import COMMITMENT, FLAGGED, answers_of, promise_key, promises_in
 from app.services.documents import latest_analysis
 from app.services.missing import MissingItem
@@ -65,6 +74,8 @@ MEANS, REFERENCES = "/profil?onglet=moyens", "/profil?onglet=references"
 STOCK, TEAM, VAULT = "/crm/stock", "/crm/equipe", "/coffre-fort"
 REVENUES = tuple(f"chiffre d'affaires N-{n}" for n in (1, 2, 3))
 LINES = {marker_key(text): text for text in (LEGAL_FORM, ADDRESS, PHONE, SIGNATORY, *REVENUES)}
+TOTAL = marker_key(HEADCOUNT)
+_TABS = {"identite": "identité", "chiffre-affaires": "chiffre d'affaires", "moyens": "équipe"}
 THEME_OF: dict[MissingKind, Theme] = {
     "staff": "team",
     "equipment": "means",
@@ -185,6 +196,9 @@ class Board:
         self.answers = answers_of(db, self.bid)
         self.asked = asked_by(self._sentences())
         self.people = facts.people(db)
+        self.team = headcount.team_of(db, self.org)
+        # the total the company gives once: a question only when its lines do not say it
+        self.asks_total = self.team.total is not None or doubtful(self.team)
         self.equipment = db.scalars(select(Equipment).order_by(Equipment.created_at)).all()
         self.products = db.scalars(select(CompanyProduct).order_by(CompanyProduct.created_at)).all()
         self.facts = db.scalars(select(CompanyFact).order_by(CompanyFact.created_at)).all()
@@ -245,7 +259,9 @@ class Board:
             return None
         team = self.crm and all(r.origin for r in rows)
         text = ", ".join(f"{r.count} {r.qualification}" for r in rows)
-        return Given(text, "team" if team else "profile", TEAM if team else MEANS)
+        return Given(
+            text, "team" if team else "profile", TEAM if team else MEANS, notice(self.team)
+        )
 
     def _articles(self, rows: Sequence[Equipment | CompanyProduct]) -> Given | None:
         if not rows:
@@ -331,7 +347,8 @@ class Board:
         for item in self.items:
             if not self.sees_prices and is_turnover(item.key):
                 continue
-            key = f"line:{item.key}" if item.key in LINES else question_of(item.text)
+            line = item.key in LINES or (item.key == TOTAL and self.asks_total)
+            key = f"line:{item.key}" if line else question_of(item.text)
             filed[key].append(item) if key else own.append(item)
         for key, question in QUESTIONS.items():
             yield from self._question(key, question, filed.get(key, []))
@@ -463,12 +480,16 @@ class Board:
 
     def _lines(self, filed: dict[str, list[MissingItem]]) -> Iterator[ToFillRowOut]:
         """What DC1 and DC2 say of the company: the answer is the one of the step Documents."""
-        for text, value in identity_of(self.org, self.profile).items():
+        asked = identity_of(self.org, self.profile)
+        if self.asks_total:
+            asked[HEADCOUNT] = None if self.team.total is None else people(self.team.total)
+        for text, value in asked.items():
             line, turnover = marker_key(text), text in REVENUES
             if turnover and not self.sees_prices:
                 continue
             here, known = self.bid.document_answers.get(line), hint(line)
-            tab = "chiffre-affaires" if turnover else "identite"
+            total = text == HEADCOUNT
+            tab = "chiffre-affaires" if turnover else "moyens" if total else "identite"
             items = filed.get(f"line:{line}", [])
             given = (
                 Given(here, "dossier")
@@ -477,11 +498,11 @@ class Board:
             )
             row = self._row(
                 f"line:{line}",
-                "company",
+                "team" if total else "company",
                 line_label(text),
                 given,
                 items,
-                "Profil, chiffre d'affaires" if turnover else "Profil, identité",
+                f"Profil, {_TABS[tab]}",
                 help=known.help if known else None,
                 example=known.example.removeprefix("ex. ") if known and known.example else None,
             )

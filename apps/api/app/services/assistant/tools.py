@@ -793,7 +793,8 @@ TOOLS: dict[str, Tool] = {
         lambda ask: ask.bids or ask.crm,
     ),
     "change_company": Tool(
-        "L'identité de l'entreprise : nom, adresse, téléphone, e-mail, qui signe les offres.",
+        "L'identité de l'entreprise : nom, adresse, téléphone, e-mail, qui signe les offres, "
+        "l'effectif total ; des lignes de l'équipe qui se ressemblent (mêmes personnes ou non).",
         company_details.CompanyChange,
         company_details.change_company,
         lambda _: True,

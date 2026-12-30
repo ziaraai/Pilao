@@ -13,6 +13,7 @@ import { DceMailCard } from "@/components/dce-mail";
 import { DocumentSettingsCards } from "@/components/profile/document-settings";
 import { DceRetrievalSettings } from "@/components/profile/dce-retrieval";
 import { DataRights } from "@/components/profile/data-rights";
+import { HeadcountCard } from "@/components/profile/headcount";
 import { PlanCredits } from "@/components/profile/plan-credits";
 import { ProfilePrefill } from "@/components/profile/prefill";
 import { Members } from "@/components/profile/members";
@@ -299,6 +300,7 @@ function ProfileTabs() {
                   : { label: "Accord à demander", tone: "warning" }
               }
             />
+            <HeadcountCard version={String(changes)} onMerged={taken} />
             <ProfileList
               title="Moyens humains"
               path="/profile/human-resources"
