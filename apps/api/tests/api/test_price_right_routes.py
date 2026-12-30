@@ -388,7 +388,8 @@ def test_an_account_without_the_prices_gets_no_amount_anywhere(company: Company)
     # the answers this company has nothing for: none of them is about the CRM or a price
     assert not [p for p in empty if p.startswith("/crm")]
     # (« content » and « workbook » of a price file: closed too, tests/api/test_file_view.py)
-    assert len(empty) <= 28, sorted(empty)
+    # (the preparation and the reading of a memoir: they say no more than its text, open too)
+    assert len(empty) <= 30, sorted(empty)
     # what stays forbidden is the administrators' part, never the prices
     assert {p for _, p, _ in unread} <= {"/organization/data-requests"}
 
