@@ -43,13 +43,15 @@ PARIS = ZoneInfo("Europe/Paris")
 
 
 def template_pictures(folder: Path) -> int:
-    """The three pictures shown in « Devis et factures » (apps/web/public/modeles), made by the
-    real generator: to run again when a template changes."""
+    """The pictures shown in « Devis et factures » and beside the memoir's export
+    (apps/web/public/modeles), made by the real generators: to run again when a template
+    changes."""
     from app.exports.pdf import get_pdf_converter
-    from app.services.document_settings import example_pictures
+    from app.services.document_settings import example_pictures, memoir_pictures
 
     folder.mkdir(parents=True, exist_ok=True)
-    for name, picture in example_pictures(get_pdf_converter()).items():
+    converter = get_pdf_converter()
+    for name, picture in {**example_pictures(converter), **memoir_pictures(converter)}.items():
         (folder / f"{name}.webp").write_bytes(picture)
         print(f"{name}.webp : {len(picture) // 1024} Ko")
     return 0
@@ -77,7 +79,9 @@ def main(argv: list[str] | None = None) -> int:
     fb.add_argument("--csv", type=Path, default=None, help="écrire aussi les avis en CSV")
     mail = commands.add_parser("send-test-email", help="vérifier l'envoi des e-mails (SMTP)")
     mail.add_argument("to")
-    pic = commands.add_parser("template-pictures", help="images des modèles de devis (site)")
+    pic = commands.add_parser(
+        "template-pictures", help="images des modèles, devis et mémoire (site)"
+    )
     pic.add_argument("folder", type=Path)
     imp = commands.add_parser("import-tenders", help="importer les annonces BOAMP / TED")
     imp.add_argument("--source", choices=["ted", "boamp"], default=None)

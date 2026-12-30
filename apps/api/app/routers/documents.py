@@ -91,6 +91,7 @@ def document_out(db: ScopedDb, doc: GeneratedDocument, sees_prices: bool) -> Gen
             if doc.kind in (*FORMS, commitment.KIND) and doc.status == "ready"
             else []
         ),
+        pages=(doc.meta or {}).get("pages"),
         prices_hidden=hidden,
     )
 

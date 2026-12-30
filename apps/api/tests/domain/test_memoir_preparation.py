@@ -186,6 +186,8 @@ def test_a_chapter_is_told_its_own_part_only() -> None:
     assert "Reprise des réserves sous 4 heures" in method.split("Engagements de ce chapitre")[1]
     # another chapter knows it is said, and where
     assert "Reprise des réserves sous 4 heures" in means.split("Engagements des autres")[1]
-    assert "- équipe" in means.split("Tableaux de ce chapitre")[1].split("\n\n")[0]
+    # the team is written so that the Word can draw it (exports/memoir_charts.py)
+    team = "- équipe de ce chantier (colonnes Poste, Nombre, Rôle sur ce chantier)"
+    assert team in means.split("Tableaux de ce chapitre")[1].split("\n\n")[0]
     assert "références : chapitre « 3. Références »" in means
     assert told(None, CHAPTERS, "a") == "(aucune préparation)"

@@ -23,6 +23,7 @@ from app.db.models import (
 )
 from app.domain import imposed_font
 from app.domain import memoir_plan as plan
+from app.domain.memoir_layout import Layout, layout_for
 from app.schemas.memoir import OutlineIn
 from app.services import bid_facts
 from app.services.references_selection import auto_selection, select_references
@@ -58,6 +59,35 @@ def template_headings(db: Session) -> list[str]:
         .order_by(DocumentChunk.position)
     )
     return plan.template_outline([h for h in headings if h])
+
+
+def _last_layout(db: Session, org_id: uuid.UUID) -> dict[str, Any] | None:
+    """The look the company chose the last time."""
+    return db.scalars(
+        select(Memoir.layout)
+        .where(Memoir.org_id == org_id, Memoir.layout.is_not(None))
+        .order_by(Memoir.updated_at.desc())
+        .limit(1)
+    ).first()
+
+
+def layout_of(memoir: Memoir) -> Layout:
+    return layout_for(memoir.layout, None, memoir.max_pages)
+
+
+def update_layout(db: Session, user: User, memoir: Memoir, layout: Layout) -> None:
+    """How the Word and the PDF look: the text does not change, whatever its state."""
+    memoir.layout = layout.stored()
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="update",
+            entity="memoir_layout",
+            entity_id=memoir.id,
+            meta=layout.stored(),
+        )
+    )
+    db.commit()
 
 
 def create_memoir(db: Session, user: User, bid: Bid, embedder: Embedder) -> Memoir:
@@ -100,6 +130,7 @@ def create_memoir(db: Session, user: User, bid: Bid, embedder: Embedder) -> Memo
         outline_source=source,
         max_pages=memoir_req.get("max_pages"),
         word_budget=total,
+        layout=None if memoir_req.get("max_pages") else _last_layout(db, bid.org_id),
         reference_ids=[uuid.UUID(p.reference_id) for p in auto_selection(picks)],
         reference_scores=[
             {"id": p.reference_id, "score": p.score, "reasons": p.reasons} for p in picks

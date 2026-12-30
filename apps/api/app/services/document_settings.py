@@ -18,10 +18,13 @@ from app.core.tenancy import scope_session
 from app.db.models import AuditLog, Bid, Job, Organization, OrgBillingSettings, Quote, User
 from app.documents import render
 from app.domain.crm_billing import totals, vat_breakdown
+from app.domain.memoir_layout import TEMPLATES as LOOKS
 from app.domain.numbering import SERIES, Series
 from app.domain.quote import QuoteRow, QuoteTable, fingerprint
 from app.exports.commercial_docx import TEMPLATES, Look
 from app.exports.invoice_docx import InvoiceDocData, build_invoice
+from app.exports.memoir_docx import build_memoir
+from app.exports.memoir_example import example
 from app.exports.pdf import PdfConverter, PdfUnavailable
 from app.exports.quote_docx import QuoteDocData, build_quote
 from app.schemas.document_settings import (
@@ -294,6 +297,22 @@ def example_pictures(converter: PdfConverter) -> dict[str, bytes]:
         number = data.number_format().write("D", paris_today().year, 1)
         docx = build_quote(_sample_quote(org, row, data, look, number)).to_bytes()
         out[template] = _small(render.draw(io.BytesIO(converter.convert(docx)), 1))
+    return out
+
+
+def memoir_pictures(converter: PdfConverter) -> dict[str, bytes]:
+    """Each look of the memoir (ADR-108): its first page, and a page of its text beside."""
+    out: dict[str, bytes] = {}
+    for template in LOOKS:
+        pdf = converter.convert(build_memoir(example(template)).to_bytes())
+        text_page = 2 if template == "compact" else 4
+        both = [Image.open(io.BytesIO(render.draw(io.BytesIO(pdf), n))) for n in (1, text_page)]
+        sheet = Image.new("RGB", (both[0].width + both[1].width + 40, both[0].height), "#e2e8f0")
+        sheet.paste(both[0], (0, 0))
+        sheet.paste(both[1], (both[0].width + 40, 0))
+        kept = io.BytesIO()
+        sheet.save(kept, "PNG")
+        out[f"memoire-{template}"] = _small(kept.getvalue(), 760)
     return out
 
 

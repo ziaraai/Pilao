@@ -47,6 +47,7 @@ class GeneratedDocumentOut(BaseModel):
     memoir_id: uuid.UUID | None
     created_at: datetime
     lines: list[DocumentLineOut] = []  # the pre-filled documents only
+    pages: int | None = None  # of the memoir as laid out, when it was counted
     prices_hidden: bool = False  # it holds the prices, that this account does not see: no file
 
 

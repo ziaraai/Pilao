@@ -29,6 +29,7 @@ TABLES: dict[str, tuple[str, tuple[str, ...]]] = {
     "planning": ("planning", ("planning", "phasage", "calendrier", "delai", "organisation")),
     "controls": ("contrôles", ("controle", "qualite", "suivi")),
 }
+_OWN_TABLE = {"team": "équipe de ce chantier (colonnes Poste, Nombre, Rôle sur ce chantier)"}
 _SAID = {"title": "Objet", "duration": "Durée", "submission_deadline": "Date limite de remise"}
 
 
@@ -281,7 +282,11 @@ def told(prepared: Prepared | None, chapters: Sequence[Chapter], chapter_id: str
         ),
         _listed(
             "Tableaux de ce chapitre",
-            (TABLES[key][0] for key, home in tables.items() if home == chapter_id),
+            (
+                _OWN_TABLE.get(key, TABLES[key][0])
+                for key, home in tables.items()
+                if home == chapter_id
+            ),
         ),
         _listed(
             "Tableaux des autres chapitres",

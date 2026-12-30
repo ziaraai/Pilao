@@ -85,6 +85,7 @@ BY_TOOL = {
         PUT /memoirs/{memoir_id}/references
         POST /memoirs/{memoir_id}/conformity
         POST /memoirs/{memoir_id}/review
+        PUT /memoirs/{memoir_id}/layout
         POST /memoir-sections/{section_id}/revisions/{revision_id}/restore
         POST /memoir-sections/{section_id}/read
         POST /memoir-sections/{section_id}/confirm

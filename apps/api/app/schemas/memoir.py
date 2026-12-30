@@ -4,6 +4,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.domain.memoir_layout import Template
+
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 
 
@@ -128,6 +130,17 @@ class ReferenceChoiceOut(BaseModel):
     selected: bool
 
 
+class LayoutIn(BaseModel):
+    template: Template
+    cover: bool
+    contents: bool
+    requirements: bool  # the table « Correspondance avec les exigences du CCTP »
+
+
+class LayoutOut(LayoutIn):
+    chosen: bool  # by the company, for this memoir or the last one; else proposed
+
+
 class MemoirOut(BaseModel):
     id: uuid.UUID
     version: int
@@ -144,6 +157,7 @@ class MemoirOut(BaseModel):
     drafted_words: int
     estimated_pages: int | None  # None until a chapter is drafted (US-4.2 CA5)
     page_warning: str | None
+    layout: LayoutOut
     created_at: datetime
 
 

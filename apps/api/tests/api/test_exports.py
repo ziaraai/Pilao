@@ -35,13 +35,14 @@ class FakeConverter:
     def __init__(self) -> None:
         self.calls = 0
         self.error: Exception | None = None
+        self.pdf = b"%PDF-1.7 fake"
 
     def convert(self, docx: bytes) -> bytes:
         self.calls += 1
         if self.error is not None:
             raise self.error
         assert docx.startswith(b"PK")  # a real Word file was handed over
-        return b"%PDF-1.7 fake"
+        return self.pdf
 
 
 @pytest.fixture
@@ -363,7 +364,7 @@ def test_the_rc_font_drives_the_export_and_the_page_estimate(
             "source": {"file": SRC_RC, "page": 2},
         }
     }
-    model.words = 170  # about 420 words: 1 page in the default 10.5 pt, 2 pages in 12 pt
+    model.words = 200  # about 480 words: 1 page in the compact look's 10 pt, 2 pages in 12 pt
     c = signed_in_client(make_client, outbox)
     m = drafted(c, queue)
     assert (m["estimated_pages"], m["max_pages"]) == (2, 1)

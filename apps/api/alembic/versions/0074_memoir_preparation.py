@@ -1,4 +1,4 @@
-"""What is settled before a memoir is written, and who reads it after (ADR-108).
+"""What is settled before a memoir is written, who reads it after, and its look (ADR-108).
 
 Revision ID: 0074
 Revises: 0073
@@ -29,10 +29,12 @@ def upgrade() -> None:
     )
     op.add_column("memoirs", sa.Column("review_error", sa.Text(), nullable=True))
     op.add_column("memoirs", sa.Column("review", json_type, nullable=True))
+    op.add_column("memoirs", sa.Column("layout", json_type, nullable=True))
 
 
 def downgrade() -> None:
     """Downgrade schema."""
+    op.drop_column("memoirs", "layout")
     op.drop_column("memoirs", "review")
     op.drop_column("memoirs", "review_error")
     op.drop_column("memoirs", "review_status")

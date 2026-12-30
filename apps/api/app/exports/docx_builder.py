@@ -10,6 +10,7 @@ import io
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Literal
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -29,6 +30,8 @@ DEFAULT_BRAND = "011844"  # Pilao navy, when the company has not chosen a colour
 FONT = "Arial"
 BODY_SIZE = 10.5  # points (memoir_plan.BODY_SIZE counts words per page with it)
 GREY = RGBColor(0x64, 0x74, 0x8B)
+INK = RGBColor(0x1F, 0x29, 0x37)
+WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 _HEX = re.compile(r"^#?([0-9a-fA-F]{6})$")
 
 
@@ -48,6 +51,22 @@ class Line:
     answered: bool = False  # said by the company for this dossier
     options: tuple[str, ...] = ()  # boxes to tick: the answer is one of them…
     several: bool = False  # … or several, one a line
+
+
+@dataclass(frozen=True)
+class Theme:
+    """How a document is dressed: the same content in each (ADR-108)."""
+
+    chapter: Literal["banner", "bar", "line"] = "banner"  # what a chapter opens on
+    in_brand: bool = True  # the titles in the company's colour, else in black
+    head: Literal["brand", "soft", "plain"] = "brand"  # the first row of a table
+    side_cm: float = 2.2  # the margins
+    top_cm: float = 2.0
+    body: float = BODY_SIZE
+    titles: tuple[float, float, float] = (15, 12.5, 11)
+    line: float = 1.15
+    after: float = 6
+    tight: bool = False  # tables and gaps as small as they can be read
 
 
 def _brand(color: str | None) -> RGBColor:
@@ -120,7 +139,7 @@ def _paragraph_borders(p_pr: BaseOxmlElement, sides: dict[str, tuple[int, int, s
     p_pr.append(borders)
 
 
-def _table_look(table: object, line: str) -> None:
+def _table_look(table: object, line: str, tight: bool = False) -> None:
     """Light lines between rows, none at the sides, roomy cells (no black grid)."""
     tbl_pr = table._tbl.tblPr  # type: ignore[attr-defined]
     borders = OxmlElement("w:tblBorders")
@@ -141,7 +160,8 @@ def _table_look(table: object, line: str) -> None:
         borders.append(border)
     tbl_pr.append(borders)
     margins = OxmlElement("w:tblCellMar")
-    for side, width in (("top", 70), ("left", 110), ("bottom", 70), ("right", 110)):
+    high, wide = (30, 80) if tight else (70, 110)
+    for side, width in (("top", high), ("left", wide), ("bottom", high), ("right", wide)):
         margin = OxmlElement(f"w:{side}")
         margin.set(qn("w:w"), str(width))
         margin.set(qn("w:type"), "dxa")
@@ -175,6 +195,29 @@ def _shade(cell: _Cell, hex_color: str) -> None:
     tc_pr.append(shading)
 
 
+def keep_together(table: Table) -> None:
+    """Its rows stay on one page."""
+    for row in table.rows[:-1]:
+        for cell in row.cells:
+            for p in cell.paragraphs:
+                p.paragraph_format.keep_with_next = True
+
+
+def fitting(table: md.Table, width_cm: float) -> list[float]:
+    """The width of each column, by what it holds: a number does not take the room of words."""
+    rows = [table.head, *table.rows]
+    columns = max(len(r) for r in rows)
+    lengths = [
+        [sum(len(run.text) for run in r[j]) if j < len(r) else 0 for r in rows]
+        for j in range(columns)
+    ]
+    # the square root: three times longer does not need three times wider
+    weights = [max(max(lengths[j]), len("Nombre")) ** 0.5 for j in range(columns)]
+    least = min(1.9, width_cm / columns)
+    widths = [max(least, width_cm * w / sum(weights)) for w in weights]
+    return [w * width_cm / sum(widths) for w in widths]
+
+
 class DocBuilder:
     def __init__(
         self,
@@ -185,14 +228,16 @@ class DocBuilder:
         font: str | None = None,
         font_size: float | None = None,
         answers: Mapping[str, str] | None = None,
+        theme: Theme | None = None,
     ) -> None:
         """``font`` / ``font_size``: what the RC imposes on the memoir; the body text, the
         headings and the small notes follow it (only the page header and footer stay small).
         ``answers``: what the company said of this dossier, by ``marker_key``; it is written in
         place of the marker, and wins over what the document would have said."""
         self.doc = Document()
+        self.theme = theme or Theme()
         self.font = font or FONT
-        self.body_size = font_size or BODY_SIZE
+        self.body_size = font_size or self.theme.body
         self.min_size = font_size or 0.0
         self.brand = _brand(brand_color)
         self.logo = logo
@@ -203,48 +248,67 @@ class DocBuilder:
         section = self.doc.sections[0]
         section.page_height, section.page_width = Cm(29.7), Cm(21.0)
         for side in ("left_margin", "right_margin"):
-            setattr(section, side, Cm(2.2))
-        section.top_margin, section.bottom_margin = Cm(2.0), Cm(2.0)
+            setattr(section, side, Cm(self.theme.side_cm))
+        section.top_margin = section.bottom_margin = Cm(self.theme.top_cm)
         self._styles()
         self.doc.core_properties.author = company
         self.doc.core_properties.comments = "Brouillon pré-rempli par Pilao, à relire."
 
+    @property
+    def width_cm(self) -> float:
+        """What is written across an A4 page."""
+        return 21.0 - 2 * self.theme.side_cm
+
+    @property
+    def title_color(self) -> RGBColor:
+        return self.brand if self.theme.in_brand else INK
+
     def _styles(self) -> None:
-        styles = self.doc.styles
+        styles, look = self.doc.styles, self.theme
         normal = styles["Normal"]
         _set_font(normal.font, self.body_size, self.font)
-        normal.paragraph_format.space_after = Pt(6)
-        normal.paragraph_format.line_spacing = 1.15
-        for name, size in (
-            ("Title", 22),
-            ("Heading 1", 15),
-            ("Heading 2", 12.5),
-            ("Heading 3", 11),
-        ):
+        normal.paragraph_format.space_after = Pt(look.after)
+        normal.paragraph_format.line_spacing = look.line
+        levels = ("Heading 1", "Heading 2", "Heading 3")
+        for name, size in (("Title", 22), *zip(levels, look.titles, strict=True)):
             style = styles[name]
-            _set_font(style.font, size + self.body_size - BODY_SIZE, self.font)
+            _set_font(style.font, size + self.body_size - look.body, self.font)
             style.font.bold = True
-            style.font.color.rgb = self.brand
-            style.paragraph_format.space_before = Pt(12 if name != "Title" else 0)
-            style.paragraph_format.space_after = Pt(6)
+            style.font.color.rgb = self.title_color
+            style.paragraph_format.space_before = Pt(2 * look.after if name != "Title" else 0)
+            style.paragraph_format.space_after = Pt(look.after)
             style.paragraph_format.keep_with_next = True
-        brand = str(self.brand)
-        # a chapter opens on a banner of the brand colour, white letters
-        chapter = styles["Heading 1"]
-        chapter.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
-        chapter.paragraph_format.space_before = Pt(0)
-        chapter.paragraph_format.space_after = Pt(14)
-        p_pr = chapter.element.get_or_add_pPr()
-        _paragraph_shading(p_pr, brand)
-        _paragraph_borders(
-            p_pr, {side: (4, 6, brand) for side in ("top", "left", "bottom", "right")}
-        )
+        if look.tight:
+            for name in ("List Bullet", "List Number"):
+                styles[name].paragraph_format.space_after = Pt(1)
+        self._chapter_style()
         # a section is underlined with a light line of the same colour
         section = styles["Heading 2"]
-        section.paragraph_format.space_before = Pt(14)
-        _paragraph_borders(
-            section.element.get_or_add_pPr(), {"bottom": (6, 2, tint(self.brand, 0.35))}
-        )
+        section.paragraph_format.space_before = Pt(8 if look.tight else 14)
+        if look.chapter == "banner":
+            _paragraph_borders(
+                section.element.get_or_add_pPr(), {"bottom": (6, 2, tint(self.brand, 0.35))}
+            )
+
+    def _chapter_style(self) -> None:
+        chapter, brand = self.doc.styles["Heading 1"], str(self.brand)
+        p_pr = chapter.element.get_or_add_pPr()
+        room = chapter.paragraph_format
+        if self.theme.chapter == "banner":  # white letters on the brand colour
+            chapter.font.color.rgb = WHITE
+            room.space_before, room.space_after = Pt(0), Pt(14)
+            _paragraph_shading(p_pr, brand)
+            _paragraph_borders(
+                p_pr, {side: (4, 6, brand) for side in ("top", "left", "bottom", "right")}
+            )
+        elif self.theme.chapter == "bar":  # a thick bar of the brand colour on the left
+            room.space_before, room.space_after = Pt(0), Pt(16)
+            room.left_indent = Cm(0.45)
+            _paragraph_borders(p_pr, {"left": (48, 8, brand)})
+        else:  # a line under the title
+            room.space_before = Pt(12 if self.theme.tight else 0)
+            room.space_after = Pt(5 if self.theme.tight else 14)
+            _paragraph_borders(p_pr, {"bottom": (8, 3, brand)})
 
     # ---------- text ------------------------------------------------------------------
 
@@ -371,20 +435,23 @@ class DocBuilder:
         table = self.doc.add_table(rows=1 + len(rows), cols=columns)
         table.style = "Table Grid"
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
-        _table_look(table, tint(self.brand, 0.25))
+        look = self.theme
+        _table_look(table, tint(self.brand, 0.25) if look.in_brand else "CBD5E1", look.tight)
         _repeat_header(table.rows[0])
-        for i in range(2, 1 + len(rows), 2):  # every other row lightly tinted
-            for cell in table.rows[i].cells:
-                _shade(cell, tint(self.brand, 0.07))
+        if look.head == "brand":
+            for i in range(2, 1 + len(rows), 2):  # every other row lightly tinted
+                for cell in table.rows[i].cells:
+                    _shade(cell, tint(self.brand, 0.07))
         for j in range(columns):
             cell = table.rows[0].cells[j]
-            _shade(cell, str(self.brand))
+            self._head_cell(cell)
             p = cell.paragraphs[0]
             p.alignment = WD_PARAGRAPH_ALIGNMENT.LEFT
             p.paragraph_format.space_after = Pt(0)
             for r in head[j] if j < len(head) else []:
                 run = p.add_run(todo(r.text) if r.kind == "todo" else r.text)
-                run.bold, run.font.color.rgb = True, RGBColor(0xFF, 0xFF, 0xFF)
+                run.bold = True
+                run.font.color.rgb = WHITE if look.head == "brand" else self.title_color
         for i, row in enumerate(rows, start=1):
             for j in range(columns):
                 cell_p = table.rows[i].cells[j].paragraphs[0]
@@ -393,7 +460,22 @@ class DocBuilder:
                 self.md_runs(cell_p, row[j] if j < len(row) else [])
         if widths_cm:
             set_widths(table, widths_cm)
-        self.doc.add_paragraph()
+        self.table_gap()
+
+    def _head_cell(self, cell: _Cell) -> None:
+        if self.theme.head == "brand":
+            _shade(cell, str(self.brand))
+        elif self.theme.head == "soft":
+            _shade(cell, tint(self.brand, 0.12) if self.theme.in_brand else "F1F5F9")
+
+    def table_gap(self) -> None:
+        """What parts a table from the text after it."""
+        p = self.doc.add_paragraph()
+        if self.theme.tight:
+            p.paragraph_format.space_after, p.paragraph_format.line_spacing = Pt(0), Pt(6)
+
+    def chapter_table(self, table: md.Table) -> None:
+        self.md_table(table.head, table.rows, fitting(table, self.width_cm))
 
     def markdown(self, source: str, heading_offset: int = 0) -> None:
         """A chapter: ``## Title`` becomes Heading 1 with ``heading_offset=-1``. Only the first
@@ -410,7 +492,7 @@ class DocBuilder:
                 for item in block.items:
                     self.md_runs(self.doc.add_paragraph(style=style), item)
             elif isinstance(block, md.Table):
-                self.md_table(block.head, block.rows)
+                self.chapter_table(block)
             else:
                 self.md_runs(self.doc.add_paragraph(), block.runs)
 
@@ -425,7 +507,7 @@ class DocBuilder:
     def header_footer(
         self, header_text: str, footer_text: str, first_page_plain: bool = False
     ) -> None:
-        width = Cm(21.0 - 2 * 2.2)  # A4 minus the margins set above
+        width = Cm(self.width_cm)
         for section in self.doc.sections:
             section.different_first_page_header_footer = first_page_plain
             header = section.header.paragraphs[0]

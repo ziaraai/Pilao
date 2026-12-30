@@ -21,6 +21,7 @@ from app.db.models import (
 )
 from app.domain.assistant import long_day
 from app.domain.crm import normalize_name
+from app.domain.memoir_layout import LABELS, Layout, Template
 from app.schemas.assistant import ToolOut
 from app.schemas.bids import BidPatch, DceKind, DeadlineTake
 from app.schemas.memoir import OutlineIn, OutlineSectionIn
@@ -269,6 +270,7 @@ class MemoirPlan(Arguments):
         "move",
         "remove",
         "references",
+        "layout",
         "check",
         "reread",
         "versions",
@@ -278,7 +280,8 @@ class MemoirPlan(Arguments):
         "keep",
     ] = Field(
         description="show ; avant la rédaction : add, rename, size, move, remove un chapitre, "
-        "references : celles à citer ; après : check : vérifier que chaque exigence est "
+        "references : celles à citer ; à tout moment : layout : la mise en page du Word et du "
+        "PDF ; après : check : vérifier que chaque exigence est "
         "couverte, reread : le faire relire et noter par le correcteur, versions d'un chapitre, restore : en reprendre une ; read : la personne l'a "
         "relu, right : un chiffre ou un nom signalé est juste, keep : garder la dernière "
         "correction."
@@ -296,6 +299,11 @@ class MemoirPlan(Arguments):
         default_factory=list, max_length=20, description="Les clients de toutes celles à citer."
     )
     version: int | None = Field(default=None, ge=1, description="Le numéro à reprendre.")
+    look: Template | None = Field(
+        default=None, description="Le modèle. compact : le plus court, si les pages sont comptées."
+    )
+    cover: bool | None = Field(default=None, description="layout : avec la page de garde.")
+    contents: bool | None = Field(default=None, description="layout : avec le sommaire.")
     right: list[Words] = Field(
         default_factory=list, max_length=20, description="Ce que la personne dit juste."
     )
@@ -541,6 +549,17 @@ def memoir_plan(ask: Asker, args: MemoirPlan) -> ToolOut:
         memoir_drafting.request_conformity(ask.db, memoir, ask.queue)
         text = "Pilao vérifie que chaque exigence du DCE est couverte : une minute."
         return done_on(ask, bid, text, "memoire")
+    if args.step == "layout":
+        old = memoir_svc.layout_of(memoir)
+        new = Layout(
+            template=args.look or old.template,
+            cover=old.cover if args.cover is None else args.cover,
+            contents=old.contents if args.contents is None else args.contents,
+            requirements=old.requirements,
+        )
+        memoir_svc.update_layout(ask.db, ask.user, memoir, new)
+        text = f"Mise en page : {LABELS[new.template]}. Elle vaut pour le prochain Word ou PDF."
+        return done_on(ask, bid, text, "export")
     if args.step == "reread":
         memoir_drafting.request_review(ask.db, memoir, ask.queue)
         text = "Le correcteur relit le mémoire et le note : une minute ou deux."

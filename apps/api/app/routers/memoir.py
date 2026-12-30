@@ -20,10 +20,13 @@ from app.db.models import (
     User,
 )
 from app.domain.memoir_checks import count_words
+from app.domain.memoir_layout import Layout
 from app.schemas.memoir import (
     ConfirmIn,
     ConformityItemOut,
     ConformityOut,
+    LayoutIn,
+    LayoutOut,
     MemoirCommentIn,
     MemoirCommentOut,
     MemoirOut,
@@ -170,6 +173,7 @@ def memoir_out(db: ScopedDb, memoir: Memoir) -> MemoirOut:
         drafted_words=words,
         estimated_pages=pages,
         page_warning=warning,
+        layout=LayoutOut(**svc.layout_of(memoir).stored(), chosen=memoir.layout is not None),
         created_at=memoir.created_at,
     )
 
@@ -432,6 +436,16 @@ def rerun_conformity(memoir_id: uuid.UUID, db: ScopedDb, queue: Queue) -> Confor
     memoir = _memoir(db, memoir_id)
     drafting.request_conformity(db, memoir, queue)
     return conformity(memoir_id, db)
+
+
+@router.put("/memoirs/{memoir_id}/layout")
+def choose_layout(
+    memoir_id: uuid.UUID, data: LayoutIn, ctx: CurrentAuth, db: ScopedDb
+) -> MemoirOut:
+    """The look of the Word and of the PDF (ADR-108); the text does not change."""
+    memoir = _memoir(db, memoir_id)
+    svc.update_layout(db, ctx.user, memoir, Layout(**data.model_dump()))
+    return memoir_out(db, memoir)
 
 
 @router.get("/memoirs/{memoir_id}/preparation")

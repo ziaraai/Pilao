@@ -9,13 +9,14 @@ The files are built by the worker (LibreOffice takes seconds; the ZIP reads ever
 attestation from the object storage).
 """
 
+import io
 import logging
-import math
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from pypdf import PdfReader
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -42,7 +43,7 @@ from app.domain.imposed_font import ImposedFont
 from app.domain.imposed_font import from_analysis as font_from_analysis
 from app.domain.markdown import TODO
 from app.domain.memoir_checks import count_words
-from app.domain.memoir_plan import words_per_page
+from app.domain.memoir_layout import pages
 from app.domain.vault import PERSON
 from app.exports.bundle import build_zip, safe_name
 from app.exports.dc_forms import FORMS, french_date, holds_amounts, proof_label
@@ -61,6 +62,7 @@ from app.services.documents import (
     today_paris,
 )
 from app.services.jobs import set_job_status
+from app.services.memoir import layout_of
 from app.services.vault import usable_documents
 from app.storage.objects import ObjectStorage
 from app.workers.queue import JobQueue
@@ -153,7 +155,13 @@ def frame_name(db: Session, bid_id: uuid.UUID) -> str | None:
 
 def estimated_pages(db: Session, memoir: Memoir, words: int) -> int | None:
     font = imposed_font(db, memoir)
-    return math.ceil(words / words_per_page(font.size if font else None)) if words else None
+    chapters = db.scalar(
+        select(func.count())
+        .select_from(MemoirSection)
+        .where(MemoirSection.memoir_id == memoir.id, MemoirSection.content_md.is_not(None))
+    )
+    template = layout_of(memoir).template
+    return pages(words, template, font.size if font else None, chapters or 1)
 
 
 def _sections(db: Session, memoir: Memoir) -> list[MemoirSection]:
@@ -286,6 +294,7 @@ def memoir_data(
         font=font.name if (font := imposed_font(db, memoir)) else None,
         font_size=font.size if font else None,
         company_lines=cover_lines(org),
+        layout=layout_of(memoir),
         signatory=(
             ", ".join(x for x in (org.signatory_name, org.signatory_role) if x)
             if org.signatory_name
@@ -300,6 +309,14 @@ def cover_lines(org: Organization) -> list[str]:
     address = ", ".join(x for x in (org.address_line, place) if x)
     contact = " · ".join(x for x in (org.phone, org.contact_email) if x)
     return [x for x in (address, contact, f"SIRET {org.siret}" if org.siret else "") if x]
+
+
+def count_pages(pdf: bytes) -> int | None:
+    try:
+        return len(PdfReader(io.BytesIO(pdf)).pages)
+    except Exception:  # the file is given all the same
+        logger.warning("could not count the pages of a memoir", exc_info=True)
+        return None
 
 
 def _readme(
@@ -332,9 +349,9 @@ def _bundle(
     bid: Bid,
     doc: GeneratedDocument,
     docx: bytes,
+    pdf: bytes | PdfUnavailable,
     data: MemoirExportData,
     storage: ObjectStorage,
-    converter: PdfConverter,
     in_frame: bool = False,
 ) -> bytes:
     entries: list[tuple[str, bytes]] = [("01 - Mémoire technique.docx", docx)]
@@ -346,12 +363,12 @@ def _bundle(
         )
     ]
     notes: list[str] = list(doc.warnings) if in_frame else []
-    try:
-        entries.append(("01 - Mémoire technique.pdf", converter.convert(docx)))
+    if isinstance(pdf, bytes):
+        entries.append(("01 - Mémoire technique.pdf", pdf))
         contents[0] += " et PDF)"
-    except PdfUnavailable as exc:
+    else:
         contents[0] += ")"
-        notes.append(f"PDF non joint ({exc}) : exportez-le depuis Word.")
+        notes.append(f"PDF non joint ({pdf}) : exportez-le depuis Word.")
     creator = db.get(User, doc.created_by) if doc.created_by else None
     forms = form_data(db, org, creator.email if creator else None, bid, storage)
     priced = False  # the turnover, the references' amounts or the offer's are in the ZIP
@@ -429,6 +446,18 @@ def run_export(
         filled = fill_frame(storage.get(source.storage_key).read(), data)
         docx, to_complete = filled.content, filled.to_complete
         doc.warnings = [*doc.warnings, *filled.warnings]
+    pdf: bytes | PdfUnavailable = PdfUnavailable("non demandé")
+    if doc.kind in ("memoir_pdf", "bundle_zip") or memoir.max_pages:
+        try:
+            pdf = converter.convert(docx)
+        except PdfUnavailable as exc:
+            pdf = exc
+    if isinstance(pdf, bytes) and (counted := count_pages(pdf)):
+        doc.meta = {**(doc.meta or {}), "pages": counted}
+        if memoir.max_pages and counted > memoir.max_pages:
+            front = "page de garde et sommaire compris, " if frame is None else ""
+            over = f"Le document fait {counted} pages, {front}pour {memoir.max_pages} autorisées."
+            doc.warnings = [*doc.warnings, over]
     try:
         if doc.kind == "memoir_frame_docx":
             content, (mime, ext) = docx, MIMES["memoir_frame_docx"]
@@ -436,10 +465,12 @@ def run_export(
         elif doc.kind == "memoir_docx":
             content, (mime, ext) = docx, MIMES["memoir_docx"]
         elif doc.kind == "memoir_pdf":
-            content, (mime, ext) = converter.convert(docx), MIMES["memoir_pdf"]
+            if isinstance(pdf, PdfUnavailable):
+                raise pdf
+            content, (mime, ext) = pdf, MIMES["memoir_pdf"]
         else:
             content = _bundle(
-                db, org, bid, doc, docx, data, storage, converter, in_frame=frame is not None
+                db, org, bid, doc, docx, pdf, data, storage, in_frame=frame is not None
             )
             mime, ext = ZIP_MIME, "zip"
             base = safe_name(f"Dossier de réponse - {bid.title[:80]}")
