@@ -18,6 +18,7 @@ from tests.api.helpers import signed_in_client
 from tests.api.test_analysis import RC, zipped
 from tests.api.test_bids import deposit, new_bid
 from tests.conftest import FakeQueue, MemoryStorage, Outbox
+from tests.domain.test_price_quantities import dpgf
 from tests.domain.test_pricing import rillieux_like
 
 Factory = Callable[[], TestClient]
@@ -393,3 +394,113 @@ def test_the_dossier_knows_its_price_file_and_when_it_is_priced(
     entries["DQE!B6"] = {"hours": "2"}
     c.put(f"/price-sheets/{sheet['id']}", json={"entries": entries})
     assert c.get(f"/bids/{bid}").json()["progress"]["prices_ready"] is True
+
+
+# ---------- a quantity the buyer left empty (ADR-107) ------------------------------------------
+
+
+def lump_sum_bid(c: TestClient, queue: FakeQueue, *rows: tuple[str, str, object]) -> str:
+    data = dpgf(*rows)
+    bid = new_bid(c)
+    zipped_dce = zipped({"DCE/RC.pdf": RC, "DCE/DPGF.xlsx": data})
+    assert deposit(c, bid, ("DCE.zip", zipped_dce)).status_code == 202
+    queue.drain_dce()
+    return bid
+
+
+def dpgf_line(row: int, label: str, unit: str) -> dict[str, Any]:
+    return {"sheet": "DPGF", "label": label, "label_cell": f"B{row}", "unit": unit,
+            "quantity_cell": f"D{row}", "price_cell": f"E{row}"}  # fmt: skip
+
+
+def exported(c: TestClient, sheet: dict[str, Any], storage: MemoryStorage) -> Any:
+    link = c.post(f"/price-sheets/{sheet['id']}/export")
+    assert link.status_code == 200, link.text
+    key = link.json()["url"].split("https://storage.test/")[1].split("?")[0]
+    return load_workbook(io.BytesIO(storage.objects[key]))["DPGF"]
+
+
+def test_a_lump_sum_without_quantity_has_its_total(
+    make_client: Factory,
+    outbox: Outbox,
+    queue: FakeQueue,
+    reader: PriceModel,
+    storage: MemoryStorage,
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    c.put("/profile/rates", json={"hourly_rate_cents": 5500})
+    bid = lump_sum_bid(c, queue, ("Nettoyage de fin de chantier", "Forfait", None))
+    reader.lines = [dpgf_line(2, "Nettoyage de fin de chantier", "Forfait")]
+    sheet = read(c, queue, bid)
+    line = sheet["lines"][0]
+    assert (line["quantity"], line["quantity_from"]) == ("1", "lump_sum")
+    body = {"entries": {line["id"]: {"hours": "720"}}}
+    out = c.put(f"/price-sheets/{sheet['id']}", json=body).json()
+    assert out["total_cents"] == 3_960_000 and out["missing_count"] == 0
+    ws = exported(c, sheet, storage)
+    assert (ws["D2"].value, ws["E2"].value) == (1, 39600)
+
+
+def test_another_quantity_is_asked_and_typed(
+    make_client: Factory,
+    outbox: Outbox,
+    queue: FakeQueue,
+    reader: PriceModel,
+    storage: MemoryStorage,
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    bid = lump_sum_bid(c, queue, ("Vitres", "m²", None), ("Sols", "m²", 40))
+    reader.lines = [dpgf_line(2, "Vitres", "m²"), dpgf_line(3, "Sols", "m²")]
+    sheet = read(c, queue, bid)
+    url = f"/price-sheets/{sheet['id']}"
+    vitres, sols = (ln["id"] for ln in sheet["lines"])
+    prices_only = {vitres: {"price_cents": 200}, sols: {"price_cents": 100}}
+    out = c.put(url, json={"entries": prices_only}).json()
+    assert out["lines"][0]["quantity_from"] == "missing" and out["lines"][0]["total_cents"] is None
+    assert (out["missing_count"], out["missing_quantities"], out["missing_prices"]) == (1, 1, 0)
+
+    typed = c.put(url, json={"entries": {vitres: {"price_cents": 200, "quantity": "12,5"}}}).json()
+    assert typed["lines"][0]["quantity"] == "12.5" and typed["missing_count"] == 0
+    assert typed["total_cents"] == 2500 + 4000
+    # a price typed after, without a word on the quantity, keeps it
+    kept = c.put(url, json={"entries": {vitres: {"price_cents": 400}}}).json()
+    assert kept["total_cents"] == 5000 + 4000
+    assert exported(c, sheet, storage)["D2"].value == 12.5
+    gone = c.put(url, json={"entries": {vitres: {"price_cents": 400, "quantity": None}}}).json()
+    assert gone["lines"][0]["quantity_from"] == "missing"
+
+    bad = c.put(url, json={"entries": {vitres: {"quantity": "beaucoup"}}})
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "bad_quantity"
+    given = c.put(url, json={"entries": {sols: {"quantity": "50"}}})
+    assert given.status_code == 422 and given.json()["error"]["code"] == "quantity_given"
+
+
+def test_the_files_read_before_get_their_quantities(
+    make_client: Factory,
+    outbox: Outbox,
+    queue: FakeQueue,
+    reader: PriceModel,
+    storage: MemoryStorage,
+    db: Session,
+) -> None:
+    from app.services.pricing import complete_old_readings
+
+    c = signed_in_client(make_client, outbox)
+    c.put("/profile/rates", json={"hourly_rate_cents": 5500})
+    bid = lump_sum_bid(c, queue, ("Nettoyage de fin de chantier", "Forfait", None))
+    reader.lines = [dpgf_line(2, "Nettoyage de fin de chantier", "Forfait")]
+    sheet = read(c, queue, bid)
+    c.put(f"/price-sheets/{sheet['id']}", json={"entries": {"DPGF!E2": {"hours": "720"}}})
+    row = db.scalars(select(PriceSheet)).one()
+    before = [dict(ln) for ln in row.lines]
+    for ln in before:
+        del ln["quantity_cell"], ln["quantity_asked"]
+    row.lines = before
+    db.commit()
+    asked_before = len(reader.prompts)
+    assert prices(c, bid)["files"][0]["sheet"]["total_cents"] == 0
+    assert complete_old_readings(db, storage) == 1
+    now = prices(c, bid)["files"][0]["sheet"]
+    assert now["total_cents"] == 3_960_000 and now["lines"][0]["hours"] == "720"
+    assert complete_old_readings(db, storage) == 0  # once
+    assert len(reader.prompts) == asked_before  # without the AI, nor a credit

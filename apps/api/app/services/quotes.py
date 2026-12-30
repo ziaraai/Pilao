@@ -173,8 +173,10 @@ def blocked_by(found: PricedSheet | None, added: list[dict[str, Any]]) -> tuple[
         return None if added else ("no_prices", NO_PRICES)
     _, lines, priced = found
     if priced.missing_count:
-        n = priced.missing_count
-        return "prices_missing", f"Il reste {n} prix à saisir dans l'onglet Prix."
+        left = [f"{n} prix" for n in (priced.missing_prices,) if n]
+        if n := priced.missing_quantities:
+            left.append(f"{n} quantité{'s' if n > 1 else ''}")
+        return "prices_missing", f"Il reste {' et '.join(left)} à saisir dans l'onglet Prix."
     if not quote_table(lines, priced).rows and not any(not a.get("option") for a in added):
         return "nothing_priced", NOTHING_PRICED
     return None

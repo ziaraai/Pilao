@@ -11,6 +11,9 @@ import {
   quantityText,
   ratesSummary,
   sourceText,
+  hasTotal,
+  quantityHint,
+  quantityInput,
   totalLabel,
 } from "@/lib/prices";
 import type { PriceLine, Rates } from "@/lib/types";
@@ -29,6 +32,7 @@ function line(over: Partial<PriceLine> = {}): PriceLine {
     label: "Gymnase A",
     unit: "jour",
     quantity: "208",
+    quantity_from: "file",
     hourly: false,
     surcharge: "none",
     option: false,
@@ -41,6 +45,39 @@ function line(over: Partial<PriceLine> = {}): PriceLine {
     ...over,
   };
 }
+
+describe("a quantity the buyer left empty", () => {
+  it("reads what is typed, 0 included", () => {
+    expect(quantityInput("12,5")).toBe("12.5");
+    expect(quantityInput("1 250")).toBe("1250");
+    expect(quantityInput("0")).toBe("0");
+    expect(quantityInput(" ")).toBeNull();
+    expect(quantityInput("beaucoup")).toBe("invalid");
+  });
+
+  it("says why it can be typed, and nothing on the buyer's own", () => {
+    expect(quantityHint(line({ quantity_from: "file" }))).toBeNull();
+    expect(quantityHint(line({ quantity_from: "none" }))).toBeNull();
+    expect(
+      quantityHint(line({ unit: "Forfait", quantity_from: "lump_sum" })),
+    ).toBe("Case vide : 1 pour un forfait");
+    expect(quantityHint(line({ quantity_from: "missing" }))).toBe(
+      "Case vide : à saisir",
+    );
+    expect(quantityHint(line({ quantity_from: "typed" }))).toBe(
+      "Saisie par vous",
+    );
+  });
+
+  it("shows no total for a list of unit prices", () => {
+    const unitPrice = line({ quantity: null, quantity_from: "none" });
+    expect(hasTotal([unitPrice, unitPrice])).toBe(false);
+    expect(hasTotal([unitPrice, line({ quantity_from: "missing" })])).toBe(
+      true,
+    );
+    expect(hasTotal([line({ quantity_from: "file" })])).toBe(true);
+  });
+});
 
 describe("prices", () => {
   it("reads hours the French way", () => {
@@ -97,8 +134,10 @@ describe("prices", () => {
       ["prestation quotidienne", 2],
       ["prestation annuelle", 1],
     ]);
-    expect(missingText(0)).toBe("Tous les prix sont remplis");
-    expect(missingText(3)).toBe("3 prix à compléter");
+    expect(missingText(0, 0)).toBe("Tous les prix sont remplis");
+    expect(missingText(3, 0)).toBe("3 prix à compléter");
+    expect(missingText(0, 1)).toBe("1 quantité à compléter");
+    expect(missingText(1, 2)).toBe("1 prix et 2 quantités à compléter");
   });
 
   it("writes the quantities with their unit", () => {

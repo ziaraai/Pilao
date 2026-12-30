@@ -28,7 +28,9 @@ class PriceLineOut(BaseModel):
     section: str
     label: str
     unit: str
-    quantity: str | None
+    quantity: str | None  # the one the total is made with
+    # lump_sum: the buyer left it empty and a lump sum counts for 1 (ADR-107); missing: to type
+    quantity_from: Literal["file", "lump_sum", "typed", "missing", "none"] = "file"
     hourly: bool
     surcharge: Literal["none", "night", "sunday", "holiday"]
     option: bool  # an option or PSE: priced, out of the total
@@ -53,7 +55,9 @@ class PriceSheetOut(BaseModel):
     total_cents: int  # the offer, options left out
     excluded_sections: list[str] = Field(default_factory=list)
     options_total_cents: int
-    missing_count: int
+    missing_count: int  # the lines to complete
+    missing_prices: int = 0
+    missing_quantities: int = 0
 
 
 class PriceFileOut(BaseModel):
@@ -73,10 +77,12 @@ class PricesOut(BaseModel):
 
 
 class EntryIn(BaseModel):
-    """One line: hours (price = hours × rate) or a price typed directly; both null clears."""
+    """One line: hours (price = hours × rate) or a price typed directly; both null clears.
+    ``quantity``: only where the buyer left it empty; not sent, the one typed stays."""
 
     hours: str | None = Field(default=None, max_length=20)
     price_cents: int | None = Field(default=None, ge=0, le=10_000_000_000)
+    quantity: str | None = Field(default=None, max_length=20)
 
 
 class SheetUpdateIn(BaseModel):

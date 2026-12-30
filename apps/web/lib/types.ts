@@ -1574,6 +1574,9 @@ export type PriceLine = {
   label: string;
   unit: string;
   quantity: string | null;
+  /** Where the quantity comes from (ADR-107). lump_sum: left empty, a lump sum counts for 1;
+   * missing: left empty, to type; none: this file gives no quantities. */
+  quantity_from: "file" | "lump_sum" | "typed" | "missing" | "none";
   hourly: boolean;
   surcharge: Surcharge;
   option: boolean; // an option or PSE: priced, out of the total
@@ -1602,7 +1605,9 @@ export type PriceSheet = {
   lines: PriceLine[];
   total_cents: number; // the offer, options left out
   options_total_cents: number;
-  missing_count: number;
+  missing_count: number; // the lines to complete
+  missing_prices: number;
+  missing_quantities: number;
   excluded_sections: string[];
 };
 

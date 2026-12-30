@@ -569,7 +569,8 @@ def _prices(ask: Asker, bid: Bid) -> Facts:
                 fichier=file_name(f.path),
                 total_ht=euros(sheet.total_cents),
                 options_ht=euros(sheet.options_total_cents) if sheet.options_total_cents else None,
-                lignes_sans_prix=sheet.missing_count or None,
+                lignes_sans_prix=sheet.missing_prices or None,
+                lignes_sans_quantite=sheet.missing_quantities or None,
                 lignes=[
                     said(
                         quoi=x.label,

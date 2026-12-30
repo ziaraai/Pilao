@@ -22,7 +22,7 @@ from app.db.models import (
     SurfaceRead,
     User,
 )
-from app.domain.pricing import PriceLine
+from app.domain.pricing import PriceLine, Rates, compute, effective
 from app.domain.surface_hours import (
     Estimate,
     Zone,
@@ -206,6 +206,9 @@ def zones_of(read: SurfaceRead | None) -> list[Zone]:
     return [Zone.from_dict(row) for row in read.rows] if read is not None else []
 
 
+NO_RATES = Rates(None, None, None, None)
+
+
 def sheet_estimates(
     sheet: PriceSheet, zones: list[Zone], cadences: dict[str, Decimal]
 ) -> dict[str, Estimate]:
@@ -216,7 +219,8 @@ def sheet_estimates(
     for zone in zones:
         if zone.line is not None:
             by_ref.setdefault(zone.line, []).append(zone)
-    lines = [PriceLine.from_dict(d) for d in sheet.lines]
+    read = [PriceLine.from_dict(d) for d in sheet.lines]
+    lines = effective(read, compute(read, sheet.entries, NO_RATES, None))  # quantities typed
     refs = line_refs(lines)
     found: dict[str, Estimate] = {}
     for ln in lines:
@@ -243,7 +247,8 @@ def empty_lines(sheet: PriceSheet, found: dict[str, Estimate]) -> dict[str, str]
     return {
         line_id: e.hours
         for line_id, e in found.items()
-        if e.hours is not None and not sheet.entries.get(line_id)
+        if e.hours is not None
+        and not {"hours", "price_cents"} & (sheet.entries.get(line_id) or {}).keys()
     }
 
 

@@ -6,6 +6,9 @@ Prices come from the company only: hours × its hourly rate, a price it typed, o
 with its own surcharge for an hourly price. Nothing missing is ever guessed. An option (PSE,
 variante, « OPTION : … ») is priced like any line but kept out of the offer's total: the buyer
 counts it apart, often « pour mémoire ».
+
+A quantity the buyer left empty (ADR-107): a lump sum counts for 1, shown to the company and
+written in the file; any other unit is asked. A file with no quantity column (a BPU) asks none.
 """
 
 import re
@@ -81,6 +84,8 @@ class PriceLine:
     hourly: bool
     surcharge: Surcharge
     option: bool = False  # priced, out of the total
+    quantity_cell: str | None = None  # where the file keeps the quantity, when Pilao may write it
+    quantity_asked: bool = False  # the file has a place for the quantity, and nothing in it
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -96,6 +101,8 @@ class PriceLine:
             "hourly": self.hourly,
             "surcharge": self.surcharge,
             "option": self.option,
+            "quantity_cell": self.quantity_cell,
+            "quantity_asked": self.quantity_asked,
         }
 
     @classmethod
@@ -114,6 +121,8 @@ class PriceLine:
             hourly=bool(d.get("hourly")),
             surcharge=d.get("surcharge") or "none",
             option=bool(d.get("option")),
+            quantity_cell=d.get("quantity_cell"),
+            quantity_asked=bool(d.get("quantity_asked")),
         )
 
 
@@ -216,9 +225,10 @@ def validate_lines(
                 hourly=p.hourly,
                 surcharge=p.surcharge if p.hourly else "none",
                 option=p.option or is_option(section, label),
+                quantity_cell=qty_ref if qty_ref != price else None,
             )
         )
-    lines = _fold_copies(lines, by_name)
+    lines = complete_reading(_fold_copies(lines, by_name), sheets)
     warnings = []
     if dropped:
         warnings.append(
@@ -256,6 +266,7 @@ def validate_document_lines(
     warnings: list[str] = []
     seen: set[tuple[str, str, int]] = set()
     lost = 0
+    counted = False  # the document has quantities: a line without one is to complete
     for item in proposed:
         text = pages.get(item.page)
         label = re.sub(r"\s+", " ", item.label).strip()
@@ -267,6 +278,7 @@ def validate_document_lines(
             continue
         seen.add(key)
         quantity = _number(item.quantity) if item.quantity else None
+        counted = counted or quantity is not None
         if quantity is not None and _compact(item.quantity or "") not in _compact(text):
             warnings.append(
                 f"« {label[:80]} » : la quantité {item.quantity} n'est pas écrite page "
@@ -299,7 +311,22 @@ def validate_document_lines(
             f"la lecture n'{'ont' if lost > 1 else 'a'} pas été retrouvée"
             f"{'s' if lost > 1 else ''} dans le document : vérifiez qu'aucune ne manque."
         )
-    return lines, warnings
+    return asked_in_document(lines, counted), warnings
+
+
+def asked_in_document(lines: list[PriceLine], counted: bool = False) -> list[PriceLine]:
+    """The lines of a document that lack their quantity: all of them once it gives some
+    (``counted``: one was misread), else its lump sums, whose DPGF, written by Pilao, needs
+    the 1."""
+    counted = counted or any(ln.quantity is not None for ln in lines)
+    return [
+        replace(
+            ln,
+            quantity_asked=ln.quantity is None
+            and (counted or normalize_unit(ln.unit) == "forfait"),
+        )
+        for ln in lines
+    ]
 
 
 def _split(ref: str) -> tuple[str, int]:
@@ -342,12 +369,82 @@ def _fold_copies(lines: list[PriceLine], sheets: dict[str, Sheet]) -> list[Price
             j = by_cell[(ln.sheet, origin)]
             target = kept[j]
             if target is not None and target.quantity is None and ln.quantity is not None:
-                kept[j] = replace(target, quantity=ln.quantity)
+                kept[j] = replace(target, quantity=ln.quantity, quantity_cell=ln.quantity_cell)
             kept[i] = None
         elif _writable(sheet.cells.get(origin)):
             kept[i] = replace(ln, id=f"{ln.sheet}!{origin}", price_cell=origin)
             by_cell[(ln.sheet, origin)] = i
     return [ln for ln in kept if ln is not None]
+
+
+# the words over a quantity column (accents folded): « Qté », « Quantité », « Nb de jours »
+_QUANTITY_HEAD = re.compile(r"\b(qt|qte|qtes|qty|quantites?|quant|nb|nbre|nombre|metre)\b")
+_NOT_HOURS = re.compile(r"\bheures?\b")
+_PRODUCT = re.compile(r"\$?([A-Z]{1,3})\$?([0-9]{1,7})\s*\*\s*\$?([A-Z]{1,3})\$?([0-9]{1,7})")
+
+
+def _heads_quantities(sheet: Sheet, col: str, row: int) -> bool:
+    """The nearest words above this cell name a quantity (a rate of VAT is none)."""
+    for above in range(row - 1, max(0, row - 200), -1):
+        cell = sheet.cells.get(f"{col}{above}")
+        words = cell.raw if cell is not None and not cell.formula else None
+        if isinstance(words, str) and re.search(r"[A-Za-z]{2}", words):
+            text = re.sub(r"[^a-z0-9]+", " ", fold(words))
+            return bool(_QUANTITY_HEAD.search(text)) and not _NOT_HOURS.search(text)
+    return False
+
+
+def _multiplied(ln: PriceLine, sheet: Sheet, copies: dict[str, set[str]]) -> str | None:
+    """The cell of its row the buyer's formula multiplies the price by: « =D6*E6 » → D6."""
+    col, row = _split(ln.price_cell)
+    prices = {col} | copies.get(col, set())
+    for cell in sheet.cells.values():
+        if not cell.formula or not isinstance(cell.raw, str):
+            continue
+        for a, row_a, b, row_b in _PRODUCT.findall(cell.raw.upper()):
+            if int(row_a) != row or int(row_b) != row or (a in prices) == (b in prices):
+                continue
+            other = b if a in prices else a
+            if f"{other}{row}" in (ln.hours_cell, ln.rate_cell):
+                continue
+            if _heads_quantities(sheet, other, row):
+                return f"{other}{row}"
+    return None
+
+
+def complete_reading(lines: list[PriceLine], sheets: list[Sheet]) -> list[PriceLine]:
+    """Each line of a workbook with the cell of its quantity and whether it is left empty: the
+    cell the model gave, else the one the buyer's formula multiplies the price by, else the
+    column where the other lines have theirs."""
+    by_name = {s.name: s for s in sheets}
+    copies = {name: _copy_columns(by_name[name]) for name in {ln.sheet for ln in lines}}
+    found = {
+        ln.id: ln.quantity_cell or _multiplied(ln, by_name[ln.sheet], copies[ln.sheet])
+        for ln in lines
+    }
+    columns: dict[str, set[str]] = {}
+    for ln in lines:
+        ref = found[ln.id]
+        if ref is not None and _split(ref)[1] == _split(ln.price_cell)[1]:
+            columns.setdefault(ln.sheet, set()).add(_split(ref)[0])
+    out = []
+    for ln in lines:
+        ref, shared = found[ln.id], columns.get(ln.sheet, set())
+        if ref is None and len(shared) == 1:
+            ref = f"{next(iter(shared))}{_split(ln.price_cell)[1]}"
+        if ref in (ln.price_cell, ln.hours_cell, ln.rate_cell):
+            ref = None
+        cell = by_name[ln.sheet].cells.get(ref) if ref else None
+        # words (« PM ») say why there is no quantity; a formula not computed yet asks for it
+        empty = ref is not None and (_writable(cell) or (cell is not None and cell.formula))
+        out.append(
+            replace(
+                ln,
+                quantity_cell=ref if _writable(cell) else None,
+                quantity_asked=ln.quantity is None and empty,
+            )
+        )
+    return out
 
 
 def broken_links(lines: list[PriceLine], sheets: list[Sheet]) -> dict[str, list[str]]:
@@ -408,18 +505,37 @@ class LinePrice:
     price_cents: int | None
     total_cents: int | None
     source: Literal["hours", "price", "hourly", "none", "excluded"]
+    quantity: Decimal | None = None  # the one used for the total
+    # none: this file has no quantity for the line, and needs none
+    quantity_from: Literal["file", "lump_sum", "typed", "missing", "none"] = "none"
+
+    @property
+    def missing_price(self) -> bool:
+        return self.price_cents is None and self.source != "excluded"
+
+    @property
+    def missing_quantity(self) -> bool:
+        return self.quantity_from == "missing"
 
     @property
     def missing(self) -> bool:
-        return self.price_cents is None and self.source != "excluded"
+        return self.missing_price or self.missing_quantity
 
 
 @dataclass(frozen=True)
 class Priced:
     lines: list[LinePrice]
     total_cents: int  # the offer: options left out
-    missing_count: int
+    missing_count: int  # the lines to complete: a price, a quantity or both
     options_cents: int = 0  # the options' own total
+
+    @property
+    def missing_prices(self) -> int:
+        return sum(p.missing_price for p in self.lines)
+
+    @property
+    def missing_quantities(self) -> int:
+        return sum(p.missing_quantity for p in self.lines)
 
 
 def _cents(value: Decimal) -> int:
@@ -431,6 +547,29 @@ def parse_hours(value: Any) -> Decimal | None:
     if hours is None or hours <= 0 or hours > 10_000:
         return None
     return hours.normalize()
+
+
+def parse_quantity(value: Any) -> Decimal | None:
+    """0 is a quantity: a line the company leaves at nothing."""
+    quantity = _number(value)
+    if quantity is None or not quantity.is_finite() or not 0 <= quantity <= 100_000_000:
+        return None
+    return quantity
+
+
+def _quantity_of(
+    ln: PriceLine, entry: dict[str, Any]
+) -> tuple[Decimal | None, Literal["file", "lump_sum", "typed", "missing", "none"]]:
+    if ln.quantity is not None:
+        return ln.quantity, "file"
+    if not ln.quantity_asked:
+        return None, "none"
+    typed = parse_quantity(entry.get("quantity"))
+    if typed is not None:
+        return typed, "typed"
+    if normalize_unit(ln.unit) == "forfait":
+        return Decimal(1), "lump_sum"
+    return None, "none" if ln.option else "missing"  # an option is counted apart
 
 
 def compute(
@@ -465,21 +604,34 @@ def compute(
                 source, used_rate = "hourly", rate
         elif hours is not None and rate is not None:
             price, source, used_rate = _cents(hours * rate), "hours", rate
+        quantity, quantity_from = _quantity_of(ln, entry)
         line_total = None
-        if price is not None and ln.quantity is not None:
-            line_total = _cents(ln.quantity * price)
+        if price is not None and quantity is not None:
+            line_total = _cents(quantity * price)
             if ln.option:
                 options += line_total
             else:
                 total += line_total
-        out.append(LinePrice(ln.id, hours, used_rate, price, line_total, source))
+        out.append(
+            LinePrice(ln.id, hours, used_rate, price, line_total, source, quantity, quantity_from)
+        )
     return Priced(out, total, sum(1 for p in out if p.missing), options)
+
+
+def effective(lines: list[PriceLine], priced: Priced) -> list[PriceLine]:
+    """The lines with the quantity each one is counted with (a lump sum's 1, a typed one)."""
+    used = {p.id: p.quantity for p in priced.lines}
+    return [
+        ln if used.get(ln.id) in (None, ln.quantity) else replace(ln, quantity=used[ln.id])
+        for ln in lines
+    ]
 
 
 def fill_writes(
     lines: list[PriceLine], priced: Priced, mirrors: dict[str, list[str]]
 ) -> dict[str, dict[str, float]]:
-    """What goes into the buyer's file: prices (and their broken links), hours and rate."""
+    """What goes into the buyer's file: prices (and their broken links), hours and rate, and
+    the quantity of a line whose cell the buyer left empty."""
     by_id = {p.id: p for p in priced.lines}
     writes: dict[str, dict[str, float]] = {}
     for ln in lines:
@@ -491,6 +643,8 @@ def fill_writes(
         cells[ln.price_cell] = euros
         for ref in mirrors.get(ln.id, []):
             cells[ref] = euros
+        if ln.quantity_cell and p.quantity_from in ("typed", "lump_sum") and p.quantity is not None:
+            cells[ln.quantity_cell] = float(p.quantity)
         if p.source == "hours" and p.hours is not None and p.rate_cents is not None:
             if ln.hours_cell:
                 cells[ln.hours_cell] = float(p.hours)

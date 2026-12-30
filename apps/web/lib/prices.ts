@@ -98,9 +98,33 @@ export function totalLabel(lines: PriceLine[]): string {
     : "Total HT";
 }
 
-export function missingText(count: number): string {
-  if (count === 0) return "Tous les prix sont remplis";
-  return count === 1 ? "1 prix à compléter" : `${count} prix à compléter`;
+/** A file of unit prices (a BPU) has no quantities, so nothing to add up. */
+export function hasTotal(lines: PriceLine[]): boolean {
+  return lines.some((l) => l.quantity_from !== "none" && !l.excluded);
+}
+
+export function missingText(prices: number, quantities: number): string {
+  const left = [];
+  if (prices > 0) left.push(`${prices} prix`);
+  if (quantities > 0)
+    left.push(quantities === 1 ? "1 quantité" : `${quantities} quantités`);
+  return left.length === 0
+    ? "Tous les prix sont remplis"
+    : `${left.join(" et ")} à compléter`;
+}
+
+/** A quantity typed: « 1 250,5 » → « 1250.5 »; null when empty; 0 leaves the line at 0 €. */
+export function quantityInput(text: string): string | null | "invalid" {
+  const t = text.trim().replace(/\s+/g, "").replace(",", ".");
+  if (t === "") return null;
+  return /^\d{1,8}(\.\d{1,4})?$/.test(t) ? t : "invalid";
+}
+
+/** Under a quantity the buyer left empty; null when the buyer gave it, or gives none. */
+export function quantityHint(line: PriceLine): string | null {
+  if (line.quantity_from === "lump_sum") return "Case vide : 1 pour un forfait";
+  if (line.quantity_from === "missing") return "Case vide : à saisir";
+  return line.quantity_from === "typed" ? "Saisie par vous" : null;
 }
 
 export function fileLabel(path: string): string {

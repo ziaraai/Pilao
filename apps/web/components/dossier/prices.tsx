@@ -28,12 +28,15 @@ import {
   bySection,
   decimalText,
   fileLabel,
+  hasTotal,
   hoursInput,
   hoursPlaceholder,
   hoursWarning,
   lineHint,
   missingText,
   totalLabel,
+  quantityHint,
+  quantityInput,
   quantityText,
   ratesSummary,
   sourceText,
@@ -353,12 +356,17 @@ function SheetEditor({
                 {totalLabel(current.lines)}
                 <span className="ml-3 text-xs font-normal text-amber-800">
                   {current.missing_count > 0
-                    ? missingText(current.missing_count)
+                    ? missingText(
+                        current.missing_prices,
+                        current.missing_quantities,
+                      )
                     : ""}
                 </span>
               </td>
               <td className="px-2 py-2 text-right">
-                {formatCents(current.total_cents)}
+                {hasTotal(current.lines) || current.total_cents > 0
+                  ? formatCents(current.total_cents)
+                  : "—"}
               </td>
             </tr>
             {current.lines.some((l) => l.option) && (
@@ -389,7 +397,7 @@ function SheetEditor({
         </Button>
         {readAgain}
         <span className="text-xs text-slate-600">
-          {missingText(current.missing_count)}.{" "}
+          {missingText(current.missing_prices, current.missing_quantities)}.{" "}
           {current.mode === "document"
             ? "Les prix manquants restent en cases jaunes dans le DPGF ; les montants et les totaux s'y calculent seuls."
             : "Les prix manquants restent tels que l'acheteur les a laissés."}
@@ -440,6 +448,13 @@ function DossierRate({
   );
 }
 
+/** What a line keeps. ``quantity`` is sent only when it is typed. */
+type Entry = {
+  hours: string | null;
+  price_cents: number | null;
+  quantity?: string | null;
+};
+
 function SectionRows({
   section,
   lines,
@@ -455,10 +470,7 @@ function SectionRows({
   rates: Rates;
   rateCents: number | null;
   rate: number | null;
-  onEntry: (
-    id: string,
-    entry: { hours: string | null; price_cents: number | null },
-  ) => void;
+  onEntry: (id: string, entry: Entry) => void;
 }) {
   return (
     <>
@@ -487,7 +499,7 @@ function SectionRows({
         ) : (
           <LineRow
             // a line changed from elsewhere (its twin in another file) shows its new figures
-            key={`${line.id}:${line.hours}:${line.source === "price" ? line.price_cents : ""}`}
+            key={`${line.id}:${line.hours}:${line.source === "price" ? line.price_cents : ""}:${line.quantity}`}
             line={line}
             rates={rates}
             rateCents={rateCents}
@@ -511,17 +523,30 @@ function LineRow({
   rates: Rates;
   rateCents: number | null;
   rate: number | null;
-  onEntry: (
-    id: string,
-    entry: { hours: string | null; price_cents: number | null },
-  ) => void;
+  onEntry: (id: string, entry: Entry) => void;
 }) {
   const [hours, setHours] = useState(decimalText(line.hours));
   const [price, setPrice] = useState(
     line.source === "price" ? centsToInput(line.price_cents) : "",
   );
+  const emptyQuantity = quantityHint(line);
+  const [quantity, setQuantity] = useState(decimalText(line.quantity));
   const [bad, setBad] = useState<string | null>(null);
   const hint = lineHint(line, rates, rateCents) ?? hoursWarning(line);
+
+  function saveQuantity() {
+    const parsed = quantityInput(quantity);
+    if (parsed === "invalid") return setBad("Quantité invalide (ex. : 12,5).");
+    setBad(null);
+    if (parsed === line.quantity) return;
+    if (parsed === null && line.quantity_from === "lump_sum")
+      return setQuantity(decimalText(line.quantity)); // emptied: back to its 1
+    onEntry(line.id, {
+      hours: line.hours,
+      price_cents: line.source === "price" ? line.price_cents : null,
+      quantity: parsed,
+    });
+  }
 
   function saveHours() {
     const parsed = hoursInput(hours);
@@ -566,7 +591,26 @@ function LineRow({
         )}
       </td>
       <td className="whitespace-nowrap px-2 py-2 text-right align-top text-slate-700">
-        {quantityText(line.quantity, line.unit)}
+        {emptyQuantity === null ? (
+          quantityText(line.quantity, line.unit)
+        ) : (
+          <>
+            <Input
+              aria-label={`Quantité : ${line.label}`}
+              inputMode="decimal"
+              className="ml-auto w-20 text-right"
+              placeholder={line.unit}
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              onBlur={saveQuantity}
+            />
+            <span
+              className={`block text-xs ${line.quantity_from === "missing" ? "text-amber-800" : "text-slate-500"}`}
+            >
+              {emptyQuantity}
+            </span>
+          </>
+        )}
       </td>
       <td className="px-2 py-2 text-right align-top">
         {line.hourly ? (

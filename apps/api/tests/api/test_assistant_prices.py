@@ -17,7 +17,14 @@ from tests.api.test_assistant_tools import ALL, offered, talk, use
 from tests.api.test_bids import deposit, new_bid
 from tests.api.test_exports import FakeConverter
 from tests.api.test_price_right import colleague_of
-from tests.api.test_pricing import bid_with_prices, credits_left, prices, read
+from tests.api.test_pricing import (
+    bid_with_prices,
+    credits_left,
+    dpgf_line,
+    lump_sum_bid,
+    prices,
+    read,
+)
 from tests.api.test_surfaces import (
     CADENCES,
     SurfaceModel,
@@ -321,3 +328,46 @@ def test_an_account_without_the_prices(
     order = {"what": "écoles", "lines": [{"line": "gymnase B", "hours": 3}]}
     assert not use(office, "price_tender", **order)["ok"]
     assert sheet(c, bid)["lines"][1]["hours"] is None
+
+
+def test_an_empty_quantity_is_asked_then_typed(
+    c: TestClient, queue: FakeQueue, db: Session, model: SurfaceModel
+) -> None:
+    """ADR-107: the buyer left the m² empty; the price alone makes no total."""
+    bid = lump_sum_bid(c, queue, ("Vitres", "m²", None))
+    model.lines = [dpgf_line(2, "Vitres", "m²")]
+    read(c, queue, bid)
+    conversation = talk(c)
+    says(db, conversation, "mets 3 euros le m² pour les vitres")
+    line = {"line": "vitres", "price_euros": 3}
+    out = use(c, "price_tender", conversation, what="écoles", lines=[line])
+    assert out["ok"] and "1 ligne sans quantité : Vitres" in out["facts"]["fait"], out
+    assert out["facts"]["a_demander"] == "Vitres : quelle quantité, en m² ?"
+    says(db, conversation, "il y a 120 m²")
+    out = use(
+        c, "price_tender", conversation, what="écoles", lines=[{"line": "vitres", "quantity": 120}]
+    )
+    assert out["ok"] and out["facts"]["total_ht"] == "360,00 €", out
+    now = sheet(c, bid)
+    assert now["lines"][0]["price_cents"] == 300 and now["missing_count"] == 0
+    # a quantity nobody said is asked, never written
+    refused = use(
+        c, "price_tender", conversation, what="écoles", lines=[{"line": "vitres", "quantity": 77}]
+    )
+    assert not refused["ok"] and sheet(c, bid)["total_cents"] == 36_000
+
+
+def test_the_buyers_quantity_is_not_the_companys_to_change(
+    c: TestClient, queue: FakeQueue, db: Session
+) -> None:
+    ready(c, queue)
+    conversation = talk(c)
+    says(db, conversation, "mets 12 jours au gymnase B")
+    out = use(
+        c,
+        "price_tender",
+        conversation,
+        what="écoles",
+        lines=[{"line": "gymnase B", "quantity": 12}],
+    )
+    assert not out["ok"] and "donnée par l'acheteur" in str(out["facts"]), out

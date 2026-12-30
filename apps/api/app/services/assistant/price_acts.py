@@ -162,6 +162,26 @@ _LABELS: tuple[Callable[[_Row], str], ...] = (
 
 
 def _entry(ask: Asker, change: HoursLine, row: _Row, rows: list[_Row]) -> EntryIn:
+    if change.quantity is None or change.clear:
+        return _priced(ask, change, row, rows)
+    if ask.told(change.quantity) is None:
+        raise _Stop(_how_many(row, rows))
+    known = row.line
+    if change.hours is None and change.price_euros is None and not change.proposed:
+        typed = known.price_cents if known.source == "price" else None
+        entry = EntryIn(hours=known.hours, price_cents=typed)  # only the quantity is said
+    else:
+        entry = _priced(ask, change, row, rows)
+    return EntryIn(
+        **entry.model_dump(exclude={"quantity"}), quantity=format(change.quantity.normalize(), "f")
+    )
+
+
+def _how_many(row: _Row, rows: list[_Row]) -> str:
+    return f"{_name(row, rows)} : quelle quantité, en {_unit(row.line)} ?"
+
+
+def _priced(ask: Asker, change: HoursLine, row: _Row, rows: list[_Row]) -> EntryIn:
     name, unit = f"« {_name(row, rows)} »", _unit(row.line)
     if change.clear:
         return EntryIn()
@@ -416,7 +436,8 @@ def _raise(
         typed_price = row.line.price_cents if row.line.source == "price" else None
         price = new.price_cents if new is not None else typed_price
         if price is not None:
-            typed[key] = EntryIn(price_cents=dl.raised(price, args.raise_percent))
+            raised_to = {"price_cents": dl.raised(price, args.raise_percent)}
+            typed[key] = (new or EntryIn()).model_copy(update=raised_to)
             prices += 1
     raised: dict[uuid.UUID, int | None] = {}
     for sheet in (f.sheet for f in _ready(out) if f.sheet):
@@ -508,11 +529,18 @@ def _amounts(out: PricesOut, work: _Work) -> dict[str, Any]:
     if empty:
         s = "s" if len(empty) > 1 else ""
         work.told.append(f"Il reste {len(empty)} ligne{s} sans prix : {_names(empty, rows)}")
+    uncounted = [r for r in rows if r.line.quantity_from == "missing"]
+    if uncounted:
+        s = "s" if len(uncounted) > 1 else ""
+        names = _names(uncounted, rows)
+        work.told.append(f"Il reste {len(uncounted)} ligne{s} sans quantité : {names}")
+        work.more["a_demander"] = _how_many(uncounted[0], rows)
     if any(r.line.hours for r in empty) and _shared_rate(out) is None:
         work.more["a_demander"] = RATE
     return said(
         total_ht=euros(max(totals.values(), default=0)) if amounts or totals else None,
         restent_sans_prix=len(empty) or None,
+        restent_sans_quantite=len(uncounted) or None,
     )
 
 

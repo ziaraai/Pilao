@@ -323,10 +323,16 @@ class HoursLine(Arguments):
         le=Decimal(10**8),
         description="Le prix HT de cette unité, s'il est dit.",
     )
+    quantity: Decimal | None = Field(
+        default=None,
+        ge=0,
+        le=Decimal(10**8),
+        description="La quantité, seulement si l'acheteur l'a laissée vide.",
+    )
     proposed: Yes = Field(default=False, description="true : prendre les heures proposées.")
     clear: Yes = Field(default=False, description="true : vider la ligne.")
 
-    @field_validator("hours", "price_euros", mode="before")
+    @field_validator("hours", "price_euros", "quantity", mode="before")
     @classmethod
     def _comma(cls, value: object) -> object:
         return _number(value)

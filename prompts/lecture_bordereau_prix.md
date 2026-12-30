@@ -1,6 +1,6 @@
 ---
 id: lecture_bordereau_prix
-version: 0.4.0
+version: 0.5.0
 task: price_read
 output: JSON (lines[], notes[])
 ---
@@ -14,7 +14,7 @@ Le tableur t'est donné cellule par cellule : `B5: 0`, `A5: « Gymnase X »`, `J
 Règles :
 1. Une ligne à chiffrer = une désignation (prestation, ouvrage, site…) et **la case où l'entreprise écrit son prix unitaire ou forfaitaire**. Cette case n'est **jamais une formule** : elle est vide, à 0 ou contient un tiret. Les formules qui la reprennent (`=B5`, `=D7*E7`) t'aident à la trouver.
 2. Si le même prix figure dans deux tableaux (un BPU à gauche, un DQE à droite qui le reprend par `=B5`), donne **la case d'origine** (celle que les formules reprennent), une seule fois. C'est vrai aussi quand, sur une ligne, le tableau qui reprend les prix contient une valeur fixe au lieu de la formule : ne la liste pas à part, c'est la même ligne (le serveur la remplira aussi). La quantité peut se trouver dans l'autre tableau, sur la même ligne : donne-la dans `quantity_cell`.
-3. `quantity_cell` : la case de la quantité de la ligne (nombre de jours, d'heures, m², 1 pour un forfait) si elle existe, sinon `null`.
+3. `quantity_cell` : la case de la quantité de la ligne (nombre de jours, d'heures, m², 1 pour un forfait) si le tableau a une colonne pour elle, sinon `null`. Donne-la **même si l'acheteur l'a laissée vide** : le serveur le verra et demandera la quantité.
 4. `hours_cell` et `rate_cell` : seulement si le tableau a des colonnes « nombre d'heures » et « coût / taux horaire » à côté du prix, sur la même ligne ; sinon `null`.
 5. `hourly` : `true` quand le prix demandé est un **prix à l'heure** (taux horaire, heure d'intervention complémentaire). Alors `surcharge` vaut `night` (nuit), `sunday` (dimanche), `holiday` (jour férié) ou `none` (jour ouvré, heure normale).
 6. `label_cell` : la case qui contient la désignation de la ligne (le serveur y lit le texte : ne le recopie pas). `section` : le titre court du tableau ou de la rubrique (« prestation quotidienne », « BATIMENT B »…). `unit` : l'unité de la quantité (jour, heure, m², ml, forfait, u…), courte.

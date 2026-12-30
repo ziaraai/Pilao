@@ -268,7 +268,10 @@ def take_all_hours(db: Session, user: User, bid: Bid) -> None:
         found = estimates.sheet_estimates(sheet, zones, cadences)
         taken = estimates.empty_lines(sheet, found)
         if taken:
-            hours = {line_id: {"hours": value} for line_id, value in taken.items()}
+            hours = {
+                line_id: (sheet.entries.get(line_id) or {}) | {"hours": value}
+                for line_id, value in taken.items()
+            }
             sheet.entries = {**sheet.entries, **hours}
             filled += len(taken)
     if not filled:

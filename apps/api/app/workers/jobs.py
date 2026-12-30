@@ -176,6 +176,16 @@ def open_dces_job() -> None:
         logging.getLogger("pilao.dce_library").info("%d DCE opened", opened)
 
 
+def complete_price_readings_job() -> None:
+    """The price files read before ADR-107, a few at a time, until none is left."""
+    from app.services.pricing import complete_old_readings
+
+    with get_sessionmaker()() as db:
+        done = complete_old_readings(db, get_storage())
+    if done:
+        logging.getLogger("pilao.pricing").info("%d price files completed", done)
+
+
 def purge_dce_library_job() -> None:
     from app.services.dce_collect import purge
 

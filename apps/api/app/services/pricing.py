@@ -49,12 +49,16 @@ from app.domain.pricing import (
     PriceReadOut,
     Rates,
     ServiceRef,
+    asked_in_document,
     broken_links,
+    complete_reading,
     compute,
     default_excluded,
+    effective,
     fill_writes,
     hours_summary,
     parse_hours,
+    parse_quantity,
     validate_document_lines,
     validate_lines,
     validate_matches,
@@ -115,6 +119,7 @@ NOT_FILLABLE = (
     "ou une version PDF où le texte se sélectionne."
 )
 NOT_READY = "Lisez d'abord le fichier de prix."
+QUANTITY_GIVEN = "La quantité de cette ligne est donnée par l'acheteur : elle ne se change pas."
 
 
 def _ext(path: str) -> str:
@@ -230,11 +235,13 @@ def _lines(sheet: PriceSheet) -> list[PriceLine]:
 def priced_sheet(
     db: Session, sheet: PriceSheet, rates: Rates | None = None
 ) -> tuple[list[PriceLine], Priced]:
-    """``rates``: the company's, when they are already read (a list)."""
+    """The lines, each with the quantity it is counted with, and their prices.
+    ``rates``: the company's, when they are already read (a list)."""
     lines = _lines(sheet)
     rates = rates or rates_of(db, sheet.org_id)
     excluded = set(sheet.excluded_sections or [])
-    return lines, compute(lines, sheet.entries, rates, sheet.rate_cents, excluded)
+    priced = compute(lines, sheet.entries, rates, sheet.rate_cents, excluded)
+    return effective(lines, priced), priced
 
 
 def sheet_out(db: Session, sheet: PriceSheet) -> PriceSheetOut:
@@ -264,6 +271,7 @@ def sheet_out(db: Session, sheet: PriceSheet) -> PriceSheetOut:
                 label=ln.label,
                 unit=ln.unit,
                 quantity=None if ln.quantity is None else format(ln.quantity.normalize(), "f"),
+                quantity_from=by_id[ln.id].quantity_from,
                 hourly=ln.hourly,
                 surcharge=ln.surcharge,
                 option=ln.option,
@@ -281,6 +289,8 @@ def sheet_out(db: Session, sheet: PriceSheet) -> PriceSheetOut:
         excluded_sections=list(sheet.excluded_sections or []),
         options_total_cents=priced.options_cents,
         missing_count=priced.missing_count,
+        missing_prices=priced.missing_prices,
+        missing_quantities=priced.missing_quantities,
     )
 
 
@@ -292,7 +302,7 @@ def shown_price_files(db: Session, bid: Bid) -> list[DceFile]:
 
 
 def prices_ready(db: Session, bid: Bid, files: list[DceFile]) -> bool:
-    """Every price file read, and no line left without a price (the guided dossier's step)."""
+    """Every price file read, and no line left to complete (the guided dossier's step)."""
     if not files:
         return False
     sheets = {
@@ -600,8 +610,9 @@ def run_read_prices(db: Session, sheet_id: uuid.UUID, storage: ObjectStorage) ->
             for other_id, ref in line_refs(_lines(other)).items():
                 target = by_ref.get(ref)
                 entry = other.entries.get(other_id)
-                if target and entry and target not in entries:
-                    entries[target] = dict(entry)
+                shared = _without_quantity(entry or {})
+                if target and shared and target not in entries:
+                    entries[target] = shared
                     copied += 1
             if copied:
                 warnings.append(
@@ -653,6 +664,33 @@ def run_read_prices(db: Session, sheet_id: uuid.UUID, storage: ObjectStorage) ->
         _fail(db, sheet, FAILED)
 
 
+def complete_old_readings(db: Session, storage: ObjectStorage, limit: int = 20) -> int:
+    """The files read before ADR-107 get the cells of their empty quantities, from the file
+    itself: no AI, no credit, nothing the company typed is touched. Each one once."""
+    asked = ~PriceSheet.lines[0].has_key("quantity_asked")
+    waiting = db.scalars(
+        select(PriceSheet.id).where(PriceSheet.status == "ready", asked).limit(limit)
+    ).all()
+    for sheet_id in waiting:
+        sheet = db.get_one(PriceSheet, sheet_id, with_for_update=True)
+        lines = _lines(sheet)
+        try:
+            if sheet.mode == "document":
+                lines = asked_in_document(lines)
+            else:
+                dce_file = db.get_one(DceFile, sheet.dce_file_id)
+                lines = complete_reading(
+                    lines, read_workbook(_source_bytes(db, sheet, dce_file, storage)[0])
+                )
+        except Exception:  # one lost file never stops the others: it stays as it was read
+            logger.exception("price file %s not completed", sheet_id)
+            db.rollback()
+            sheet = db.get_one(PriceSheet, sheet_id, with_for_update=True)
+        sheet.lines = [ln.to_dict() for ln in lines]
+        db.commit()
+    return len(waiting)
+
+
 # ---------- what the company types ----------------------------------------------------------
 
 
@@ -663,15 +701,21 @@ def get_sheet(db: Session, sheet_id: uuid.UUID) -> PriceSheet:
     return sheet
 
 
+def _without_quantity(entry: dict[str, Any]) -> dict[str, Any]:
+    """What the twin files share: a quantity typed stays with the file that lacks it."""
+    return {key: value for key, value in entry.items() if key != "quantity"}
+
+
 def update_sheet(db: Session, user: User, sheet: PriceSheet, data: SheetUpdateIn) -> PriceSheetOut:
     locked = db.get_one(PriceSheet, sheet.id, with_for_update=True, populate_existing=True)
     if locked.status != "ready":
         raise ApiError(409, "not_ready", NOT_READY)
-    known = {d["id"] for d in locked.lines}
+    known = {d["id"]: d for d in locked.lines}
     entries: dict[str, dict[str, Any]] = dict(locked.entries)
     for line_id, entry in data.entries.items():
         if line_id not in known:
             raise ApiError(422, "unknown_line", "Cette ligne n'existe plus : rechargez la page.")
+        before = entries.get(line_id) or {}
         value: dict[str, Any] = {}
         if entry.hours is not None and entry.hours.strip():
             if parse_hours(entry.hours) is None:
@@ -679,21 +723,34 @@ def update_sheet(db: Session, user: User, sheet: PriceSheet, data: SheetUpdateIn
             value["hours"] = entry.hours.strip().replace(",", ".")
         if entry.price_cents is not None:
             value["price_cents"] = entry.price_cents
+        if "quantity" not in entry.model_fields_set:
+            if "quantity" in before:
+                value["quantity"] = before["quantity"]
+        else:
+            if entry.quantity is not None and entry.quantity.strip():
+                if not known[line_id].get("quantity_asked"):
+                    raise ApiError(422, "quantity_given", QUANTITY_GIVEN)
+                quantity = parse_quantity(entry.quantity)
+                if quantity is None:
+                    raise ApiError(422, "bad_quantity", "Quantité invalide.")
+                value["quantity"] = format(quantity.normalize(), "f")
+            if "service_id" in before and before.get("price_cents") == entry.price_cents:
+                value["service_id"] = before["service_id"]  # only the quantity changed
         if value:
             entries[line_id] = value
         else:
             entries.pop(line_id, None)
     locked.entries = entries
     refs = line_refs(_lines(locked))
-    changed = {refs[i]: entries.get(i) for i in data.entries}
+    changed = {refs[i]: _without_quantity(entries.get(i) or {}) for i in data.entries}
     for other in _siblings(db, locked, lock=True):
         synced = dict(other.entries)
         for other_id, ref in line_refs(_lines(other)).items():
             if ref in changed:
-                if changed[ref]:
-                    synced[other_id] = dict(changed[ref])  # type: ignore[arg-type]
-                else:
-                    synced.pop(other_id, None)
+                own = (synced.pop(other_id, None) or {}).get("quantity")
+                entry_there = changed[ref] | ({} if own is None else {"quantity": own})
+                if entry_there:
+                    synced[other_id] = entry_there
         other.entries = synced
     if data.set_rate:
         locked.rate_cents = data.rate_cents

@@ -28,6 +28,7 @@ from rq import cron
 
 from app.workers.jobs import (
     collect_dces_job,
+    complete_price_readings_job,
     daily_alerts_job,
     import_tenders_job,
     open_dces_job,
@@ -91,4 +92,7 @@ cron.register(
 cron.register(
     share_dces_job, queue_name=BACKGROUND_QUEUE, cron="12,42 * * * *", job_timeout=300
 )  # ADR-064
+cron.register(  # ADR-107
+    complete_price_readings_job, queue_name=BACKGROUND_QUEUE, cron="*/5 * * * *", job_timeout=280
+)
 cron.register(open_dces_job, queue_name=LIBRARY_QUEUE, cron="*/5 * * * *", job_timeout=1700)
