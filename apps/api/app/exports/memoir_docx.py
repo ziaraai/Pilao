@@ -271,6 +271,7 @@ def _cover_moderne(b: DocBuilder, data: MemoirExportData) -> None:
     top, bottom = page.rows[0].cells, page.rows[1].cells
     p = _cell_text(top[0], "MÉMOIRE TECHNIQUE", size=19, bold=True, color=WHITE)
     p.paragraph_format.space_before, p.alignment = Pt(26), LEFT
+    p.paragraph_format.left_indent = Cm(0.45)
 
     def add(cell: _Cell, text: str, size: float, color: RGBColor, **how: Any) -> None:
         q = cell.paragraphs[0] if not cell.paragraphs[0].runs else cell.add_paragraph()
@@ -292,10 +293,10 @@ def _cover_moderne(b: DocBuilder, data: MemoirExportData) -> None:
         add(right, label, 9.5, GREY, before=9, left=0.9)
         add(right, value, 12, INK, bold=True, left=0.9)
     bottom[0].vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.BOTTOM
-    add(bottom[0], data.company, 13, WHITE, bold=True, after=5)
+    add(bottom[0], data.company, 13, WHITE, bold=True, after=5, left=0.45)
     lines = _company(data)
     for n, line in enumerate(lines):
-        add(bottom[0], line, 9, WHITE, after=20 if n == len(lines) - 1 else 3)
+        add(bottom[0], line, 9, WHITE, after=20 if n == len(lines) - 1 else 3, left=0.45)
     b.page_break()
 
 

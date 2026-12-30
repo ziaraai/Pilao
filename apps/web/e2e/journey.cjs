@@ -1281,6 +1281,10 @@ function fakeMicrophone() {
     state: "detached",
     timeout: 60000,
   }); // corrected: it leaves the list
+  const corrected = await openRow("Moyens"); // and waits in its chapter, to keep or undo
+  await corrected.getByText("Notre organisation pour la mairie").waitFor();
+  await corrected.getByRole("button", { name: "Garder", exact: true }).click();
+  await corrected.getByText("Changé par Pilao").waitFor({ state: "detached" });
   await openRow("Ce que Pilao a remarqué dans le DCE");
   const noticed = memoirPanel.locator("#bloc-preparation");
   await noticed
