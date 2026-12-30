@@ -98,6 +98,20 @@ def test_no_opinion_before_the_lot_is_said(c: TestClient, queue: FakeQueue) -> N
     ]
 
 
+def test_several_lots_with_long_titles_are_kept(
+    c: TestClient, queue: FakeQueue, model: FakeModel
+) -> None:
+    named = [f"Lot {n} : " + "Nettoyage des locaux du groupe scolaire " * 4 for n in range(1, 7)]
+    model.extra["key_info"]["lots"] = [
+        {"number": str(n), "title": label.split(" : ")[1], "source": P1}
+        for n, label in enumerate(named, 1)
+    ]
+    bid = analyzed_bid(c, queue)
+    labels = [x["label"] for x in analysis(c, bid)["lots"]["choices"]]
+    seen = answer(c, bid, " ; ".join(labels[:5]))
+    assert [x["label"] for x in seen["lots"]["choices"] if x["chosen"]] == labels[:5]
+
+
 def test_the_opinion_is_on_the_lot_chosen(
     c: TestClient, queue: FakeQueue, storage: MemoryStorage, db: Session
 ) -> None:

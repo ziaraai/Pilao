@@ -12,6 +12,8 @@ BidKind = Literal["tender", "consultation"]
 DceKind = Literal["rc", "ccap", "cctp", "ae", "bpu", "dpgf", "dqe", "annex", "other"]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]
+# one lot, or several titles written as in the DCE (ADR-107)
+Lots = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
 
 
 class BidIn(BaseModel):
@@ -21,7 +23,7 @@ class BidIn(BaseModel):
     buyer_name: Text | None = None
     reference: Text | None = None
     deadline_at: datetime | None = None
-    lot_label: Text | None = None
+    lot_label: Lots | None = None
     contact_name: Text | None = None
     contact_email: EmailStr | None = None
     contact_phone: Text | None = None
@@ -42,7 +44,7 @@ class BidPatch(BaseModel):
     buyer_name: Text | None = None
     reference: Text | None = None
     deadline_at: datetime | None = None
-    lot_label: Text | None = None
+    lot_label: Lots | None = None
     contact_name: Text | None = None
     contact_email: EmailStr | None = None
     contact_phone: Text | None = None

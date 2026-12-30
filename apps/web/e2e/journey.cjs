@@ -262,7 +262,10 @@ function fakeMicrophone() {
   await page.getByText("Accord à demander").waitFor();
   await page.getByRole("button", { name: "Modifier Ana Silva" }).click();
   await page.getByLabel("Cette personne accepte", { exact: false }).check();
-  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page
+    .getByRole("list", { name: "Encadrement" })
+    .getByRole("button", { name: "Enregistrer", exact: true })
+    .click();
   await page.getByText("Accord à demander").waitFor({ state: "detached" });
   await page
     .getByText("Responsable de chantier · 12 ans d'expérience")
@@ -799,6 +802,11 @@ function fakeMicrophone() {
     const head = chapterRow(name).locator("h3 > button");
     if ((await head.getAttribute("aria-expanded")) !== "true")
       await head.click();
+    // one at a time: the row left closes a moment later (it follows the address)
+    await memoirPanel
+      .locator('article > h3 > button[aria-expanded="true"]')
+      .nth(1)
+      .waitFor({ state: "detached" });
     return chapterRow(name);
   };
   await memoirPanel

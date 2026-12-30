@@ -77,7 +77,7 @@ function HeadcountForm({
       <div className="space-y-4">
         <form
           onSubmit={onSubmit}
-          className="flex flex-wrap items-end gap-3"
+          className="flex flex-wrap items-start gap-x-3 gap-y-2"
           noValidate
         >
           <Field
@@ -100,7 +100,13 @@ function HeadcountForm({
               }}
             />
           </Field>
-          <Button type="submit" busy={save.busy} disabled={total === undefined}>
+          {/* on the line of the box, not of the hint under it */}
+          <Button
+            type="submit"
+            className="@md/page:mt-6"
+            busy={save.busy}
+            disabled={total === undefined}
+          >
             Enregistrer
           </Button>
         </form>
