@@ -32,6 +32,7 @@ from app.db.models import (
     User,
 )
 from app.domain import framework_amounts
+from app.domain.market_calendar import Dated, calendar, with_calendar
 from app.domain.memoir_checks import check_chapter, flag_dicts, force_title, marker_key
 from app.schemas.drafting import ChapterOut, MatrixOut
 from app.services import bid_answers, company_word, credits
@@ -104,20 +105,31 @@ def _site_facts(db: Session, memoir: Memoir, own_refs: list[str]) -> str:
     """The site's surfaces, hours and frequencies, for every chapter (never contradicted).
 
     Without them, a chapter on staff asked for the opening hours that the CCTP gives in a
-    requirement attached to another chapter (real-model test, phase 0).
+    requirement attached to another chapter (real-model test, phase 0). The lengths and the
+    dates of the works come first, wherever the analysis cites them.
     """
+    data = db.get_one(DceAnalysis, memoir.dce_analysis_id).data or {}
+    dated = [d for d in calendar(data) if d.ref is None or d.ref not in own_refs]
+    known = [*own_refs, *(d.ref for d in dated if d.ref)]
     rows = db.execute(
         select(Requirement, DceFile.path)
         .outerjoin(DceFile, DceFile.id == Requirement.source_file_id)
         .where(
             Requirement.dce_analysis_id == memoir.dce_analysis_id,
             Requirement.category.in_(SITE_CATEGORIES),
-            Requirement.ref.not_in(own_refs or [""]),
+            Requirement.ref.not_in(known or [""]),
         )
         .order_by(Requirement.position)
         .limit(MAX_SITE_FACTS)
     ).all()
-    return "\n".join(f"- {_cited(r, path)}" for r, path in rows) or "(aucune donnée de site)"
+    lines = [f"- Calendrier : {_told_when(d)}" for d in dated]
+    lines += [f"- {_cited(r, path)}" for r, path in rows]
+    return "\n".join(lines) or "(aucune donnée de site)"
+
+
+def _told_when(d: Dated) -> str:
+    page = f" p. {d.page}" if d.page else ""
+    return f"{tag_safe(d.text)} (source : {tag_safe(d.file or 'DCE')}{page})"
 
 
 def _listed(requirements: Sequence[tuple[Requirement, str | None]]) -> str:
@@ -368,7 +380,7 @@ def run_draft_section(
         return
 
     out = result.data
-    markdown = force_title(out.markdown, section.title)
+    markdown = force_title(with_calendar(out.markdown, calendar(data)), section.title)
     # What the model was given, as facts: an id in the tags is not a fact (a uuid can start
     # with "37"), the user's instruction is (« précisez nos 12 agents »).
     context = "\n".join(

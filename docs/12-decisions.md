@@ -1430,3 +1430,16 @@ Format : numéro, date, décision, raison, statut. Ajouter une entrée pour chaq
 - **Alternatives écartées** : deviner le lot d'après le métier (une entreprise peut répondre à deux lots, ou à un lot voisin) ; relancer l'analyse toute seule après le choix (elle coûte un crédit) ; reprendre la tranche d'effectif du registre comme un nombre ; résumer les longues pièces avant de les lire (un appel de plus, et des pages perdues).
 - **Limites** : un gros DCE coûte plus d'IA qu'avant, au même prix pour l'entreprise. Un point qui ne cite aucun lot compte pour tous. Une pièce qui dépasse les huit appels n'est pas lue en entier.
 - **Statut** : fait.
+
+## ADR-109 — Ce que le DCE dit se dit, avec sa page : la clause du marché, les durées du planning, plus de doute inutile
+
+- **Date** : 2026-12-30
+- **Contexte** : le même dossier de travaux relu après l'ADR-107. L'assistant donnait la pénalité du CCAG, que le CCAP rappelle avant de l'écarter plus bas dans la page ; le mémoire demandait à l'entreprise des durées « d'après le planning », alors que l'analyse les citait ; des mots écrits dans le DCE étaient signalés comme inconnus, plusieurs dans chaque chapitre. (L'ADR-108, le mémoire préparé puis relu, est écrite et pas encore en ligne.)
+- **Décision** :
+  - **La recherche dans les pièces rend la clause du marché** (`app/domain/page_search.py`) : deux passages d'une même page quand il le faut, celui qui déroge en premier et marqué comme tel, la phrase jusqu'à son point. Avec les extraits vient d'abord ce que dit l'analyse sur ces mots : elle a lu toutes les pièces ensemble.
+  - **Les durées vont à tous les chapitres** (`app/domain/market_calendar.py`) : durée du marché, phases, délais et dates, dans quelque rubrique que l'analyse les ait mis, avec leur page. Si le modèle pose quand même une question « d'après le planning », Pilao écrit à sa place ce que dit le planning. Une date que le DCE ne fixe pas n'est pas demandée à l'entreprise.
+  - **Un mot du DCE n'est jamais un doute** (`app/domain/tender_words.py`), même écrit autrement (« P.U.I. », « SUD-OUEST », « Nombre de chambres : 36 »). Un chiffre n'est connu que pour ce qu'il compte : « 36 mois » ne prouve pas « 36 machines », et l'effectif reste toujours à l'entreprise.
+  - **Un même doute se demande une fois**, dans le premier chapitre qui le contient ; « C'est juste » vaut pour les autres et pour leurs anciennes versions.
+- **Alternatives écartées** : donner la page entière à l'assistant (plus long, et la règle générale y reste la première) ; relire tout le DCE à chaque question ; relancer l'écriture d'un chapitre quand il pose une mauvaise question (un appel payé pour une phrase que Pilao connaît).
+- **Limites** : une clause qui s'écarte du CCAG sans le dire (ni « dérogation », ni « déroge ») n'est pas marquée, mais son passage est rendu avec l'autre. Un mémoire déjà rédigé garde ses doutes jusqu'à la prochaine rédaction de ses chapitres.
+- **Statut** : fait ; à essayer avec les vrais modèles.

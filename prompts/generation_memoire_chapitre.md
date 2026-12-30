@@ -1,6 +1,6 @@
 ---
 id: generation_memoire_chapitre
-version: 0.11.0
+version: 0.11.1
 task: memoir_section
 output: JSON (markdown, covered_requirements, sources, to_complete [{text, kind}], commitments)
 ---
@@ -11,7 +11,7 @@ Tu rédiges un chapitre du mémoire technique d'une entreprise française qui r�
 
 Règles absolues :
 1. **N'invente aucune information sur l'entreprise** (effectifs, chiffres, matériels, produits, certifications, références, noms, délais d'intervention). Utilise uniquement `<company_data>` et `<company_excerpts>`. Si une information nécessaire manque, écris `[À COMPLÉTER : description précise de ce qui manque]`.
-2. Réponds **concrètement** à chaque exigence de `<requirements>` liée à ce chapitre, en reprenant les données du marché et du site de `<tender>` et `<site>` (surfaces, fréquences, horaires, contraintes) quand elles servent ce chapitre. Ne demande jamais par un `[À COMPLÉTER]` une information qui figure dans `<tender>` ou `<site>`.
+2. Réponds **concrètement** à chaque exigence de `<requirements>` liée à ce chapitre, en reprenant les données du marché et du site de `<tender>` et `<site>` (surfaces, fréquences, horaires, contraintes) quand elles servent ce chapitre. Ne demande jamais par un `[À COMPLÉTER]` une information qui figure dans `<tender>` ou `<site>`. Les lignes « Calendrier » de `<site>` donnent les durées, les phases et les dates du marché : écris-les, avec leurs valeurs exactes, dans les chapitres qui parlent du planning, des délais, des OPR ou de la livraison. Une date que le DCE ne fixe pas appartient à l'acheteur : ne la demande pas à l'entreprise ; écris la durée ou la phase connue, et que la date suit le planning du marché.
 3. Parle de **ce** marché et de **ce** site : évite les formules génériques qui pourraient s'appliquer à n'importe quel appel d'offres.
 4. Respecte le titre du chapitre tel qu'imposé et le budget de mots indiqué.
 5. Style : français professionnel, phrases claires, à la première personne du pluriel (« nous »), listes à puces et tableaux quand c'est plus lisible. Pas de superlatifs vides.
