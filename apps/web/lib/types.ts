@@ -712,6 +712,9 @@ export type Memoir = {
   drafted_words: number;
   estimated_pages: number | null;
   page_warning: string | null;
+  layout: MemoirLayout;
+  /** The memoir read by someone who did not write it (ADR-108). */
+  review_status: MemoirReview["status"];
   created_at: string;
   references: {
     id: string;
@@ -722,6 +725,67 @@ export type Memoir = {
     score: number | null;
     reasons: string[];
     selected: boolean;
+  }[];
+};
+/** How the Word and the PDF look (ADR-108). */
+export type MemoirLayout = {
+  template: "bandeau" | "moderne" | "sobre" | "compact";
+  cover: boolean;
+  contents: boolean;
+  /** The table « Correspondance avec les exigences du CCTP ». */
+  requirements: boolean;
+  /** Chosen by the company; else proposed by Pilao. */
+  chosen: boolean;
+};
+export type ReviewScore = {
+  criterion: string;
+  /** Out of 10; null when the reader could quote nothing. */
+  score: number | null;
+  quote: string | null;
+  section_id: string | null;
+  why: string;
+  improve: string;
+};
+export type ReviewFinding = {
+  kind: "contradiction" | "unsupported" | "repeated" | "generic";
+  quotes: {
+    section_id: string;
+    section_title: string;
+    text: string;
+    /** The passage that holds these words, and its place: a correction is asked on it. */
+    passage: string;
+    place: number;
+  }[];
+  text: string;
+  fix: string;
+};
+export type MemoirReview = {
+  status: "none" | "pending" | "ready" | "error" | "stale";
+  error: string | null;
+  scores: ReviewScore[];
+  findings: ReviewFinding[];
+};
+/** What Pilao settled before writing (ADR-108). */
+export type MemoirPreparation = {
+  guiding_line: string | null;
+  crossings: {
+    subject: string;
+    kind: string;
+    facts: {
+      text: string;
+      file: string | null;
+      page: number | null;
+      dce_file_id: string | null;
+    }[];
+    consequence: string;
+    /** say: in the memoir; ask: to the buyer; price: in the price. */
+    action: "say" | "ask" | "price";
+    text: string;
+  }[];
+  commitments: {
+    text: string;
+    check: string;
+    state: "held" | "to_confirm" | "to_complete";
   }[];
 };
 export type ConformityItem = {
@@ -786,6 +850,8 @@ export type GeneratedDocument = {
   size_bytes: number | null;
   to_complete: string[];
   warnings: string[];
+  /** Of the memoir as laid out, when Pilao counted them. */
+  pages?: number | null;
   memoir_id: string | null;
   created_at: string;
   /** The pre-filled documents: what they ask and what they say (ADR-078). */

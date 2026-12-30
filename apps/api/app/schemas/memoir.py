@@ -227,6 +227,7 @@ class DceFactOut(BaseModel):
     text: str
     file: str | None
     page: int | None
+    dce_file_id: uuid.UUID | None  # none: a file that is no longer in the DCE
 
 
 class CrossingOut(BaseModel):

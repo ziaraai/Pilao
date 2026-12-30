@@ -180,6 +180,38 @@ def spoken(path, request):
     return "application/json", json.dumps({"text": asked, "usage": {"cost": 0.0006}}).encode()
 
 
+def prepared(prompt):
+    """Before the chapters (ADR-108): two pieces that do not agree, one thing for the price."""
+    facts = re.findall(r"^\[(F\d+)\] (.+)$", prompt, re.M)
+    about = lambda words: [ref for ref, text in facts if words in text][:1]
+    return {
+        "guiding_line": "Une équipe qui nettoie avant l'arrivée des agents de la mairie.",
+        "key_messages": [], "avoid": [], "chapters": [], "tables": {},
+        "crossings": [
+            {"subject": "Horaires", "kind": "contradiction", "facts": about("avant 8h") + about("trimestre"),
+             "consequence": "La vitrerie ne tient pas dans le créneau du matin.", "action": "ask",
+             "text": "La vitrerie trimestrielle peut-elle être faite après 8 h ?"},
+            {"subject": "Produits", "kind": "absent", "facts": about("écolabellisés"),
+             "consequence": "Ils coûtent plus cher.", "action": "price",
+             "text": "Comptez les produits écolabellisés dans vos prix."}],
+        "commitments": [{"text": "Nous nous engageons à intervenir sous 2 heures.",
+                         "check": "l'heure notée au registre", "chapter": 2}],
+    }
+
+
+def reviewed(prompt):
+    """The reader who did not write the memoir (ADR-108): a score, and a sentence for any site."""
+    general = "Notre organisation pour ce marché :"
+    return {"scores": [{"criterion": 1, "score": 6.5, "quote": general,
+                        "why": "L'organisation est claire, mais rien ne la relie à la mairie.",
+                        "improve": "Dites qui ouvre le bâtiment et à quelle heure."}],
+            "findings": [{"kind": "generic", "quotes": [general],
+                          "text": "Cette phrase irait dans le mémoire de n'importe quel marché.",
+                          "fix": "« Notre organisation pour la mairie » au lieu de "
+                                 "« Notre organisation pour ce marché »"}]
+            if general in prompt else []}
+
+
 def chapter(prompt):
     """A careful writer: answers its requirements, never invents a number (CCTP-3 needs asking)."""
     title = re.search(r"Chapitre à rédiger : \*\*(.+?)\*\*", prompt).group(1)
@@ -470,6 +502,8 @@ class H(BaseHTTPRequestHandler):
                   else CONSULTATION if "<files>" in prompt
                   else profile(prompt) if "<profile_document" in prompt
                   else chapter(prompt) if "Chapitre à rédiger" in prompt
+                  else prepared(prompt) if "<facts>" in prompt
+                  else reviewed(prompt) if "<criteria>" in prompt
                   else matrix(prompt) if "<memoir>" in prompt
                   else fill(prompt) if "<sentence>" in prompt
                   else matches(prompt) if "<services>" in prompt

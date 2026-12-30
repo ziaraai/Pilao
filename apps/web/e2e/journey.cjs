@@ -1253,11 +1253,59 @@ function fakeMicrophone() {
   await passageOf("intervenir sous 2 heures").waitFor();
   step("a passage of the memoir corrected as asked, then put back");
 
+  // 6e quater. The reader who did not write it, and what the DCE does not agree on (ADR-108)
+  const memoirReading = memoirPanel.locator("#bloc-relecture");
+  await openRow("Relecture");
+  await memoirReading
+    .getByRole("button", { name: "Relire de nouveau" })
+    .click();
+  await memoirReading
+    .getByText("Le texte a changé depuis cette note.")
+    .waitFor({ state: "detached", timeout: 60000 });
+  await memoirReading.getByText("6,5 / 10").waitFor({ timeout: 60000 });
+  await memoirReading.getByText("Trop général").first().waitFor();
+  await memoirReading.screenshot({ path: `${S}/memoire-relecture.png` });
+  const general = memoirReading.locator("li li", {
+    hasText: "Notre organisation pour ce marché",
+  });
+  const generalBefore = await general.count();
+  await general
+    .last()
+    .getByRole("button", { name: /^Corriger ce passage/ })
+    .click();
+  await general.nth(generalBefore - 1).waitFor({
+    state: "detached",
+    timeout: 60000,
+  }); // corrected: it leaves the list
+  await openRow("Ce que Pilao a remarqué dans le DCE");
+  const noticed = memoirPanel.locator("#bloc-preparation");
+  await noticed
+    .getByText("La vitrerie trimestrielle peut-elle être faite après 8 h ?")
+    .waitFor();
+  await noticed.screenshot({ path: `${S}/memoire-remarque.png` });
+  await noticed.getByRole("button", { name: /CCTP\.pdf p\. 1/ }).click();
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
+  step(
+    "the memoir scored by criterion, a sentence too general corrected from there; a question for the buyer, with its page",
+  );
+
   // 6f. Export of the complete folder, warnings first (P2-07)
   await page.getByRole("tab", { name: "Envoi" }).click();
   const exportCard = page.locator("section", {
     has: page.getByRole("heading", { name: "Export", exact: true }),
   });
+  // its look first (ADR-108): the compact one, proposed because the pages are limited
+  const look = exportCard.locator("#bloc-mise-en-page");
+  await look
+    .getByText("Compact, proposé car le règlement limite le mémoire à 10 pages")
+    .waitFor();
+  await look.locator("h3 > button").click();
+  await look.getByRole("radio", { name: /^Moderne/ }).check();
+  await look.getByRole("checkbox", { name: "Sommaire" }).uncheck();
+  await look.screenshot({ path: `${S}/memoire-mise-en-page.png` });
+  await look.locator("h3 > button").click();
+  await look.getByText("Moderne, avec page de garde").waitFor();
   await exportCard
     .getByRole("button", { name: "Dossier complet (.zip)" })
     .click();
@@ -1268,6 +1316,7 @@ function fakeMicrophone() {
   await exportCard.getByRole("button", { name: "Exporter quand même" }).click();
   const zipButton = exportCard.getByRole("button", { name: /^Télécharger/ });
   await zipButton.waitFor({ timeout: 120000 });
+  await exportCard.getByText(/^\d pages$/).waitFor(); // counted on the PDF
   await exportCard.screenshot({ path: `${S}/08-export.png` });
   const [zipDownload] = await Promise.all([
     page.waitForEvent("download"),

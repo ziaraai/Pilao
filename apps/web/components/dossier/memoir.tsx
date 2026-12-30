@@ -12,6 +12,7 @@ import {
   ReferencesList,
   referencesLine,
 } from "@/components/dossier/memoir-plan";
+import { NoticedRow, ReviewRow } from "@/components/dossier/review";
 import { SourceViewer } from "@/components/dossier/source";
 import { useQuestion } from "@/components/dialog";
 import type { Notify } from "@/components/notice";
@@ -38,6 +39,7 @@ import type { Analysis, Memoir, MemoirVersion, ToFillTable } from "@/lib/types";
 const working = (m: Memoir) =>
   m.status === "generating" ||
   m.conformity_status === "pending" ||
+  m.review_status === "pending" ||
   m.sections.some((s) => s.comments.some((c) => c.status === "working"));
 
 const plural = (n: number, one: string, many: string) =>
@@ -534,7 +536,13 @@ function Written({
   // the open chapter is in the address: the assistant, a link and « Retour » all speak it
   const asked = useSearchParams().get("chapitre");
   const open = sections.find((s) => s.id === asked) ?? null;
-  const [matrix, setMatrix] = useState(false);
+  const [block, setBlock] = useState<"review" | "noticed" | "matrix" | null>(
+    null,
+  );
+  const toggle = (id: "review" | "noticed" | "matrix") => () => {
+    if (block !== id && open) goTo(null);
+    setBlock(block === id ? null : id);
+  };
   const [plan, setPlan] = useState(false);
   const table = useApi<ToFillTable>(
     generating || readOnly ? null : `/bids/${bidId}/to-fill`,
@@ -554,7 +562,7 @@ function Written({
     else row.scrollIntoView({ block: "start" });
   }, [openId, target]);
   function goTo(id: string | null, point = false) {
-    if (id) setMatrix(false);
+    if (id) setBlock(null);
     setTarget((t) => ({ n: t.n + 1, point })); // again, when it is open already
     window.history.replaceState(
       null,
@@ -653,7 +661,7 @@ function Written({
                     icon: "check",
                     onSelect: () => {
                       goTo(null);
-                      setMatrix(true);
+                      setBlock("matrix");
                       requestAnimationFrame(() =>
                         document
                           .getElementById("bloc-conformite")
@@ -720,18 +728,31 @@ function Written({
           ))}
         </div>
         {!generating && (
-          <ConformityRowCard
-            memoir={memoir}
-            readOnly={readOnly}
-            open={matrix}
-            onToggle={() => {
-              if (!matrix && open) goTo(null);
-              setMatrix(!matrix);
-            }}
-            onChange={onChange}
-            onRefresh={onRefresh}
-            onChapter={(id) => goTo(id)}
-          />
+          <div className="space-y-2">
+            <ReviewRow
+              memoir={memoir}
+              readOnly={readOnly}
+              open={block === "review"}
+              onToggle={toggle("review")}
+              onChange={onChange}
+              onRefresh={onRefresh}
+              onChapter={(id) => goTo(id)}
+            />
+            <NoticedRow
+              memoir={memoir}
+              open={block === "noticed"}
+              onToggle={toggle("noticed")}
+            />
+            <ConformityRowCard
+              memoir={memoir}
+              readOnly={readOnly}
+              open={block === "matrix"}
+              onToggle={toggle("matrix")}
+              onChange={onChange}
+              onRefresh={onRefresh}
+              onChapter={(id) => goTo(id)}
+            />
+          </div>
         )}
         {!generating && (
           <p className="text-sm text-slate-500">

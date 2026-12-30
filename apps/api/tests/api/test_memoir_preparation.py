@@ -171,6 +171,14 @@ def test_the_zones_reach_each_chapter_and_their_planning_is_added_by_pilao(
     c.post(f"/memoirs/{m['id']}/generate")
     queue.drain_memoir()
 
+    # what Pilao noticed opens the very page of the DCE
+    noticed = c.get(f"/memoirs/{m['id']}/preparation").json()
+    sourced = [f for x in noticed["crossings"] for f in x["facts"] if f["file"]]
+    assert sourced and all(
+        c.get(f"/dce-files/{f['dce_file_id']}/pages?from={f['page']}&count=1").status_code == 200
+        for f in sourced
+    )
+
     facts = writer.preparations[0]
     assert "Zone « Pharmacie » : du 08/02/2027 au 19/02/2027, 300 m² (DCE/CCTP.pdf p. 1)" in facts
     assert "Pharmacie : 10 jours ouvrés, soit 30 m² par jour" in facts

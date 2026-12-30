@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { MemoirLook } from "@/components/dossier/memoir-look";
 import { Alert, Badge, Button, buttonClass, Card } from "@/components/ui";
 import { api } from "@/lib/api";
 import { downloadFile } from "@/lib/files";
@@ -33,10 +34,12 @@ const KIND_LABEL: Record<string, string> = {
 /** US-4.6: Word, PDF, ZIP — after showing what remains to be done (CA4). */
 export function ExportCard({
   memoir,
+  onChange,
   onOpenChapter,
   onOpenMissing,
 }: {
   memoir: Memoir;
+  onChange: (m: Memoir) => void;
   /** The chapter lives in the Mémoire tab: open it there. */
   onOpenChapter?: (sectionId: string) => void;
   /** The step « À remplir » (ADR-100). */
@@ -86,11 +89,10 @@ export function ExportCard({
     <Card title="Export" color="violet">
       <div className="space-y-4">
         <p className="text-sm text-slate-600">
-          Word avec votre logo, page de garde et sommaire ; PDF ; ou dossier
-          complet avec les pièces administratives et vos attestations à jour. Le
-          mémoire reste un brouillon : votre entreprise est responsable du
-          contenu et des engagements de son offre, que Pilao ne dépose jamais à
-          votre place.
+          Word à votre image, PDF, ou dossier complet avec les pièces
+          administratives et vos attestations à jour. Le mémoire reste un
+          brouillon : votre entreprise est responsable du contenu et des
+          engagements de son offre, que Pilao ne dépose jamais à votre place.
         </p>
         {frameFile && (
           <div className="space-y-2 rounded-md bg-sky-50 p-4 ring-1 ring-sky-200">
@@ -109,6 +111,7 @@ export function ExportCard({
             </Button>
           </div>
         )}
+        <MemoirLook memoir={memoir} onChange={onChange} />
         <div className="flex flex-wrap gap-2">
           {FORMATS.map((f) => (
             <Button
@@ -201,6 +204,16 @@ export function ExportCard({
                 <span className="text-xs text-slate-500">
                   {formatDateTime(d.created_at)}
                 </span>
+                {!!d.pages &&
+                  (memoir.max_pages && d.pages > memoir.max_pages ? (
+                    <span className="text-xs font-semibold text-amber-900">
+                      {d.pages} pages, pour {memoir.max_pages} autorisées
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-500">
+                      {d.pages} page{d.pages > 1 ? "s" : ""}
+                    </span>
+                  ))}
                 {d.status === "pending" && (
                   <Badge tone="info">En préparation…</Badge>
                 )}
@@ -297,6 +310,7 @@ export function ExportTab({
       )}
       <ExportCard
         memoir={memoir.data}
+        onChange={memoir.setData}
         onOpenChapter={(id) => onOpen("memoire", `chapter-${id}`)}
         onOpenMissing={() => onOpen("remplir", TO_FILL)}
       />

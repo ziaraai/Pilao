@@ -12,6 +12,7 @@ from app.db.models import (
     CompanyReference,
     ConformityItem,
     DceFile,
+    DceVersion,
     Memoir,
     MemoirComment,
     MemoirSection,
@@ -25,6 +26,7 @@ from app.schemas.memoir import (
     ConfirmIn,
     ConformityItemOut,
     ConformityOut,
+    CrossingOut,
     LayoutIn,
     LayoutOut,
     MemoirCommentIn,
@@ -451,10 +453,22 @@ def choose_layout(
 @router.get("/memoirs/{memoir_id}/preparation")
 def preparation(memoir_id: uuid.UUID, db: ScopedDb) -> MemoirPreparationOut:
     """What Pilao found by comparing the pieces of the DCE, before writing (ADR-108)."""
-    held = _memoir(db, memoir_id).preparation or {}
+    memoir = _memoir(db, memoir_id)
+    held = memoir.preparation or {}
+    files = db.execute(
+        select(DceFile.path, DceFile.id)
+        .join(DceVersion, DceVersion.id == DceFile.dce_version_id)
+        .where(DceVersion.bid_id == memoir.bid_id)
+        .order_by(DceVersion.version)  # the same name twice: the latest version
+    )
+    ids = {path: file_id for path, file_id in files}
+    crossings = [
+        {**x, "facts": [{**f, "dce_file_id": ids.get(f.get("file"))} for f in x["facts"]]}
+        for x in held.get("crossings", [])
+    ]
     return MemoirPreparationOut(
         guiding_line=held.get("guiding_line") or None,
-        crossings=held.get("crossings", []),
+        crossings=[CrossingOut(**x) for x in crossings],
         commitments=held.get("commitments", []),
     )
 
