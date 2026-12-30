@@ -30,6 +30,10 @@
 | (Analyse du DCE, 0.8.0) | `prompts/extraction_dce.md` | — | Reports, additifs et avis rectificatifs donnés d'abord ; la pièce la plus récente l'emporte, point de vigilance « Date limite reportée » (ADR-075) |
 | (Analyse du DCE, 0.9.0) | `prompts/extraction_dce.md` | — | Le lot choisi dans le dossier est donné avant les commentaires et l'emporte sur eux ; la suite d'un gros DCE a son propre périmètre (ADR-107) |
 | (Lire un fichier de prix, 0.5.0) | `prompts/lecture_bordereau_prix.md` | — | La case de la quantité est relevée même vide, pour que le serveur sache qu'elle manque (ADR-107) |
+| Préparer le mémoire | `prompts/preparation_memoire.md` | Modèle de rédaction (tâche `memoir_preparation`, réglable) | `{guiding_line, key_messages, avoid, crossings, commitments, chapters, tables}` : les faits du DCE sont numérotés, un croisement ou un engagement qui cite un fait inconnu ou un chiffre absent est écarté ; un appel par mémoire (ADR-108, version 0.1.0) |
+| Relire le mémoire | `prompts/correcteur_memoire.md` | Modèle de rédaction au départ, un autre de préférence (tâche `memoir_review`, réglable) | `{scores, findings}` : une note par critère du règlement et les défauts ; ce qui n'est pas cité mot pour mot est jeté, les répétitions sont aussi trouvées par une règle ; ne change jamais le texte (ADR-108, version 0.1.0) |
+| (Chapitre du mémoire, 0.12.0) | `prompts/generation_memoire_chapitre.md` | — | La préparation est donnée à chaque chapitre : son angle, ses engagements, les tableaux qu'il montre et ceux des autres (ADR-108) |
+| (Analyse du DCE, 0.10.0) | `prompts/extraction_dce.md` | — | Les zones avec leurs dates et leurs surfaces, et les supports avec ce qui y est interdit, y compris dans les autres lots (ADR-108) |
 | (Chapitre du mémoire, 0.11.0) | `prompts/generation_memoire_chapitre.md` | — | `identity.headcount` est le seul effectif total ; les lignes de l'équipe ne s'additionnent jamais (ADR-107) |
 | (Chapitre du mémoire, 0.7.0 ; relecture d'un point, 0.2.0) | `prompts/generation_memoire_chapitre.md`, `prompts/relecture_point.md` | — | Les commentaires de l'entreprise sont donnés à la rédaction ; la pièce la plus récente l'emporte (ADR-075) |
 | Corriger un passage du mémoire | `prompts/correction_memoire.md` | Modèle de rédaction (tâche `passage_change`) | `{changes, answer}` : le chapitre donné passage par passage, numérotés ; pour chaque changement le passage, `replace`, `remove` ou `add_after`, et son texte entier. Le serveur n'écrit que les passages permis, signale « à vérifier » un nombre ou un nom qui ne vient ni de l'entreprise ni du marché, et garde l'avant pour « Annuler » (ADR-078, version 0.1.0) |
@@ -88,6 +92,7 @@
 
 ```
 plan (RC imposé > modèle org > plan secteur)
+  └─► préparation (ADR-108) : les pièces du DCE croisées, engagements, angle de chaque chapitre, un chapitre par tableau
   └─► pour chaque chapitre (en parallèle, max N simultanés) :
         1. exigences du CCTP liées au chapitre (par catégorie + similarité)
         2. sous-critère de notation lié
@@ -97,11 +102,11 @@ plan (RC imposé > modèle org > plan secteur)
         4. données structurées utiles (moyens, certifications, références choisies)
         5. rédaction (prompt chapitre) → Markdown + sources + flags
   └─► matrice de conformité (toutes exigences × chapitres)
-  └─► passe de cohérence (répétitions, contradictions, longueur totale)
+  └─► relecture à part (ADR-108) : note par critère, contradictions, répétitions, phrases générales
 ```
 
 - **Sélection des références** : similarité entre l'objet de l'AO et les références (embedding) + bonus même type de client, même département, montant proche ; garder 3 à 5.
-- **Longueur** : estimer les pages (≈ 500 mots par page) ; répartir le budget de pages selon le poids des sous-critères.
+- **Longueur** : estimer les pages d'après la mise en page (mesuré : ≈ 380 mots par page, ≈ 700 en « Compact »), puis les compter sur le PDF quand elles sont limitées (ADR-108) ; répartir le budget de pages selon le poids des sous-critères.
 - **Régénération d'un chapitre** : même prompt + consigne utilisateur + version précédente.
 - **Ce qu'il manque** (ADR-048) : une donnée ajoutée au profil complète la phrase qui la demandait, sans réécrire le chapitre ; la phrase n'est gardée que si le repère a disparu et qu'elle ne contient aucun nombre ni nom absent des données de l'entreprise.
 - **Longueur de réponse** : la limite de chaque appel est la taille prévue de la réponse plus une marge pour le raisonnement caché des modèles (`LLM_REASONING_TOKENS`). Une réponse coupée est relancée une fois avec une limite doublée (ADR-028).

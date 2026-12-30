@@ -51,6 +51,24 @@ export function reviewLine(
   };
 }
 
+/** A passage as it is read on the page: a table by its columns, a text without its marks. */
+export function quoted(markdown: string): string {
+  const plain = (text: string) =>
+    text
+      .replace(/^\s*(?:#{1,6}|[-*•]|\d+[.)])\s+/gm, "")
+      .replace(/\*\*/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const [head] = markdown.trim().split("\n");
+  if (/^\|.*\|$/.test(head.trim()))
+    return `Le tableau « ${head
+      .split("|")
+      .map(plain)
+      .filter(Boolean)
+      .join(", ")} »`;
+  return `« ${plain(markdown)} »`;
+}
+
 export const scoreLabel = (score: number | null): string =>
   score === null ? "Pas noté" : `${score.toLocaleString("fr-FR")} / 10`;
 

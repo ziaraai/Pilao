@@ -72,6 +72,7 @@ Reste à faire :
 - [x] P2-06 nonies Le téléphone : listes plus courtes, montants et dates avec leur nom (factures, planning), filtres des annonces repliés, bulle de l'assistant qui ne cache plus un bouton (ADR-104, US-7.27)
 - [x] P2-06 decies Mémoire et analyse plus calmes : chapitres fermés, un seul ouvert, les points à voir posés dans le texte, l'analyse en cinq lignes, l'assistant à côté qui écrit dans le document ouvert (US-4.16, ADR-106)
 - [x] P2-06 undecies Un dossier de travaux juste du premier coup : quantité vide au forfait, effectif total dit une fois, lot demandé avant l'avis, toutes les pièces d'un gros DCE lues (US-1.10, US-3.2, US-3.3, US-4.8, ADR-107)
+- [x] P2-06 duodecies Un meilleur mémoire : préparé avant d'être écrit, un seul chapitre par tableau, planning calculé, relu à part avec une note par critère, quatre mises en page, pages comptées (US-4.17, ADR-108) ; à essayer sur un vrai dossier avec les vrais modèles
 - [x] P2-05 bis Dire quoi changer dans un passage du mémoire, l'IA le corrige sur place (US-4.4 bis, ADR-078)
 - [x] P2-07 Export Word avec mise en page de l'entreprise, PDF, ZIP (US-4.6)
 

@@ -411,6 +411,16 @@ En tant que chef d'entreprise, j'ouvre mon mémoire sans voir un mur de texte, j
 - CA9 L'analyse donne l'avis en une phrase avec la note, puis cinq lignes fermées ; toucher une ligne propose « Commenter » et en fait le sujet de l'assistant. Un commentaire écrit par l'assistant ouvre sa ligne et s'y montre. « L'analyse se trompe ? » réunit les commentaires. Après une relance, « Ce qui a changé depuis l'analyse précédente » est une ligne fermée de plus, en tête. « Voir l'analyse complète » et « Relancer l'analyse » (avec son prix, après une question) sont dans le menu « ⋯ ».
 - CA10 Avant la rédaction, le mémoire est un plan : une ligne par chapitre et un bouton, « Rédiger le mémoire ». On peut changer le plan.
 
+**US-4.17 Un mémoire propre à ce chantier, relu et bien présenté** (ADR-108)
+En tant que chef d'entreprise, je veux un mémoire qui parle de ce chantier, qui ne se contredit pas et qui se présente bien, pour gagner des points.
+- CA1 Avant d'écrire, Pilao compare les pièces du DCE. « Ce que Pilao a remarqué dans le DCE », sous les chapitres, donne les questions à poser à l'acheteur, ce qu'il faut prévoir dans le prix, ce qui est déjà traité, chaque fait avec sa page qui s'ouvre, puis les engagements du mémoire et comment l'acheteur les vérifie.
+- CA2 Ce qui est écrit dans le DCE n'est jamais signalé comme un doute. Une même promesse, dite dans plusieurs chapitres, se confirme une fois.
+- CA3 Chaque tableau (équipe, références, matériel, produits, planning, contrôles) est dans un seul chapitre. Quand le DCE donne des zones et des dates, le planning est calculé : début, fin, jours ouvrés, surface.
+- CA4 « Relecture » : une note sur 10 par critère du règlement, avec la raison et ce qui ferait gagner des points ; puis les défauts, chacun avec le passage cité. « Corriger ici » change ce passage et lui seul, et le changement se garde ou s'annule dans le chapitre. Un défaut corrigé quitte la liste. « Relire de nouveau » quand le texte a changé.
+- CA5 « Mise en page », dans l'étape Envoi : quatre modèles montrés en images, page de garde, sommaire et tableau des exigences à cocher. Le choix s'enregistre aussitôt et vaut pour le mémoire suivant ; le texte ne change pas. Quand le règlement limite les pages, « Compact » est proposé et Pilao dit pourquoi.
+- CA6 À côté de chaque fichier, son nombre de pages quand elles sont limitées, et « 24 pages, pour 20 autorisées » en cas de dépassement.
+- CA7 À l'assistant : « relis mon mémoire », « corrige les défauts », « quelles questions poser à l'acheteur ? », « mets le modèle Moderne, sans sommaire ».
+
 ## Module 5 — Coffre-fort et tableau de bord
 
 **US-5.1 Dépôt d'une attestation**

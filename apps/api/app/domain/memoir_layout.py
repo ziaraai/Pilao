@@ -39,15 +39,9 @@ def _read(stored: Mapping[str, Any] | None) -> Layout | None:
     return Layout(stored["template"], **parts)
 
 
-def layout_for(
-    own: Mapping[str, Any] | None, last: Mapping[str, Any] | None, max_pages: int | None
-) -> Layout:
-    """What was chosen for this memoir; else the compact one when pages are counted; else the
-    last choice of the company."""
-    chosen = _read(own)
-    if chosen:
-        return chosen
-    return Layout("compact") if max_pages else _read(last) or Layout()
+def layout_for(own: Mapping[str, Any] | None, max_pages: int | None) -> Layout:
+    """What the company chose; else the compact one when the pages are counted."""
+    return _read(own) or Layout("compact" if max_pages else "bandeau")
 
 
 def pages(

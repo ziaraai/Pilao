@@ -331,6 +331,8 @@ def _cover_compact(b: DocBuilder, data: MemoirExportData) -> None:
         _logo(b, data, 1.6, p)
     banner = b.doc.add_table(rows=1, cols=1)
     _no_borders(banner)
+    banner.alignment = WD_TABLE_ALIGNMENT.CENTER
+    set_widths(banner, [b.width_cm])
     cell = banner.rows[0].cells[0]
     _shade(cell, str(b.brand))
     p = _cell_text(cell, "MÉMOIRE TECHNIQUE", size=10, bold=True, color=WHITE)
@@ -344,6 +346,7 @@ def _cover_compact(b: DocBuilder, data: MemoirExportData) -> None:
     facts = [*data.facts, ("Candidat", data.company + (f"\n{company}" if company else ""))]
     box = b.doc.add_table(rows=len(facts), cols=2)
     _no_borders(box)
+    box.alignment = WD_TABLE_ALIGNMENT.CENTER
     for i, (label, value) in enumerate(facts):
         for c in box.rows[i].cells:
             _shade(c, tint(b.brand, 0.08))

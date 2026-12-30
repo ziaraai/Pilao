@@ -4,6 +4,7 @@ import {
   KIND_LABEL,
   layoutLine,
   LOOKS,
+  quoted,
   noticedLine,
   reviewLine,
   scoreLabel,
@@ -82,6 +83,18 @@ describe("the memoir read by someone who did not write it", () => {
     expect(scoreLabel(7.5)).toBe("7,5 / 10");
     expect(scoreLabel(8)).toBe("8 / 10");
     expect(scoreLabel(null)).toBe("Pas noté");
+  });
+
+  it("quotes the text as it is read, never its marks", () => {
+    expect(quoted("Nous venons **chaque jour**.")).toBe(
+      "« Nous venons chaque jour. »",
+    );
+    expect(quoted("- Un registre\n- Une fiche")).toBe(
+      "« Un registre Une fiche »",
+    );
+    expect(
+      quoted("| Zone | Fréquence |\n|---|---|\n| Bureaux | **1 fois** |"),
+    ).toBe("Le tableau « Zone, Fréquence »");
   });
 
   it("names each kind of finding in plain words", () => {

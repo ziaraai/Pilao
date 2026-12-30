@@ -64,7 +64,7 @@ class Memoir(IdMixin, TimestampMixin, OrgScoped, Base):
     review_error: Mapped[str | None] = mapped_column(Text)
     review: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # The look the company chose (``domain.memoir_layout``, ADR-108); null: the proposed one
-    layout: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    layout: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

@@ -310,7 +310,12 @@ requirements (
 memoirs (
   id, org_id, bid_id, version int, status text,  -- draft, generating, ready, exported
   outline jsonb, outline_source text check (outline_source in ('rc_imposed','org_template','sector_default')),
-  estimated_pages numeric, max_pages int null
+  estimated_pages numeric, max_pages int null,
+  -- ADR-108, migration 0074
+  preparation jsonb null,       -- ce qui est décidé avant d'écrire : {guiding_line, key_messages, avoid, crossings, commitments, chapters, tables}
+  review_status text,           -- none, pending, ready, stale (le texte a changé depuis), error
+  review_error text null, review jsonb null,  -- {scores, findings} ; une remarque garde sa citation exacte du mémoire
+  layout jsonb null             -- {template: bandeau|moderne|sobre|compact, cover, contents, requirements} ; null : proposé par Pilao
 )
 
 memoir_sections (

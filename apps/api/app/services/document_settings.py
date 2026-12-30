@@ -305,7 +305,7 @@ def memoir_pictures(converter: PdfConverter) -> dict[str, bytes]:
     out: dict[str, bytes] = {}
     for template in LOOKS:
         pdf = converter.convert(build_memoir(example(template)).to_bytes())
-        text_page = 2 if template == "compact" else 4
+        text_page = 2 if template == "compact" else 3
         both = [Image.open(io.BytesIO(render.draw(io.BytesIO(pdf), n))) for n in (1, text_page)]
         sheet = Image.new("RGB", (both[0].width + both[1].width + 40, both[0].height), "#e2e8f0")
         sheet.paste(both[0], (0, 0))

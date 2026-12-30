@@ -250,6 +250,8 @@ class DocBuilder:
         for side in ("left_margin", "right_margin"):
             setattr(section, side, Cm(self.theme.side_cm))
         section.top_margin = section.bottom_margin = Cm(self.theme.top_cm)
+        if self.theme.tight:  # the header keeps its distance from a text that starts higher
+            section.header_distance = section.footer_distance = Cm(0.7)
         self._styles()
         self.doc.core_properties.author = company
         self.doc.core_properties.comments = "Brouillon pré-rempli par Pilao, à relire."

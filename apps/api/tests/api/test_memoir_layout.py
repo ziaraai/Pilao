@@ -16,6 +16,7 @@ from tests.api.helpers import signed_in_client
 from tests.api.test_analysis import SRC_RC
 from tests.api.test_assistant_tools import ALL, use
 from tests.api.test_exports import FakeConverter, content, converter, exported
+from tests.api.test_memoir import analyzed_bid
 from tests.api.test_memoir_drafting import WriterModel, drafted, latest, model, prepared
 from tests.conftest import FakeQueue, MemoryStorage, Outbox
 
@@ -115,3 +116,23 @@ def test_the_look_is_chosen_before_the_drafting_too(
     assert b.put(f"/memoirs/{m['id']}/layout", json=body).status_code == 404
     other = prepared(b, queue)
     assert look(other)[0] == "bandeau"  # one company's choice is not another's
+
+
+def test_a_look_chosen_in_a_dossier_stays_there_and_the_last_one_elsewhere(
+    make_client: Factory, outbox: Outbox, queue: FakeQueue, model: WriterModel
+) -> None:
+    c = signed_in_client(make_client, outbox)
+    free = prepared(c, queue)
+    body = {"template": "sobre", "cover": True, "contents": True, "requirements": True}
+    c.put(f"/memoirs/{free['id']}/layout", json=body)
+    # its pages are counted: the compact one is proposed, not the last choice
+    limited(model, 3)
+    bid = analyzed_bid(c, queue)
+    counted = c.post(f"/bids/{bid}/memoir").json()
+    assert look(counted)[0] == "compact" and not counted["layout"]["chosen"]
+    # which hides nothing from the next dossier
+    model.extra = {}
+    assert look(c.post(f"/bids/{analyzed_bid(c, queue)}/memoir").json())[0] == "sobre"
+    # the company prefers another one there: a new version of that memoir keeps it
+    c.put(f"/memoirs/{counted['id']}/layout", json={**body, "template": "moderne"})
+    assert look(c.post(f"/bids/{bid}/memoir").json())[0] == "moderne"

@@ -1259,9 +1259,13 @@ function fakeMicrophone() {
   await memoirReading
     .getByRole("button", { name: "Relire de nouveau" })
     .click();
-  await memoirReading
-    .getByText("Le texte a changé depuis cette note.")
-    .waitFor({ state: "detached", timeout: 60000 });
+  for (const gone of [
+    "Le texte a changé depuis cette note.",
+    "Relecture en cours…",
+  ])
+    await memoirReading
+      .getByText(gone)
+      .waitFor({ state: "detached", timeout: 60000 });
   await memoirReading.getByText("6,5 / 10").waitFor({ timeout: 60000 });
   await memoirReading.getByText("Trop général").first().waitFor();
   await memoirReading.screenshot({ path: `${S}/memoire-relecture.png` });
@@ -1316,7 +1320,7 @@ function fakeMicrophone() {
   await exportCard.getByRole("button", { name: "Exporter quand même" }).click();
   const zipButton = exportCard.getByRole("button", { name: /^Télécharger/ });
   await zipButton.waitFor({ timeout: 120000 });
-  await exportCard.getByText(/^\d pages$/).waitFor(); // counted on the PDF
+  await exportCard.getByText(/^\d+ pages?$/).waitFor(); // counted on the PDF
   await exportCard.screenshot({ path: `${S}/08-export.png` });
   const [zipDownload] = await Promise.all([
     page.waitForEvent("download"),

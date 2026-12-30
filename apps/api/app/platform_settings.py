@@ -39,7 +39,7 @@ MODEL_LABELS = {
     "dce_extraction": "Lecture du DCE",
     "memoir_preparation": "Préparation du mémoire",
     "memoir_generation": "Rédaction du mémoire",
-    "memoir_review": "Relecture du mémoire (un autre modèle que la rédaction)",
+    "memoir_review": "Relecture du mémoire (mieux avec un autre modèle que la rédaction)",
     "memoir_regeneration": "Régénération d'un chapitre",
     "profile_extraction": "Pré-remplissage du profil",
     "tender_scoring": "Note des annonces",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { CalmRow } from "@/components/dossier/calm-row";
 import { Alert } from "@/components/ui";
@@ -24,26 +24,34 @@ const SWITCHES: {
 /** How the Word and the PDF look (ADR-108): saved at once, the text does not change. */
 export function MemoirLook({
   memoir,
+  framed,
   onChange,
 }: {
   memoir: Memoir;
+  /** The buyer gives a frame to fill: that file keeps its own look. */
+  framed: boolean;
   onChange: (m: Memoir) => void;
 }) {
   const [open, setOpen] = useState(false);
   const save = useAction();
-  const { layout } = memoir;
+  // shown as soon as it is touched; the last choice wins over a slower answer
+  const [wanted, setWanted] = useState<MemoirLayout | null>(null);
+  const last = useRef(0);
+  const layout = wanted ?? memoir.layout;
 
   async function choose(change: Partial<MemoirLayout>) {
-    const { template, cover, contents, requirements } = {
-      ...layout,
-      ...change,
-    };
+    const next = { ...layout, ...change, chosen: true };
+    const { template, cover, contents, requirements } = next;
+    const turn = ++last.current;
+    setWanted(next);
     const m = await save.run(() =>
       api<Memoir>(`/memoirs/${memoir.id}/layout`, {
         method: "PUT",
         json: { template, cover, contents, requirements },
       }),
     );
+    if (turn !== last.current) return;
+    setWanted(null);
     if (m) onChange(m);
   }
 
@@ -55,10 +63,12 @@ export function MemoirLook({
       open={open}
       onToggle={() => setOpen(!open)}
     >
-      <fieldset disabled={save.busy} aria-busy={save.busy || undefined}>
+      <fieldset aria-busy={save.busy || undefined}>
         <legend className="text-sm text-slate-600">
           À vos couleurs, avec votre logo. Le texte ne change pas, et votre
           choix est repris pour le prochain mémoire.
+          {framed &&
+            " Le cadre de l'acheteur, lui, garde sa propre présentation."}
         </legend>
         <div className="mt-4 grid gap-4 @xl/page:grid-cols-2">
           {LOOKS.map((l) => (

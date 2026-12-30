@@ -61,18 +61,18 @@ def template_headings(db: Session) -> list[str]:
     return plan.template_outline([h for h in headings if h])
 
 
-def _last_layout(db: Session, org_id: uuid.UUID) -> dict[str, Any] | None:
-    """The look the company chose the last time."""
-    return db.scalars(
-        select(Memoir.layout)
-        .where(Memoir.org_id == org_id, Memoir.layout.is_not(None))
-        .order_by(Memoir.updated_at.desc())
-        .limit(1)
-    ).first()
+def _first_layout(db: Session, bid: Bid, max_pages: int | None) -> dict[str, Any] | None:
+    """The look a memoir starts with: the one chosen in this dossier, else the company's last
+    one, unless the pages are counted (the compact one is proposed then)."""
+    here = Memoir.bid_id == bid.id
+    chosen = select(Memoir.layout).where(Memoir.org_id == bid.org_id, Memoir.layout.is_not(None))
+    if max_pages:
+        chosen = chosen.where(here)
+    return db.scalars(chosen.order_by(here.desc(), Memoir.updated_at.desc()).limit(1)).first()
 
 
 def layout_of(memoir: Memoir) -> Layout:
-    return layout_for(memoir.layout, None, memoir.max_pages)
+    return layout_for(memoir.layout, memoir.max_pages)
 
 
 def update_layout(db: Session, user: User, memoir: Memoir, layout: Layout) -> None:
@@ -130,7 +130,7 @@ def create_memoir(db: Session, user: User, bid: Bid, embedder: Embedder) -> Memo
         outline_source=source,
         max_pages=memoir_req.get("max_pages"),
         word_budget=total,
-        layout=None if memoir_req.get("max_pages") else _last_layout(db, bid.org_id),
+        layout=_first_layout(db, bid, memoir_req.get("max_pages")),
         reference_ids=[uuid.UUID(p.reference_id) for p in auto_selection(picks)],
         reference_scores=[
             {"id": p.reference_id, "score": p.score, "reasons": p.reasons} for p in picks

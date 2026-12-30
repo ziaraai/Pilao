@@ -111,7 +111,11 @@ export function ExportCard({
             </Button>
           </div>
         )}
-        <MemoirLook memoir={memoir} onChange={onChange} />
+        <MemoirLook
+          memoir={memoir}
+          framed={frameFile !== null}
+          onChange={onChange}
+        />
         <div className="flex flex-wrap gap-2">
           {FORMATS.map((f) => (
             <Button
